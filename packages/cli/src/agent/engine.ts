@@ -1,0 +1,1071 @@
+/**
+ * Mesin agent: satu proyek, satu chat pada satu waktu. Dipakai tampilan chat dan mode skrip; keduanya hanya berbeda di
+ * [EngineHost], yaitu siapa yang menjawab pertanyaan izin dan batas.
+ */
+
+import { existsSync, mkdirSync, statSync } from "node:fs";
+import { homedir, tmpdir, userInfo } from "node:os";
+import { join, relative } from "node:path";
+import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
+import type { Api, Model } from "@earendil-works/pi-ai";
+import {
+	analyze, AUTO_MODEL, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, compactAt, CompactionGuard,
+	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection,
+	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type Thinking, tokensOf, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
+} from "@griphub-code/core";
+import type { Services } from "../services.ts";
+import { matchRow } from "./cost.ts";
+import { Gateway, type GatewayEvent, Halt, type Spent, type StreamSimple } from "./gateway.ts";
+import { PROVIDER, toPi } from "./models.ts";
+import { COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
+import { agentTools, type Step } from "./tools.ts";
+
+type Pi = typeof import("@earendil-works/pi-coding-agent");
+
+/** Jenis catatan ghc di riwayat chat. pi mengabaikannya saat menyusun konteks. */
+export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", steps: "griphub.steps" } as const;
+
+export interface CostEntry {
+	v: 1;
+	/** `timestamp` pesan jawaban yang ditagih; tidak ada untuk ringkasan atau permintaan yang dihentikan. */
+	message?: number;
+	model: string;
+	/** Id permintaan di log router. */
+	request: number;
+	estimate: number | null;
+	credits: number;
+}
+
+export interface PermissionRequest {
+	tool: string;
+	input: Record<string, unknown>;
+	verdict: Verdict;
+	/** Kalimat terakhir agent sebelum meminta; bukan fakta. */
+	reason: string;
+	/** Tidak ada titik simpan, jadi perubahannya tidak bisa diurungkan. */
+	noUndo?: string;
+}
+
+export type PermissionAnswer = { choice: "once" | "always" } | { choice: "deny"; note?: string } | { choice: "stop" };
+export type BudgetAnswer = { action: "raise"; to: number } | { action: "continue" | "cheaper" | "stop" };
+export type LoopAnswer = { action: "continue" | "stop" } | { action: "direct"; note: string };
+export type PlanAnswer = { action: "run" | "exit" } | { action: "change"; note: string };
+
+export interface TurnSummary {
+	ms: number;
+	/** Model yang menjawab, urut kemunculan. */
+	models: string[];
+	auto: boolean;
+	requests: number;
+	floored: number;
+	tokens: number;
+	credits: number;
+	/** Semua biayanya sudah dari log router. */
+	settled: boolean;
+	unpriced: number;
+	aborted: boolean;
+	error?: RouterError & { text: string };
+	/** Belum ada jawaban sama sekali: pesannya dikembalikan ke kolom tulis. */
+	unsent: boolean;
+	changed: boolean;
+}
+
+export type EngineEvent =
+	| { type: "session"; event: AgentSessionEvent }
+	| { type: "gateway"; event: GatewayEvent }
+	| { type: "route"; model: string; level: 0 | 1 | 2; reasons: RouteReason[]; estimate: number }
+	| { type: "decision"; id: string; verdict: Verdict; answer: "asked" | "allowed" | "denied" | "auto-denied" }
+	| { type: "steps"; steps: Step[] }
+	| { type: "mode"; mode: Mode }
+	| { type: "cost" }
+	| { type: "settled"; at: number; summary: TurnSummary }
+	| { type: "turn"; at: number; summary: TurnSummary }
+	| { type: "notice"; code: "overcounted"; model: string; sent: number; billed: number }
+	| { type: "notice"; code: "no_checkpoint"; why: string }
+	| { type: "notice"; code: "compaction_stopped" }
+	| { type: "opened" };
+
+export interface EngineHost {
+	permission(r: PermissionRequest, signal: AbortSignal | undefined): Promise<PermissionAnswer>;
+	budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null): Promise<BudgetAnswer>;
+	loop(tool: string, input: Record<string, unknown>): Promise<LoopAnswer>;
+	plan(plan: string, signal: AbortSignal | undefined): Promise<PlanAnswer>;
+	event(e: EngineEvent): void;
+	/** Kalimat untuk pengguna. */
+	errorText(e: RouterError, model: string): string;
+	limitText(c: Exclude<BudgetCheck, { state: "ok" }>): string;
+	denyText(v: Verdict): string;
+	noModelText(rejected: Partial<Record<Rejection, number>>): string;
+}
+
+export interface EngineOptions {
+	project: string;
+	services: Services;
+	settings: Settings;
+	host: EngineHost;
+	mode: Mode;
+	script?: boolean;
+	/** Folder skill proyek yang sudah dipercaya. */
+	skillDirs?: string[];
+	/** Aturan tambahan untuk proses ini saja (`--allow`). */
+	extraRules?: PolicyRule[];
+	maxToolCalls?: number;
+	/** Batas langkah model (`--max-turns`). */
+	maxTurns?: number;
+	settleDelays?: number[];
+	pace?: number;
+}
+
+export type OpenChat = { kind: "new" } | { kind: "memory" } | { kind: "last" } | { kind: "file"; path: string };
+
+export interface TurnRecord {
+	id: string;
+	/** Entri pesan pengguna yang memulai giliran. */
+	user: string;
+	turn: Turn;
+}
+
+interface Pending extends Spent {
+	turnAt: number;
+}
+
+const last = <T>(a: T[]): T | undefined => a[a.length - 1];
+
+export class Engine {
+	readonly project: string;
+	readonly s: Services;
+	readonly budget: Budget;
+	readonly ledger: Ledger;
+	readonly risk: Promise<FolderRisk>;
+	settings: Settings;
+	private readonly o: EngineOptions;
+	private readonly host: EngineHost;
+	private pi!: Pi;
+	private runtime!: import("@earendil-works/pi-coding-agent").ModelRuntime;
+	private _session: AgentSession | null = null;
+	private checkpoints: CheckpointsType | null = null;
+	private rules: PolicyRule[];
+	private _mode: Mode;
+	/** Mode sebelum mode rencana. */
+	private before: Mode;
+	private planNote: string | null = null;
+	private guard: RunGuard;
+	private compaction = new CompactionGuard();
+	private router: RouterState = START;
+	private route: { model: string; level: 0 | 1 | 2 } | null = null;
+	private asking: Promise<unknown> = Promise.resolve();
+	private readonly saved: string;
+
+	// Keadaan satu prompt.
+	private run: {
+		at: number;
+		label: string;
+		requests: Pending[];
+		models: string[];
+		turnId: string | null;
+		record: Turn | null;
+		switched: Map<string, string>;
+		failed: Set<string>;
+		error: (RouterError & { text: string }) | null;
+		turns: number;
+		changed: boolean;
+		stop: "limit" | "loop" | "user" | null;
+		images: number;
+	} | null = null;
+	private readonly pending: Pending[] = [];
+	private readonly usedRows = new Set<number>();
+	private readonly verdicts = new Map<string, { redact: boolean; writes: boolean; outside: string | null }>();
+	private readonly warned = new Set<string>();
+	/** Alasan berhenti yang menentukan kode keluar mode skrip. */
+	stopped: "turns" | "limit" | "loop" | "budget" | null = null;
+	readonly denied: Verdict[] = [];
+
+	constructor(o: EngineOptions) {
+		this.o = o;
+		this.project = o.project;
+		this.s = o.services;
+		this.settings = o.settings;
+		this.host = o.host;
+		this._mode = o.mode;
+		this.before = o.mode === "plan" ? "ask_risky" : o.mode;
+		if (o.mode === "plan") this.planNote = PLAN_NOTE;
+		this.budget = new Budget({ session: o.settings.sessionLimit, daily: o.settings.dailyLimit });
+		this.ledger = new Ledger(o.services.paths.usage);
+		this.saved = o.services.paths.permissions;
+		this.rules = [...(readStore(permissionStore(this.saved))[o.project] ?? []), ...(o.extraRules ?? [])];
+		this.guard = new RunGuard(o.maxToolCalls);
+		this.risk = folderRisk(o.project);
+	}
+
+	// --- membuka --------------------------------------------------------------------------------------------------------
+
+	get session(): AgentSession {
+		if (!this._session) throw new Error("the chat is not open yet");
+		return this._session;
+	}
+
+	get isOpen(): boolean {
+		return this._session !== null;
+	}
+
+	get sessionDir(): string {
+		return join(this.s.paths.agent, "sessions", `--${this.project.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`);
+	}
+
+	async load(pi: Pi): Promise<void> {
+		this.pi = pi;
+		this.runtime = await pi.ModelRuntime.create({ authPath: join(this.s.paths.agent, "auth.json"), modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
+		this.registerModels();
+		const gateway = new Gateway({
+			key: () => this.s.key(),
+			account: this.s.account,
+			ledger: this.ledger,
+			admit: (m, sent, signal) => this.admit(m, sent, signal),
+			fallback: (m, e, sent, context) => this.fallback(m, e, sent, context.messages.some((x: any) => Array.isArray(x.content) && x.content.some((c: any) => c.type === "image"))),
+			spent: (s) => this.spent(s),
+			event: (event) => this.host.event({ type: "gateway", event }),
+			explain: (e, model) => {
+				const text = this.host.errorText(e, model);
+				if (this.run) this.run.error = { ...e, text };
+				// pi mengenali konteks yang kepanjangan dari teks aslinya, lalu meringkas dan mencoba lagi.
+				return e.kind === "context_too_long" ? `${text} (${e.message})` : text;
+			},
+			...(this.o.pace !== undefined && { pace: this.o.pace }),
+		});
+		const inner = this.runtime.streamSimple.bind(this.runtime) as unknown as StreamSimple;
+		const guarded = gateway.stream(inner);
+		// Pilihan "auto" diarahkan pi dulu ke model nyata, yang lalu masuk lagi lewat sini.
+		(this.runtime as any).streamSimple = (model: Model<Api>, context: any, options: any) => (model.api === "pi-virtual" ? inner(model, context, options) : guarded(model, context, options));
+	}
+
+	/** Dipanggil lagi setelah daftar model disegarkan. */
+	registerModels(): void {
+		const models = this.s.models.snapshot().models.flatMap((m) => toPi(m) ?? []);
+		if (!models.length) return;
+		this.runtime.registerProvider(PROVIDER, { name: "GripHub", baseUrl: "https://griphubrouter.web.id/v1", api: "openai-completions", apiKey: "griphub", models });
+		this.runtime.registerVirtualModel({
+			provider: PROVIDER,
+			id: AUTO_MODEL,
+			name: "Otomatis (Pintar)",
+			thinkingLevels: ["off", "low", "medium", "high", "max"],
+			contextWindow: 1_000_000,
+			maxTokens: 32_768,
+			route: (r) => this.routeRequest(r),
+		});
+	}
+
+	catalog(): CatalogEntry[] {
+		const { models, health } = this.s.models.snapshot();
+		const a = this.s.account.snapshot();
+		return catalog(models, a.book, a.modelUp, health);
+	}
+
+	async open(chat: OpenChat): Promise<void> {
+		const pi = this.pi;
+		await this.close();
+		let sm: SessionManager;
+		if (chat.kind === "memory") sm = pi.SessionManager.inMemory(this.project);
+		else if (chat.kind === "file") sm = pi.SessionManager.open(chat.path, this.sessionDir, this.project);
+		else if (chat.kind === "last") sm = pi.SessionManager.continueRecent(this.project, this.sessionDir);
+		else sm = pi.SessionManager.create(this.project, this.sessionDir);
+		const settingsManager = pi.SettingsManager.inMemory({
+			retry: { enabled: false, provider: { maxRetries: 0 } },
+			cacheWarming: "off",
+			enableAnalytics: false,
+			defaultProjectTrust: "never",
+			steeringMode: "all",
+			images: { autoResize: true },
+		} as any);
+		settingsManager.setProjectTrusted(false);
+		// Batas ringkas dihitung dari model yang benar-benar menjawab, bukan dari pilihan "auto".
+		settingsManager.getCompactionSettings = () => this.compactionSettings();
+		const resourceLoader = new pi.DefaultResourceLoader({
+			cwd: this.project,
+			agentDir: this.s.paths.agent,
+			settingsManager,
+			noExtensions: true,
+			noPromptTemplates: true,
+			noThemes: true,
+			noSkills: true,
+			additionalSkillPaths: [join(this.s.paths.agent, "skills"), join(homedir(), ".agents", "skills"), ...(this.o.skillDirs ?? [])].filter((d) => existsSync(d)),
+			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true }),
+			appendSystemPrompt: [],
+			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.extension(api) } as any],
+		});
+		await resourceLoader.reload();
+		const wanted = sm.buildSessionContext();
+		const fromChat = wanted.messages.length > 0 ? wanted.model : null;
+		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
+		const customTools = agentTools(pi, {
+			project: this.project,
+			env: () => this.shellEnv(),
+			outputDir: () => outputDir(),
+			secret: (p) => this.isSecret(p),
+			steps: (steps) => {
+				this.host.event({ type: "steps", steps });
+			},
+			plan: (plan, signal) => this.presentPlan(plan, signal),
+		});
+		const { session } = await pi.createAgentSession({
+			cwd: this.project,
+			agentDir: this.s.paths.agent,
+			modelRuntime: this.runtime,
+			...(model && { model }),
+			...(!fromChat && { thinkingLevel: this.settings.thinking }),
+			tools: customTools.map((t) => t.name),
+			customTools,
+			resourceLoader,
+			sessionManager: sm,
+			settingsManager,
+		});
+		this._session = session;
+		session.subscribe((event) => this.onSession(event));
+		await session.bindExtensions({ mode: this.o.script ? "print" : "tui", onError: (e: any) => this.s.log("extension", e?.error ?? e) } as any);
+		this.router = START;
+		this.route = null;
+		this.compaction = new CompactionGuard();
+		this.budget.startSession(sessionCredits(sm.getBranch() as any[]));
+		this.host.event({ type: "steps", steps: this.lastSteps() });
+		this.host.event({ type: "opened" });
+	}
+
+	private async close(): Promise<void> {
+		if (!this._session) return;
+		await this._session.abort();
+		this._session.dispose();
+		this._session = null;
+	}
+
+	async dispose(): Promise<void> {
+		await this.close();
+		await this.ledger.save().catch(() => {});
+		this.checkpoints?.dispose();
+		await this.runtime?.dispose().catch(() => {});
+	}
+
+	/** Pekerjaan rumah sekali per pembukaan, di latar. */
+	housekeeping(): void {
+		pruneOutputs(outputDir());
+		void this.points().then((c) => c?.prune()).catch(() => {});
+	}
+
+	private lastSteps(): Step[] {
+		for (const e of [...(this.session.sessionManager.getBranch() as any[])].reverse()) {
+			if (e.type === "message" && e.message.role === "user") return [];
+			if (e.type === "message" && e.message.role === "toolResult" && e.message.toolName === "todo") return e.message.details?.steps ?? [];
+		}
+		return [];
+	}
+
+	// --- lingkungan perintah --------------------------------------------------------------------------------------------
+
+	/** Environment perintah pengguna: utuh seperti di shell-nya, tanpa kunci GripHub dan variabel pi. */
+	shellEnv(): NodeJS.ProcessEnv {
+		return Object.fromEntries(Object.entries({ ...process.env, ...this.s.hidden }).filter(([k]) => !/^(?:PI_|GRIPHUB_)/.test(k)));
+	}
+
+	private places() {
+		return { project: this.project, home: homedir(), dataDir: this.s.paths.dir };
+	}
+
+	private isSecret(path: string): boolean {
+		const target = realTarget(join(this.project, path)) ?? join(this.project, path);
+		return isSecretPath(target, this.places());
+	}
+
+	// --- mode dan aturan izin ------------------------------------------------------------------------------------------
+
+	get mode(): Mode {
+		return this._mode;
+	}
+
+	setMode(mode: Mode): void {
+		if (mode === this._mode) return;
+		if (mode === "plan") {
+			this.before = this._mode;
+			this.planNote = PLAN_NOTE;
+		} else if (this._mode === "plan") this.planNote = this.session.messages.length ? PLAN_OFF_NOTE : null;
+		this._mode = mode;
+		this.host.event({ type: "mode", mode });
+	}
+
+	savedRules(): PolicyRule[] {
+		return this.rules.filter((r) => !this.o.extraRules?.includes(r));
+	}
+
+	private async saveRules(add: PolicyRule[]): Promise<void> {
+		this.rules.push(...add);
+		await updateStore(permissionStore(this.saved), (all) => ({ ...all, [this.project]: [...(all[this.project] ?? []), ...add.map((r) => ({ ...r, createdAt: Date.now() }))] }));
+	}
+
+	async removeRule(rule: PolicyRule): Promise<void> {
+		const same = (a: PolicyRule, b: PolicyRule) => JSON.stringify([a.effect, a.argv, a.redirects, a.env, a.at]) === JSON.stringify([b.effect, b.argv, b.redirects, b.env, b.at]);
+		this.rules = this.rules.filter((r) => !same(r, rule));
+		await updateStore(permissionStore(this.saved), (all) => ({ ...all, [this.project]: (all[this.project] ?? []).filter((r) => !same(r, rule)) }));
+	}
+
+	/** Satu pertanyaan pada satu waktu, walaupun tool berjalan bersamaan. */
+	private ask<T>(run: () => Promise<T>): Promise<T> {
+		const next = this.asking.then(run, run);
+		this.asking = next.catch(() => {});
+		return next;
+	}
+
+	private extension(pi: ExtensionAPI): void {
+		pi.on("cache_warming_decision", () => ({ action: "stop" as const }));
+		pi.on("before_agent_start", () => {
+			const content = this.planNote;
+			if (!content) return undefined;
+			// Mode rencana diingatkan di setiap pesan; catatan "selesai" cukup sekali.
+			if (this._mode !== "plan") this.planNote = null;
+			return { message: { customType: "griphub.mode", content, display: false, details: undefined } };
+		});
+		pi.on("tool_call", async (event, ctx) => {
+			try {
+				return await this.gate(event.toolCallId, event.toolName, event.input as Record<string, unknown>, ctx.signal);
+			} catch (e) {
+				// Pemeriksa yang gagal tidak boleh berarti lolos.
+				this.s.log("gate", e);
+				return { block: true, reason: `GripHub Code: ${(e as Error).message}` };
+			}
+		});
+		pi.on("tool_result", (event) => this.afterTool(event));
+		pi.on("session_before_compact", async (event) => {
+			const model = this.limitsModel();
+			if (!model) return undefined;
+			const streamFn = ((m: any, c: any, opts: any) => this.runtime.streamSimple(m, c, opts)) as any;
+			const instructions = [COMPACT_NOTE, event.customInstructions].filter(Boolean).join("\n\n");
+			const result = await this.pi.compact(event.preparation, model, "griphub", undefined, instructions, event.signal, "low", streamFn, undefined, { enabled: false, maxRetries: 0, baseDelayMs: 0 } as any);
+			return { compaction: { ...result, summary: `${result.summary}\n\n${this.keepsake(event.branchEntries as any[], event.preparation.firstKeptEntryId)}` } };
+		});
+		pi.on("session_compact", () => this.compaction.succeeded());
+		pi.on("session_compact_failed", (event) => {
+			if (event.aborted) return;
+			this.compaction.failed(this.contextTokens());
+			if (this.compaction.stopped) this.host.event({ type: "notice", code: "compaction_stopped" });
+		});
+	}
+
+	/** Yang tidak boleh hilang oleh ringkasan: pesan asli pengguna, langkah kerja, dan berkas yang sudah diubah. */
+	private keepsake(entries: any[], firstKept: string): string {
+		const gone = entries.slice(0, Math.max(0, entries.findIndex((e) => e.id === firstKept)));
+		const messages: string[] = [];
+		const files = new Set<string>();
+		let steps: Step[] = [];
+		for (const e of entries) {
+			if (e.type !== "message") continue;
+			const m = e.message;
+			if (m.role === "user" && gone.includes(e)) messages.push(shorten(userText(m), 1_500));
+			if (m.role === "toolResult" && !m.isError && m.toolName === "todo") steps = m.details?.steps ?? steps;
+			if (m.role === "assistant") for (const c of m.content) if (c.type === "toolCall" && (c.name === "edit" || c.name === "write") && c.arguments?.path) files.add(String(c.arguments.path));
+		}
+		// Yang terbaru lebih penting bila semuanya tidak muat.
+		const kept: string[] = [];
+		let room = 12_000;
+		for (const m of messages.reverse()) {
+			if (m.length > room) break;
+			room -= m.length;
+			kept.unshift(m);
+		}
+		const mark = { todo: "[ ]", active: "[~]", done: "[x]" } as const;
+		return [
+			kept.length && `## User messages, word for word\n${kept.map((m) => `> ${m.replace(/\n/g, "\n> ")}`).join("\n\n")}`,
+			steps.length && `## Steps\n${steps.map((s) => `${mark[s.state]} ${s.text}`).join("\n")}`,
+			files.size && `## Files changed so far\n${[...files].slice(-60).map((f) => `- ${f}`).join("\n")}`,
+		]
+			.filter(Boolean)
+			.join("\n\n");
+	}
+
+	// --- penjaga izin ---------------------------------------------------------------------------------------------------
+
+	private async gate(id: string, tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined): Promise<{ block: true; reason: string; terminate?: boolean } | undefined> {
+		const run = this.run;
+		const count = this.guard.before(tool, input);
+		if (count === "end") {
+			if (run) run.stop = "limit";
+			this.stopped ??= "limit";
+			return { block: true, reason: "Tool-call limit reached; the run is ending.", terminate: true };
+		}
+		if (count === "limit") {
+			this.stopped ??= "limit";
+			return { block: true, reason: "The tool-call limit for this request is used up. Do not call more tools: tell the user what is done and what is left." };
+		}
+		if (count === "loop") {
+			const answer = await this.ask(() => this.host.loop(tool, input));
+			if (answer.action === "stop") {
+				if (run) run.stop = "loop";
+				this.stopped ??= "loop";
+				queueMicrotask(() => void this.session.abort());
+				return { block: true, reason: "Stopped: the same call was repeated without a new result.", terminate: true };
+			}
+			this.guard.forgive();
+			if (answer.action === "direct") return { block: true, reason: `The user stopped this repeated call and gives this direction: ${answer.note}` };
+		}
+		if (tool === "todo" || tool === "find") return undefined;
+		if (tool === "present_plan") return this._mode === "plan" ? undefined : { block: true, reason: "Plan mode is off. Continue with the work directly." };
+		const ctx = { project: this.project, home: homedir(), dataDir: this.s.paths.dir };
+		// Tool pencarian ghc melewati berkas rahasia sendiri, jadi yang dinilai hanya letaknya.
+		const verdict = checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, this._mode, this.rules);
+		let asked = false;
+		if (verdict.decision === "deny") {
+			this.denied.push(verdict);
+			this.host.event({ type: "decision", id, verdict, answer: "auto-denied" });
+			return { block: true, reason: this._mode === "plan" ? "Refused: plan mode only allows reading. Put this in the plan instead." : this.host.denyText(verdict) };
+		}
+		if (verdict.decision === "ask") {
+			this.host.event({ type: "decision", id, verdict, answer: "asked" });
+			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords() }, signal);
+			if (denied) return denied;
+			asked = true;
+		}
+		if (verdict.writes) {
+			const problem = await this.secure(tool, input);
+			if (problem && !asked && this._mode !== "bypass" && !this.o.script) {
+				const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(), noUndo: problem }, signal);
+				if (denied) return denied;
+			}
+			if (run) run.changed = true;
+		}
+		this.verdicts.set(id, { redact: verdict.redact && tool === "bash", writes: verdict.writes, outside: tool === "bash" ? outsideSource(String(input.command ?? ""), ctx) : null });
+		return undefined;
+	}
+
+	private async askPermission(id: string, r: PermissionRequest, signal: AbortSignal | undefined): Promise<{ block: true; reason: string; terminate?: boolean } | null> {
+		const answer = await this.ask(async (): Promise<PermissionAnswer> => {
+			if (signal?.aborted) return { choice: "stop" };
+			// Selama menunggu giliran, pertanyaan sebelumnya mungkin sudah dijawab "Selalu" untuk perintah yang sama.
+			const now = checkTool(r.tool, r.input, { project: this.project, home: homedir(), dataDir: this.s.paths.dir }, this._mode, this.rules);
+			if (now.decision === "allow" && !r.noUndo) return { choice: "once" };
+			return this.host.permission(r, signal);
+		});
+		if (answer.choice === "always") await this.saveRules(r.verdict.always);
+		if (answer.choice === "once" || answer.choice === "always") {
+			this.host.event({ type: "decision", id, verdict: r.verdict, answer: "allowed" });
+			return null;
+		}
+		this.denied.push(r.verdict);
+		this.host.event({ type: "decision", id, verdict: r.verdict, answer: "denied" });
+		if (answer.choice === "stop") {
+			if (this.run) this.run.stop = "user";
+			queueMicrotask(() => void this.session.abort());
+			return { block: true, reason: "The user stopped the work here.", terminate: true };
+		}
+		return { block: true, reason: answer.choice === "deny" && answer.note ? `The user denied this and gives this direction: ${answer.note}` : "The user denied this. Do not try another way to do the same thing; ask or continue with something else." };
+	}
+
+	/** Teks agent terakhir sebelum panggilan tool ini. */
+	private lastWords(): string {
+		const m: any = (this.session.agent.state as any).messages.findLast((x: any) => x.role === "assistant");
+		const text = plainText((m?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join(" ")).replace(/\s+/g, " ").trim();
+		return shorten(last(text.split(/(?<=[.!?:])\s+/).filter(Boolean)) ?? "", 200);
+	}
+
+	private afterTool(event: any): { content?: any; isError?: boolean } | undefined {
+		const v = this.verdicts.get(event.toolCallId);
+		this.verdicts.delete(event.toolCallId);
+		let changed = false;
+		let content = event.content.map((c: any) => {
+			if (c.type !== "text") return c;
+			let text = plainText(c.text);
+			if (v?.redact) text = this.withoutSecretLines(text);
+			if (v?.outside && !event.isError) text = untrusted(v.outside, text);
+			if (text === c.text) return c;
+			changed = true;
+			return { ...c, text };
+		});
+		// Panggilan yang ditolak penjaga tidak punya catatan di sini dan tidak dihitung sebagai hasil.
+		if (v) {
+			const wrote = !event.isError && (event.toolName === "edit" || event.toolName === "write" || (event.toolName === "bash" && v.writes && !/^(?:npm|pnpm|yarn|bun|npx|make|cargo|go|pytest|python3?|node|flutter|dart)\b/.test(String(event.input.command ?? ""))));
+			const times = this.guard.after(event.toolName, event.input, content, wrote);
+			if (times === 3) {
+				content = [...content, { type: "text", text: "[This exact call has now given the same result 3 times. Do not repeat it: change the approach, or tell the user what blocks you.]" }];
+				changed = true;
+			}
+		}
+		return changed ? { content } : undefined;
+	}
+
+	private withoutSecretLines(text: string): string {
+		let hidden = 0;
+		const out = text.split("\n").filter((line) => {
+			const m = /^(?:Binary file )?(?:\.\/)?([^\s:]+?)(?::|-\d+-|-| matches)/.exec(line);
+			const secret = m ? this.isSecret(m[1]!) : false;
+			if (secret) hidden++;
+			return !secret;
+		});
+		return hidden ? `${out.join("\n")}\n[${hidden} lines from secret files were left out]` : text;
+	}
+
+	// --- titik simpan --------------------------------------------------------------------------------------------------
+
+	private async points(): Promise<CheckpointsType> {
+		return (this.checkpoints ??= new Checkpoints(this.s.paths.checkpoints, this.project, (await this.risk) === null));
+	}
+
+	private securing: Promise<string | null> | null = null;
+
+	/** Titik simpan sebelum perubahan pertama di prompt ini. Mengembalikan sebabnya bila tidak bisa dibuat. */
+	private async secure(tool: string, input: Record<string, unknown>): Promise<string | null> {
+		const run = this.run;
+		if (!run) return null;
+		const cp = await this.points();
+		if (!run.record) {
+			this.securing ??= (async () => {
+				try {
+					const before = await cp.take();
+					run.record = { label: run.label, before, after: null };
+					run.turnId = `${run.at}`;
+					this.session.sessionManager.appendCustomEntry(ENTRY.turn, { v: 1, id: run.turnId, label: run.label, before });
+					return null;
+				} catch (e) {
+					this.s.log("checkpoint", e);
+					return (e as Error).message;
+				} finally {
+					this.securing = null;
+				}
+			})();
+			const problem = await this.securing;
+			if (problem) {
+				if (!this.warned.has("checkpoint")) this.host.event({ type: "notice", code: "no_checkpoint", why: problem });
+				const first = !this.warned.has("checkpoint");
+				this.warned.add("checkpoint");
+				return first ? problem : null;
+			}
+		}
+		if (run.record && (tool === "edit" || tool === "write") && typeof input.path === "string") {
+			const n = Object.keys(run.record.before.files).length;
+			await cp.keep(run.record.before, expandHome(input.path));
+			if (Object.keys(run.record.before.files).length !== n) this.session.sessionManager.appendCustomEntry(ENTRY.turn, { v: 1, id: run.turnId, label: run.label, before: run.record.before });
+		}
+		// Folder terlalu besar: perintah shell bisa mengubah berkas yang tidak tersimpan.
+		if (!cp.isFull && tool === "bash" && !this.warned.has("huge")) {
+			this.warned.add("huge");
+			return "huge";
+		}
+		return null;
+	}
+
+	/** Giliran yang mengubah berkas di chat ini dan belum diurungkan, terlama lebih dulu. */
+	turns(): TurnRecord[] {
+		const out = new Map<string, TurnRecord>();
+		let user = "";
+		for (const e of this.session.sessionManager.getBranch() as any[]) {
+			if (e.type === "message" && e.message.role === "user") user = e.id;
+			if (e.type !== "custom") continue;
+			if (e.customType === ENTRY.turn) out.set(e.data.id, { id: e.data.id, user: out.get(e.data.id)?.user ?? user, turn: { label: e.data.label, before: e.data.before, after: null } });
+			else if (e.customType === ENTRY.turnEnd && out.has(e.data.id)) out.get(e.data.id)!.turn.after = e.data.after;
+			else if (e.customType === ENTRY.undo) for (const id of e.data.turns) out.delete(id);
+		}
+		return [...out.values()];
+	}
+
+	/** Pesan pengguna di chat ini, terlama lebih dulu, beserta giliran yang mengubah berkas. */
+	prompts(): { entry: string; text: string; at: number; turn: TurnRecord | null }[] {
+		const turns = this.turns();
+		return (this.session.sessionManager.getBranch() as any[])
+			.filter((e) => e.type === "message" && e.message.role === "user")
+			.map((e) => ({ entry: e.id, text: userText(e.message), at: Date.parse(e.timestamp), turn: turns.find((t) => t.user === e.id) ?? null }));
+	}
+
+	private affected(entry: string): TurnRecord[] {
+		const order = this.prompts().map((p) => p.entry);
+		const from = order.indexOf(entry);
+		return this.turns().filter((t) => order.indexOf(t.user) >= from);
+	}
+
+	async undoPlan(entry: string): Promise<UndoPlan> {
+		return (await this.points()).plan(this.affected(entry).map((t) => t.turn));
+	}
+
+	/** Mengembalikan teks pesan bila chat-nya ikut mundur, untuk ditaruh lagi di kolom tulis. */
+	async undo(entry: string, what: "both" | "files" | "chat", plan: UndoPlan | null): Promise<string | null> {
+		if (what !== "chat" && plan) {
+			const turns = this.affected(entry).map((t) => t.id);
+			const saved = await (await this.points()).apply(plan);
+			this.session.sessionManager.appendCustomEntry(ENTRY.undo, { v: 1, turns, saved });
+		}
+		if (what === "files") {
+			// Agent masih mengingat isi berkas yang lama; tanpa catatan ini ia bekerja di atas isi yang sudah tidak ada.
+			await this.session.sendCustomMessage({ customType: "griphub.undo", content: `The user undid file changes. These files are back to an earlier state; read them again before using them: ${plan?.items.map((i) => i.path).slice(0, 50).join(", ")}`, display: false, details: undefined });
+			return null;
+		}
+		const text = this.prompts().find((p) => p.entry === entry)?.text ?? null;
+		await this.session.navigateTree(entry, { summarize: false });
+		this.host.event({ type: "steps", steps: [] });
+		this.host.event({ type: "opened" });
+		return text;
+	}
+
+	// --- model, Router Pintar, dan cadangan ---------------------------------------------------------------------------
+
+	get isAuto(): boolean {
+		return this.session.model?.id === AUTO_MODEL;
+	}
+
+	/** Model yang benar-benar menjawab terakhir kali, atau yang dipilih. */
+	currentModel(): string {
+		return this.isAuto ? (this.route?.model ?? AUTO_MODEL) : (this.session.model?.id ?? AUTO_MODEL);
+	}
+
+	private limitsModel(): Model<Api> | undefined {
+		const id = this.isAuto ? (this.route?.model ?? this.session.routedModel?.model.id) : this.session.model?.id;
+		return id ? this.runtime.getPhysicalModel(PROVIDER, id) : undefined;
+	}
+
+	async setModel(id: string): Promise<void> {
+		const m = this.runtime.getModel(PROVIDER, id);
+		if (!m) throw new Error(`unknown model ${id}`);
+		await this.session.setModel(m, { persist: false });
+		this.route = null;
+	}
+
+	setThinking(level: Thinking): void {
+		this.session.setThinkingLevel(level, { persist: false });
+	}
+
+	contextTokens(): number {
+		return this._session?.getContextUsage()?.tokens ?? 0;
+	}
+
+	/** Bagian jendela model yang terpakai, dalam persen; null sebelum ada jawaban. */
+	contextPercent(): number | null {
+		const m = this.limitsModel();
+		const tokens = this.contextTokens();
+		return m && tokens ? Math.min(100, Math.round((tokens / m.contextWindow) * 100)) : null;
+	}
+
+	private need(tokens: number, vision: boolean) {
+		return { tokens, vision, blocked: new Set(this.settings.blockedModels), failed: this.run?.failed ?? new Set<string>() };
+	}
+
+	private routeRequest(r: any): { model: Model<Api>; thinkingLevel: any } {
+		const physical = (id: string) => this.runtime.getPhysicalModel(PROVIDER, id);
+		const keep = this.route && !this.run?.failed.has(this.route.model) ? physical(this.route.model) : undefined;
+		// Di tengah giliran modelnya tetap: berganti model membuang alasan yang sudah dipikirkan.
+		if (keep && r.reason !== "user") return { model: keep, thinkingLevel: r.thinkingLevel };
+		const messages: any[] = r.messages;
+		const text = userText(messages.findLast((m) => m.role === "user") ?? { content: "" });
+		const vision = messages.some((m) => Array.isArray(m.content) && m.content.some((c: any) => c.type === "image"));
+		const tokens = Math.max(this.contextTokens(), tokensOf(messages.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : JSON.stringify(m.content.filter((c: any) => c.type !== "image")).length), 0)));
+		if (r.reason === "user") this.router = nextState(this.router, text);
+		const signals = { text, images: vision ? 1 : 0, contextTokens: tokens };
+		const c = classify(signals);
+		let level = isLight(signals) ? 0 : c.level;
+		const reasons = level === 0 ? [] : c.reasons;
+		if (this.router.floor > level) {
+			level = this.router.floor;
+			reasons.push("raised");
+		}
+		if (level > this.settings.smartMax) {
+			level = this.settings.smartMax;
+			reasons.push("capped");
+		}
+		const book = this.s.account.snapshot().book;
+		const found = select(this.catalog(), this.need(tokens + 6_000, vision), level, book, this.ledger);
+		if (!found.ok) throw new Error(this.host.noModelText(found.rejected));
+		const { model, estimate, band } = found.choice;
+		this.route = { model: model.id, level };
+		this.router = { ...this.router, last: { model: model.id, band, text } };
+		this.host.event({ type: "route", model: model.id, level, reasons: [...reasons, ...found.choice.reasons], estimate });
+		return { model: physical(model.id)!, thinkingLevel: r.thinkingLevel };
+	}
+
+	private fallback(failed: Model<Api>, error: RouterError, sent: number, vision: boolean): Model<Api> | null {
+		const run = this.run;
+		// Ringkasan di luar giliran juga boleh pindah, sekali.
+		const switched = run?.switched ?? new Map<string, string>();
+		run?.failed.add(failed.id);
+		if (switched.size) return null;
+		const models = this.catalog();
+		const entry = models.find((m) => m.id === failed.id);
+		const level = entry ? bandOf(entry, priceBands(models)) : 1;
+		const need = { ...this.need(sent, vision), failed: new Set([...(run?.failed ?? []), failed.id]) };
+		const found = select(models, need, level, this.s.account.snapshot().book, this.ledger);
+		if (!found.ok) return null;
+		switched.set(failed.id, found.choice.model.id);
+		if (this.isAuto && this.route) this.route = { ...this.route, model: found.choice.model.id };
+		void this.s.models.refreshHealth(0).catch(() => {});
+		this.s.log("fallback", `${failed.id} → ${found.choice.model.id}: ${error.kind}`);
+		return this.runtime.getPhysicalModel(PROVIDER, found.choice.model.id) ?? null;
+	}
+
+	/** Model yang lebih murah per giliran daripada yang sekarang, untuk kartu batas dan saldo. */
+	cheaper(): string | null {
+		const now = this.limitsModel()?.id;
+		const book = this.s.account.snapshot().book;
+		const tokens = Math.max(20_000, this.contextTokens());
+		const found = select(this.catalog(), { ...this.need(tokens, false), failed: new Set(now ? [now] : []) }, 0, book, this.ledger);
+		if (!found.ok) return null;
+		const one = (id: string) => this.ledger.credits(book, id, tokens) ?? Number.POSITIVE_INFINITY;
+		return !now || one(found.choice.model.id) < one(now) * 0.9 ? found.choice.model.id : null;
+	}
+
+	// --- biaya dan batas -----------------------------------------------------------------------------------------------
+
+	private async admit(model: Model<Api>, sent: number, signal: AbortSignal | undefined): Promise<Model<Api>> {
+		const run = this.run;
+		if (run) {
+			const other = run.switched.get(model.id);
+			if (other) model = this.runtime.getPhysicalModel(PROVIDER, other) ?? model;
+			if (this.o.maxTurns && run.turns >= this.o.maxTurns) {
+				this.stopped = "turns";
+				throw new Halt({ kind: "aborted", recovery: "stop", code: "max_turns", message: "max turns" });
+			}
+		}
+		for (;;) {
+			const next = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
+			const check = this.budget.check(next);
+			if (check.state === "ok") break;
+			const cheaper = this.cheaper();
+			const answer = await this.ask(() => this.host.budget(check, cheaper));
+			if (signal?.aborted) throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
+			if (answer.action === "raise") this.budget.setLimit(check.scope, answer.to);
+			else if (answer.action === "cheaper" && cheaper) {
+				this.budget.accept(check.scope);
+				await this.setModel(cheaper);
+				model = this.runtime.getPhysicalModel(PROVIDER, cheaper) ?? model;
+				if (this.budget.check(this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0).state !== "stop") break;
+			} else if (answer.action === "continue" && check.state !== "stop") {
+				this.budget.accept(check.scope);
+				break;
+			} else {
+				this.stopped = "budget";
+				throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: `limit_${check.scope}`, message: this.host.limitText(check) });
+			}
+		}
+		if (run) run.turns++;
+		return model;
+	}
+
+	private spent(s: Spent): void {
+		const p: Pending = { ...s, turnAt: this.run?.at ?? 0 };
+		this.pending.push(p);
+		if (this.run) {
+			this.run.requests.push(p);
+			if (!this.run.models.includes(s.model)) this.run.models.push(s.model);
+		}
+		if (s.usage) {
+			const billed = s.usage.input + s.usage.cacheRead + s.usage.cacheWrite;
+			this.ledger.observe(s.model, s.sent, billed, s.usage.output);
+			this.budget.spend(s.estimate?.credits ?? 0);
+			if (overcounted(s.sent, billed) && !this.warned.has(`over:${s.model}`)) {
+				this.warned.add(`over:${s.model}`);
+				this.host.event({ type: "notice", code: "overcounted", model: s.model, sent: s.sent, billed });
+			}
+		}
+		this.host.event({ type: "cost" });
+	}
+
+	/** Mencocokkan permintaan dengan log router. Perkiraan di riwayat tetap ada; angka nyata menjadi catatan terpisah. */
+	private async settle(session: AgentSession): Promise<void> {
+		const actual = new Map<Pending, number>();
+		for (const wait of this.o.settleDelays ?? [0, 700, 2_000, 5_000]) {
+			if (!this.pending.length) break;
+			if (wait) await new Promise((r) => setTimeout(r, wait));
+			try {
+				await this.s.account.refreshRequests();
+			} catch {
+				break;
+			}
+			const rows = this.s.account.snapshot().requests;
+			for (const p of [...this.pending]) {
+				const row = p.usage ? matchRow({ model: p.model, usage: p.usage, at: p.at }, rows, this.usedRows) : loneRow(p, rows, this.usedRows);
+				if (!row) continue;
+				this.usedRows.add(row.id);
+				this.pending.splice(this.pending.indexOf(p), 1);
+				if (p.usage) this.budget.correct(p.estimate?.credits ?? 0, row.credits!);
+				else this.budget.spend(row.credits!);
+				actual.set(p, row.credits!);
+				(p as any).credits = row.credits!;
+				if (session === this._session) session.sessionManager.appendCustomEntry(ENTRY.cost, { v: 1, ...(p.message !== undefined && { message: p.message }), model: p.model, request: row.id, estimate: p.estimate?.credits ?? null, credits: row.credits! } satisfies CostEntry);
+			}
+		}
+		// Permintaan yang dihentikan dan tidak pernah muncul di log memang tidak ditagih.
+		for (const p of [...this.pending]) if (!p.usage && Date.now() - p.at > 5_000) this.pending.splice(this.pending.indexOf(p), 1);
+	}
+
+	private summary(run: NonNullable<Engine["run"]>, aborted: boolean): TurnSummary {
+		const done = run.requests.filter((r) => r.usage);
+		const priced = (r: any): number | null => r.credits ?? r.estimate?.credits ?? null;
+		const answered = done.length > 0;
+		return {
+			ms: Date.now() - run.at,
+			models: run.models,
+			auto: this.isAuto,
+			requests: done.length,
+			floored: done.filter((r) => r.estimate?.floored).length,
+			tokens: done.reduce((n, r) => n + r.usage!.input + r.usage!.output + r.usage!.cacheRead + r.usage!.cacheWrite, 0),
+			credits: run.requests.reduce((n, r) => n + (priced(r) ?? 0), 0),
+			settled: done.length > 0 && done.every((r) => (r as any).credits !== undefined),
+			unpriced: done.filter((r) => priced(r) === null).length,
+			aborted,
+			...(run.error && !aborted && { error: run.error }),
+			unsent: !answered && !aborted && run.error !== null,
+			changed: run.changed,
+		};
+	}
+
+	/** Setelan ringkas untuk pi, dari model yang menjawab. */
+	private compactionSettings(): { enabled: boolean; reserveTokens: number; keepRecentTokens: number } {
+		const m = this._session ? this.limitsModel() : undefined;
+		if (!m) return { enabled: true, reserveTokens: 16_384, keepRecentTokens: 20_000 };
+		const base = compactAt(this.settings.compaction, m.contextWindow, breakEvenTokens(this.s.account.snapshot().book, m.id));
+		const at = this.compaction.threshold(base, m.contextWindow);
+		return { enabled: true, reserveTokens: Number.isFinite(at) ? Math.max(0, m.contextWindow - at) : 0, keepRecentTokens: Math.min(20_000, Math.floor(m.contextWindow / 5)) };
+	}
+
+	// --- menjalankan ---------------------------------------------------------------------------------------------------
+
+	get busy(): boolean {
+		return this.run !== null || this.session.isStreaming || this.session.isCompacting;
+	}
+
+	/** Mengirim pesan. Selama agent bekerja, `steer` mengarahkan sekarang dan `queue` menunggu giliran berikutnya. */
+	async send(text: string, images: { type: "image"; data: string; mimeType: string }[] = [], how: "steer" | "queue" = "steer", label = text): Promise<void> {
+		if (this.run) {
+			this.guard.forgive();
+			await this.session.prompt(text, { images, streamingBehavior: how === "queue" ? "followUp" : "steer", expandPromptTemplates: true });
+			return;
+		}
+		this.guard = new RunGuard(this.o.maxToolCalls);
+		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images: images.length };
+		const run = this.run;
+		const session = this.session;
+		try {
+			if (this.budget.limit("daily") > 0) await Promise.race([this.refreshToday(), new Promise((r) => setTimeout(r, 3_000))]);
+			void this.s.models.refreshHealth().catch(() => {});
+			await session.prompt(text, { images, expandPromptTemplates: true });
+		} catch (e) {
+			this.s.log("prompt", e);
+			run.error ??= { kind: "bad_request", recovery: "stop", message: String((e as Error).message), text: String((e as Error).message) };
+		}
+		await this.finish(run, session);
+	}
+
+	async refreshToday(maxAgeMs = 60_000): Promise<void> {
+		const pending = this.pending.reduce((n, p) => n + (p.estimate?.credits ?? 0), 0);
+		const t = await this.s.account.refreshToday(maxAgeMs).catch(() => null);
+		if (t) this.budget.setToday(t.credits, pending);
+	}
+
+	private async finish(run: NonNullable<Engine["run"]>, session: AgentSession): Promise<void> {
+		const final: any = session.messages.findLast((m: any) => m.role === "assistant");
+		const aborted = run.stop !== null || (final?.stopReason === "aborted" && final.timestamp >= run.at);
+		const failed = !aborted && (run.error !== null || (final?.stopReason === "error" && final.timestamp >= run.at));
+		if (failed && !run.error) run.error = { kind: "server", recovery: "stop", message: String(final?.errorMessage ?? ""), text: String(final?.errorMessage ?? "") };
+		if (!failed) run.error = null;
+		if (this.router.last) this.router = { ...this.router, last: { ...this.router.last, failed: failed || final?.stopReason === "length" } };
+		for (const m of run.models) this.ledger.turn(m, run.requests.filter((r) => r.model === m).length);
+		if (run.record) {
+			try {
+				run.record.after = await (await this.points()).take();
+				if (session === this._session) session.sessionManager.appendCustomEntry(ENTRY.turnEnd, { v: 1, id: run.turnId, after: run.record.after });
+			} catch (e) {
+				this.s.log("checkpoint", e);
+			}
+		}
+		const summary = this.summary(run, aborted);
+		if (summary.unsent) {
+			// Pesan yang tidak pernah terjawab dikeluarkan dari chat, supaya tidak ganda saat dikirim ulang.
+			const user = (session.sessionManager.getBranch() as any[]).findLast((e) => e.type === "message" && e.message.role === "user");
+			if (user) await session.navigateTree(user.id, { summarize: false }).catch(() => {});
+		}
+		this.run = null;
+		this.host.event({ type: "turn", at: run.at, summary });
+		await this.ledger.save().catch(() => {});
+		if (run.requests.length) await this.settle(session).catch((e) => this.s.log("settle", e));
+		this.host.event({ type: "settled", at: run.at, summary: { ...this.summary(run, aborted), ms: summary.ms, unsent: summary.unsent } });
+	}
+
+	async abort(): Promise<void> {
+		if (this.run) this.run.stop ??= "user";
+		await this.session.abort();
+	}
+
+	private async presentPlan(plan: string, signal: AbortSignal | undefined): Promise<string> {
+		const a = await this.ask(() => this.host.plan(plan, signal));
+		if (a.action === "run") {
+			this.leavePlan();
+			this.planNote = null;
+			return "The user approved the plan. Plan mode is off: carry it out now, step by step, and keep the todo list current.";
+		}
+		if (a.action === "change") return `The user wants changes to the plan: ${a.note}\nRevise it and call present_plan again.`;
+		this.leavePlan();
+		return "The user closed the plan without running it. Do not change anything now. Reply with one short sentence and wait.";
+	}
+
+	leavePlan(): void {
+		if (this._mode === "plan") this.setMode(this.before === "plan" ? "ask_risky" : this.before);
+	}
+
+	async compact(): Promise<void> {
+		await this.session.compact();
+	}
+
+	private onSession(event: AgentSessionEvent): void {
+		this.host.event({ type: "session", event });
+	}
+}
+
+// --- pembantu ---------------------------------------------------------------------------------------------------------
+
+/** Folder hasil penuh, milik pengguna ini saja. Di luar folder data ghc, karena yang di sana dianggap rahasia. */
+export function outputDir(): string {
+	const dir = join(tmpdir(), `griphub-code-${process.getuid?.() ?? userInfo().username}`);
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
+	const st = statSync(dir);
+	// Folder dengan nama yang sama milik orang lain tidak dipakai.
+	if (process.getuid && (st.uid !== process.getuid() || (st.mode & 0o077) !== 0)) throw new Error(`${dir} is not private`);
+	return dir;
+}
+
+const expandHome = (p: string) => (p === "~" || p.startsWith("~/") ? homedir() + p.slice(1) : p);
+export const shorten = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+
+const ATTACHED = /\n*<attached-file [^>]*>[\s\S]*?<\/attached-file>/g;
+
+/** Pesan pengguna seperti diketik, tanpa isi berkas yang dilampirkan ghc. */
+export function userText(m: { content: unknown }): string {
+	const c = m.content;
+	const text = typeof c === "string" ? c : Array.isArray(c) ? c.filter((x: any) => x.type === "text").map((x: any) => x.text).join("\n") : "";
+	return text.replace(ATTACHED, "").trim();
+}
+
+/** Perintah yang mengambil isi dari luar perangkat ini. */
+function outsideSource(command: string, ctx: { project: string; home: string; dataDir: string }): string | null {
+	try {
+		for (const u of analyze(command, ctx).units) {
+			const f = u.findings.find((x) => x.reason === "network");
+			if (f) return f.detail ?? u.argv?.[0] ?? "network";
+			if (u.argv?.[0] === "gh") return "github";
+		}
+	} catch {}
+	return null;
+}
+
+/** Baris log untuk permintaan yang dihentikan: modelnya sama, waktunya di dalam permintaan itu, dan hanya ada satu. */
+function loneRow(p: Spent, rows: RequestRow[], used: ReadonlySet<number>): RequestRow | undefined {
+	const hits = rows.filter((r) => r.model === p.model && r.credits !== null && r.credits > 0 && !used.has(r.id) && r.at >= p.started - 5_000 && r.at <= p.at + 30_000);
+	return hits.length === 1 ? hits[0] : undefined;
+}
+
+/** Biaya yang tercatat di satu chat: angka log bila ada, selain itu perkiraannya. */
+export function sessionCredits(branch: any[]): number {
+	const real = new Map<number, number>();
+	let total = 0;
+	for (const e of branch) {
+		if (e.type !== "custom" || e.customType !== ENTRY.cost) continue;
+		if (e.data.message !== undefined) real.set(e.data.message, e.data.credits);
+		else total += e.data.credits;
+	}
+	for (const e of branch) {
+		if (e.type === "message" && e.message.role === "assistant" && e.message.provider === PROVIDER) total += real.get(e.message.timestamp) ?? e.message.usage?.cost?.total ?? 0;
+	}
+	return total;
+}
+
+export const relativeTo = (project: string, path: string) => {
+	const r = relative(project, path);
+	return r && !r.startsWith("..") ? r : path;
+};

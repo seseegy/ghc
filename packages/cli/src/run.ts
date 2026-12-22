@@ -1,76 +1,221 @@
-/**
- * `griphub -p`: percobaan sekali jalan di atas pi, untuk membuktikan kunci di memori dan biaya di riwayat (rancangan 3.3).
- * Mode skripnya yang lengkap (bagian 9) menyusul di Tahap 1.
- */
+/** `griphub -p`: sekali jalan tanpa layar (rancangan 9). Tidak pernah bertanya dan tidak pernah menunggu masukan. */
 
 import { realpathSync } from "node:fs";
-import { AccountService, dataPaths, findKey, formatCredits, ModelService, redactKeys, RouterClient, RouterFailure } from "@griphub-code/core";
-import { emptyReport } from "./agent/extension.ts";
-import { hideOtherServices, launch } from "./agent/launch.ts";
-import { PROVIDER } from "./agent/models.ts";
-import { reasons, savedRules } from "./policy-check.ts";
-import { type Lang, TEXT } from "./text.ts";
+import {
+	AUTO_MODEL, formatCredits, type Mode, parseRule, type PolicyRule, readProjectSettings, redactKeys, RouterFailure, type Settings, type Thinking, trustContent, trustState, type Verdict, withProject,
+} from "@griphub-code/core";
+import { attach } from "./attach.ts";
+import { type BudgetAnswer, Engine, type EngineEvent, type TurnSummary } from "./agent/engine.ts";
+import { loadPi } from "./agent/pi.ts";
+import { errorText, limitText, noModelText } from "./messages.ts";
+import { ruleText, visible } from "./policy-check.ts";
+import { reasons } from "./policy-check.ts";
+import type { Services } from "./services.ts";
+import { TEXT } from "./text.ts";
 
 export interface RunOptions {
-	prompt?: string;
-	model?: string;
-	json?: boolean;
-	noSession?: boolean;
-	/** Tampilan interaktif pi; hanya dipakai pengukur kecepatan buka. */
-	interactive?: boolean;
-	lang: Lang;
-	version: string;
-	piVersion: string;
+	prompt: string;
+	services: Services;
+	model?: string | undefined;
+	thinking?: Thinking | undefined;
+	json: boolean;
+	noSession: boolean;
+	trust: boolean;
+	allow: string[];
+	maxCredits?: number | undefined;
+	maxTurns?: number | undefined;
+	/** Lanjutkan chat terakhir. */
+	resume?: boolean;
+	/** Hanya untuk tes. */
+	settleDelays?: number[];
 }
 
+export type RunStatus = "completed" | "completed_with_denials" | "failed" | "misuse" | "invalid_key" | "credits_exhausted" | "limit_reached" | "untrusted_folder" | "interrupted";
+
+const EXIT: Record<Exclude<RunStatus, "interrupted">, number> = {
+	completed: 0,
+	failed: 1,
+	misuse: 2,
+	completed_with_denials: 3,
+	invalid_key: 4,
+	credits_exhausted: 5,
+	limit_reached: 6,
+	untrusted_folder: 7,
+};
+
+/** Kategori izin dalam kata yang pendek dan tetap, untuk dibaca skrip. */
+const denial = (v: Verdict) => [...new Set(v.concerns.flatMap((u) => u.findings.map((f) => f.category)))].join(",") || "write";
+
 export async function run(o: RunOptions): Promise<number> {
-	const t = TEXT[o.lang];
-	const paths = dataPaths();
-	// Paling awal, sebelum pi dimuat atau proses anak apa pun dimulai.
-	const found = findKey(paths.credentials);
-	const hidden = hideOtherServices();
-	const fail = (code: number, message: string) => {
-		console.error(message);
+	const { services: s } = o;
+	const t = TEXT[s.lang];
+	const say = (message: string) => void process.stderr.write(`${message}\n`);
+	const emit = (e: Record<string, unknown>) => {
+		if (o.json) process.stdout.write(`${JSON.stringify({ v: 1, ...e })}\n`);
+	};
+	let closed = false;
+	/** Satu-satunya jalan keluar: kode keluar selalu diturunkan dari peristiwa penutup. */
+	const close = (status: RunStatus, extra: Record<string, unknown> = {}, signal?: "SIGINT" | "SIGTERM"): number => {
+		const code = status === "interrupted" ? (signal === "SIGTERM" ? 143 : 130) : EXIT[status];
+		if (!closed) emit({ type: "turn.completed", status, exit_code: code, ...extra });
+		closed = true;
 		return code;
 	};
-	if (!o.interactive && !o.prompt?.trim()) return fail(2, t.noPrompt);
-	if (!o.interactive && !o.model) return fail(2, t.noModel);
-	if (!found) return fail(4, t.noKey);
-	const { key } = found;
-	const client = new RouterClient({ key: () => key });
-	const account = new AccountService(client, paths.account);
-	const models = new ModelService(client, paths.models);
+	const misuse = (message: string) => {
+		say(message);
+		return close("misuse", { error: message });
+	};
+
+	if (!o.prompt.trim()) return misuse(t.noPrompt);
+	const project = realpathSync(process.cwd());
+	const rules: PolicyRule[] = [];
+	for (const text of o.allow) {
+		const r = parseRule(text, project);
+		if (typeof r === "string") return misuse(t.badAllow(visible(text), r));
+		rules.push(r);
+	}
+	if (o.maxCredits !== undefined && !(o.maxCredits > 0)) return misuse(t.badNumber("--max-credits"));
+	if (o.maxTurns !== undefined && !(Number.isInteger(o.maxTurns) && o.maxTurns > 0)) return misuse(t.badNumber("--max-turns"));
+
+	const content = trustContent(project);
+	const trust = trustState(s.paths.trust, project, content);
+	const trusted = o.trust || trust === "trusted" || trust === "none";
+	if (!trusted && trust !== "declined") {
+		say(t.untrusted(content!.items.filter((i) => i.kind !== "unused").map((i) => i.path)));
+		return close("untrusted_folder", { files: content!.items.map((i) => i.path) });
+	}
+	const info = s.keyInfo();
+	if (!info || info === "locked") {
+		say(info === "locked" ? t.keyLocked : t.noKey);
+		return close("invalid_key", { error: info === "locked" ? "keychain_locked" : "no_key" });
+	}
 	try {
 		// Bersamaan, dan dari simpanan bila masih segar: pembukaan tidak menunggu jaringan dua kali.
-		await Promise.all([models.refresh(), account.refresh(5 * 60_000)]);
+		await Promise.all([s.models.refresh(), s.account.refresh(5 * 60_000)]);
 	} catch (e) {
-		if (e instanceof RouterFailure && e.info.kind === "invalid_key") return fail(4, t.routerFailed(redactKeys(e.message)));
-		if (!models.snapshot().models.length) return fail(1, t.routerFailed(redactKeys((e as Error).message)));
+		const failure = e instanceof RouterFailure ? e.info : null;
+		if (failure?.kind === "invalid_key") {
+			say(errorText(failure, "", s.lang));
+			return close("invalid_key", { error: "invalid_key" });
+		}
+		if (!s.models.snapshot().models.length) {
+			const message = failure ? errorText(failure, "", s.lang) : t.routerFailed(redactKeys((e as Error).message));
+			say(message);
+			return close("failed", { error: failure?.kind ?? "network" });
+		}
 	}
-	const list = models.snapshot().models;
-	if (o.model && !list.some((m) => m.id === o.model && m.endpoint !== "images")) return fail(2, t.unknownModel(o.model));
 
-	const project = realpathSync(process.cwd());
-	const report = emptyReport();
-	const args = ["--offline", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-mcp", "--no-approve"];
-	if (o.model) args.push("--provider", PROVIDER, "--model", o.model);
-	if (o.noSession) args.push("--no-session");
-	if (o.json) args.push("--mode", "json");
-	// Setelah `--`, tanda hubung di awal pesan bukan opsi. `@` di awal masih berarti berkas bagi pi, jadi diberi spasi.
-	if (!o.interactive) args.push("-p", "--", o.prompt!.replace(/^@/, " @"));
-	process.exitCode = 0;
-	await launch({
-		args,
-		paths,
-		version: o.version,
-		piVersion: o.piVersion,
-		options: { key, models: list, account, mode: "script", rules: savedRules(project), project, dataDir: paths.dir, hidden, report, explain: (v) => t.blocked(reasons(v.concerns, o.lang)) },
+	const fromProject = trusted ? readProjectSettings(project) : null;
+	const base = withProject(s.settings, fromProject?.settings);
+	const settings: Settings = { ...base, ...(o.model && { model: o.model }), ...(o.thinking && { thinking: o.thinking }), ...(o.maxCredits !== undefined && { sessionLimit: o.maxCredits }) };
+	if (settings.model !== AUTO_MODEL && !s.models.snapshot().models.some((m) => m.id === settings.model && m.endpoint !== "images")) return misuse(t.unknownModel(visible(settings.model)));
+
+	const pi = await loadPi(s.paths.agent);
+	const mode: Mode = "script";
+	const box: { summary: TurnSummary | null; settled: TurnSummary | null } = { summary: null, settled: null };
+	const calls = new Map<string, { tool: string; shown: Record<string, unknown> }>();
+	const deniedBy = new Map<string, Verdict>();
+	const onEvent = (e: EngineEvent) => {
+		if (e.type === "turn") box.summary = e.summary;
+		else if (e.type === "settled") box.settled = e.summary;
+		else if (e.type === "decision" && e.answer === "auto-denied") deniedBy.set(e.id, e.verdict);
+		else if (e.type === "route") emit({ type: "model.selected", model: e.model, class: ["light", "medium", "heavy"][e.level], reasons: e.reasons });
+		else if (e.type === "gateway" && e.event.type !== "resumed") {
+			const g = e.event;
+			say(g.type === "switch" ? t.switched(g.from, g.to) : t.retrying(Math.max(1, Math.round((g.until - Date.now()) / 1000)), g.attempt, g.of));
+			emit(g.type === "switch" ? { type: "model.switched", from: g.from, to: g.to, reason: g.error.kind } : { type: "request.retrying", reason: g.error.kind, attempt: g.attempt });
+		} else if (e.type === "session") {
+			const ev = e.event;
+			if (ev.type === "tool_execution_start") {
+				const a: any = ev.args ?? {};
+				const tool = ev.toolName === "bash" ? "shell" : ev.toolName;
+				calls.set(ev.toolCallId, { tool, shown: tool === "shell" ? { command: a.command } : { ...(a.path && { path: a.path }), ...(a.pattern && { pattern: a.pattern }) } });
+			} else if (ev.type === "tool_execution_end") {
+				const c = calls.get(ev.toolCallId);
+				const v = deniedBy.get(ev.toolCallId);
+				const status = v ? "denied" : ev.isError ? "failed" : "completed";
+				if (c && !["todo", "present_plan"].includes(c.tool)) {
+					emit({ type: "tool.completed", ...c, status, ...(v && { reason: denial(v) }) });
+					if (!o.json) say(`${status === "completed" ? t.sym.ok : status === "denied" ? "?" : t.sym.fail} ${c.tool} ${visible(String(c.shown.command ?? c.shown.path ?? c.shown.pattern ?? "")).slice(0, 200)}${v ? ` (${t.deniedShort}: ${reasons(v.concerns, s.lang)})` : ""}`);
+				}
+			} else if (ev.type === "message_end" && (ev.message as any).role === "assistant") {
+				const text = (ev.message as any).content.filter((x: any) => x.type === "text").map((x: any) => x.text).join("\n");
+				if (text.trim()) emit({ type: "message.completed", text });
+			}
+		}
+	};
+	const engine = new Engine({
+		project,
+		services: s,
+		settings,
+		mode,
+		script: true,
+		extraRules: rules,
+		skillDirs: trusted ? (content?.skillDirs ?? []) : [],
+		...(o.maxTurns !== undefined && { maxTurns: o.maxTurns }),
+		...(o.settleDelays && { settleDelays: o.settleDelays }),
+		...(process.env.GRIPHUB_TEST_PACE && { pace: Number(process.env.GRIPHUB_TEST_PACE) }),
+		host: {
+			permission: async () => ({ choice: "deny" }),
+			// Peringatan 90% tidak punya siapa-siapa untuk ditanya; yang akan melewati batas dihentikan.
+			budget: async (c): Promise<BudgetAnswer> => ({ action: c.state === "warn" ? "continue" : "stop" }),
+			loop: async () => ({ action: "stop" }),
+			plan: async () => ({ action: "run" }),
+			event: onEvent,
+			errorText: (e, m) => errorText(e, m, s.lang),
+			limitText: (c) => limitText(c, s.lang),
+			denyText: (v) => t.blocked(reasons(v.concerns, "en"), v.always.map(ruleText).join(", ")),
+			noModelText: (r) => noModelText(r, s.lang),
+		},
 	});
-	if (o.interactive) return 0;
-	const failed = Number(process.exitCode ?? 0) !== 0;
-	const real = report.requests > 0 && report.settled === report.requests;
-	if (report.requests) console.error(report.unpriced && !real ? t.costUnknown : t.cost(formatCredits(real ? report.actual : report.estimated, o.lang), real));
-	if (report.denied.length) console.error(t.denied(report.denied.length));
-	if (failed) return report.invalidKey ? 4 : report.noCredits ? 5 : 1;
-	return report.denied.length ? 3 : 0;
+	let signal: "SIGINT" | "SIGTERM" | undefined;
+	const onSignal = (name: "SIGINT" | "SIGTERM") => {
+		if (signal) process.exit(close("interrupted", {}, name));
+		signal = name;
+		if (engine.isOpen) void engine.abort();
+	};
+	process.on("SIGINT", onSignal);
+	process.on("SIGTERM", onSignal);
+	try {
+		await engine.load(pi);
+		await engine.open(o.noSession ? { kind: "memory" } : o.resume ? { kind: "last" } : { kind: "new" });
+		emit({ type: "session.started", session: engine.session.sessionId, model: settings.model, mode: "deny_risky" });
+		if (engine.budget.limit("daily") > 0) await engine.refreshToday(0);
+		const a = await attach(pi, project, s.paths.dir, o.prompt);
+		for (const p of a.problems) say(t.attachProblem(visible(p.path), p.why));
+		if (signal) return close("interrupted", {}, signal);
+		await engine.send(a.text, a.images, "steer", o.prompt);
+		const sum = box.settled ?? box.summary;
+		const cost = { credits: Number((sum?.credits ?? 0).toFixed(6)), credits_source: sum?.settled ? "router" : sum?.unpriced ? "unknown" : "estimate", requests: sum?.requests ?? 0, session: engine.session.sessionId };
+		const answer = engine.session.getLastAssistantText()?.trim();
+		if (!o.json && answer && !sum?.error) process.stdout.write(`${answer}\n`);
+		if (sum?.requests) say(sum.unpriced && !sum.settled ? t.costUnknown : t.cost(formatCredits(sum.credits, s.lang), sum.settled));
+		if (signal) return close("interrupted", cost, signal);
+		if (engine.stopped === "budget") {
+			say(sum?.error?.text ?? "");
+			return close("credits_exhausted", { ...cost, reason: "credit_limit" });
+		}
+		if (engine.stopped) {
+			say(t.stoppedBy[engine.stopped]);
+			return close("limit_reached", { ...cost, reason: engine.stopped });
+		}
+		if (sum?.error) {
+			say(sum.error.text);
+			const kind = sum.error.kind;
+			return close(kind === "invalid_key" ? "invalid_key" : kind === "credits_exhausted" ? "credits_exhausted" : "failed", { ...cost, error: kind });
+		}
+		if (engine.denied.length) {
+			say(t.denied(engine.denied.length));
+			return close("completed_with_denials", { ...cost, denied: engine.denied.length });
+		}
+		return close("completed", cost);
+	} catch (e) {
+		s.log("run", e);
+		say(t.bug(s.paths.log));
+		return close("failed", { error: "bug" });
+	} finally {
+		process.off("SIGINT", onSignal);
+		process.off("SIGTERM", onSignal);
+		await engine.dispose().catch(() => {});
+	}
 }

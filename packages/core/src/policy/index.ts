@@ -8,7 +8,7 @@ import { COMMANDS } from "./commands.ts";
 import { type PolicyRule, ruleMatches, suggestRule } from "./rules.ts";
 import type { Analysis, Finding, PolicyContext, Unit } from "./types.ts";
 
-export { isSecretName, isSecretPath } from "./paths.ts";
+export { isSecretName, isSecretPath, realTarget } from "./paths.ts";
 export * from "./rules.ts";
 export type * from "./types.ts";
 
@@ -64,7 +64,6 @@ export function checkCommand(command: string, ctx: PolicyContext, mode: Mode = "
 const READ_TOOLS = new Set(["read", "grep", "find", "ls"]);
 const WRITE_TOOLS = new Set(["write", "edit"]);
 
-/** Path seperti dibuka tool pi: spasi Unicode menjadi spasi, satu `@` di depan dibuang, `~` dan `file://` dikenali. */
 /**
  * Semua path yang mungkin dibuka tool berkas pi untuk satu masukan. pi 1.11 memakai path persis seperti ditulis, lalu saat
  * membaca mencoba ejaan lain (spasi Unicode, NFC/NFD, kutip lengkung); pi 1.10 membuang `@` di depan. Semuanya dinilai.
