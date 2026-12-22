@@ -381,7 +381,7 @@ export class ToolBlock extends Block {
 			const ms = (c.ended ?? this.now()) - c.started;
 			if (c.state === "running") return ms >= 1_000 ? s.accent2(duration(ms, lang)) : "";
 			const code = c.details?.ended === "timeout" ? t.timeout : c.details?.code ? t.code(c.details.code) : "";
-			return [code && s.bad(code), ms >= 100 ? s.accent2(seconds(c.details?.ms ?? ms, lang)) : ""].filter(Boolean).join(` ${s.dim(s.sym.dot)} `);
+			return [code && s.bad(code), c.details?.blocked ? s.warn(this.v.t().sandbox.blocked) : "", ms >= 100 ? s.accent2(seconds(c.details?.ms ?? ms, lang)) : ""].filter(Boolean).join(` ${s.dim(s.sym.dot)} `);
 		}
 		if (c.name === "subagent" && c.details?.state) {
 			const v: AgentView = c.details;
@@ -410,7 +410,7 @@ export class ToolBlock extends Block {
 		const under: string[] = [];
 		const open = this.v.open();
 		// Kode keluar sudah tampil di kanan; kalimatnya ditulis untuk model.
-		const output = c.name === "bash" ? c.output?.replace(/\n*Command (?:exited with code \d+|timed out after \d+ seconds and was stopped)\.$/, "") : c.output;
+		const output = c.name === "bash" ? c.output?.replace(/\n*\[This ran in a sandbox: [^\]]*\]$/, "").replace(/\n*Command (?:exited with code \d+|timed out after \d+ seconds and was stopped)\.$/, "") : c.output;
 		if (c.name === "subagent" && c.state === "running" && c.details?.now) under.push(s.dim(truncateToWidth(toolTitle({ ...c, name: c.details.now.tool, args: c.details.now.args ?? {} }, this.v.t(), this.v.project), inner, s.sym.more)));
 		if (c.name === "edit" && c.state === "done" && c.details?.diff) {
 			const d = diffLines(c.details.diff, inner, s);

@@ -6,7 +6,7 @@ import type { AgentProfile, AgentState } from "./agent/subagents.ts";
 import type { TestStatus } from "./agent/verify.ts";
 import type { PartKind } from "./agent/context.ts";
 import type { JobState } from "./agent/jobs.ts";
-import type { MemoryScope, ReviewItem, SecretKind, UndoItem } from "@griphub-code/core";
+import type { MemoryScope, ReviewItem, SandboxKind, SandboxOff, SecretKind, UndoItem } from "@griphub-code/core";
 
 export const id2 = {
 	diff: {
@@ -194,6 +194,19 @@ export const id2 = {
 			network: (why: string) => `Repo itu tidak bisa diambil: ${why}`,
 		} satisfies Record<SkillError["code"], (x: string) => string>,
 		usage: "Cara pakai:\n  griphub skill list\n  griphub skill add <pemilik>/<repo>[/folder][@tag]\n  griphub skill update [nama]\n  griphub skill remove <nama>",
+	},
+	sandbox: {
+		name: "Sandbox",
+		on: { bwrap: "nyala (bubblewrap)", seatbelt: "nyala (Seatbelt)" } satisfies Record<SandboxKind, string>,
+		off: {
+			setting: "dimatikan di /settings; perintah yang diizinkan berjalan dengan hak penuh",
+			platform: "tidak ada untuk sistem ini; izin tetap ditanyakan",
+			missing: "belum terpasang; di Ubuntu atau Debian: sudo apt install bubblewrap",
+			blocked: "terpasang, tetapi sistem ini melarangnya (biasa terjadi di dalam container)",
+		} satisfies Record<SandboxOff, string>,
+		blocked: "terhalang sandbox",
+		effect: "berjalan di luar sandbox, jadi bisa menulis di luar proyek, membaca kunci, dan memakai jaringan",
+		tests: "Tes proyek tampaknya terhalang sandbox. Bila tesnya memang butuh menulis di luar proyek, matikan sandbox di /settings.",
 	},
 	jobs: {
 		name: "Pekerjaan latar",
@@ -498,6 +511,19 @@ export const en2: Loose<typeof id2> = {
 			network: (why) => `That repository could not be fetched: ${why}`,
 		},
 		usage: "Usage:\n  griphub skill list\n  griphub skill add <owner>/<repo>[/folder][@tag]\n  griphub skill update [name]\n  griphub skill remove <name>",
+	},
+	sandbox: {
+		name: "Sandbox",
+		on: { bwrap: "on (bubblewrap)", seatbelt: "on (Seatbelt)" },
+		off: {
+			setting: "turned off in /settings; approved commands run with full rights",
+			platform: "not available for this system; you are still asked before risky actions",
+			missing: "not installed; on Ubuntu or Debian: sudo apt install bubblewrap",
+			blocked: "installed, but this system does not allow it (common inside containers)",
+		},
+		blocked: "stopped by the sandbox",
+		effect: "runs outside the sandbox, so it can write outside the project, read keys and use the network",
+		tests: "The project's tests seem to be stopped by the sandbox. If they really need to write outside the project, turn the sandbox off in /settings.",
 	},
 	jobs: {
 		name: "Background job",

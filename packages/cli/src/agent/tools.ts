@@ -5,7 +5,7 @@
 
 import type { AgentView } from "./subagents.ts";
 import type { BashOperations, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { COMMAND_TIMEOUT_S, globToRegex, grepFiles, headTail, listFiles, plainText, saveOutput, searchPaths } from "@griphub-code/core";
+import { COMMAND_TIMEOUT_S, globToRegex, looksBlocked, grepFiles, headTail, listFiles, plainText, saveOutput, searchPaths } from "@griphub-code/core";
 
 type Tool = ToolDefinition<any, any, any>;
 type Pi = typeof import("@earendil-works/pi-coding-agent");
@@ -19,6 +19,10 @@ export interface ToolHost {
 	project: string;
 	/** Environment untuk perintah: tanpa kunci GripHub, dengan variabel pengguna yang disembunyikan dari pi. */
 	env: () => NodeJS.ProcessEnv;
+	/** Ada sandbox di perangkat ini dan tidak dimatikan. */
+	sandboxed: boolean;
+	/** Mengurung perintah menurut isinya. [note] ditambahkan ke hasil yang tampaknya terhalang. */
+	confine: (command: string, outside: boolean) => Promise<{ command: string; note: string }>;
 	outputDir: () => string;
 	/** Berkas yang isinya tidak boleh muncul di hasil pencarian. */
 	secret: (path: string) => boolean;
@@ -71,22 +75,26 @@ export async function runShell(
 	return { output: plainText(raw) + (dropped ? `\n[${dropped} more bytes were not kept]` : ""), code, ended, ms: performance.now() - started };
 }
 
+const OUTSIDE = { type: "boolean", description: "Only after the sandbox stopped this same command: ask the user to run it without the sandbox" };
+
 function bashTool(ops: BashOperations, h: ToolHost): Tool {
 	return {
 		name: "bash",
 		label: "bash",
-		description: `Run a bash command in the project folder. Returns stdout and stderr. Long output keeps its beginning and end, and the full text is saved to a file whose path is given. Commands stop after ${COMMAND_TIMEOUT_S} seconds unless timeout is lower. Start servers in the background with output redirected to a file.`,
-		parameters: object({ command: str("The command"), timeout: num(`Seconds before it is stopped, at most ${COMMAND_TIMEOUT_S}`) }, ["command"]),
-		async execute(_id, { command, timeout }: { command: string; timeout?: number }, signal, onUpdate) {
+		description: `Run a bash command in the project folder. Returns stdout and stderr. Long output keeps its beginning and end, and the full text is saved to a file whose path is given. Commands stop after ${COMMAND_TIMEOUT_S} seconds unless timeout is lower. Start servers in the background with output redirected to a file.${h.sandboxed ? " Commands run in a sandbox: they can write only inside the project, the temp folder and package caches." : ""}`,
+		parameters: object({ command: str("The command"), timeout: num(`Seconds before it is stopped, at most ${COMMAND_TIMEOUT_S}`), ...(h.sandboxed && { unsandboxed: OUTSIDE }) }, ["command"]),
+		async execute(_id, { command, timeout, unsandboxed }: { command: string; timeout?: number; unsandboxed?: boolean }, signal, onUpdate) {
+			const box = await h.confine(command, unsandboxed === true);
 			const seconds = timeout && timeout > 0 ? Math.min(timeout, COMMAND_TIMEOUT_S) : COMMAND_TIMEOUT_S;
-			const r = await runShell(ops, { command, cwd: h.project, env: h.env(), timeout: seconds, signal, onData: (tail) => onUpdate?.({ content: text(tail), details: undefined }) });
+			const r = await runShell(ops, { command: box.command, cwd: h.project, env: h.env(), timeout: seconds, signal, onData: (tail) => onUpdate?.({ content: text(tail), details: undefined }) });
+			const blocked = r.ended === "exit" && Boolean(r.code) && box.note !== "" && looksBlocked(r.output);
 			let file: string | undefined;
 			const cut = headTail(r.output.trimEnd(), (l, b) => cutNote((file ??= saveOutput(h.outputDir(), r.output)))(l, b));
 			const status =
 				r.ended === "aborted" ? "Command stopped by the user." : r.ended === "timeout" ? `Command timed out after ${seconds} seconds and was stopped.` : r.code ? `Command exited with code ${r.code}.` : "";
 			return {
-				content: text([cut.text || (status ? "" : "(no output)"), status].filter(Boolean).join("\n\n")),
-				details: { code: r.code, ended: r.ended, ms: Math.round(r.ms), lines: r.output.trimEnd() ? r.output.trimEnd().split("\n").length : 0, ...(file && { file }) },
+				content: text([cut.text || (status ? "" : "(no output)"), status, blocked ? box.note : ""].filter(Boolean).join("\n\n")),
+				details: { code: r.code, ended: r.ended, ...(blocked && { blocked }), ms: Math.round(r.ms), lines: r.output.trimEnd() ? r.output.trimEnd().split("\n").length : 0, ...(file && { file }) },
 				isError: r.ended !== "exit" || r.code !== 0,
 			};
 		},
@@ -253,16 +261,18 @@ export interface JobCall {
 	title?: string;
 	command?: string;
 	id?: number;
+	unsandboxed?: boolean;
 }
 
 /** Hanya untuk layar interaktif: proses skrip berakhir bersama jawabannya. */
-export function jobTool(run: (call: string, o: JobCall) => Promise<{ text: string; ok: boolean; details?: unknown }>): Tool {
+export function jobTool(sandboxed: boolean, run: (call: string, o: JobCall) => Promise<{ text: string; ok: boolean; details?: unknown }>): Tool {
 	const parameters = object(
 		{
 			action: { type: "string", enum: ["start", "output", "stop"], description: "start a command, read the latest output of a job, or stop a job" },
 			title: str("For start: what it is, in at most six words, in the user's language"),
 			command: str("For start: the bash command"),
 			id: num("For output and stop: the job number"),
+			...(sandboxed && { unsandboxed: OUTSIDE }),
 		},
 		["action"],
 	);
@@ -308,6 +318,8 @@ const EMPTY = /^(?:none|null|undefined|nil|)$/i;
 export function lenient(args: unknown, schema: any): unknown {
 	if (!args || typeof args !== "object" || Array.isArray(args) || !schema?.properties) return args;
 	const out: Record<string, unknown> = { ...(args as Record<string, unknown>) };
+	// Dari chat lama, saat sandbox-nya masih menyala.
+	if (!("unsandboxed" in schema.properties)) delete out.unsandboxed;
 	const required = new Set<string>(schema.required ?? []);
 	for (const [k, prop] of Object.entries<any>(schema.properties)) {
 		const v = out[k];

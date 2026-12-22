@@ -42,14 +42,14 @@ export function isInside(path: string, root: string): boolean {
 }
 
 /** Folder di home yang isinya rahasia. */
-const SECRET_DIRS = [
+export const SECRET_DIRS = [
 	".ssh", ".gnupg", ".aws", ".azure", ".kube", ".griphub", ".griphub-code", ".password-store", ".vault-token.d",
 	".config/gcloud", ".config/gh", ".config/op", ".config/rclone", ".config/hub", ".config/sops",
 	".local/share/keyrings", ".mozilla", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware",
 	"Library/Keychains", "Library/Cookies", "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox",
 	"Library/Application Support/BraveSoftware", "Library/Application Support/Arc",
 ];
-const SECRET_FILES = [
+export const SECRET_FILES = [
 	".netrc", ".npmrc", ".pypirc", ".git-credentials", ".gitconfig", ".docker/config.json", ".codex/auth.json", ".claude.json",
 	".claude/.credentials.json", ".pi/agent/auth.json", ".pi/agent/models.json", ".vault-token", ".terraformrc", ".terraform.d/credentials.tfrc.json",
 	".cargo/credentials", ".cargo/credentials.toml", ".gem/credentials", ".m2/settings.xml", ".gradle/gradle.properties", ".s3cfg", ".boto",

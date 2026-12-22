@@ -28,6 +28,11 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+      # Tanpa ini tes sandbox dilewati di Linux: Ubuntu 24.04 melarang user namespace untuk program biasa.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # Tepat seperti lockfile, tanpa menjalankan skrip pemasangan milik paket.
       - run: npm ci --ignore-scripts
       - run: npm run typecheck

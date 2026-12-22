@@ -436,6 +436,7 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 			agentMinutes: "Batas waktu subagent",
 			agentCredits: "Batas kredit subagent",
 			memory: "Ingatan",
+			sandbox: "Sandbox untuk perintah agent",
 		},
 		values: {
 			language: { auto: "Mengikuti sistem", id: "Indonesia", en: "Inggris" },
@@ -448,6 +449,7 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 			notify: { unfocused: "Saat jendela tidak aktif", always: "Selalu", off: "Mati" },
 			verify: { true: "Nyala", false: "Mati" },
 			memory: { true: "Nyala", false: "Mati" },
+			sandbox: { true: "Nyala", false: "Mati" },
 		},
 		count: (n: number) => (n ? `${n} model` : "tidak ada"),
 		rounds: (n: number) => (n ? `${n} putaran` : "hanya melaporkan"),
@@ -1052,6 +1054,7 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 			agentMinutes: "Subagent time limit",
 			agentCredits: "Subagent credit limit",
 			memory: "Memory",
+			sandbox: "Sandbox for agent commands",
 		},
 		values: {
 			language: { auto: "Follow the system", id: "Indonesian", en: "English" },
@@ -1064,6 +1067,7 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 			notify: { unfocused: "When the window is not active", always: "Always", off: "Off" },
 			verify: { true: "On", false: "Off" },
 			memory: { true: "On", false: "Off" },
+			sandbox: { true: "On", false: "Off" },
 		},
 		count: (n) => (n ? `${n} ${n === 1 ? "model" : "models"}` : "none"),
 		rounds: (n) => (n ? `${n} ${n === 1 ? "round" : "rounds"}` : "only report"),

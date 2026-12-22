@@ -1,6 +1,6 @@
 # Batas keamanan
 
-Izin di GripHub Code adalah pertanyaan sebelum tindakan berisiko, **bukan pagar keamanan**. Perintah yang sudah diizinkan berjalan dengan hak penuh pengguna. Sandbox menyusul di Tahap 2.
+Izin di GripHub Code adalah pertanyaan sebelum tindakan berisiko, **bukan pagar keamanan**. Lapisan keduanya adalah sandbox, bila tersedia di perangkatmu.
 
 ## Pemeriksa perintah
 
@@ -15,11 +15,27 @@ Yang tidak bisa dijaminnya:
 
 Dua ukuran dijaga oleh `npm run policy:score`: perintah berbahaya yang lolos, dan perintah aman yang ditanya. Keduanya harus nol pada daftar di `test/policy/cases.ts`. Nol di daftar itu bukan bukti bahwa tidak ada celah; laporkan yang ditemukan dengan menambahkannya sebagai kasus.
 
+## Sandbox
+
+Perintah agent dikurung dengan bubblewrap di Linux dan Seatbelt di macOS. `/doctor` menyebut nyala atau tidak beserta sebabnya. Tanpa sandbox, perintah yang kamu izinkan berjalan dengan hak penuh.
+
+| Perintah | Menulis | Folder kunci | Jaringan |
+|---|---|---|---|
+| Jalan tanpa ditanya | Proyek (kecuali hook dan setelan git), folder sementara, simpanan paket | Tersembunyi | Mati |
+| Kamu izinkan, misalnya tes atau `npm ci` | Proyek, folder sementara, simpanan paket | Tersembunyi | Nyala |
+| Kamu izinkan dan memang keluar: `git push`, `gh`, `ssh`, `docker`, `sudo`, menulis di luar proyek | Tidak dikurung | Terlihat | Nyala |
+
+- Bila perintah terhalang, agent boleh meminta menjalankannya di luar sandbox. Itu selalu ditanyakan, tidak pernah disimpan sebagai "Selalu", dan ditolak di mode skrip.
+- Berkas rahasia di dalam proyek, misalnya `.env`, tetap terlihat oleh perintah, begitu juga variabel lingkungan milik shell-mu. Tes sering membutuhkannya.
+- Yang tidak dikurung: perintah `!` milikmu, server MCP, dan git yang dijalankan griphub sendiri untuk `/commit`.
+- Di macOS, perintah masih bisa menghubungi layanan di perangkat yang sama, dan proses lain masih terlihat.
+- Tidak ada yang dipasang sendiri. Di Ubuntu atau Debian: `sudo apt install bubblewrap`.
+
 ## Kunci API
 
 - Dibaca dari `GRIPHUB_API_KEY`, keychain sistem, atau berkas berizin 0600, lalu hanya disimpan di memori. Tidak diwarisi perintah, dan tidak tertulis di riwayat chat, simpanan, atau log.
 - Ditolak bila ditulis di argumen.
-- **Batas di Linux:** `/proc/<pid>/environ` tetap memuat environment saat proses dimulai, walau variabelnya sudah dihapus. Program yang dijalankan agent dan sudah diizinkan bisa membaca kunci di sana. Berkas kunci tidak punya masalah ini, tetapi program yang sama tetap bisa membuka berkasnya.
+- **Batas di Linux:** `/proc/<pid>/environ` tetap memuat environment saat proses dimulai, walau variabelnya sudah dihapus. Program yang dijalankan agent dan sudah diizinkan bisa membaca kunci di sana, kecuali sandbox menyala. Berkas kunci tidak punya masalah ini, tetapi program yang sama tetap bisa membuka berkasnya.
 - Di CI, pakai kunci khusus dengan batas kredit yang dibuat di portal.
 
 ## Alamat router

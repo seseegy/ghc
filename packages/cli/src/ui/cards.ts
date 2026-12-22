@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
-	AUTO_MODEL, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, setTrust, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
+	AUTO_MODEL, probeSandbox, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, setTrust, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
 import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
 import type { Job } from "../agent/jobs.ts";
@@ -49,7 +49,7 @@ function requested(app: App, r: PermissionRequest, width: number, s: Style): str
 
 export async function permission(app: App, r: PermissionRequest, signal: AbortSignal | undefined): Promise<PermissionAnswer> {
 	const t = app.t.perm;
-	const always = r.noUndo ? [] : r.verdict.always;
+	const always = r.noUndo || r.unsandboxed ? [] : r.verdict.always;
 	const options: Option<"once" | "always" | "deny">[] = [
 		{ label: t.once, value: "once" },
 		...(always.length ? [{ label: t.always(always.map(ruleText).join(" · ")), value: "always" as const }] : []),
@@ -57,7 +57,7 @@ export async function permission(app: App, r: PermissionRequest, signal: AbortSi
 	];
 	const what = r.background ? app.t.jobs.ask : r.tool === "bash" ? t.command : r.tool === "edit" || r.tool === "write" ? t.change : t.read;
 	const title = r.agent === undefined ? what : `${app.t.agents.name} "${visible(r.agent)}" · ${what}`;
-	const effects = r.verdict.concerns.length ? reasons(r.verdict.concerns, app.lang) : app.t.changesFiles;
+	const effects = r.unsandboxed ? [app.t.sandbox.effect, r.verdict.concerns.length ? reasons(r.verdict.concerns, app.lang) : ""].filter(Boolean).join("; ") : r.verdict.concerns.length ? reasons(r.verdict.concerns, app.lang) : app.t.changesFiles;
 	const choice = await app.card(
 		{
 			title,
@@ -622,6 +622,7 @@ export async function history(app: App): Promise<void> {
 type Key = keyof Settings;
 
 export async function settings(app: App): Promise<void> {
+	const box = await probeSandbox();
 	let at = 0;
 	for (;;) {
 		const t = app.t.settings;
@@ -636,8 +637,8 @@ export async function settings(app: App): Promise<void> {
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
-		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory"];
-		const k = await app.card<Key>({ title: t.title, start: at, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: words(x, app.s.settings[x]), value: x })) });
+		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "sandbox"];
+		const k = await app.card<Key>({ title: t.title, start: at, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: x === "sandbox" && app.s.settings.sandbox && box.why ? app.t.sandbox.off[box.why] : words(x, app.s.settings[x]), value: x })) });
 		if (!k) return;
 		at = keys.indexOf(k);
 		if (k === "model") await model(app);
@@ -653,7 +654,7 @@ export async function settings(app: App): Promise<void> {
 			const v = await app.ask({ title: t.names[k], body: (w) => wrap(k === "agentCredits" ? app.t.agents.askCredits : app.t.agents.askMinutes, w), placeholder: String(DEFAULTS[k]), check: (x) => (parseLimit(x) && VALID[k](parseLimit(x)!.value) ? null : app.t.limits.usage) });
 			if (v) await app.saveSetting({ [k]: parseLimit(v)!.value });
 		} else {
-			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "verifyRounds" ? [0, 1, 2, 3, 5, 10, 20] : k === "animation" || k === "verify" || k === "memory" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
+			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "verifyRounds" ? [0, 1, 2, 3, 5, 10, 20] : k === "animation" || k === "verify" || k === "memory" || k === "sandbox" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
 			const v = await app.card<{ v: unknown }>({ title: t.names[k as keyof typeof t.names], options: choices.map((c) => ({ label: words(k, c), value: { v: c }, current: app.s.settings[k] === c, ...(DEFAULTS[k] === c && { detail: t.default }) })) });
 			if (!v || !VALID[k](v.v)) continue;
 			await app.saveSetting({ [k]: v.v } as Partial<Settings>);

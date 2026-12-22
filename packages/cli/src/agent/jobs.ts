@@ -17,6 +17,8 @@ export interface Job {
 	output: string;
 	/** Siapa yang menghentikan. */
 	by: "user" | "agent" | null;
+	/** Diizinkan berjalan di luar sandbox. */
+	outside: boolean;
 }
 
 export interface JobResult {
@@ -26,7 +28,7 @@ export interface JobResult {
 }
 
 export interface JobHost {
-	run(command: string, signal: AbortSignal, seconds: number, onData: (tail: string) => void): Promise<JobResult>;
+	run(j: Job, signal: AbortSignal, seconds: number, onData: (tail: string) => void): Promise<JobResult>;
 	/** Selesai dengan cara apa pun, kecuali karena chat ditutup. */
 	ended(j: Job): void;
 }
@@ -54,12 +56,12 @@ export class Jobs {
 		return this.all.find((j) => j.id === Number(id));
 	}
 
-	start(title: string, command: string): Job {
-		const j: Job = { id: this.all.length + 1, title, command, state: "running", started: Date.now(), ended: null, code: null, output: "", by: null };
+	start(title: string, command: string, outside = false): Job {
+		const j: Job = { id: this.all.length + 1, title, command, state: "running", started: Date.now(), ended: null, code: null, output: "", by: null, outside };
 		const abort = new AbortController();
 		this.all.push(j);
 		const done = this.h
-			.run(command, abort.signal, JOB_MINUTES * 60, (tail) => (j.output = tail))
+			.run(j, abort.signal, JOB_MINUTES * 60, (tail) => (j.output = tail))
 			.catch((e): JobResult => ({ output: String((e as Error).message), code: null, ended: "exit" }))
 			.then((r) => {
 				j.output = r.output;

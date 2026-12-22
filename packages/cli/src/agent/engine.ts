@@ -10,7 +10,7 @@ import { join, relative, resolve } from "node:path";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
-	analyze, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
+	analyze, gitPlaces, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
 	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
@@ -61,6 +61,8 @@ export interface PermissionRequest {
 	noUndo?: string;
 	/** Akan berjalan di latar. */
 	background?: boolean;
+	/** Agent meminta perintah ini dijalankan di luar sandbox. */
+	unsandboxed?: boolean;
 }
 
 export interface McpRequest {
@@ -125,6 +127,8 @@ export type EngineEvent =
 	| { type: "notice"; code: "compaction_stopped" }
 	/** Pekerjaan latar selesai, tetapi giliran otomatisnya sudah habis. */
 	| { type: "notice"; code: "auto_turns" }
+	/** Tes proyek tampaknya terhalang sandbox. */
+	| { type: "notice"; code: "sandbox_tests" }
 	| { type: "jobs" }
 	| { type: "queue" }
 	| { type: "agent"; agent: AgentView }
@@ -373,7 +377,11 @@ export class Engine {
 			o.mcpFiles ?? [],
 		);
 		this.jobs = new Jobs({
-			run: (command, signal, seconds, onData) => runShell(this.pi.createLocalBashOperations(), { command, cwd: this.project, env: this.shellEnv(), timeout: seconds, signal, onData }),
+			run: async (j, signal, seconds, onData) => {
+				const box = await this.confine(j.command, j.outside);
+				const r = await runShell(this.pi.createLocalBashOperations(), { command: box.command, cwd: this.project, env: this.shellEnv(), timeout: seconds, signal, onData });
+				return r.ended === "exit" && r.code && looksBlocked(r.output) && box.note ? { ...r, output: `${r.output.trimEnd()}\n\n${box.note}` } : r;
+			},
 			ended: (j) => void this.jobEnded(j).catch((e) => this.s.log("job", e)),
 		});
 		this.agents = new Subagents({
@@ -389,7 +397,14 @@ export class Engine {
 			project: o.project,
 			store: this.testStore,
 			setting: () => this.settings.testCommand,
-			shell: (command, signal, onData) => runShell(this.pi.createLocalBashOperations(), { command, cwd: this.project, env: { ...this.shellEnv(), CI: "1" }, timeout: COMMAND_TIMEOUT_S, signal, onData }),
+			shell: async (command, signal, onData) => {
+				const box = await this.confine(command, false, "open");
+				const r = await runShell(this.pi.createLocalBashOperations(), { command: box.command, cwd: this.project, env: { ...this.shellEnv(), CI: "1" }, timeout: COMMAND_TIMEOUT_S, signal, onData });
+				if (!box.note || r.ended !== "exit" || !r.code || !looksBlocked(r.output)) return r;
+				if (!this.warned.has("sandbox")) this.host.event({ type: "notice", code: "sandbox_tests" });
+				this.warned.add("sandbox");
+				return { ...r, output: `${r.output.trimEnd()}\n\n[These tests ran in a sandbox: they can write only inside the project, the temp folder and package caches. If that is the only reason they fail, do not change the code; tell the user.]` };
+			},
 			policy: (command) => {
 				const v = checkTool("bash", { command }, this.places(), this._mode === "script" ? "script" : "ask_risky", this.rules);
 				return v.forbidden ? "never" : this._mode === "bypass" ? "bypass" : v.decision === "allow" ? "allow" : "ask";
@@ -413,6 +428,35 @@ export class Engine {
 
 	get sessionDir(): string {
 		return sessionDir(this.s.paths.agent, this.project);
+	}
+
+	/** Sandbox yang dipakai chat ini; null bila tidak ada atau dimatikan. */
+	private box: { kind: NonNullable<SandboxState["kind"]>; dirs: string[]; signs: boolean } | null = null;
+
+	private async prepareSandbox(): Promise<void> {
+		this.box = null;
+		if (!this.settings.sandbox) return;
+		const [{ kind }, g] = await Promise.all([probeSandbox(), gitPlaces(this.project)]);
+		if (kind) this.box = { kind, ...g };
+	}
+
+	private profileOf(command: string) {
+		try {
+			return sandboxProfile(analyze(command, this.places()).units, this.box?.signs);
+		} catch {
+			return "open" as const;
+		}
+	}
+
+	private async confine(command: string, outside: boolean, as?: "open"): Promise<{ command: string; note: string }> {
+		const profile = as ?? this.profileOf(command);
+		// Setelannya bisa dimatikan di tengah chat.
+		if (!this.box || !this.settings.sandbox || outside || profile === "none") return { command, note: "" };
+		const places = { project: this.project, home: homedir(), dataDir: this.s.paths.dir, gitDirs: this.box.dirs };
+		return {
+			command: sandboxCommand(this.box.kind, command, places, profile),
+			note: `[This ran in a sandbox: writing is only possible inside the project, the temp folder and package caches, folders with keys are hidden${profile === "tight" ? ", and there is no network" : ""}. If that is what stopped it and the task really needs it, run the same command again with unsandboxed: true; the user is asked first.]`,
+		};
 	}
 
 	async load(pi: Pi): Promise<void> {
@@ -477,6 +521,7 @@ export class Engine {
 		const pi = this.pi;
 		await this.close();
 		this.inPrompt = this.memory().text;
+		await this.prepareSandbox();
 		let sm: SessionManager;
 		if (chat.kind === "memory") sm = pi.SessionManager.inMemory(this.project);
 		else if (chat.kind === "file") sm = pi.SessionManager.open(chat.path, this.sessionDir, this.project);
@@ -503,7 +548,7 @@ export class Engine {
 		const old = sm.getBranch() as any[];
 		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
-		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool((id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal))])];
+		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal))])];
 		const { session } = await pi.createAgentSession({
 			cwd: this.project,
 			agentDir: this.s.paths.agent,
@@ -552,6 +597,8 @@ export class Engine {
 		return agentTools(this.pi, {
 			project: this.project,
 			env: () => this.shellEnv(),
+			sandboxed: this.box !== null,
+			confine: (command, outside) => this.confine(command, outside),
 			outputDir: () => outputDir(),
 			secret: (p) => this.isSecret(p),
 			steps: (steps) => {
@@ -819,7 +866,7 @@ export class Engine {
 			if (typeof input.command !== "string" || !input.command.trim()) return { block: true, reason: "start needs a command." };
 			if (this.jobs.active.length >= MAX_JOBS) return { block: true, reason: `Already ${MAX_JOBS} jobs are running. Stop one, or wait to be called.` };
 			// Izinnya persis seperti perintah biasa.
-			const no = await this.gateTool(who, call, "bash", { command: input.command }, signal, true);
+			const no = await this.gateTool(who, call, "bash", { command: input.command, ...(input.unsandboxed === true && { unsandboxed: true }) }, signal, true);
 			const v = this.verdicts.get(`|${call}`);
 			if (!no && v) this.startRules.set(call, { redact: v.redact, outside: v.outside });
 			return no;
@@ -846,7 +893,15 @@ export class Engine {
 			if (!agent) this.host.event({ type: "decision", id, verdict, answer: "auto-denied" });
 			return { block: true, reason: this._mode === "plan" ? "Refused: plan mode only allows reading. Put this in the plan instead." : this.host.denyText(verdict) };
 		}
-		if (verdict.decision === "ask" && !(tool === "bash" && this._mode !== "ask_all" && !verdict.redact && (await this.verifier.approved(String(input.command ?? ""))))) {
+		// Di luar sandbox selalu ditanyakan, juga untuk perintah yang biasanya jalan sendiri atau sudah disetujui selamanya.
+		const outside = tool === "bash" && input.unsandboxed === true && this.box !== null && this.settings.sandbox && this._mode !== "bypass" && this.profileOf(String(input.command ?? "")) !== "none";
+		if (outside && this.o.script) return { block: true, reason: "Refused: nobody can approve running this without the sandbox. Report what is blocked." };
+		if (outside) {
+			this.host.event({ type: "decision", id, verdict, answer: "asked" });
+			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), unsandboxed: true, ...(agent && { agent: agent.view.title }), ...(background && { background }) }, signal);
+			if (denied) return denied;
+			asked = true;
+		} else if (verdict.decision === "ask" && !(tool === "bash" && this._mode !== "ask_all" && !verdict.redact && (await this.verifier.approved(String(input.command ?? ""))))) {
 			this.host.event({ type: "decision", id, verdict, answer: "asked" });
 			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), ...(agent && { agent: agent.view.title }), ...(background && { background }) }, signal);
 			if (denied) return denied;
@@ -976,7 +1031,7 @@ export class Engine {
 			if (signal?.aborted) return { choice: "stop" };
 			// Selama menunggu giliran, pertanyaan sebelumnya mungkin sudah dijawab "Selalu" untuk perintah yang sama.
 			const now = checkTool(r.tool, r.input, { project: this.project, home: homedir(), dataDir: this.s.paths.dir }, this._mode, this.rules);
-			if (now.decision === "allow" && !r.noUndo) return { choice: "once" };
+			if (now.decision === "allow" && !r.noUndo && !r.unsandboxed) return { choice: "once" };
 			return this.host.permission(r, signal);
 		});
 		if (answer.choice === "always") await this.saveRules(r.verdict.always);
@@ -1647,7 +1702,7 @@ export class Engine {
 
 	private async job(call: string, o: JobCall): Promise<{ text: string; ok: boolean; details?: unknown }> {
 		if (o.action === "start") {
-			const j = this.jobs.start(plainText(o.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || shorten(o.command!.replace(/\s+/g, " "), 60), o.command!);
+			const j = this.jobs.start(plainText(o.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || shorten(o.command!.replace(/\s+/g, " "), 60), o.command!, o.unsandboxed === true);
 			const rules = this.startRules.get(call);
 			this.startRules.delete(call);
 			if (rules) this.jobRules.set(j.id, rules);

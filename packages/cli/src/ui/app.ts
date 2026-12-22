@@ -662,6 +662,7 @@ export class App {
 				break;
 			case "notice":
 				if (e.code === "overcounted") this.note(this.t.ui.overcounted(e.model, plain(e.billed, this.lang), plain(e.sent, this.lang)), "warn");
+				else if (e.code === "sandbox_tests") this.note(this.t.sandbox.tests, "warn");
 				else if (e.code === "auto_turns") this.note(this.t.jobs.paused, "warn");
 				else if (e.code === "no_checkpoint") this.note(this.t.ui.noCheckpoint, "warn");
 				else this.note(this.t.ui.compactionStopped, "warn");

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, statfsSync } from "node:fs";
 import { release } from "node:os";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { type AccountCache, balanceLevel, type CatalogEntry, catalog, redactKeys, type RequestRow, ROUTER_ORIGIN, RouterFailure, wibDay, wibDayStart } from "@griphub-code/core";
+import { type AccountCache, balanceLevel, type CatalogEntry, catalog, redactKeys, type RequestRow, ROUTER_ORIGIN, probeSandbox, RouterFailure, wibDay, wibDayStart } from "@griphub-code/core";
 import { ago, bytes, credits, date, plain, rupiah, tokens } from "./format.ts";
 import { errorText } from "./messages.ts";
 import type { Services } from "./services.ts";
@@ -175,6 +175,9 @@ export async function doctor(sv: Services, version: string): Promise<Check[]> {
 	}
 	const git = has("git");
 	add(git ? "ok" : "warn", "git", git ? git.replace(/^git version /, "") : t.noGit);
+	const box = await probeSandbox();
+	if (!sv.settings.sandbox) add("warn", TEXT[sv.lang].sandbox.name, TEXT[sv.lang].sandbox.off.setting);
+	else add(box.kind ? "ok" : "warn", TEXT[sv.lang].sandbox.name, box.kind ? TEXT[sv.lang].sandbox.on[box.kind] : TEXT[sv.lang].sandbox.off[box.why ?? "platform"]);
 	const depth = colorDepth();
 	add("ok", t.color, `${t.depth[depth]} · TERM=${process.env.TERM ?? ""}${process.stdout.isTTY ? ` · ${process.stdout.columns}×${process.stdout.rows}` : ""}`);
 	add("ok", t.symbols, unicodeTerminal() ? "Unicode" : "ASCII");

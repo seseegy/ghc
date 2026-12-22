@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, test } from "node:test";
+import { before, describe, test } from "node:test";
+import { probeSandbox } from "@griphub-code/core";
 import { CATALOG, ERR, MOCK_KEY, type MockOptions, type MockReply } from "./fixtures/mock-router.ts";
 import { Bench } from "./fixtures/griphub.ts";
 
@@ -38,6 +39,8 @@ fs.writeFileSync("hasil.json", JSON.stringify({ env: process.env, own: seen(JSON
 		return { r, seen: JSON.parse(readFileSync(join(b.project, "hasil.json"), "utf8")) };
 	};
 	const reply = once(bash("node probe.js bukan-kunci-asli"));
+	let sandboxed = false;
+	before(async () => void (sandboxed = (await probeSandbox()).kind !== null));
 
 	test("kunci dari environment: tidak diwarisi perintah, tidak tertulis di berkas atau keluaran", () =>
 		withBench({ reply }, async (b) => {
@@ -49,8 +52,17 @@ fs.writeFileSync("hasil.json", JSON.stringify({ env: process.env, own: seen(JSON
 			for (const [file, text] of b.written()) if (!file.endsWith("hasil.json")) assert.ok(!text.includes(MOCK_KEY), file);
 			assert.ok(!(r.stdout + r.stderr).includes(MOCK_KEY));
 			assert.deepEqual(b.strangers, []);
-			// Batas yang tidak bisa ditutup dari dalam proses: Linux menyimpan environment awal di /proc.
-			if (process.platform === "linux") assert.equal(seen.parent, true);
+			// Linux menyimpan environment awal di /proc. Hanya sandbox yang bisa menutupnya.
+			if (process.platform === "linux") {
+				if (sandboxed) assert.notEqual(seen.parent, true);
+				else assert.equal(seen.parent, true);
+			}
+		}));
+
+	test("tanpa sandbox, kunci di environment masih bisa dibaca lewat /proc di Linux", { skip: process.platform !== "linux" }, () =>
+		withBench({ reply }, async (b) => {
+			b.setting({ sandbox: false });
+			assert.equal((await probe(b, {})).seen.parent, true);
 		}));
 
 	test("kunci dari berkas: tidak terlihat bahkan di environment proses induk", () =>
@@ -59,7 +71,7 @@ fs.writeFileSync("hasil.json", JSON.stringify({ env: process.env, own: seen(JSON
 			writeFileSync(join(b.data, "credentials.json"), JSON.stringify({ version: 1, key: MOCK_KEY }), { mode: 0o600 });
 			const { seen } = await probe(b, { GRIPHUB_API_KEY: undefined });
 			assert.equal(seen.own, false);
-			if (process.platform === "linux") assert.equal(seen.parent, false);
+			if (process.platform === "linux") assert.notEqual(seen.parent, true);
 			const holders = [...b.written()].filter(([, text]) => text.includes(MOCK_KEY)).map(([f]) => f);
 			assert.deepEqual(holders, [join(b.data, "credentials.json")]);
 		}));

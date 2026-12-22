@@ -14,7 +14,7 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 | **M4** Akses luar | Cari di web, baca halaman, MCP, gambar, pasang skill | selesai |
 | **M5** Kerja panjang | Ingatan, pekerjaan latar, `/context`, template, ekspor | selesai |
 | **M6** Akun dan bantuan | Perkiraan biaya per model, urutan tercepat, ganti kunci | belum |
-| **M7** Sandbox | Perintah agent dikurung di Linux dan macOS | belum |
+| **M7** Sandbox | Perintah agent dikurung di Linux dan macOS | selesai |
 | **M8** Uji dan pasang | Versi sendiri untuk VPS, dan pembanding Router Pintar | belum |
 
 - **Cakupan:** 37 fitur P2 dari rancangan bagian 4, masing-masing tepat sekali di [daftar periksa](#daftar-periksa-p2), ditambah 6 hal P2 di bagian lain.
@@ -193,7 +193,7 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | [x] | 8.5 | Data keluar lewat URL | M4 | `luar.test.ts` situs yang belum disebut |
 | [x] | 8.5 | Jaringan internal | M4 | `luar.test.ts` jaringan internal, `web.test.ts` |
 | [x] | 8.5 | Rahasia terkirim ke model | M4 | `luar.test.ts` kunci di isi berkas |
-| [ ] | 8.5 | Sandbox sistem | M7 | |
+| [x] | 8.5 | Sandbox sistem | M7 | `core/test/sandbox.test.ts`, `test/sandbox.test.ts`; macOS lewat CI |
 
 ---
 
