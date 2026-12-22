@@ -1,5 +1,6 @@
 /** Teks untuk fitur Tahap 2. Digabung ke [TEXT]; dipisah supaya setiap berkas tetap bisa dibaca. */
 
+import type { AgentProfile, AgentState } from "./agent/subagents.ts";
 import type { TestStatus } from "./agent/verify.ts";
 import type { ReviewItem, SecretKind, UndoItem } from "@griphub-code/core";
 
@@ -97,6 +98,25 @@ export const id2 = {
 		fixPrompt: "Perbaiki tes yang gagal",
 		writePrompt: (file: string) => `Tulis tes untuk @${file}. Ikuti cara tes yang sudah ada di proyek ini, uji perilaku yang penting dan kasus tepinya, lalu jalankan tesnya. Jangan ubah kodenya; bila tesnya menemukan kesalahan, laporkan saja.`,
 		noFile: (file: string) => `${file} tidak ada di proyek ini`,
+	},
+	agents: {
+		name: "Subagent",
+		short: "subagent",
+		title: "Subagent di chat ini",
+		none: "Belum ada subagent di chat ini. Agent memakainya sendiri untuk pencarian luas; kamu juga bisa memintanya.",
+		state: { waiting: "menunggu giliran", running: "", closing: "menulis laporan", done: "", partial: "laporan sebagian", stopped: "dihentikan", failed: "gagal" } satisfies Record<AgentState, string>,
+		profile: { read: "Baca saja", full: "Akses penuh" } satisfies Record<AgentProfile, string>,
+		calls: (n: number) => `${n} kali memakai tool`,
+		wrapUp: "Berhenti dan tulis laporan",
+		kill: "Hentikan sekarang",
+		back: "Kembali",
+		minutes: (n: number) => `${n} menit`,
+		askCredits: "Kredit paling banyak untuk satu subagent; 0 untuk tanpa batas. Batas chat tetap berlaku.",
+		askMinutes: "Menit paling lama untuk satu subagent; 0 untuk tanpa batas.",
+		brakeTitle: "Giliran ini lebih mahal dari biasanya",
+		brakeBody: (spent: string, average: string) => `Sudah ${spent} kredit, sedangkan rata-rata di chat ini ${average} kredit per giliran.`,
+		brakeGo: "Lanjutkan",
+		brakeStop: "Berhenti di sini",
 	},
 	secret: {
 		private_key: "kunci privat",
@@ -208,6 +228,25 @@ export const en2: Loose<typeof id2> = {
 		fixPrompt: "Fix the failing tests",
 		writePrompt: (file) => `Write tests for @${file}. Follow the way this project already tests, cover the behaviour that matters and its edge cases, then run them. Do not change the code; if a test finds a bug, just report it.`,
 		noFile: (file) => `${file} is not in this project`,
+	},
+	agents: {
+		name: "Subagent",
+		short: "subagents",
+		title: "Subagents in this chat",
+		none: "No subagents in this chat yet. The agent uses them for broad searches; you can also ask for one.",
+		state: { waiting: "waiting its turn", running: "", closing: "writing its report", done: "", partial: "partial report", stopped: "stopped", failed: "failed" },
+		profile: { read: "Read only", full: "Full access" },
+		calls: (n) => `${n} tool ${n === 1 ? "call" : "calls"}`,
+		wrapUp: "Stop and write the report",
+		kill: "Stop now",
+		back: "Back",
+		minutes: (n) => `${n} ${n === 1 ? "minute" : "minutes"}`,
+		askCredits: "The most credits one subagent may use; 0 for no limit. The chat limit still applies.",
+		askMinutes: "The longest one subagent may run, in minutes; 0 for no limit.",
+		brakeTitle: "This turn costs more than usual",
+		brakeBody: (spent, average) => `It has used ${spent} credits; the average in this chat is ${average} credits per turn.`,
+		brakeGo: "Continue",
+		brakeStop: "Stop here",
 	},
 	secret: {
 		private_key: "private key",

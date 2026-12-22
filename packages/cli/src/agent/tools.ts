@@ -3,6 +3,7 @@
  * awal dan akhir, tidak butuh `rg` atau `fd`, dan tidak mewarisi kunci.
  */
 
+import type { AgentView } from "./subagents.ts";
 import type { BashOperations, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { COMMAND_TIMEOUT_S, globToRegex, grepFiles, headTail, listFiles, plainText, saveOutput, searchPaths } from "@griphub-code/core";
 
@@ -220,6 +221,29 @@ function planTool(h: ToolHost): Tool {
 		async execute(_id, p: any, signal) {
 			const answer = await h.plan(plainText(String(p.plan)), signal);
 			return { content: text(answer), details: { plan: p.plan } };
+		},
+	};
+}
+
+export function subagentTool(run: (id: string, o: { title: string; profile: "read" | "full"; task: string }, signal: AbortSignal | undefined) => Promise<{ text: string; view: AgentView }>): Tool {
+	const parameters = object(
+		{
+			title: str("What it does, in at most six words, in the user's language"),
+			task: str("The whole task. The subagent sees nothing of this chat, so include every fact, path and constraint it needs, and say what the report must contain"),
+			profile: { type: "string", enum: ["read", "full"], description: "read (default): only looks, on a cheap model. full: may also change files and run commands, with the same approvals as you" },
+		},
+		["title", "task"],
+	);
+	return {
+		name: "subagent",
+		label: "subagent",
+		description: "Give one self-contained task to a subagent with its own context. Only its report comes back. Up to 3 run at the same time.",
+		parameters,
+		prepareArguments: (a: unknown) => lenient(a, parameters),
+		async execute(id, p: any, signal) {
+			const title = plainText(String(p.title ?? "")).replace(/\s+/g, " ").trim().slice(0, 80) || "subagent";
+			const r = await run(id, { title, profile: p.profile === "full" ? "full" : "read", task: String(p.task) }, signal);
+			return { content: text(r.text), details: r.view, isError: r.view.state === "failed" };
 		},
 	};
 }

@@ -428,6 +428,8 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 			notify: "Notifikasi",
 			verify: "Tes setelah perubahan",
 			verifyRounds: "Putaran perbaikan tes",
+			agentMinutes: "Batas waktu subagent",
+			agentCredits: "Batas kredit subagent",
 		},
 		values: {
 			language: { auto: "Mengikuti sistem", id: "Indonesia", en: "Inggris" },
@@ -560,6 +562,7 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		undo: "kembalikan berkas dan chat",
 		redo: "batalkan undo terakhir",
 		test: "Jalankan tes proyek, atau tulis tes: /test <berkas>",
+		agents: "Subagent: lihat dan hentikan",
 		diff: "tinjau perubahan di chat ini",
 		commit: "pilih berkas, tinjau pesannya, lalu commit",
 		compact: "ringkas chat sekarang",
@@ -1024,6 +1027,8 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 			notify: "Notifications",
 			verify: "Tests after changes",
 			verifyRounds: "Test repair rounds",
+			agentMinutes: "Subagent time limit",
+			agentCredits: "Subagent credit limit",
 		},
 		values: {
 			language: { auto: "Follow the system", id: "Indonesian", en: "English" },
@@ -1156,6 +1161,7 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		undo: "restore files and chat",
 		redo: "cancel the last undo",
 		test: "Run the project's tests, or write tests: /test <file>",
+		agents: "Subagents: view and stop",
 		diff: "review the changes in this chat",
 		commit: "choose files, review the message, then commit",
 		compact: "summarize the chat now",

@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type AgentLimits, type AgentView, Subagents } from "../src/agent/subagents.ts";
+
+/** Sesi pi tiruan: bekerja sampai diminta menutup, lalu menjawab. */
+function fake(obeys: boolean) {
+	const messages: any[] = [];
+	let end: () => void = () => {};
+	const say = (text: string, stopReason = "stop") => messages.push({ role: "assistant", stopReason, content: [{ type: "text", text }] });
+	return {
+		messages, isStreaming: true, sessionId: "s",
+		subscribe: () => () => {},
+		dispose: () => {},
+		clearQueue: () => ({ steering: [], followUp: [] }),
+		prompt: () => new Promise<void>((r) => (end = r)),
+		sendCustomMessage: async (m: any) => {
+			if (!obeys) return;
+			say(`laporan setelah: ${m.content.split(".")[0]}`);
+			end();
+		},
+		abort: async () => {
+			say("setengah jadi", "aborted");
+			end();
+		},
+	} as any;
+}
+const make = (obeys: boolean, limits: AgentLimits, seen: AgentView[] = []) => new Subagents({ open: async () => fake(obeys), closed: () => {}, limits: () => limits, changed: (v) => void seen.push(v) });
+
+test("batas waktu: diminta melapor dulu, lalu diputus bila tidak menurut", async () => {
+	const ok = await make(true, { minutes: 0.005, credits: 0 }).run("a", { title: "A", profile: "read", task: "x" }, undefined);
+	assert.equal(ok.view.state, "partial");
+	assert.equal(ok.view.why, "time");
+	assert.match(ok.text, /partial: Time is almost up[\s\S]*laporan setelah: Time is almost up/);
+	const stuck = await make(false, { minutes: 0.005, credits: 0 }).run("a", { title: "A", profile: "read", task: "x" }, undefined);
+	assert.equal(stuck.view.state, "stopped");
+	assert.match(stuck.text, /setengah jadi/);
+});
+
+test("dihentikan saat menunggu giliran: tempat milik yang lain tidak bocor", async () => {
+	const s = make(false, { minutes: 0, credits: 0 });
+	const running = ["1", "2", "3"].map((id) => s.run(id, { title: id, profile: "read", task: "x" }, undefined));
+	const late = ["4", "5"].map((id) => s.run(id, { title: id, profile: "read", task: "x" }, undefined));
+	await new Promise((r) => setTimeout(r, 20));
+	assert.deepEqual([...s.all.values()].map((a) => a.view.state), ["running", "running", "running", "waiting", "waiting"]);
+	s.wrapUp(s.all.get("4")!, "user");
+	assert.equal((await late[0]!).view.state, "stopped");
+	assert.equal(s.all.get("5")!.view.state, "waiting");
+	s.kill(s.all.get("1")!);
+	await running[0];
+	await new Promise((r) => setTimeout(r, 20));
+	assert.equal(s.all.get("5")!.view.state, "running");
+	for (const id of ["2", "3", "5"]) s.kill(s.all.get(id)!);
+	await Promise.all([...running, ...late]);
+	assert.equal(s.active.length, 0);
+});
+
+test("batas kredit per subagent: ditutup selagi masih ada ruang untuk laporan", async () => {
+	const s = make(true, { minutes: 0, credits: 1 });
+	const run = s.run("a", { title: "A", profile: "read", task: "x" }, undefined);
+	await new Promise((r) => setTimeout(r, 10));
+	assert.equal(s.room("a", 0.1, false), "ok");
+	assert.equal(s.all.get("a")!.view.state, "running");
+	s.spent("a", 0.75, true);
+	assert.equal(s.room("a", 0.1, false), "ok");
+	assert.equal((await run).view.why, "credits");
+	assert.equal(s.room("tidak-ada", 99, false), "ok");
+});

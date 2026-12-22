@@ -4,6 +4,7 @@ import { type Component, Markdown, type MarkdownTheme, truncateToWidth, visibleW
 import { failureExcerpt, plainText } from "@griphub-code/core";
 import type { TurnSummary } from "../agent/engine.ts";
 import { credits, duration, seconds, tokens } from "../format.ts";
+import type { AgentView } from "../agent/subagents.ts";
 import { cleanPass, type TestOutcome } from "../agent/verify.ts";
 import { testLine, testNotes } from "../messages.ts";
 import { visible } from "../policy-check.ts";
@@ -194,6 +195,13 @@ interface Call {
 	why?: string;
 }
 
+/** `1 mnt 5 dtk · ~0,12 kredit`, atau keadaannya bila tidak selesai biasa. */
+export function agentFacts(v: AgentView, t: Text, lang: Lang, s: Style): string {
+	const state = v.state === "done" || v.state === "running" ? "" : t.agents.state[v.state];
+	const paint = v.state === "failed" ? s.bad : v.state === "waiting" || v.state === "stopped" ? s.dim : s.warn;
+	return [state && paint(state), v.ms >= 1_000 && s.dim(duration(v.ms, lang)), v.credits > 0 && s.dim(t.chat.cost(`${v.estimated ? "~" : ""}${credits(v.credits, lang)}`))].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
+}
+
 const short = (path: string, project: string) => {
 	const p = String(path ?? "");
 	return visible(p.startsWith(`${project}/`) ? p.slice(project.length + 1) : p);
@@ -253,7 +261,7 @@ export class ToolBlock extends Block {
 		for (const c of this.calls) if (c.state === "running" || c.state === "asking") this.update(c.id, { state: "stopped" });
 	}
 	protected override live(): boolean {
-		return this.calls.some((c) => c.state === "running" && c.name === "bash");
+		return this.calls.some((c) => c.state === "running" && (c.name === "bash" || c.name === "subagent"));
 	}
 	/** Untuk baris kerja di bawah. */
 	get active(): Call | undefined {
@@ -277,6 +285,8 @@ export class ToolBlock extends Block {
 				return a.pattern ? t.find(visible(String(a.pattern))) : t.list(short(a.path ?? ".", this.v.project));
 			case "bash":
 				return t.bash(visible(String(a.command ?? "").trim()));
+			case "subagent":
+				return `${this.v.t().agents.name} · ${visible(String(a.title ?? c.details?.title ?? ""))}`;
 			default:
 				return t.other(visible(c.name));
 		}
@@ -293,6 +303,10 @@ export class ToolBlock extends Block {
 			if (c.state === "running") return ms >= 1_000 ? s.dim(duration(ms, lang)) : "";
 			const code = c.details?.ended === "timeout" ? t.timeout : c.details?.code ? t.code(c.details.code) : "";
 			return [code && s.bad(code), ms >= 100 ? s.dim(seconds(c.details?.ms ?? ms, lang)) : ""].filter(Boolean).join(` ${s.dim(s.sym.dot)} `);
+		}
+		if (c.name === "subagent" && c.details?.state) {
+			const v: AgentView = c.details;
+			return agentFacts(c.state === "running" && ["running", "closing"].includes(v.state) ? { ...v, ms: this.now() - c.started } : v, this.v.t(), lang, s);
 		}
 		if (c.state !== "done") return "";
 		if (c.name === "grep") return s.dim(t.hits(c.details?.matches ?? 0));
@@ -316,6 +330,7 @@ export class ToolBlock extends Block {
 		const open = this.v.open();
 		// Kode keluar sudah tampil di kanan; kalimatnya ditulis untuk model.
 		const output = c.name === "bash" ? c.output?.replace(/\n*Command (?:exited with code \d+|timed out after \d+ seconds and was stopped)\.$/, "") : c.output;
+		if (c.name === "subagent" && c.state === "running" && c.details?.now) under.push(s.dim(truncateToWidth(this.title({ ...c, name: c.details.now.tool, args: c.details.now.args ?? {} }), inner, s.sym.more)));
 		if (c.name === "edit" && c.state === "done" && c.details?.diff) {
 			const d = diffLines(c.details.diff, inner, s);
 			right = `${s.ok(`+${d.plus}`)} ${s.bad(`${s.sym.minus}${d.minus}`)}`;
@@ -456,7 +471,7 @@ export class TurnBlock extends Block {
 		const p = pad(width);
 		const limited = u.error?.code?.startsWith("limit_") === true;
 		const state = u.error && !limited ? s.bad(`${s.sym.fail} ${t.failed}`) : u.aborted || limited ? s.dim(`${s.sym.stop} ${t.stopped}`) : `${s.ok(s.sym.ok)} ${t.done}`;
-		const cost = u.unpriced && !u.settled ? t.costUnknown : t.cost(`${u.settled ? "" : "~"}${credits(u.credits, lang)}`);
+		const cost = u.unpriced && !u.settled ? t.costUnknown : t.cost(`${u.settled ? "" : "~"}${credits(u.credits - u.agents, lang)}`) + (u.agents ? ` (+${credits(u.agents, lang)} ${this.v.t().agents.short})` : "");
 		const model = u.models.length ? `${u.auto ? `${s.accent(s.sym.auto)} ` : ""}${s.dim(u.models.join(` ${s.sym.arrow} `))}` : "";
 		const dot = s.dim(` ${s.sym.dot} `);
 		// Pekerjaan yang tidak diuji tidak boleh terlihat sama dengan yang lulus.

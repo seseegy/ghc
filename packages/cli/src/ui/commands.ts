@@ -66,6 +66,7 @@ export const COMMANDS: Command[] = [
 	{ name: "diff", aliases: ["perubahan"], needs: "idle", run: (app) => changes.diff(app) },
 	{ name: "commit", aliases: [], needs: "idle", run: (app) => changes.commit(app) },
 	{ name: "test", aliases: ["tes"], needs: "idle", run: (app, args) => changes.test(app, args) },
+	{ name: "agents", aliases: ["agen"], needs: "ready", run: (app) => cards.agents(app) },
 	{ name: "compact", aliases: ["ringkas"], needs: "idle", run: (app) => app.engine.compact().catch((e) => app.s.log("compact", e)) },
 	{ name: "new", aliases: ["baru", "clear"], needs: "idle", run: (app) => app.openChat({ kind: "new" }) },
 	{ name: "resume", aliases: ["lanjut"], needs: "idle", run: (app) => cards.resume(app) },
@@ -112,7 +113,7 @@ export const COMMANDS: Command[] = [
 ];
 
 /** Direncanakan untuk tahap berikutnya. Dijawab jelas, bukan dikirim ke model. */
-export const LATER = new Set(["context", "konteks", "memory", "ingatan", "agents", "agen"]);
+export const LATER = new Set(["context", "konteks", "memory", "ingatan"]);
 
 export const findCommand = (name: string): Command | undefined => COMMANDS.find((c) => c.name === name || c.aliases.includes(name));
 

@@ -41,6 +41,9 @@ export interface Settings {
 	verifyRounds: number;
 	/** Perintah tes. Dipakai dari setelan proyek; kosong = dicari sendiri. */
 	testCommand: string;
+	/** Batas satu subagent; 0 = tanpa batas. */
+	agentMinutes: number;
+	agentCredits: number;
 }
 
 export const DEFAULTS: Settings = {
@@ -61,6 +64,8 @@ export const DEFAULTS: Settings = {
 	verify: true,
 	verifyRounds: 3,
 	testCommand: "",
+	agentMinutes: 30,
+	agentCredits: 10,
 };
 
 const oneOf =
@@ -88,6 +93,8 @@ export const VALID: { [K in keyof Settings]: (v: unknown) => boolean } = {
 	notify: oneOf("unfocused", "always", "off"),
 	verify: (v) => typeof v === "boolean",
 	verifyRounds: (v) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 20,
+	agentMinutes: (v) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 1_440,
+	agentCredits: amount,
 	testCommand: (v) => typeof v === "string" && v.length <= 500 && !/[\x00-\x1f\x7f]/.test(v),
 };
 

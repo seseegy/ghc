@@ -291,6 +291,7 @@ export class App {
 				budget: (c, cheaper) => this.budget(c, cheaper),
 				loop: (tool, input) => this.loop(tool, input),
 				plan: (plan, signal) => this.plan(plan, signal),
+				brake: (spent, average) => this.question(this.t.ui.notify.budget, () => cards.brake(this, spent, average)),
 				tests: (cmd) => this.question(this.t.ui.notify.question, () => cards.tests(this, cmd)),
 				event: (e) => this.onEvent(e),
 				errorText: (e, m) => errorText(e, m, this.lang),
@@ -550,6 +551,10 @@ export class App {
 				break;
 			case "cost":
 				this.refreshSpent();
+				break;
+			case "agent":
+				// Biayanya masih bisa dikoreksi setelah gilirannya selesai.
+				for (const b of this.transcript.children) if (b instanceof ToolBlock && b.has(e.agent.id)) b.update(e.agent.id, { details: e.agent });
 				break;
 			case "tests":
 				if (e.state === "running") {

@@ -10,8 +10,8 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 |---|---|---|
 | **M1** Perubahan | Meninjau per berkas, commit dari chat, membatalkan undo | selesai |
 | **M2** Verifikasi | Hasil kerja dites dulu, kesalahan diperbaiki sendiri | selesai |
-| **M3** Subagent | Tugas dibagi ke agent kecil yang punya batas kredit | dikerjakan |
-| **M4** Akses luar | Cari di web, baca halaman, MCP, gambar, pasang skill | belum |
+| **M3** Subagent | Tugas dibagi ke agent kecil yang punya batas kredit | selesai |
+| **M4** Akses luar | Cari di web, baca halaman, MCP, gambar, pasang skill | dikerjakan |
 | **M5** Kerja panjang | Ingatan, pekerjaan latar, `/context`, template, ekspor | belum |
 | **M6** Akun dan bantuan | Perkiraan biaya per model, urutan tercepat, ganti kunci | belum |
 | **M7** Sandbox | Perintah agent dikurung di Linux dan macOS | belum |
@@ -149,8 +149,8 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | [ ] | 4.1 | Ganti kunci | M6 | |
 | [ ] | 4.1 | Kunci terbatas | M6 | |
 | [ ] | 4.1 | Pasang dari portal | - | Butuh perubahan portal, jadi tidak dikerjakan di repo ini |
-| [ ] | 4.2 | Biaya subagent | M3 | |
-| [ ] | 4.2 | Rem per giliran | M3 | |
+| [x] | 4.2 | Biaya subagent | M3 | `test/subagent`: dua pencarian bersamaan |
+| [x] | 4.2 | Rem per giliran | M3 | `test/subagent`: giliran yang jauh lebih mahal |
 | [ ] | 4.2 | Tier loyalitas | M6 | |
 | [ ] | 4.2 | Rupiah | M6 | |
 | [ ] | 4.3 | Perkiraan biaya per giliran | M6 | |
@@ -166,11 +166,11 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | [x] | 4.7 | Putaran perbaikan | M2 | `test/verifikasi`: gagal lalu diperbaiki, tidak ada kemajuan |
 | [x] | 4.7 | Deteksi tes yang dilemahkan | M2 | `core/test/verify`, `test/verifikasi`: tes yang dikosongkan, perintah diganti |
 | [x] | 4.7 | Laporan jujur | M2 | `test/verifikasi`: ditolak, dokumen saja, tanpa tes, mode skrip |
-| [ ] | 4.8 | Profil **Baca saja** | M3 | |
-| [ ] | 4.8 | Profil **Akses penuh** | M3 | |
-| [ ] | 4.8 | Batas | M3 | |
-| [ ] | 4.8 | Pantau | M3 | |
-| [ ] | 4.8 | Hentikan | M3 | |
+| [x] | 4.8 | Profil **Baca saja** | M3 | `test/subagent`: profil baca |
+| [x] | 4.8 | Profil **Akses penuh** | M3 | `test/subagent`: akses penuh, tidak lebih longgar |
+| [x] | 4.8 | Batas | M3 | `test/subagent`: tiga bersamaan, batas kredit, batas chat. Batas waktu: `cli/test/subagents` |
+| [x] | 4.8 | Pantau | M3 | `test/subagent`: dua pencarian bersamaan |
+| [x] | 4.8 | Hentikan | M3 | `test/subagent`: `/agents`, Esc |
 | [ ] | 4.9 | `/context` | M5 | |
 | [ ] | 4.9 | Sematkan dan ganti nama | M5 | |
 | [ ] | 4.9 | Ingatan | M5 | |

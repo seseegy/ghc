@@ -124,6 +124,9 @@ export async function run(o: RunOptions): Promise<number> {
 			const { status, command, ms, counts, shift, round, byAgent } = e.outcome;
 			if (command) say(`${cleanPass(e.outcome) ? t.sym.ok : status === "passed" ? "!" : ["failed", "timeout"].includes(status) ? t.sym.fail : "?"} ${testLine(e.outcome, s.lang)}`);
 			emit({ type: "verify.completed", status, command, ms, ...(counts && { tests: counts.total, failed: counts.failed, skipped: counts.skipped }), test_files: shift?.state ?? "unknown", ...(shift?.files.length && { changed_tests: shift.files }), round, by_agent: byAgent });
+		} else if (e.type === "agent" && ["done", "partial", "stopped", "failed"].includes(e.agent.state)) {
+			const { title, profile, state, model, ms, credits, calls } = e.agent;
+			emit({ type: "agent.completed", title, profile, status: state, model, ms: Math.round(ms), credits: Number(credits.toFixed(6)), calls });
 		} else if (e.type === "route") emit({ type: "model.selected", model: e.model, class: ["light", "medium", "heavy"][e.level], reasons: e.reasons });
 		else if (e.type === "gateway" && e.event.type !== "resumed") {
 			const g = e.event;
@@ -167,6 +170,7 @@ export async function run(o: RunOptions): Promise<number> {
 			loop: async () => ({ action: "stop" }),
 			plan: async () => ({ action: "run" }),
 			tests: async () => "skip",
+			brake: async () => "continue",
 			event: onEvent,
 			errorText: (e, m) => errorText(e, m, s.lang),
 			limitText: (c) => limitText(c, s.lang),
@@ -193,7 +197,7 @@ export async function run(o: RunOptions): Promise<number> {
 		if (signal) return close("interrupted", {}, signal);
 		await engine.send(a.text, a.images, "steer", o.prompt);
 		const sum = box.settled ?? box.summary;
-		const cost = { credits: Number((sum?.credits ?? 0).toFixed(6)), credits_source: sum?.settled ? "router" : sum?.unpriced ? "unknown" : "estimate", requests: sum?.requests ?? 0, session: engine.session.sessionId };
+		const cost = { credits: Number((sum?.credits ?? 0).toFixed(6)), credits_source: sum?.settled ? "router" : sum?.unpriced ? "unknown" : "estimate", requests: sum?.requests ?? 0, ...(sum?.agents && { agent_credits: Number(sum.agents.toFixed(6)) }), session: engine.session.sessionId };
 		const answer = engine.session.getLastAssistantText()?.trim();
 		if (!o.json && answer && !sum?.error) process.stdout.write(`${answer}\n`);
 		if (sum?.requests) say(sum.unpriced && !sum.settled ? t.costUnknown : t.cost(formatCredits(sum.credits, s.lang), sum.settled));

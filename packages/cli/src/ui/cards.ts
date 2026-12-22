@@ -8,6 +8,7 @@ import {
 } from "@griphub-code/core";
 import type { BudgetAnswer, LoopAnswer, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
 import type { TestAnswer } from "../agent/verify.ts";
+import { agentFacts } from "./blocks.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
 import { allModels, canOpenBrowser, healthWord, openBrowser, orderModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
@@ -51,7 +52,8 @@ export async function permission(app: App, r: PermissionRequest, signal: AbortSi
 		...(always.length ? [{ label: t.always(always.map(ruleText).join(" · ")), value: "always" as const }] : []),
 		{ label: t.deny, value: "deny" },
 	];
-	const title = r.tool === "bash" ? t.command : r.tool === "edit" || r.tool === "write" ? t.change : t.read;
+	const what = r.tool === "bash" ? t.command : r.tool === "edit" || r.tool === "write" ? t.change : t.read;
+	const title = r.agent === undefined ? what : `${app.t.agents.name} "${visible(r.agent)}" · ${what}`;
 	const effects = r.verdict.concerns.length ? reasons(r.verdict.concerns, app.lang) : app.t.changesFiles;
 	const choice = await app.card(
 		{
@@ -139,6 +141,50 @@ export async function budget(app: App, c: Exclude<BudgetCheck, { state: "ok" }>,
 		],
 	});
 	return a ?? { action: "stop" };
+}
+
+/** Rem per giliran: satu pertanyaan, sekali per giliran. */
+export async function brake(app: App, spent: number, average: number): Promise<"continue" | "stop"> {
+	const t = app.t.agents;
+	const a = await app.card<"continue" | "stop">({
+		title: t.brakeTitle,
+		tone: "warn",
+		careful: true,
+		armMs: 300,
+		body: (width) => wrap(t.brakeBody(credits(spent, app.lang), credits(average, app.lang)), width),
+		options: [
+			{ label: t.brakeGo, value: "continue" },
+			{ label: t.brakeStop, value: "stop" },
+		],
+	});
+	return a ?? "stop";
+}
+
+/** `/agents`: yang sedang berjalan, dan menghentikannya. */
+export async function agents(app: App): Promise<void> {
+	const t = app.t.agents;
+	for (;;) {
+		const all = [...app.engine.agents.all.values()].reverse().slice(0, 30);
+		if (!all.length) return app.say(t.none, 6_000);
+		const a = await app.card({ title: t.title, options: all.map((x) => ({ label: visible(x.view.title), detail: agentFacts(app.engine.agents.view(x), app.t, app.lang, app.style), value: x })) });
+		if (!a) return;
+		const live = () => ["waiting", "running", "closing"].includes(a.view.state);
+		const act = await app.card<"wrap" | "kill" | "back">({
+			title: visible(a.view.title),
+			body: (width, s) => [
+				...wrap(agentFacts(app.engine.agents.view(a), app.t, app.lang, s), width),
+				...wrap(s.dim(`${t.profile[a.view.profile]}${a.view.model ? ` · ${a.view.model}` : ""} · ${t.calls(a.view.calls)}`), width),
+			],
+			options: [
+				...(live() && a.view.state !== "closing" ? [{ label: t.wrapUp, value: "wrap" as const }] : []),
+				...(live() ? [{ label: t.kill, value: "kill" as const }] : []),
+				{ label: t.back, value: "back" },
+			],
+		});
+		if (act === "wrap") app.engine.agents.wrapUp(a, "user");
+		else if (act === "kill") app.engine.agents.kill(a);
+		else if (act === null) return;
+	}
 }
 
 export function topup(app: App): void {
@@ -444,7 +490,8 @@ export async function settings(app: App): Promise<void> {
 	for (;;) {
 		const t = app.t.settings;
 		const words = (k: Key, v: unknown): string => {
-			if (k === "dailyLimit" || k === "sessionLimit") return Number(v) > 0 ? app.t.ui.balanceShort(plain(Number(v), app.lang)).replace(/^\S+ /, "") : app.t.limits.none;
+			if (k === "dailyLimit" || k === "sessionLimit" || k === "agentCredits") return Number(v) > 0 ? app.t.ui.balanceShort(plain(Number(v), app.lang)).replace(/^\S+ /, "") : app.t.limits.none;
+			if (k === "agentMinutes") return Number(v) ? app.t.agents.minutes(Number(v)) : app.t.limits.none;
 			if (k === "verifyRounds") return t.rounds(Number(v));
 			if (k === "testCommand") return String(v);
 			if (k === "model") return v === AUTO_MODEL ? app.t.models.auto : String(v);
@@ -453,7 +500,7 @@ export async function settings(app: App): Promise<void> {
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
-		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds"];
+		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits"];
 		const k = await app.card<Key>({ title: t.title, start: at, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: words(x, app.s.settings[x]), value: x })) });
 		if (!k) return;
 		at = keys.indexOf(k);
@@ -466,6 +513,9 @@ export async function settings(app: App): Promise<void> {
 		} else if (k === "sessionLimit") {
 			const v = await app.ask({ title: t.names[k], body: (w) => wrap(t.sessionDefault, w), placeholder: "20", check: (x) => (parseLimit(x) ? null : app.t.limits.usage) });
 			if (v) await app.saveSetting({ sessionLimit: parseLimit(v)!.value });
+		} else if (k === "agentCredits" || k === "agentMinutes") {
+			const v = await app.ask({ title: t.names[k], body: (w) => wrap(k === "agentCredits" ? app.t.agents.askCredits : app.t.agents.askMinutes, w), placeholder: String(DEFAULTS[k]), check: (x) => (parseLimit(x) && VALID[k](parseLimit(x)!.value) ? null : app.t.limits.usage) });
+			if (v) await app.saveSetting({ [k]: parseLimit(v)!.value });
 		} else {
 			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "verifyRounds" ? [0, 1, 2, 3, 5, 10, 20] : k === "animation" || k === "verify" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
 			const v = await app.card<{ v: unknown }>({ title: t.names[k as keyof typeof t.names], options: choices.map((c) => ({ label: words(k, c), value: { v: c }, current: app.s.settings[k] === c, ...(DEFAULTS[k] === c && { detail: t.default }) })) });

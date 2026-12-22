@@ -17,8 +17,9 @@ import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
 import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
-import { COMMIT_PROMPT, COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
-import { agentTools, runShell, type Step } from "./tools.ts";
+import { AGENT_PROMPT, COMMIT_PROMPT, COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
+import { type AgentView, type Subagent, Subagents } from "./subagents.ts";
+import { agentTools, runShell, type Step, subagentTool } from "./tools.ts";
 import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcome, Verifier, weakenedPrompt } from "./verify.ts";
 
 type Pi = typeof import("@earendil-works/pi-coding-agent");
@@ -49,6 +50,8 @@ export interface PermissionRequest {
 	verdict: Verdict;
 	/** Kalimat terakhir agent sebelum meminta; bukan fakta. */
 	reason: string;
+	/** Judul subagent yang meminta; tidak ada untuk chat utama. */
+	agent?: string;
 	/** Tidak ada titik simpan, jadi perubahannya tidak bisa diurungkan. */
 	noUndo?: string;
 }
@@ -56,6 +59,13 @@ export interface PermissionRequest {
 export type PermissionAnswer = { choice: "once" | "always" } | { choice: "deny"; note?: string } | { choice: "stop" };
 export type BudgetAnswer = { action: "raise"; to: number } | { action: "continue" | "cheaper" | "stop" };
 export type LoopAnswer = { action: "continue" | "stop" } | { action: "direct"; note: string };
+/** Siapa yang memanggil tool: chat utama, atau satu subagent. */
+interface Actor {
+	agent: Subagent | null;
+	guard: () => RunGuard;
+	session: () => AgentSession;
+}
+
 export type PlanAnswer = { action: "run" | "exit" } | { action: "change"; note: string };
 
 export interface TurnSummary {
@@ -97,6 +107,7 @@ export type EngineEvent =
 	| { type: "notice"; code: "overcounted"; model: string; sent: number; billed: number }
 	| { type: "notice"; code: "no_checkpoint"; why: string }
 	| { type: "notice"; code: "compaction_stopped" }
+	| { type: "agent"; agent: AgentView }
 	| { type: "opened" };
 
 export interface EngineHost {
@@ -104,6 +115,8 @@ export interface EngineHost {
 	budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null): Promise<BudgetAnswer>;
 	loop(tool: string, input: Record<string, unknown>): Promise<LoopAnswer>;
 	plan(plan: string, signal: AbortSignal | undefined): Promise<PlanAnswer>;
+	/** Giliran ini jauh lebih mahal daripada biasanya. */
+	brake(spent: number, average: number): Promise<"continue" | "stop">;
 	/** Izin pertama untuk menjalankan tes proyek. */
 	tests(cmd: TestCommand): Promise<TestAnswer>;
 	event(e: EngineEvent): void;
@@ -208,12 +221,17 @@ export class Engine {
 		baseline: TestCommand | null;
 		/** Perintah tes yang dijalankan agent sendiri dan lulus. */
 		agentRan: { command: string; ms: number; output: string; version: number } | null;
+		/** Rem biaya sudah ditanyakan. */
+		braked: boolean;
 		tests: TestOutcome | null;
 		testing: AbortController | null;
 		/** Pesan pengguna yang datang saat model sedang tidak menjawab. */
 		interject: { text: string; images: { type: "image"; data: string; mimeType: string }[]; how: "steer" | "queue" }[];
 	} | null = null;
 	readonly verifier: Verifier;
+	readonly agents: Subagents;
+	/** Biaya giliran yang sudah selesai di chat ini. */
+	private turnCosts: number[] = [];
 	private gateway!: Gateway;
 	/** Perkiraan biaya permintaan yang sedang berjalan, supaya yang bersamaan tidak melewati batas bersama-sama. */
 	private inflight = 0;
@@ -243,6 +261,15 @@ export class Engine {
 		this.rules = [...(readStore(permissionStore(this.saved))[o.project] ?? []), ...(o.extraRules ?? [])];
 		this.guard = new RunGuard(o.maxToolCalls);
 		this.risk = folderRisk(o.project);
+		this.agents = new Subagents({
+			open: (a) => this.openAgent(a),
+			closed: (a) => {
+				if (a.session) this.owners.delete(a.session.sessionId);
+				a.session?.dispose();
+			},
+			limits: () => ({ minutes: this.settings.agentMinutes, credits: this.settings.agentCredits }),
+			changed: (agent) => this.host.event({ type: "agent", agent }),
+		});
 		this.verifier = new Verifier({
 			project: o.project,
 			store: this.testStore,
@@ -339,15 +366,7 @@ export class Engine {
 		else if (chat.kind === "file") sm = pi.SessionManager.open(chat.path, this.sessionDir, this.project);
 		else if (chat.kind === "last") sm = pi.SessionManager.continueRecent(this.project, this.sessionDir);
 		else sm = pi.SessionManager.create(this.project, this.sessionDir);
-		const settingsManager = pi.SettingsManager.inMemory({
-			retry: { enabled: false, provider: { maxRetries: 0 } },
-			cacheWarming: "off",
-			enableAnalytics: false,
-			defaultProjectTrust: "never",
-			steeringMode: "all",
-			images: { autoResize: true },
-		} as any);
-		settingsManager.setProjectTrusted(false);
+		const settingsManager = this.piSettings();
 		// Batas ringkas dihitung dari model yang benar-benar menjawab, bukan dari pilihan "auto".
 		settingsManager.getCompactionSettings = () => this.compactionSettings();
 		const resourceLoader = new pi.DefaultResourceLoader({
@@ -368,16 +387,7 @@ export class Engine {
 		const old = sm.getBranch() as any[];
 		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
-		const customTools = agentTools(pi, {
-			project: this.project,
-			env: () => this.shellEnv(),
-			outputDir: () => outputDir(),
-			secret: (p) => this.isSecret(p),
-			steps: (steps) => {
-				this.host.event({ type: "steps", steps });
-			},
-			plan: (plan, signal) => this.presentPlan(plan, signal),
-		});
+		const customTools = [...this.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal))];
 		const { session } = await pi.createAgentSession({
 			cwd: this.project,
 			agentDir: this.s.paths.agent,
@@ -397,8 +407,73 @@ export class Engine {
 		this.route = null;
 		this.compaction = new CompactionGuard();
 		this.budget.startSession(sessionCredits(sm.getEntries() as any[]));
+		this.turnCosts = [];
+		this.agents.all.clear();
 		this.host.event({ type: "steps", steps: this.lastSteps() });
 		this.host.event({ type: "opened" });
+	}
+
+	private piSettings() {
+		const manager = this.pi.SettingsManager.inMemory({
+			retry: { enabled: false, provider: { maxRetries: 0 } },
+			cacheWarming: "off",
+			enableAnalytics: false,
+			defaultProjectTrust: "never",
+			steeringMode: "all",
+			images: { autoResize: true },
+		} as any);
+		manager.setProjectTrusted(false);
+		return manager;
+	}
+
+	private tools() {
+		return agentTools(this.pi, {
+			project: this.project,
+			env: () => this.shellEnv(),
+			outputDir: () => outputDir(),
+			secret: (p) => this.isSecret(p),
+			steps: (steps) => {
+				this.host.event({ type: "steps", steps });
+			},
+			plan: (plan, signal) => this.presentPlan(plan, signal),
+		});
+	}
+
+	/** Percakapan subagent: di memori, tanpa skill, dengan penjaga izin yang sama dan tool yang lebih sedikit. */
+	private async openAgent(a: Subagent): Promise<AgentSession> {
+		const pi = this.pi;
+		const read = a.view.profile === "read";
+		// Membaca diserahkan ke model murah; yang mengubah kode memakai model chat.
+		const id = read ? this.cheapest(30_000) : this.isAuto && !this.route ? this.cheapest(30_000) : this.currentModel();
+		const model = this.runtime.getPhysicalModel(PROVIDER, id);
+		if (!model) throw new Error(`unknown model ${id}`);
+		const settingsManager = this.piSettings();
+		settingsManager.getCompactionSettings = () => ({ enabled: false, reserveTokens: 16_384, keepRecentTokens: 20_000 });
+		const actor: Actor = { agent: a, guard: () => a.guard, session: () => a.session! };
+		const resourceLoader = new pi.DefaultResourceLoader({
+			cwd: this.project,
+			agentDir: this.s.paths.agent,
+			settingsManager,
+			noExtensions: true,
+			noPromptTemplates: true,
+			noThemes: true,
+			noSkills: true,
+			systemPrompt: AGENT_PROMPT(a.view.profile),
+			appendSystemPrompt: [],
+			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.guardTools(api, actor) } as any],
+		});
+		await resourceLoader.reload();
+		const names = new Set(["read", "grep", "find", "bash", ...(read ? [] : ["edit", "write"])]);
+		const customTools = this.tools().filter((t) => names.has(t.name));
+		const { session } = await pi.createAgentSession({
+			cwd: this.project, agentDir: this.s.paths.agent, modelRuntime: this.runtime, model, thinkingLevel: read ? "low" : this.session.thinkingLevel,
+			tools: customTools.map((t) => t.name), customTools, resourceLoader, sessionManager: pi.SessionManager.inMemory(this.project), settingsManager,
+		});
+		a.session = session;
+		a.view.model = model.id;
+		this.owners.set(session.sessionId, { kind: "agent", id: a.view.id });
+		await session.bindExtensions({ mode: "print", onError: (e: any) => this.s.log("extension", e?.error ?? e) } as any);
+		return session;
 	}
 
 	private async close(): Promise<void> {
@@ -487,6 +562,19 @@ export class Engine {
 		return next;
 	}
 
+	private guardTools(pi: ExtensionAPI, who: Actor): void {
+		pi.on("tool_call", async (event, ctx) => {
+			try {
+				return await this.gate(who, event.toolCallId, event.toolName, event.input as Record<string, unknown>, ctx.signal);
+			} catch (e) {
+				// Pemeriksa yang gagal tidak boleh berarti lolos.
+				this.s.log("gate", e);
+				return { block: true, reason: `GripHub Code: ${(e as Error).message}` };
+			}
+		});
+		pi.on("tool_result", (event) => this.afterTool(event, who));
+	}
+
 	private extension(pi: ExtensionAPI): void {
 		pi.on("cache_warming_decision", () => ({ action: "stop" as const }));
 		pi.on("before_agent_start", () => {
@@ -496,16 +584,7 @@ export class Engine {
 			if (this._mode !== "plan") this.planNote = null;
 			return { message: { customType: "griphub.mode", content, display: false, details: undefined } };
 		});
-		pi.on("tool_call", async (event, ctx) => {
-			try {
-				return await this.gate(event.toolCallId, event.toolName, event.input as Record<string, unknown>, ctx.signal);
-			} catch (e) {
-				// Pemeriksa yang gagal tidak boleh berarti lolos.
-				this.s.log("gate", e);
-				return { block: true, reason: `GripHub Code: ${(e as Error).message}` };
-			}
-		});
-		pi.on("tool_result", (event) => this.afterTool(event));
+		this.guardTools(pi, { agent: null, guard: () => this.guard, session: () => this.session });
 		pi.on("session_before_compact", async (event) => {
 			const model = this.limitsModel();
 			if (!model) return undefined;
@@ -555,9 +634,16 @@ export class Engine {
 
 	// --- penjaga izin ---------------------------------------------------------------------------------------------------
 
-	private async gate(id: string, tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined): Promise<{ block: true; reason: string; terminate?: boolean } | undefined> {
+	private async gate(who: Actor, call: string, tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined): Promise<{ block: true; reason: string; terminate?: boolean } | undefined> {
 		const run = this.run;
-		const count = this.guard.before(tool, input);
+		const agent = who.agent;
+		// Di layar, izin untuk subagent tampil di baris subagent-nya.
+		const id = agent?.view.id ?? call;
+		if (agent) {
+			const no = this.agents.refuse(agent, tool, input);
+			if (no) return { block: true, reason: no };
+		}
+		const count = agent ? "ok" : this.guard.before(tool, input);
 		if (count === "end") {
 			if (run) run.stop = "limit";
 			this.stopped ??= "limit";
@@ -579,31 +665,35 @@ export class Engine {
 			if (answer.action === "direct") return { block: true, reason: `The user stopped this repeated call and gives this direction: ${answer.note}` };
 		}
 		if (tool === "todo" || tool === "find") return undefined;
+		if (tool === "subagent") return this._mode === "plan" && input.profile === "full" ? { block: true, reason: "Plan mode only allows subagents with the read profile." } : undefined;
 		if (tool === "present_plan") return this._mode === "plan" ? undefined : { block: true, reason: "Plan mode is off. Continue with the work directly." };
 		const ctx = { project: this.project, home: homedir(), dataDir: this.s.paths.dir };
 		// Tool pencarian ghc melewati berkas rahasia sendiri, jadi yang dinilai hanya letaknya.
 		const verdict = checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, this._mode, this.rules);
 		let asked = false;
+		// Profil baca memakai aturan mode rencana, di atas aturan mode chat; yang lebih ketat selalu menang.
+		if (agent?.view.profile === "read" && checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, "plan", this.rules).decision === "deny") return { block: true, reason: "Refused: this subagent may only read. Report what should be changed instead." };
 		if (verdict.decision === "deny") {
 			this.denied.push(verdict);
-			this.host.event({ type: "decision", id, verdict, answer: "auto-denied" });
+			if (!agent) this.host.event({ type: "decision", id, verdict, answer: "auto-denied" });
 			return { block: true, reason: this._mode === "plan" ? "Refused: plan mode only allows reading. Put this in the plan instead." : this.host.denyText(verdict) };
 		}
 		if (verdict.decision === "ask" && !(tool === "bash" && this._mode !== "ask_all" && !verdict.redact && (await this.verifier.approved(String(input.command ?? ""))))) {
 			this.host.event({ type: "decision", id, verdict, answer: "asked" });
-			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords() }, signal);
+			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), ...(agent && { agent: agent.view.title }) }, signal);
 			if (denied) return denied;
 			asked = true;
 		}
 		if (verdict.writes) {
 			const problem = await this.secure(tool, input);
 			if (problem && !asked && this._mode !== "bypass" && !this.o.script) {
-				const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(), noUndo: problem }, signal);
+				const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), ...(agent && { agent: agent.view.title }), noUndo: problem }, signal);
 				if (denied) return denied;
 			}
 			if (run) run.changed = true;
+			if (agent && (tool === "edit" || tool === "write")) agent.files.add(relativeTo(this.project, resolve(this.project, expandHome(String(input.path ?? "")))));
 		}
-		this.verdicts.set(id, { redact: verdict.redact && tool === "bash", writes: verdict.writes, outside: tool === "bash" ? outsideSource(String(input.command ?? ""), ctx) : null });
+		this.verdicts.set(`${agent?.view.id ?? ""}|${call}`, { redact: verdict.redact && tool === "bash", writes: verdict.writes, outside: tool === "bash" ? outsideSource(String(input.command ?? ""), ctx) : null });
 		return undefined;
 	}
 
@@ -621,7 +711,8 @@ export class Engine {
 			return null;
 		}
 		this.denied.push(r.verdict);
-		this.host.event({ type: "decision", id, verdict: r.verdict, answer: "denied" });
+		// Satu penolakan tidak berarti seluruh subagent ditolak.
+		this.host.event({ type: "decision", id, verdict: r.verdict, answer: r.agent !== undefined ? "allowed" : "denied" });
 		if (answer.choice === "stop") {
 			if (this.run) this.run.stop = "user";
 			queueMicrotask(() => void this.session.abort());
@@ -631,8 +722,8 @@ export class Engine {
 	}
 
 	/** Teks agent terakhir sebelum panggilan tool ini. */
-	private lastWords(): string {
-		const m: any = (this.session.agent.state as any).messages.findLast((x: any) => x.role === "assistant");
+	private lastWords(who: Actor): string {
+		const m: any = (who.session().agent.state as any).messages.findLast((x: any) => x.role === "assistant");
 		const text = plainText((m?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join(" ")).replace(/\s+/g, " ").trim();
 		return shorten(last(text.split(/(?<=[.!?:])\s+/).filter(Boolean)) ?? "", 200);
 	}
@@ -654,9 +745,10 @@ export class Engine {
 		}
 	}
 
-	private afterTool(event: any): { content?: any; isError?: boolean } | undefined {
-		const v = this.verdicts.get(event.toolCallId);
-		this.verdicts.delete(event.toolCallId);
+	private afterTool(event: any, who: Actor): { content?: any; isError?: boolean } | undefined {
+		const key = `${who.agent?.view.id ?? ""}|${event.toolCallId}`;
+		const v = this.verdicts.get(key);
+		this.verdicts.delete(key);
 		let changed = false;
 		let content = event.content.map((c: any) => {
 			if (c.type !== "text") return c;
@@ -681,7 +773,7 @@ export class Engine {
 				if (!event.isError && event.details?.code === 0) this.run.agentRan = { command, ms: event.details.ms ?? 0, output: event.content.map((c: any) => c.text ?? "").join("\n"), version: this.run.version };
 			} else if (this.run && v.writes && !(event.isError && command === null)) this.run.version++;
 			const wrote = !event.isError && (event.toolName === "edit" || event.toolName === "write" || (event.toolName === "bash" && v.writes && !/^(?:npm|pnpm|yarn|bun|npx|make|cargo|go|pytest|python3?|node|flutter|dart)\b/.test(String(event.input.command ?? ""))));
-			const times = this.guard.after(event.toolName, event.input, content, wrote);
+			const times = who.guard().after(event.toolName, event.input, content, wrote);
 			if (times === 3) {
 				content = [...content, { type: "text", text: "[This exact call has now given the same result 3 times. Do not repeat it: change the approach, or tell the user what blocks you.]" }];
 				changed = true;
@@ -1038,6 +1130,11 @@ export class Engine {
 				throw new Halt({ kind: "aborted", recovery: "stop", code: "max_turns", message: "max turns" });
 			}
 		}
+		if (tag.kind === "agent" && tag.id) {
+			const next = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
+			if (this.agents.room(tag.id, next, sent > model.contextWindow * 0.7) === "stop") throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: "limit_agent", message: "the credit limit for this task is reached" });
+		}
+		if (run) await this.brake(run);
 		for (;;) {
 			const next = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
 			const check = this.budget.check(next + this.inflight);
@@ -1056,6 +1153,7 @@ export class Engine {
 				break;
 			} else {
 				this.stopped = "budget";
+				if (!main) queueMicrotask(() => void this.session.abort());
 				throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: `limit_${check.scope}`, message: this.host.limitText(check) });
 			}
 		}
@@ -1063,6 +1161,20 @@ export class Engine {
 		const held = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
 		this.inflight += held;
 		return { model, held };
+	}
+
+	/** Biaya giliran yang tidak biasa: lima kali rata-rata chat ini, setelah ada tiga giliran sebagai pembanding. */
+	private async brake(run: NonNullable<Engine["run"]>): Promise<void> {
+		if (run.braked || this.o.script || this.turnCosts.length < 3) return;
+		const average = this.turnCosts.reduce((a, b) => a + b, 0) / this.turnCosts.length;
+		const spent = run.requests.reduce((n, r) => n + ((r as any).credits ?? r.estimate?.credits ?? 0), 0);
+		// Di bawah satu kredit, bertanya lebih mengganggu daripada biayanya.
+		if (spent < 1 || spent < average * 5) return;
+		run.braked = true;
+		if ((await this.ask(() => this.host.brake(spent, average))) === "continue") return;
+		run.stop = "user";
+		queueMicrotask(() => void this.session.abort());
+		throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
 	}
 
 	private spent(s: Spent): void {
@@ -1081,6 +1193,7 @@ export class Engine {
 			const billed = s.usage.input + s.usage.cacheRead + s.usage.cacheWrite;
 			this.ledger.observe(s.model, s.sent, billed, s.usage.output);
 			this.budget.spend(s.estimate?.credits ?? 0);
+			if (s.tag.kind === "agent" && s.tag.id) this.agents.spent(s.tag.id, s.estimate?.credits ?? 0, true);
 			if (overcounted(s.sent, billed) && !this.warned.has(`over:${s.model}`)) {
 				this.warned.add(`over:${s.model}`);
 				this.host.event({ type: "notice", code: "overcounted", model: s.model, sent: s.sent, billed });
@@ -1118,6 +1231,7 @@ export class Engine {
 				this.pending.splice(this.pending.indexOf(p), 1);
 				if (p.usage) this.budget.correct(p.estimate?.credits ?? 0, row.credits!);
 				else this.budget.spend(row.credits!);
+				if (p.tag.kind === "agent" && p.tag.id) this.agents.spent(p.tag.id, row.credits! - (p.usage ? (p.estimate?.credits ?? 0) : 0), this.pending.some((x) => x.tag.id === p.tag.id));
 				actual.set(p, row.credits!);
 				(p as any).credits = row.credits!;
 				if (session === this._session) session.sessionManager.appendCustomEntry(ENTRY.cost, { v: 1, ...(p.message !== undefined && { message: p.message }), ...(p.ref && { ref: p.ref, tokens: totalTokens(p.usage!) }), ...(p.tag.kind !== "main" && { purpose: p.tag.kind }), model: p.model, request: row.id, estimate: p.estimate?.credits ?? null, credits: row.credits! } satisfies CostEntry);
@@ -1180,7 +1294,7 @@ export class Engine {
 			return;
 		}
 		this.guard = new RunGuard(this.o.maxToolCalls);
-		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images: images.length, version: 0, baseline: null, agentRan: null, tests: null, testing: null, interject: [] };
+		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images: images.length, version: 0, baseline: null, agentRan: null, braked: false, tests: null, testing: null, interject: [] };
 		this.verifier.fresh();
 		const run = this.run;
 		const session = this.session;
@@ -1289,6 +1403,7 @@ export class Engine {
 			}
 		}
 		const summary = this.summary(run, aborted);
+		if (summary.requests) this.turnCosts = [...this.turnCosts, summary.credits].slice(-20);
 		if (summary.unsent) {
 			// Pesan yang tidak pernah terjawab dikeluarkan dari chat, supaya tidak ganda saat dikirim ulang.
 			const user = (session.sessionManager.getBranch() as any[]).findLast((e) => e.type === "message" && e.message.role === "user");
