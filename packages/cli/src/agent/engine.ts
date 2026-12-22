@@ -23,7 +23,7 @@ import { agentTools, runShell, type Step } from "./tools.ts";
 type Pi = typeof import("@earendil-works/pi-coding-agent");
 
 /** Jenis catatan ghc di riwayat chat. pi mengabaikannya saat menyusun konteks. */
-export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", steps: "griphub.steps" } as const;
+export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", steps: "griphub.steps", thought: "griphub.thought" } as const;
 
 export interface CostEntry {
 	v: 1;
@@ -83,6 +83,8 @@ export type EngineEvent =
 	| { type: "notice"; code: "overcounted"; model: string; sent: number; billed: number }
 	| { type: "notice"; code: "no_checkpoint"; why: string }
 	| { type: "notice"; code: "compaction_stopped" }
+	/** Lama berpikir di satu jawaban model, dikenali dari waktu pesannya. */
+	| { type: "thought"; message: number; ms: number }
 	| { type: "opened" };
 
 export interface EngineHost {
@@ -1084,7 +1086,28 @@ export class Engine {
 		await this.session.compact();
 	}
 
+	/** Jawaban yang sedang datang: lama berpikir sejauh ini, dan sejak kapan ia berpikir lagi. */
+	private thought = { ms: 0, since: null as number | null, now: performance.now.bind(performance) };
+
+	/** Dari potongan pikiran pertama sampai isi lain mulai datang. Beberapa bagian dijumlahkan. */
+	private measureThinking(event: AgentSessionEvent): void {
+		if (event.type !== "message_start" && event.type !== "message_update" && event.type !== "message_end") return;
+		const m: any = event.message;
+		if (m.role !== "assistant") return;
+		const w = this.thought;
+		if (event.type === "message_start") Object.assign(w, { ms: 0, since: null });
+		const kind = event.type === "message_update" ? event.assistantMessageEvent.type : "";
+		if (kind === "thinking_start" || kind === "thinking_delta") w.since ??= w.now();
+		else if (w.since !== null) {
+			w.ms += w.now() - w.since;
+			w.since = null;
+			this.host.event({ type: "thought", message: m.timestamp, ms: Math.round(w.ms) });
+		}
+		if (event.type === "message_end" && w.ms > 0 && m.content.some((c: any) => c.type === "thinking" && c.thinking?.trim())) this.session.sessionManager.appendCustomEntry(ENTRY.thought, { v: 1, message: m.timestamp, ms: Math.round(w.ms) });
+	}
+
 	private onSession(event: AgentSessionEvent): void {
+		this.measureThinking(event);
 		this.host.event({ type: "session", event });
 	}
 }

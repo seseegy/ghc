@@ -1,7 +1,7 @@
 /** Perintah `/` di dalam chat (rancangan 6.2). Tombol pintas memakai daftar yang sama. */
 
 import { type Mode, floorOf, forgetKey } from "@griphub-code/core";
-import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { balanceLines, costLines, doctor, doctorLines, sessionRows } from "../info.ts";
 import type { App } from "./app.ts";
 import * as cards from "./cards.ts";
@@ -114,8 +114,8 @@ export const findCommand = (name: string): Command | undefined => COMMANDS.find(
 function help(app: App, width: number, s: App["style"]): string[] {
 	const t = app.t;
 	const row = (name: string, text: string, pad: number) => {
-		if (width < 50) return [name, ...wrapTextWithAnsi(s.dim(text), width - 2).map((l) => `  ${l}`)];
-		return [`${name.padEnd(pad)}${s.dim(truncateToWidth(text, width - pad, s.sym.more))}`];
+		if (width < 50) return [s.name(name), ...wrapTextWithAnsi(s.dim(text), width - 2).map((l) => `  ${l}`)];
+		return [`${s.name(name)}${" ".repeat(Math.max(1, pad - visibleWidth(name)))}${s.dim(truncateToWidth(text, width - pad, s.sym.more))}`];
 	};
 	return [
 		s.bold(t.help.commands),

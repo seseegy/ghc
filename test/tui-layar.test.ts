@@ -50,7 +50,8 @@ describe("tata letak", { concurrency: 4 }, () => {
 			await u.see(/Baris ke-60\.[\s\S]*✓ Selesai/);
 			assert.doesNotMatch(await u.screen(), /Terbaru/);
 			swipe(u, "up", 12);
-			let now = await u.see("↓ Terbaru · End");
+			await u.see("↓ Terbaru · End");
+			let now = await u.gone("Baris ke-60.");
 			assert.match(now, /Baris ke-52\./);
 			assert.doesNotMatch(now, /Baris ke-60\./);
 			// Usapan tidak pernah mengisi kolom tulis dengan pesan lama.
@@ -245,53 +246,134 @@ describe("panel info", { concurrency: 4 }, () => {
 		}));
 });
 
-test("proses berpikir: satu baris saat dilipat, sekali per giliran, dan hanya bila ada isinya", () =>
-	withTui(
-		[
-			[/hitung/, [{ thinking: "Perlu dicek dulu.\nPakai echo.", tool: { name: "bash", arguments: { command: "echo 3" } } }, { thinking: "Hasilnya cocok.", text: "Hasilnya 3." }]],
-			[/halo/, [{ text: "Hai." }]],
-		],
-		{ columns: 66, rows: 34, model: "deepseek-v4.1-flash" },
-		async (u) => {
-			const mark = /Berpikir · Ctrl\+O untuk lihat/g;
+describe("proses berpikir", { concurrency: 4 }, () => {
+	const LINES = Array.from({ length: 30 }, (_, i) => `Langkah ${i + 1} dari pikiran.`).join("\n");
+	const HEAD = /Berpikir (?:\d+(?:,\d)? dtk) · Ctrl\+O untuk lihat/g;
+	const deep = { model: "deepseek-v4.1-flash", columns: 66, rows: 34 };
+
+	test("mengalir dengan waktu dan tinggi tetap, lalu dilipat dengan lamanya, dan lamanya tersimpan", () =>
+		withTui([[/hitung/, [{ thinking: LINES, paceMs: 12, tool: { name: "bash", arguments: { command: "echo 3" } } }, { thinking: "Hasilnya cocok.", paceMs: 40, text: "Hasilnya 3." }]], [/halo/, [{ text: "Hai." }]]], deep, async (u) => {
 			await u.see("Tulis pesan");
 			await u.say("hitung ini");
+			const tall = new Set<number>();
+			const seen = new Set<string>();
+			for (let i = 0; i < 400; i++) {
+				const now = await u.screen();
+				if (/Hasilnya 3\./.test(now)) break;
+				const rows = now.split("\n");
+				const at = rows.findIndex((l) => /Berpikir \d+ dtk · Ctrl/.test(l) && !l.includes("◆"));
+				if (at < 0) continue;
+				tall.add(rows.slice(at + 1).findIndex((l) => !/^ {2}│/.test(l)));
+				for (const l of rows.slice(at + 1, at + 4)) seen.add(l);
+				await wait(15);
+			}
+			assert.deepEqual([...tall], [3], "cuplikan selalu tiga baris");
+			assert.ok(seen.size > 8, `cuplikannya bergerak: ${seen.size}`);
 			await u.see(/Hasilnya 3\.[\s\S]*✓ Selesai/);
 			let all = await u.all();
-			assert.equal(all.match(mark)?.length, 1, all);
-			assert.match(all, /› hitung ini\s+Berpikir · Ctrl\+O untuk lihat\s+✓ Menjalankan echo 3/);
-			assert.doesNotMatch(all, /Perlu dicek|Hasilnya cocok/);
-			u.key("ctrlO");
-			await u.see(/Perlu dicek dulu\.[\s\S]*Pakai echo\.[\s\S]*Hasilnya cocok\./);
-			assert.doesNotMatch(await u.all(), mark);
-			u.key("ctrlO");
-			await u.gone("Perlu dicek");
+			assert.equal(all.match(HEAD)?.length, 1, all);
+			assert.match(all, /› hitung ini\s+◆ Berpikir [\d,]+ dtk · Ctrl\+O untuk lihat\s+✓ Menjalankan echo 3/);
+			assert.doesNotMatch(all, /Langkah|Hasilnya cocok/);
+			const time = /Berpikir ([\d,]+ dtk)/.exec(all)![1]!;
 
-			// Jawaban tanpa isi pikiran tidak ditandai; giliran baru punya baris sendiri.
+			// Yang tersimpan: satu catatan per jawaban yang berpikir, dan jumlahnya sama dengan yang tampil.
+			const kept = u.bench.session().filter((e) => e.customType === "griphub.thought").map((e) => e.data.ms);
+			assert.equal(kept.length, 2);
+			assert.equal(time, `${new Intl.NumberFormat("id", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format((kept[0] + kept[1]) / 1000)} dtk`);
+
+			u.key("ctrlO");
+			await u.see("│ Hasilnya cocok.");
+			all = await u.all();
+			assert.equal(all.match(/untuk lipat/g)?.length, 1);
+			assert.match(all, /│ Langkah 1 dari pikiran\.[\s\S]*│ Langkah 30 dari pikiran\.[\s\S]*│ Hasilnya cocok\./);
+			u.key("ctrlO");
+			await u.gone("│ Hasilnya cocok.");
+
+			// Jawaban tanpa isi pikiran tidak ditandai.
 			await u.say("halo");
 			await u.see(/Hai\.[\s\S]*✓ Selesai/);
-			assert.equal((await u.all()).match(mark)?.length, 1);
-			await u.say("hitung lagi");
-			await u.see(/lagi[\s\S]*Hasilnya 3\.[\s\S]*✓ Selesai/);
-			assert.equal((await u.all()).match(mark)?.length, 2);
+			assert.equal((await u.all()).match(HEAD)?.length, 1);
 			for (const c of [40, 32, 24]) {
 				u.resize(c, 34);
 				await wait(80);
 				all = await u.all();
-				assert.equal(all.split("\n").filter((l) => /^\s*Berpikir ·/.test(l)).length, 2, all);
-				assert.doesNotMatch(all, /^\s*(?:untuk )?lihat$/m);
+				assert.equal(all.split("\n").filter((l) => /◆ Berpikir/.test(l)).length, 1, all);
+				for (const l of all.split("\n")) assert.ok(l.length <= c, l);
 			}
 			await u.stopKeeping();
-			const again = u.again({ open: "last", columns: 66, rows: 34, lang: "en" });
+			const again = u.again({ ...deep, open: "last" });
 			try {
 				await again.see("Hasilnya 3.");
-				all = await again.all();
-				assert.equal(all.match(/(?:Thinking · Ctrl\+O to view|Berpikir · Ctrl\+O untuk lihat)/g)?.length, 2, all);
+				assert.ok((await again.all()).includes(`Berpikir ${time} · Ctrl+O untuk lihat`));
 			} finally {
 				await again.kill();
 			}
-		},
-	));
+		}));
+
+	test("Esc di tengah pikiran: berhenti, dan lama berpikirnya tetap ada", () =>
+		withTui([[/hitung/, [{ thinking: LINES, paceMs: 60, text: "Tidak sampai." }]]], { ...deep, lang: "en" }, async (u) => {
+			await u.see("Write a message");
+			await u.say("hitung");
+			await u.see(/Thinking \d+s · Ctrl\+O to view/);
+			await u.see("Langkah 6");
+			u.key("esc");
+			await u.see("Stopped");
+			assert.match(await u.all(), /◆ Thinking [\d.]+s · Ctrl\+O to view/);
+			assert.doesNotMatch(await u.all(), /Langkah/);
+		}));
+
+	test("menggulir selagi pikiran mengalir, dan keyboard HP yang terbuka", () =>
+		withTui([LONG, [/hitung/, [{ thinking: LINES.repeat(3), paceMs: 15, text: "Beres." }]]], { ...deep, rows: 30 }, async (u) => {
+			await u.see("Tulis pesan");
+			await u.say("yang panjang");
+			await u.see(/Baris ke-60\.[\s\S]*✓ Selesai/);
+			await u.see("› Tulis pesan");
+			await u.say("hitung");
+			await u.see("Langkah 3");
+			u.key("pageUp", "pageUp");
+			const top = (await u.see("↓ Ada yang baru")).split("\n")[0];
+			await wait(300);
+			assert.equal((await u.screen()).split("\n")[0], top, "posisi baca tidak bergeser");
+			u.key("end");
+			await u.see(/Berpikir \d+ dtk/);
+			u.resize(66, 14);
+			await wait(80);
+			const small = (await u.screen()).split("\n");
+			assert.ok(small.length <= 14 && small.some((l) => l.includes("› ")), small.join("\n"));
+			const at = small.findIndex((l) => /Berpikir \d+ dtk/.test(l));
+			assert.equal(small.slice(at + 1).findIndex((l) => !/^ {2}│/.test(l)), 2);
+			u.resize(66, 30);
+			await u.see("Beres.");
+		}));
+
+	test("melipat pikiran panjang: tetap di tempat yang dibaca, dan penanda Terbaru hilang bila ujungnya terlihat", () =>
+		withTui([[/hitung/, [{ thinking: LINES.repeat(3), text: lines(6) }]]], { ...deep, rows: 30 }, async (u) => {
+			await u.see("Tulis pesan");
+			await u.say("hitung");
+			await u.see("✓ Selesai");
+			await u.gone("Terbaru ·");
+			u.key("ctrlO");
+			await u.see("│ Langkah 30");
+			u.key("pageUp", "pageUp");
+			await u.see("↓ Terbaru · End");
+			u.key("ctrlO");
+			await u.gone("│ Langkah");
+			await u.see(/◆ Berpikir[\s\S]*Baris ke-6\.[\s\S]*✓ Selesai/);
+			await wait(200);
+			assert.doesNotMatch(await u.screen(), /Terbaru ·/);
+		}));
+
+	test("baris yang penuh sampai tepi: tidak ada huruf miring dan tidak ada yang hilang", () =>
+		withTui([[/hitung/, [{ thinking: 'whether to lie or tell the truth" likely each person independently can be truthful or liar on Friday.', text: "ok" }]]], { ...deep, columns: 92 }, async (u) => {
+			await u.see("Tulis pesan");
+			await u.say("hitung");
+			await u.see("✓ Selesai");
+			u.key("ctrlO");
+			const now = await u.see("untuk lipat");
+			assert.equal(now.split("\n").filter((l) => /^ {2}│/.test(l)).map((l) => l.slice(4)).join(" "), 'whether to lie or tell the truth" likely each person independently can be truthful or liar on Friday.');
+			assert.doesNotMatch(await u.written(), /\x1b\[3m/);
+		}));
+});
 
 test("saldo dibaca lagi sampai tagihannya terhitung", () =>
 	withTui({ balance: 9.05, staleBalance: 2, reply: () => ({ text: "Hai." }) }, {}, async (u) => {
