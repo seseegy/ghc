@@ -11,7 +11,12 @@ import { headTail, plainText, RunGuard } from "@griphub-code/core";
 export type AgentProfile = "read" | "full";
 export type AgentState = "waiting" | "running" | "closing" | "done" | "partial" | "stopped" | "failed";
 
-/** Untuk layar; tidak pernah berisi percakapannya. */
+/** Satu langkah subagent untuk dilihat pengguna: satu tool, atau teks pendek yang ditulisnya. Ikut tersimpan di riwayat chat. */
+export type AgentStep =
+	| { kind: "tool"; name: string; args: Record<string, unknown>; state: "running" | "done" | "failed" | "denied" | "stopped"; at: number; ms?: number; details?: Record<string, unknown>; why?: string }
+	| { kind: "text"; text: string; at: number };
+
+/** Untuk layar; percakapan lengkapnya tidak pernah ikut. */
 export interface AgentView {
 	id: string;
 	title: string;
@@ -24,6 +29,7 @@ export interface AgentView {
 	calls: number;
 	/** Panggilan tool yang sedang atau terakhir berjalan. */
 	now: { tool: string; args: any } | null;
+	steps: AgentStep[];
 	/** Kenapa ditutup sebelum selesai. */
 	why?: "time" | "credits" | "calls" | "user" | "budget";
 }
@@ -33,8 +39,16 @@ export interface AgentLimits {
 	credits: number;
 }
 
-export interface Subagent {
+/** Cukup untuk melihat pekerjaannya, juga di chat yang dibuka lagi. */
+export interface AgentRecord {
 	view: AgentView;
+	task: string;
+	report: string;
+	/** Awal keluaran setiap langkah. Hanya ada selama griphub terbuka. */
+	outputs: Map<AgentStep, string>;
+}
+
+export interface Subagent extends AgentRecord {
 	session: AgentSession | null;
 	guard: RunGuard;
 	/** Berkas yang diubah. */
@@ -54,6 +68,29 @@ export interface SubagentHost {
 export const MAX_AGENTS = 3;
 export const MAX_AGENT_CALLS = 60;
 const MAX_REPORT = 8_000;
+const MAX_STEPS = 200;
+const MAX_ARG = 300;
+const MAX_SAID = 600;
+const MAX_OUTPUT = 2_000;
+
+const cut = (x: string, max: number) => (x.length > max ? `${x.slice(0, max)}…` : x);
+/** Argumen yang disebut di judul langkah. Isi berkas yang ditulis tidak ikut: ukurannya bisa berapa saja. */
+function shortArgs(args: any): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	for (const k of ["path", "offset", "limit", "pattern", "command", "query", "url"]) if (typeof args?.[k] === "string") out[k] = cut(plainText(args[k]), MAX_ARG);
+	else if (typeof args?.[k] === "number") out[k] = args[k];
+	return out;
+}
+/** Hanya angka dan keadaan yang tampil di kanan langkahnya. */
+function shortDetails(name: string, args: any, d: any): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	for (const k of ["matches", "files", "code", "ended", "ms", "chars", "moved", "blocked"]) if (["number", "string", "boolean"].includes(typeof d?.[k])) out[k] = d[k];
+	if (Array.isArray(d?.sources)) out.sources = { length: d.sources.length };
+	if (name === "write") out.plus = String(args?.content ?? "").replace(/\n$/, "").split("\n").length;
+	if (typeof d?.diff === "string") for (const [k, sign] of [["plus", "+"], ["minus", "-"]] as const) out[k] = d.diff.split("\n").filter((l: string) => l.startsWith(sign)).length;
+	return out;
+}
+const REFUSED = /^(?:Denied by|Refused|The user (?:denied|did not allow|stopped)|Tools are closed)/;
 
 const CLOSE = {
 	time: "Time is almost up.",
@@ -80,6 +117,31 @@ export class Subagents {
 	view(a: Subagent): AgentView {
 		if (a.started && ["running", "closing"].includes(a.view.state)) a.view.ms = Date.now() - a.started;
 		return { ...a.view };
+	}
+
+	/** Mencatat langkah dari peristiwa percakapannya. */
+	private record(a: Subagent, e: any, open: Map<string, { step: Extract<AgentStep, { kind: "tool" }>; args: any }>): void {
+		const at = Date.now() - a.started;
+		const { steps } = a.view;
+		if (e.type === "tool_execution_start" && steps.length < MAX_STEPS) {
+			const step = { kind: "tool" as const, name: String(e.toolName), args: shortArgs(e.args), state: "running" as const, at };
+			steps.push(step);
+			open.set(e.toolCallId, { step, args: e.args });
+		} else if (e.type === "tool_execution_end") {
+			const hit = open.get(e.toolCallId);
+			if (!hit) return;
+			open.delete(e.toolCallId);
+			const { step, args } = hit;
+			const said = plainText((e.result?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n")).trim();
+			const denied = e.isError && REFUSED.test(said);
+			Object.assign(step, { state: denied ? "denied" : e.isError ? "failed" : "done", ms: at - step.at, details: shortDetails(step.name, args, e.result?.details), ...(e.isError && said && { why: cut(said.split("\n").slice(-3).join("\n"), MAX_ARG) }) });
+			if (said && !e.isError) a.outputs.set(step, cut(said, MAX_OUTPUT));
+			this.h.changed(this.view(a));
+		} else if (e.type === "message_end" && e.message.role === "assistant" && e.message.content.some((c: any) => c.type === "toolCall")) {
+			// Teks penutup adalah laporannya, yang ditampilkan utuh di tempatnya sendiri.
+			const text = plainText(e.message.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n")).trim();
+			if (text && steps.length < MAX_STEPS) steps.push({ kind: "text", text: cut(text, MAX_SAID), at });
+		}
 	}
 
 	private set(a: Subagent, change: Partial<AgentView>): void {
@@ -162,7 +224,8 @@ export class Subagents {
 
 	async run(id: string, o: { title: string; profile: AgentProfile; task: string }, signal: AbortSignal | undefined): Promise<{ text: string; view: AgentView }> {
 		const a: Subagent = {
-			view: { id, title: o.title, profile: o.profile, state: "waiting", model: "", ms: 0, credits: 0, estimated: false, calls: 0, now: null },
+			view: { id, title: o.title, profile: o.profile, state: "waiting", model: "", ms: 0, credits: 0, estimated: false, calls: 0, now: null, steps: [] },
+			task: plainText(o.task), report: "", outputs: new Map(),
 			session: null, guard: new RunGuard(MAX_AGENT_CALLS), files: new Set(), started: 0, abort: new AbortController(),
 		};
 		this.all.set(id, a);
@@ -181,7 +244,9 @@ export class Subagents {
 				const { minutes } = this.h.limits();
 				if (minutes > 0) timers.push(setTimeout(() => this.wrapUp(a, "time"), minutes * 54_000), setTimeout(() => ((a.view.why = "time"), a.abort.abort()), minutes * 60_000));
 				a.abort.signal.addEventListener("abort", () => void session.abort(), { once: true });
+				const open = new Map<string, any>();
 				session.subscribe((e: any) => {
+					this.record(a, e, open);
 					if (e.type === "tool_execution_start") this.set(a, { now: { tool: e.toolName, args: e.args }, calls: a.view.calls + 1 });
 					// Laporannya sudah jadi sebelum permintaan menutup sempat dibaca: tidak perlu satu permintaan lagi.
 					if (e.type === "message_end" && a.view.state === "closing" && e.message.role === "assistant" && e.message.stopReason === "stop" && session.clearQueue().steering.length) {
@@ -205,6 +270,8 @@ export class Subagents {
 		error ||= said.error;
 		const cut = v.why !== undefined;
 		const state: AgentState = a.abort.signal.aborted ? "stopped" : error && !said.text ? "failed" : cut || error ? "partial" : said.complete ? "done" : "partial";
+		for (const x of v.steps) if (x.kind === "tool" && x.state === "running") x.state = "stopped";
+		a.report = plainText(said.text).trim() || (state === "failed" ? error : "");
 		this.set(a, { state, now: null });
 		this.h.closed(a);
 		a.session = null;

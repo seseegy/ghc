@@ -8,7 +8,7 @@ import { MOCK_KEY, type MockOptions, type MockTool } from "./mock-router.ts";
 import { type Script, scripted } from "./scenario.ts";
 
 const path = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
-export const KEYS = { enter: "\r", esc: "\x1b", tab: "\t", shiftTab: "\x1b[Z", ctrlC: "\x03", ctrlD: "\x04", ctrlG: "\x07", ctrlJ: "\n", ctrlL: "\x0c", ctrlO: "\x0f", ctrlR: "\x12", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", backspace: "\x7f", pageDown: "\x1b[6~", pageUp: "\x1b[5~", home: "\x1b[H", end: "\x1b[F", ctrlP: "\x10", ctrlN: "\x0e", ctrlX: "\x18", del: "\x1b[3~" } as const;
+export const KEYS = { enter: "\r", esc: "\x1b", tab: "\t", shiftTab: "\x1b[Z", ctrlC: "\x03", ctrlD: "\x04", ctrlG: "\x07", ctrlJ: "\n", ctrlL: "\x0c", ctrlO: "\x0f", ctrlR: "\x12", ctrlT: "\x14", left: "\x1b[D", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", backspace: "\x7f", pageDown: "\x1b[6~", pageUp: "\x1b[5~", home: "\x1b[H", end: "\x1b[F", ctrlP: "\x10", ctrlN: "\x0e", ctrlX: "\x18", del: "\x1b[3~" } as const;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface TuiOptions {

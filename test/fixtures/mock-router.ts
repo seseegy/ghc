@@ -60,6 +60,8 @@ export interface MockReply {
 	/** Putuskan koneksi di tengah aliran. */
 	cut?: boolean;
 	delayMs?: number;
+	/** Diam sekian lama setelah potongan pertama: model yang berpikir dulu lalu mengirim semuanya sekaligus. */
+	thinkMs?: number;
 	/** Hasil pencarian web bawaan; hanya untuk /v1/responses. */
 	search?: { url: string; title: string }[];
 }
@@ -90,6 +92,13 @@ export interface MockOptions {
 	portalDown?: boolean;
 	/** Sekian kali pertama setelah ada tagihan, /api/user-usage masih menyebut saldo lama. */
 	staleBalance?: number;
+	/** Jawaban data akun, model, dan status ditahan sekian milidetik. */
+	getDelayMs?: number;
+	/** Baris tambahan di /v1/models, dan model yang dilaporkan lambat. */
+	extraModels?: unknown[];
+	slowModels?: string[];
+	/** Sambungan ke data akun, model, dan status putus. */
+	offline?: boolean;
 	/** /v1/credits gagal di sisi server. */
 	creditsDown?: boolean;
 	/** Halaman web tiruan, menurut `situs/path`. */
@@ -178,7 +187,11 @@ export class MockRouter {
 		const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
 		const key = this.opts.key ?? MOCK_KEY;
 		if (!publicPath && bearer !== key && req.headers["x-api-key"] !== key) return this.json(res, ERR.badKey.status, ERR.badKey.body);
-		if (req.method === "GET") return this.get(url, res);
+		if (req.method === "GET") {
+			if (this.opts.getDelayMs) await sleep(this.opts.getDelayMs);
+			if (this.opts.offline) return void res.destroy();
+			return this.get(url, res);
+		}
 		if (path === "/api/user-usage/rotate" && this.opts.rotate) {
 			const { status, body: text, key: next } = this.opts.rotate;
 			if (next) this.opts.key = next;
@@ -192,7 +205,7 @@ export class MockRouter {
 
 	private get(url: URL, res: ServerResponse): void {
 		const path = url.pathname;
-		if (path === "/v1/models") return this.json(res, 200, { object: "list", data: CATALOG.map(modelRow) });
+		if (path === "/v1/models") return this.json(res, 200, { object: "list", data: [...CATALOG.map(modelRow), ...(this.opts.extraModels ?? [])] });
 		if (path === "/v1/credits" && this.opts.creditsDown) return this.json(res, 500, { error: "server error" });
 		if (path === "/v1/credits") return this.json(res, 200, this.credits());
 		if (path === "/api/user-usage") {
@@ -212,7 +225,7 @@ export class MockRouter {
 			const states = ["up", "degraded", "down", "quiet", "idle"];
 			return this.json(res, 200, {
 				window,
-				models: CATALOG.filter((m) => !m.image).map((m, i) => ({ model: m.id, state: m.id.startsWith("claude-fable") ? "down" : i % 13 === 5 ? states[4] : "up", successRate: 99, ttftP50Ms: 900 + i, tokensPerSecond: 80 })),
+				models: CATALOG.filter((m) => !m.image).map((m, i) => ({ model: m.id, state: m.id.startsWith("claude-fable") ? "down" : i % 13 === 5 ? states[4] : "up", successRate: 99, ttftP50Ms: 900 + i, tokensPerSecond: 80 })).concat((this.opts.slowModels ?? []).map((model) => ({ model, state: "degraded", successRate: 70, ttftP50Ms: 9_000, tokensPerSecond: 5 }))),
 			});
 		}
 		if (path === "/api/public/model-rank") return this.json(res, 200, { rows: CATALOG.slice(0, 5).map((m, i) => ({ model: m.id, requests: 1000 - i })) });
@@ -362,6 +375,7 @@ export class MockRouter {
 				return;
 			}
 			res.write(e);
+			if (reply.thinkMs && i === 0) await sleep(reply.thinkMs);
 			if (reply.paceMs) await sleep(reply.paceMs);
 			if (res.destroyed) return;
 		}

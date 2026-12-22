@@ -145,7 +145,7 @@ export function classifyThrown(e: unknown): RouterError {
 	const kind: ErrorKind = name === "AbortError" ? "aborted" : "network";
 	const cause = (e as any)?.cause?.code;
 	const message = redactKeys(String((e as Error)?.message ?? e));
-	return { kind, recovery: RECOVERY[kind], message: cause ? `${message} (${cause})` : message };
+	return { kind, recovery: RECOVERY[kind], message: cause ? `${message} (${cause})` : message, ...(name === "TimeoutError" && { code: "timeout" }) };
 }
 
 /** Jeda sebelum percobaan ke-[attempt] (mulai 1), atau null bila tidak boleh diulang. */

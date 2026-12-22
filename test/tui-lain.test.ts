@@ -37,7 +37,7 @@ describe("bagian layar lain", { concurrency: 4 }, () => {
 			assert.match(first, /Model · Rekomendasi untuk coding[\s\S]*Pintar[^\n]*\n.*gpt-6\.1-terra/);
 			u.key("tab");
 			await u.see("Termurah per giliran");
-			await u.see(/gpt-5\.6-luna +0,3\/1jt · min 0,01 +\S+ +bekerja/);
+			await u.see(/gpt-5\.6-luna +0,3\/1jt · min 0,01 +\S+ +G?P? +bekerja/);
 			u.key("tab");
 			await u.see("Tercepat menjawab");
 			u.key("tab");
@@ -72,7 +72,7 @@ describe("bagian layar lain", { concurrency: 4 }, () => {
 			u.key("esc");
 			await u.gone("Setelan");
 			u.key("ctrlL");
-			assert.match(await u.see("Tab urutkan"), /╭─ Model[\s\S]*gpt-6\.1-terra +1,5\/1jt · min 0,01/);
+			assert.match(await u.see("Tab urutkan"), /╭─ Model[\s\S]*gpt-6\.1-terra +1,5\/1jt +GP/);
 		}));
 
 	test("pengumuman satu baris, bisa ditutup, dan tidak muncul lagi", () =>
@@ -250,7 +250,10 @@ describe("perintah terminal", { concurrency: 4 }, () => {
 			assert.match(balance.stdout, /Saldo 1\.250 kredit \(Rp 375\.000\)/);
 			assert.doesNotMatch(balance.stdout, /\x1b/);
 			assert.equal(JSON.parse((await b.run(["balance", "--json"], none)).stdout).balance, 1_250);
-			assert.match((await b.run(["models"], none)).stdout, /gpt-5\.6-luna/);
+			const { stdout } = await b.run(["models"], none);
+			assert.match(stdout, /gpt-5\.6-luna +bekerja .* [A-Z] [A-Z] [A-Z] - W\n/);
+			assert.match(stdout, /claude-fable-5 +(?:✗|x) mati/);
+			assert.match(stdout, /G gambar, P berpikir, T tool, D PDF, W cari web, \? belum diketahui[\s\S]*Hitungan token model Claude/);
 			assert.equal((await b.run(["doctor"], none)).code, 0);
 			const out = await b.run(["logout"], none);
 			assert.match(out.stdout, /Kunci dihapus/);

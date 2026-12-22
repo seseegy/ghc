@@ -4,8 +4,8 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, statfsSync } from "node:fs";
 import { release } from "node:os";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { type AccountCache, balanceLevel, bandOf, needsProof, priceBands, type CatalogEntry, catalog, redactKeys, type RequestRow, ROUTER_ORIGIN, probeSandbox, RouterFailure, wibDay, wibDayStart } from "@griphub-code/core";
-import { ago, bytes, credits, date, plain, rupiah, tokens } from "./format.ts";
+import { type AccountCache, balanceLevel, bandOf, needsProof, priceBands, type CatalogEntry, catalog, redactKeys, type RequestRow, ROUTER_ORIGIN, probeSandbox, RouterFailure, thinkingLevels, wibDay, wibDayStart } from "@griphub-code/core";
+import { ago, bytes, credits, date, plain, rupiah, seconds, tokens } from "./format.ts";
 import { errorText } from "./messages.ts";
 import type { Services } from "./services.ts";
 import { type Lang, TEXT } from "./text.ts";
@@ -131,6 +131,30 @@ export function allModels(sv: Services): CatalogEntry[] {
 export function healthWord(m: CatalogEntry, lang: Lang): string {
 	const t = TEXT[lang].health;
 	return m.down ? t.down : t[m.health.state];
+}
+
+/** Kemampuan model dalam kata-kata. Yang tidak disebut router ditulis apa adanya: belum diketahui. */
+export function modelFacts(m: CatalogEntry, lang: Lang) {
+	const t = TEXT[lang].models.fact;
+	const can = (v: boolean | undefined) => (v === undefined ? t.unknown : v ? t.yes : t.no);
+	const levels = thinkingLevels(m).filter((l) => l !== "off");
+	const names = TEXT[lang].thinking.level;
+	const n = (v: number | undefined) => (v === undefined ? t.unknown : tokens(v, lang));
+	return {
+		vision: can(m.vision),
+		thinking: m.reasoningUnknown ? t.unknown : !m.reasoning ? t.no : `${t.levels(names[levels[0]!], names[levels.at(-1)!])}${m.canDisableThinking === false ? `, ${t.always}` : ""}`,
+		tools: can(m.tools),
+		pdf: can(m.pdf),
+		search: can(m.search),
+		context: n(m.contextWindow),
+		output: n(m.maxOutput),
+		/** Hanya yang benar-benar diukur router. */
+		measured: [
+			m.health.successRate !== undefined && t.success(plain(Math.round(m.health.successRate * 10) / 10, lang)),
+			m.health.ttftMs !== undefined && t.first(seconds(m.health.ttftMs, lang)),
+			m.health.tokensPerSecond !== undefined && t.speed(plain(Math.round(m.health.tokensPerSecond), lang)),
+		].filter((x): x is string => typeof x === "string"),
+	};
 }
 
 export const price = (m: CatalogEntry, lang: Lang): string => (m.credits === undefined ? TEXT[lang].models.noPrice : TEXT[lang].models.price(plain(m.credits, lang), m.floor === undefined ? "?" : plain(m.floor, lang)));

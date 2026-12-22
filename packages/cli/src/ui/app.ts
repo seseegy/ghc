@@ -30,7 +30,7 @@ import { reasons, ruleText, visible } from "../policy-check.ts";
 import { mcpFiles, type Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
-import { type Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, TurnBlock, UserBlock, type View } from "./blocks.ts";
+import { Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, toolTitle, TurnBlock, UserBlock, type View } from "./blocks.ts";
 import { Ask, Card, type CardSpec } from "./card.ts";
 import { COMMANDS, findCommand } from "./commands.ts";
 import * as cards from "./cards.ts";
@@ -300,9 +300,7 @@ export class App {
 		await this.whatsNew(first).catch((e) => this.s.log("news", e));
 		if (!this.s.models.snapshot().models.length && this.s.key()) {
 			// Pemakaian pertama: tanpa daftar model tidak ada yang bisa dikerjakan.
-			this.say(this.t.ui.loadingModels, 60_000);
-			await this.s.models.refresh().catch((e) => this.note(this.failure(e), "bad"));
-			this.flash = null;
+			await this.fetching(this.t.loading.models, () => this.s.models.refresh()).catch((e) => this.note(this.failure(e), "bad"));
 		}
 		this.pi = await loading;
 		if (this.closing) return;
@@ -582,9 +580,24 @@ export class App {
 			else if (m.role === "bashExecution") this.add(new ShellBlock(this.view, m.command, m.excludeFromContext === true)).set(m.output, { code: m.cancelled ? null : (m.exitCode ?? 0), ms: 0, ended: "exit" });
 		}
 		for (const b of this.tools.values()) b.stop();
+		this.foldSteps();
 		this.refreshSpent();
 		this.tui.scrollToBottom();
 		this.tui.requestRender(true);
+	}
+
+	/** Setelah gilirannya selesai, langkah yang beruntun menjadi satu ringkasan. */
+	private foldSteps(): void {
+		let run: ToolBlock[] = [];
+		const close = () => {
+			if (run.length) ToolBlock.fold(run);
+			run = [];
+		};
+		for (const b of this.transcript.children) {
+			if (b instanceof ToolBlock && !b.folded) run.push(b);
+			else if (!(b instanceof Block && b.blank)) close();
+		}
+		close();
 	}
 
 	private toolStart(id: string, name: string, args: any): void {
@@ -797,7 +810,8 @@ export class App {
 	private tick(): void {
 		if (this.timer) clearInterval(this.timer);
 		const jobs = this.isReady && this.engine.jobs.active.length > 0;
-		this.timer = this.busy || jobs ? setInterval(() => this.render(), this.busy && this.style.animate ? 100 : 1_000) : null;
+		const quick = this.busy || this.loading !== null;
+		this.timer = quick || jobs ? setInterval(() => this.render(), quick && this.style.animate ? 100 : 1_000) : null;
 	}
 
 	/** Keluar atas permintaan pengguna: pekerjaan latar yang masih jalan disebut dulu. */
@@ -811,6 +825,7 @@ export class App {
 		this.flow(null);
 		for (const b of this.tools.values()) b.stop();
 		this.tools.clear();
+		this.keepPlace(() => this.foldSteps());
 		if (sum.unsent) {
 			// Belum ada yang dikerjakan: pesannya kembali ke kolom tulis, bukan tertinggal di chat.
 			const echo = this.lastUser();
@@ -857,20 +872,27 @@ export class App {
 	// --- pertanyaan ----------------------------------------------------------------------------------------------------
 
 	/** Satu kotak pada satu waktu: yang berikutnya menunggu. */
-	private show<T>(make: (close: (v: T | null) => void) => Component & { focused: boolean }, signal?: AbortSignal): Promise<T | null> {
+	private show<T>(make: (close: (v: T | null) => void) => Component & { focused: boolean }, signal?: AbortSignal, yields?: T): Promise<T | null> {
+		this.waitingCards++;
+		// Kartu yang hanya untuk dibaca tidak boleh menahan pertanyaan agent.
+		if (yields === undefined) this.giveWay?.();
 		const run = () =>
 			new Promise<T | null>((done) => {
+				this.waitingCards--;
 				if (signal?.aborted || this.closing) return done(null);
+				if (yields !== undefined && this.waitingCards > 0) return done(yields);
 				let over = false;
 				const close = (v: T | null) => {
 					if (over) return;
 					over = true;
 					signal?.removeEventListener("abort", onAbort);
 					this.active = null;
+					this.giveWay = null;
 					this.tui.setFocus(this.editor);
 					this.render();
 					done(v);
 				};
+				if (yields !== undefined) this.giveWay = () => close(yields);
 				const onAbort = () => close(null);
 				signal?.addEventListener("abort", onAbort, { once: true });
 				this.active = make(close);
@@ -882,12 +904,20 @@ export class App {
 		return next;
 	}
 
+	private waitingCards = 0;
+	private giveWay: (() => void) | null = null;
+
+	/** Untuk kartu yang menggambar isi chat dengan bentuk yang sama. */
+	get look(): View {
+		return this.view;
+	}
+
 	private env() {
 		return { style: () => this.style, t: () => this.t, rows: () => this.terminal.rows };
 	}
 
 	card<T>(spec: CardSpec<T>, signal?: AbortSignal): Promise<T | null> {
-		return this.show<T>((close) => new Card(spec, this.env(), close), signal);
+		return this.show<T>((close) => new Card(spec, this.env(), close), signal, spec.yields);
 	}
 
 	ask(o: AskSpec, signal?: AbortSignal): Promise<string | null> {
@@ -958,6 +988,11 @@ export class App {
 
 	/** Membuka atau melipat detail tanpa menggeser yang sedang dibaca. */
 	private toggleDetails(): void {
+		this.keepPlace(() => (this.open = !this.open));
+	}
+
+	/** Menjalankan [change], yang mengubah tinggi isi chat, tanpa menggeser yang sedang dibaca. */
+	private keepPlace(change: () => void): void {
 		const { columns } = this.terminal;
 		const blocks = this.transcript.children;
 		const height = (n: number) => blocks.slice(0, n).reduce((h, b) => h + b.render(columns).length, 0);
@@ -968,7 +1003,7 @@ export class App {
 			at = blocks.findIndex((_, i) => height(i + 1) > top);
 			inside = top - height(at);
 		}
-		this.open = !this.open;
+		change();
 		if (at < 0) return;
 		this.tui.renderNow();
 		this.scroll.scrollTo(height(at) + Math.min(inside, Math.max(0, blocks[at]!.render(columns).length - 1)));
@@ -990,6 +1025,13 @@ export class App {
 		}
 		if (matchesKey(data, "ctrl+d") && empty) {
 			void this.leave();
+			return true;
+		}
+		if (this.loading && !menu && matchesKey(data, "escape")) {
+			// Yang ditunggu pengguna saat ini, jadi ia yang dihentikan lebih dulu; agent tetap bekerja.
+			this.escAt = 0;
+			this.loading.abort.abort();
+			this.say(this.t.loading.stopped);
 			return true;
 		}
 		if (this.panel && !menu) {
@@ -1046,6 +1088,7 @@ export class App {
 		}
 		if (matchesKey(data, "ctrl+l")) return this.command("model", "");
 		if (matchesKey(data, "ctrl+r")) return this.command("history", "");
+		if (matchesKey(data, "ctrl+t")) return this.command("agents", "now");
 		if (matchesKey(data, "ctrl+g")) {
 			this.externalEditor();
 			return true;
@@ -1220,6 +1263,32 @@ export class App {
 		}
 	}
 
+	/** Yang sedang diambil dari jaringan untuk satu perintah. Terpisah dari kerja agent, jadi keduanya bisa bersamaan. */
+	private loading: { label: string; since: number; abort: AbortController } | null = null;
+	/**
+	 * Menunggu [run] sambil memperlihatkan apa yang sedang diambil dan sejak kapan. `Esc` berhenti menunggu dan
+	 * mengembalikan `stopped`; galat dari [run] diteruskan.
+	 */
+	async fetching<T>(label: string, run: (signal: AbortSignal) => Promise<T>): Promise<{ stopped: true } | { stopped: false; value: T }> {
+		this.loading?.abort.abort();
+		const mine = { label, since: Date.now(), abort: new AbortController() };
+		this.loading = mine;
+		this.tick();
+		this.render();
+		const work = run(mine.abort.signal);
+		work.catch(() => {});
+		try {
+			return await new Promise((done, fail) => {
+				mine.abort.signal.addEventListener("abort", () => done({ stopped: true }), { once: true });
+				work.then((value) => done({ stopped: false, value }), fail);
+			});
+		} finally {
+			if (this.loading === mine) this.loading = null;
+			this.tick();
+			this.render();
+		}
+	}
+
 	/** Pekerjaan pendek milik perintah `/`, dengan baris kerja dan `Esc`. [taskStopped] benar bila pengguna menghentikannya. */
 	taskStopped = false;
 	private taskLabel: string | null = null;
@@ -1353,7 +1422,8 @@ export class App {
 		for (const q of this.queued.slice(0, 3)) out.push(pad + truncateToWidth(s.dim(`${q.how === "queue" ? t.ui.queuedNext : t.ui.queuedNow} ${q.text.replace(/\s+/g, " ")}`), room, s.sym.more));
 		if (this.queued.length > 3) out.push(pad + s.dim(t.chat.moreLines(this.queued.length - 3)));
 		const { rows } = this.terminal;
-		const input = [...(this.active ?? this.editor).render(width), ...this.status(width)];
+		if (this.loading) out.push(pad + this.waiting(this.loading, room, now, busy));
+		const input = [...this.agentArea(room, rows).map((l) => pad + l), ...(this.active ?? this.editor).render(width), ...this.status(width)];
 		// Selama ada kartu, panel menunggu di belakangnya. Saat agent bekerja, beberapa baris jawabannya tetap terlihat.
 		if (this.panel && !this.active) {
 			out.push(...this.panel.render(width, Math.max(4, rows - out.length - input.length - (busy && rows >= 20 ? 6 : 1)), s, t));
@@ -1361,6 +1431,54 @@ export class App {
 		out.push(...input);
 		// Layar yang sangat pendek (HP melintang dengan keyboard): kolom tulis dan status didahulukan.
 		return out.length < rows ? out : out.slice(-Math.max(1, rows - 1));
+	}
+
+	private spin(now: number): string {
+		const s = this.style;
+		return s.accent2(s.animate ? s.sym.spinner[Math.floor(now / 100) % s.sym.spinner.length]! : s.sym.run);
+	}
+
+	/** `⠋ Mengambil biaya hari ini · 2 dtk`, dengan cara berhentinya di kanan. */
+	private waiting(l: { label: string; since: number }, width: number, now: number, busy: boolean): string {
+		const s = this.style;
+		const ms = now - l.since;
+		const left = `${this.spin(now)} ${l.label}${ms >= 1_000 ? `${s.dim(` ${s.sym.dot} `)}${s.accent2(duration(ms, this.lang))}` : ""}`;
+		return sides(left, s.dim(busy ? this.t.loading.skip : this.t.loading.stop), width, s.sym.more);
+	}
+
+	/**
+	 * Subagent yang sedang berjalan, tepat di atas kolom tulis: satu baris masing-masing, atau satu ringkasan bila tidak
+	 * muat. Layar pendek (keyboard HP terbuka) lebih cepat diringkas, supaya chat tetap terlihat.
+	 */
+	private agentArea(width: number, rows: number): string[] {
+		if (!this.isReady || this.active) return [];
+		const all = this.engine.agents.active.map((a) => this.engine.agents.view(a));
+		if (!all.length) return [];
+		const s = this.style;
+		const t = this.t.agents;
+		const key = s.name("Ctrl+T");
+		const dot = s.dim(` ${s.sym.dot} `);
+		if (all.length > (rows >= 30 ? 5 : rows >= 20 ? 3 : 1)) {
+			const waiting = all.filter((v) => v.state === "waiting").length;
+			const left = `${s.accent2(s.sym.run)} ${t.many(all.length)}${dot}${t.split(all.length - waiting, waiting)}`;
+			const full = `${key} ${s.dim(t.seeAll)}`;
+			return [sides(left, visibleWidth(left) + visibleWidth(full) + 2 <= width ? full : key, width, s.sym.more)];
+		}
+		const facts = all.map((v) => [v.ms >= 1_000 ? s.accent2(duration(v.ms, this.lang)) : "", v.credits > 0 ? s.dim(this.t.chat.cost(`${v.estimated ? "~" : ""}${credits(v.credits, this.lang)}`)) : ""].filter(Boolean));
+		return all.map((v, i) => {
+			const last = v.steps.at(-1);
+			const doing = v.state === "waiting" ? s.dim(t.state.waiting) : v.state === "closing" ? t.state.closing : last?.kind === "tool" && last.state === "running" ? toolTitle(last, this.t, this.project, s.name) : s.dim(t.thinking);
+			// Tombolnya cukup sekali; di baris lain tempatnya dikosongkan supaya angkanya tetap lurus.
+			const hint = i ? " ".repeat(visibleWidth(key) + 3) : `${dot}${key}`;
+			const min = Math.min(28, Math.floor(width * 0.55));
+			const time = v.ms >= 1_000 ? facts[i]![0]! : "";
+			const right = [`${facts[i]!.join(dot)}${hint}`, `${time}${hint}`, time].map((x) => (x.startsWith(dot) ? x.slice(dot.length) : x)).find((x) => visibleWidth(x) + 2 + min <= width) ?? "";
+			const room = width - 2 - (right ? visibleWidth(right) + 2 : 0);
+			const kind = width >= 76 ? `${dot}${s.dim(t.kind[v.profile])}` : "";
+			const spare = room - visibleWidth(kind) - 3 - visibleWidth(doing);
+			const title = truncateToWidth(visible(v.title), Math.max(12, Math.floor(room * 0.5) - visibleWidth(kind), spare), s.sym.more);
+			return sides(`${v.state === "waiting" ? s.dim(s.sym.wait) : s.accent2(s.sym.run)} ${s.bold(title)}${kind}${dot}${doing}`, right, width, s.sym.more);
+		});
 	}
 
 	/** Baris di antara chat dan kolom tulis: kosong, atau jalan kembali ke yang terbaru selagi membaca yang lama. */
@@ -1375,7 +1493,7 @@ export class App {
 		const s = this.style;
 		const t = this.t.ui;
 		if (this.asking) return truncateToWidth(`${s.warn(s.sym.ask)} ${t.waitingYou}`, width, s.sym.more);
-		const spin = s.accent2(s.animate ? s.sym.spinner[Math.floor(now / 100) % s.sym.spinner.length]! : s.sym.run);
+		const spin = this.spin(now);
 		const r = this.retry;
 		let text: string;
 		if (r) text = s.warn(t.retry(this.t.why[r.error.kind], duration(Math.max(1_000, r.until - now), this.lang), r.attempt, r.of));

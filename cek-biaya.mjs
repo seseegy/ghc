@@ -106,7 +106,7 @@ function classifyThrown(e) {
   const kind = name === "AbortError" ? "aborted" : "network";
   const cause = e?.cause?.code;
   const message = redactKeys(String(e?.message ?? e));
-  return { kind, recovery: RECOVERY[kind], message: cause ? `${message} (${cause})` : message };
+  return { kind, recovery: RECOVERY[kind], message: cause ? `${message} (${cause})` : message, ...name === "TimeoutError" && { code: "timeout" } };
 }
 function retryDelay(e, attempt, random = Math.random) {
   if (attempt > MAX_RETRIES) return null;
@@ -395,6 +395,7 @@ function parseModels(body) {
         tools: bool(c.tools),
         search: bool(c.search),
         reasoning: c.reasoning === true,
+        reasoningUnknown: typeof c.reasoning === "boolean" ? void 0 : true,
         thinkingFormat: typeof c.thinkingFormat === "string" ? c.thinkingFormat : void 0,
         canDisableThinking: bool(c.thinkingCanDisable),
         contextWindow: least(posInt(m.context_window) ?? posInt(c.contextWindow), posInt(m.max_input_tokens), posInt(m.max_prompt_tokens)),

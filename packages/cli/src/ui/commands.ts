@@ -23,6 +23,16 @@ export interface Command {
 
 const account = (app: App) => app.s.account.snapshot();
 
+/** Mengambil data akun. Mengembalikan kalimat galatnya, "" bila berhasil, atau null bila pengguna membatalkannya. */
+async function readAccount(app: App, label: string, run: () => Promise<unknown>): Promise<string | null> {
+	try {
+		return (await app.fetching(label, run)).stopped ? null : "";
+	} catch (e) {
+		return app.failure(e);
+	}
+}
+const warning = (problem: string, width: number, s: App["style"]) => (problem ? [...wrapTextWithAnsi(s.warn(`! ${problem}`), width), ""] : []);
+
 export const COMMANDS: Command[] = [
 	{ name: "help", aliases: ["bantuan"], needs: "nothing", panel: true, run: (app) => app.showPanel("help", (width, s) => help(app, width, s)) },
 	{ name: "model", aliases: [], needs: "idle", run: (app, args) => cards.model(app, args) },
@@ -43,9 +53,9 @@ export const COMMANDS: Command[] = [
 		needs: "nothing",
 		panel: true,
 		run: async (app) => {
-			let problem = "";
-			await app.s.account.refresh(0).then(() => app.s.account.refreshToday(0), (e) => (problem = app.failure(e)));
-			app.showPanel("balance", (width, s) => [...(problem ? wrapTextWithAnsi(s.warn(`! ${problem}`), width) : []), ...balanceLines(account(app), s, app.lang), s.dim(app.t.topup.how)]);
+			const problem = await readAccount(app, app.t.loading.balance, () => app.s.account.refresh(0).then(() => app.s.account.refreshToday(0)));
+			if (problem === null) return;
+			app.showPanel("balance", (width, s) => [...warning(problem, width, s), ...balanceLines(account(app), s, app.lang), s.dim(app.t.topup.how)]);
 		},
 	},
 	{ name: "topup", aliases: ["isi", "isisaldo"], needs: "nothing", panel: true, run: (app) => cards.topup(app) },
@@ -55,10 +65,11 @@ export const COMMANDS: Command[] = [
 		needs: "ready",
 		panel: true,
 		run: async (app) => {
-			await Promise.allSettled([app.s.account.refreshToday(0), app.s.account.refreshRequests()]);
+			const problem = await readAccount(app, app.t.loading.cost, () => Promise.all([app.s.account.refreshToday(0), app.s.account.refreshRequests()]));
+			if (problem === null) return;
 			const a = account(app);
 			const session = sessionRows(app.engine.session.sessionManager.getEntries() as any[], (m) => floorOf(a.book, m), 1 - a.book.discount);
-			app.showPanel("cost", (width, s) => costLines({ session, cache: a, width, s, lang: app.lang }));
+			app.showPanel("cost", (width, s) => [...warning(problem, width, s), ...costLines({ session, cache: a, width, s, lang: app.lang })]);
 		},
 	},
 	{ name: "limit", aliases: ["batas"], needs: "ready", run: (app, args) => cards.limit(app, args) },
@@ -67,7 +78,7 @@ export const COMMANDS: Command[] = [
 	{ name: "diff", aliases: ["perubahan"], needs: "idle", run: (app) => changes.diff(app) },
 	{ name: "commit", aliases: [], needs: "idle", run: (app) => changes.commit(app) },
 	{ name: "test", aliases: ["tes"], needs: "idle", run: (app, args) => changes.test(app, args) },
-	{ name: "agents", aliases: ["agen"], needs: "ready", run: (app) => cards.agents(app) },
+	{ name: "agents", aliases: ["agen"], needs: "ready", run: (app, args) => cards.agents(app, args) },
 	{ name: "mcp", aliases: [], needs: "ready", run: (app) => cards.mcp(app) },
 	{ name: "queue", aliases: ["antrean"], needs: "ready", run: (app) => more.queue(app) },
 	{ name: "context", aliases: ["konteks"], needs: "ready", panel: true, run: (app) => more.context(app) },
@@ -91,10 +102,8 @@ export const COMMANDS: Command[] = [
 		needs: "nothing",
 		panel: true,
 		run: async (app) => {
-			app.say(app.t.doctor.running, 30_000);
-			const checks = await doctor(app.s, app.version);
-			app.say("", 0);
-			app.showPanel("doctor", (width, s) => doctorLines(checks, width, s));
+			const r = await app.fetching(app.t.doctor.running, () => doctor(app.s, app.version));
+			if (!r.stopped) app.showPanel("doctor", (width, s) => doctorLines(r.value, width, s));
 		},
 	},
 	{ name: "report", aliases: ["lapor", "bug"], needs: "ready", run: (app) => cards.report(app) },

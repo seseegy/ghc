@@ -161,6 +161,8 @@ export class Gateway {
 	private readonly host: GatewayHost;
 	/** Kapan percobaan terakhir dikirim, menurut `performance.now()`. */
 	sentAt: number | null = null;
+	/** Kapan jawabannya mulai datang; isinya bisa menyusul jauh kemudian. */
+	replyAt: number | null = null;
 	/** Batas laju bersama: sampai kapan semua permintaan menunggu. */
 	private holdUntil = 0;
 
@@ -307,7 +309,10 @@ export class Gateway {
 				const failure: { info?: RouterError } = {};
 				const at = Date.now();
 				// Lama berpikir hanya diukur di chat utama; subagent memakai jalan yang sama bersamaan.
-				if (tag.kind === "main") this.sentAt = performance.now();
+				if (tag.kind === "main") {
+					this.sentAt = performance.now();
+					this.replyAt = null;
+				}
 				const attemptOptions = { ...options, maxRetries: 0, fetch: this.fetcher(failure), apiKey: "griphub", headers: { ...options?.headers } };
 				let failed: AssistantMessage | null = null;
 				for await (const e of inner(model, context, attemptOptions) as AsyncIterable<AssistantMessageEvent>) {
@@ -328,6 +333,7 @@ export class Gateway {
 						break;
 					}
 					if (e.type === "start") {
+						if (tag.kind === "main") this.replyAt = performance.now();
 						// Percobaan ulang meneruskan pesan yang sama: `start` kedua akan membuat pesan ganda.
 						if (started) continue;
 						started = true;

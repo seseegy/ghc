@@ -15,7 +15,7 @@ export function errorText(e: RouterError, model: string, lang: Lang): string {
 		case "invalid_key":
 			return t.key;
 		case "network":
-			return t.network;
+			return e.code === "timeout" ? t.timeout : t.network;
 		case "rate_limit":
 			return t.rate;
 		case "model_capacity":

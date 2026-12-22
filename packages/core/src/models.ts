@@ -20,6 +20,8 @@ export interface ModelInfo {
 	tools?: boolean;
 	search?: boolean;
 	reasoning: boolean;
+	/** Router tidak menyebut apakah model ini berpikir. */
+	reasoningUnknown?: true;
 	thinkingFormat?: string;
 	/** false: model selalu berpikir, jadi "Mati" tidak ditawarkan. */
 	canDisableThinking?: boolean;
@@ -81,6 +83,7 @@ export function parseModels(body: any): ModelInfo[] {
 				tools: bool(c.tools),
 				search: bool(c.search),
 				reasoning: c.reasoning === true,
+				reasoningUnknown: typeof c.reasoning === "boolean" ? undefined : true,
 				thinkingFormat: typeof c.thinkingFormat === "string" ? c.thinkingFormat : undefined,
 				canDisableThinking: bool(c.thinkingCanDisable),
 				contextWindow: least(posInt(m.context_window) ?? posInt(c.contextWindow), posInt(m.max_input_tokens), posInt(m.max_prompt_tokens)),

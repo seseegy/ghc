@@ -207,6 +207,17 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 
 ---
 
+## Tambahan setelah dicoba di VPS
+
+Permintaan pengguna setelah memakai `0.2.0-uji.1`, semuanya ada mulai `0.2.0-uji.3`:
+
+- [x] Langkah agent dilipat menjadi satu ringkasan setelah gilirannya selesai. Perubahan berkas, kegagalan, dan penolakan tetap terlihat.
+- [x] Setiap perintah yang memakai jaringan menyebut yang sedang diambil, dan bisa dibatalkan dengan `Esc`.
+- [x] Subagent yang bekerja tampil di atas kolom tulis. `Ctrl+T` atau `/agents` membuka langkah dan laporannya.
+- [x] Lama berpikir dihitung sejak jawabannya dimulai. Bila semuanya tiba sekaligus setelah 5 detik atau lebih, ditulis sebagai perkiraan (`~23 dtk`).
+- [x] Blok kode tanpa pagar dan berwarna, daftar tugas dengan kotak, dan tabel lebar menjadi catatan per baris.
+- [x] Kemampuan, konteks, tarif, dan keadaan model di `/model` dan `griphub models`.
+
 ## Yang bertentangan, dan pilihannya
 
 | # | Pertentangan | Yang dipakai |

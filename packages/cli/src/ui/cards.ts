@@ -2,26 +2,28 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
 	AUTO_MODEL, probeSandbox, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, setTrust, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
 import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
 import type { Job } from "../agent/jobs.ts";
-import type { Subagent } from "../agent/subagents.ts";
+import type { AgentRecord, AgentView } from "../agent/subagents.ts";
 import type { TestAnswer } from "../agent/verify.ts";
-import { agentFacts } from "./blocks.ts";
+import { agentFacts, ToolBlock, wrapFacts } from "./blocks.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
-import { allModels, canOpenBrowser, healthWord, openBrowser, orderModels, type SortBy, sortModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
+import { allModels, canOpenBrowser, healthWord, modelFacts, openBrowser, orderModels, type SortBy, sortModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
 import { TEXT } from "../text.ts";
 import type { App } from "./app.ts";
 import type { Option } from "./card.ts";
+import { makeMarkdown } from "./markdown.ts";
 import { job, jobFacts, readMarks } from "./more.ts";
 import { lastTyped } from "./history.ts";
 import { qrLines } from "./qr.ts";
 import type { Style } from "./style.ts";
 
+const padEnd = (x: string, n: number) => x + " ".repeat(Math.max(0, n - visibleWidth(x)));
 const wrap = (text: string, width: number) => text.split("\n").flatMap((l) => wrapTextWithAnsi(l, width));
 
 /** `Dampak   isi yang dibungkus di kolomnya sendiri`. */
@@ -174,9 +176,10 @@ export async function mcp(app: App): Promise<void> {
 			],
 		});
 		if (act === "again") {
-			app.say(t.state.connecting, 30_000);
-			await m.connect(s);
-			app.say(s.state === "ready" ? t.tools(s.tools.length) : t.state[s.state]);
+			const r = await app.fetching(app.t.loading.mcp(s.entry.name), () => m.connect(s));
+			// Berhenti menunggu berarti servernya tidak jadi dipakai, bukan menyambung diam-diam.
+			if (r.stopped) await m.turnOff(s);
+			else app.say(s.state === "ready" ? t.tools(s.tools.length) : t.state[s.state]);
 		} else if (act === "off") await m.turnOff(s);
 		else if (act === null) return;
 	}
@@ -277,49 +280,109 @@ export async function brake(app: App, spent: number, average: number): Promise<"
 	return a ?? "stop";
 }
 
-/** `/agents`: yang sedang berjalan, dan menghentikannya. */
-export async function agents(app: App): Promise<void> {
+/** `/agents`: semua subagent dan pekerjaan latar di chat ini, dan pekerjaan salah satunya bila dibuka. */
+export async function agents(app: App, args = ""): Promise<void> {
 	const t = app.t.agents;
+	const live = (r: AgentRecord) => ["waiting", "running", "closing"].includes(r.view.state);
+	const fresh = (r: AgentRecord) => {
+		const a = app.engine.agents.all.get(r.view.id);
+		return a ? app.engine.agents.view(a) : r.view;
+	};
+	// Dari `Ctrl+T`: bila hanya satu yang berjalan, itulah yang ingin dilihat.
+	const now = app.engine.agents.active;
+	let open: AgentRecord | null = args && now.length === 1 ? now[0]! : null;
+	const close = (data: string, card: { handleInput: (d: string) => void }) => data === "\x14" && (card.handleInput("\x1b"), true);
 	for (;;) {
-		const all = [...app.engine.agents.all.values()].reverse().slice(0, 30);
-		const jobs = [...app.engine.jobs.all].reverse().slice(0, 20);
-		if (!all.length && !jobs.length) return app.say(t.none, 6_000);
-		const pick = await app.card<{ agent: Subagent } | { job: Job }>({
-			title: t.title,
-			options: [
-				...jobs.map((j) => ({
-					label: `${app.t.jobs.name} · ${visible(j.title)}`,
-					get detail() {
-						return jobFacts(app, j);
-					},
-					value: { job: j },
-				})),
-				...all.map((x) => ({ label: visible(x.view.title), detail: agentFacts(app.engine.agents.view(x), app.t, app.lang, app.style), value: { agent: x } })),
-			],
-		});
-		if (!pick) return;
-		if ("job" in pick) {
-			if ((await job(app, pick.job)) === "close") return;
-			continue;
+		if (!open) {
+			const { active } = app.engine.agents;
+			const all = [...active.filter((x) => x.view.state !== "waiting"), ...active.filter((x) => x.view.state === "waiting"), ...app.engine.agentRecords().filter((x) => !live(x))].slice(0, 30);
+			const jobs = [...app.engine.jobs.all].reverse().slice(0, 20);
+			if (!all.length && !jobs.length) return app.say(t.none, 6_000);
+			const pick = await app.card<{ agent: AgentRecord } | { job: Job } | "again">({
+				title: t.title,
+				yields: "again",
+				key: close,
+				options: [
+					...jobs.map((j) => ({
+						label: `${app.t.jobs.name} · ${visible(j.title)}`,
+						get detail() {
+							return jobFacts(app, j);
+						},
+						value: { job: j },
+					})),
+					...all.map((x) => ({
+						label: visible(x.view.title),
+						get detail() {
+							return agentFacts(fresh(x), app.t, app.lang, app.style);
+						},
+						value: { agent: x },
+					})),
+				],
+			});
+			if (!pick) return;
+			if (pick === "again") continue;
+			if ("job" in pick) {
+				if ((await job(app, pick.job)) === "close") return;
+				continue;
+			}
+			open = pick.agent;
 		}
-		const a = pick.agent;
-		const live = () => ["waiting", "running", "closing"].includes(a.view.state);
-		const act = await app.card<"wrap" | "kill" | "back">({
+		const a = open;
+		const running = app.engine.agents.all.get(a.view.id);
+		const report = memoMarkdown(() => a.report);
+		const act = await app.card<"wrap" | "kill" | "back" | "again">({
 			title: visible(a.view.title),
-			body: (width, s) => [
-				...wrap(agentFacts(app.engine.agents.view(a), app.t, app.lang, s), width),
-				...wrap(s.dim(`${t.profile[a.view.profile]}${a.view.model ? ` · ${a.view.model}` : ""} · ${t.calls(a.view.calls)}`), width),
-			],
-			options: [
-				...(live() && a.view.state !== "closing" ? [{ label: t.wrapUp, value: "wrap" as const }] : []),
-				...(live() ? [{ label: t.kill, value: "kill" as const }] : []),
-				{ label: t.back, value: "back" },
-			],
+			reader: true,
+			careful: true,
+			yields: "again",
+			key: close,
+			follow: () => live(a),
+			pinned: (width, s) => {
+				const v = fresh(a);
+				const facts = agentFacts(v, app.t, app.lang, s);
+				return wrap([live(a) && v.state === "running" ? s.accent2(t.working) : "", facts, s.dim(t.kind[v.profile]), v.model ? s.accent(v.model) : "", s.dim(t.calls(v.calls))].filter(Boolean).join(s.dim(` ${s.sym.dot} `)), width);
+			},
+			body: (width, s) => agentWork(app, a, fresh(a), width, s, report),
+			get options() {
+				return [
+					...(live(a) && a.view.state !== "closing" ? [{ label: t.wrapUp, value: "wrap" as const }] : []),
+					...(live(a) ? [{ label: t.kill, value: "kill" as const }] : []),
+					{ label: t.back, value: "back" as const },
+				];
+			},
 		});
-		if (act === "wrap") app.engine.agents.wrapUp(a, "user");
-		else if (act === "kill") app.engine.agents.kill(a);
+		if (act === "again") continue;
+		if (act === "wrap" && running) app.engine.agents.wrapUp(running, "user");
+		else if (act === "kill" && running) app.engine.agents.kill(running);
 		else if (act === null) return;
+		if (act === "back") open = null;
 	}
+}
+
+/** Laporan ditulis dalam Markdown; hasil uraiannya disimpan karena layarnya digambar terus. */
+function memoMarkdown(text: () => string): (width: number, s: Style) => string[] {
+	let made: { text: string; s: Style; md: ReturnType<typeof makeMarkdown> } | null = null;
+	return (width, s) => {
+		if (made?.text !== text() || made.s !== s) made = { text: text(), s, md: makeMarkdown(text(), s) };
+		return [...made.md.render(width)];
+	};
+}
+
+/** Tugas, langkah demi langkah, dan laporannya. Yang sudah selesai dibuka dari laporannya. */
+function agentWork(app: App, a: AgentRecord, v: AgentView, width: number, s: Style, report: (width: number, s: Style) => string[]): string[] {
+	const t = app.t.agents;
+	const head = (x: string) => s.bold(s.accent(x));
+	const task = wrap(s.dim(a.task), width);
+	const elapsed = (at: number) => Math.max(0, v.ms - at);
+	const steps = v.steps.flatMap((x) => (x.kind === "text" ? wrap(x.text, Math.max(8, width - 2)).map((l) => `${s.dim(s.sym.line)} ${l}`) : ToolBlock.step(app.look, x, a.outputs.get(x) ?? "", width, elapsed(x.at))));
+	const done = !["waiting", "running", "closing"].includes(v.state);
+	const last = v.steps.at(-1);
+	return [
+		...(a.task ? [head(t.task), ...(done || task.length <= 6 ? task : [...task.slice(0, 5), s.dim(app.t.chat.moreLines(task.length - 5))]), ""] : []),
+		...(done ? [head(t.report), ...(a.report ? report(width, s) : [s.dim(t.noReport)]), ""] : []),
+		...(steps.length ? [head(t.steps(v.steps.length)), ...steps] : done ? [s.dim(t.noSteps)] : []),
+		...(done || (last?.kind === "tool" && last.state === "running") ? [] : [`${s.accent2(s.sym.run)} ${s.dim(v.state === "waiting" ? t.state.waiting : v.state === "closing" ? t.state.closing : t.thinking)}`]),
+	];
 }
 
 export function topup(app: App): void {
@@ -360,7 +423,8 @@ export async function setLimit(app: App, scope: Scope, value: number): Promise<v
 	app.engine.budget.setLimit(scope, value);
 	if (scope === "daily") {
 		await app.saveSetting({ dailyLimit: value });
-		if (value > 0) await app.engine.refreshToday(0);
+		// Tanpa jawabannya batas tetap berlaku; yang sudah terpakai hari ini terbaca sebelum giliran berikutnya.
+		if (value > 0) await app.fetching(app.t.loading.today, () => app.engine.refreshToday(0)).catch((e) => app.note(app.failure(e), "warn"));
 	}
 	const n = plain(value, app.lang);
 	const used = app.engine.budget.used(scope);
@@ -429,6 +493,11 @@ export async function plan(app: App, signal?: AbortSignal): Promise<PlanAnswer> 
 
 export async function model(app: App, args = ""): Promise<void> {
 	const t = app.t.models;
+	if (!allModels(app.s).length) {
+		const r = await app.fetching(app.t.loading.models, () => app.s.models.refresh()).catch((e) => app.note(app.failure(e), "bad"));
+		if (!r || r.stopped) return;
+		app.engine.registerModels();
+	}
 	const all = allModels(app.s);
 	if (args) {
 		const wanted = args.toLowerCase() === "otomatis" ? AUTO_MODEL : args;
@@ -446,14 +515,27 @@ export async function model(app: App, args = ""): Promise<void> {
 	const now = app.engine.isAuto ? AUTO_MODEL : app.engine.currentModel();
 	const priceWidth = Math.max(...all.map((m) => price(m, app.lang).length), 0);
 	const can = (m: CatalogEntry) => [m.vision && t.can.vision, m.reasoning && t.can.thinking].filter(Boolean).join(" ");
+	const state = (m: CatalogEntry) => (m.down ? app.style.bad(`${app.style.sym.fail} ${app.t.health.down}`) : m.health.state === "degraded" ? app.style.warn(`! ${app.t.health.degraded}`) : "");
+	const stateWidth = Math.max(...all.map((m) => visibleWidth(state(m) || healthWord(m, app.lang))), 0);
+	/** Huruf, bukan warna: `G` bisa membaca gambar, `P` bisa berpikir. Yang tidak disebut router dibiarkan kosong. */
+	const marks = (m: CatalogEntry) => `${m.vision ? t.mark.vision : " "}${m.reasoning ? t.mark.thinking : " "}`;
+	/** Hanya yang bisa membaca gambar. */
+	let seeing = false;
 	const options = (): Option<string>[] => {
-		const list = sortModels(all, sorts[sort]!, { perTurn: (id) => turn.get(id) ?? null, success: (id) => ledger.success(id), known: (id) => ledger.known(id), rank });
+		const list = sortModels(seeing ? all.filter((m) => m.vision) : all, sorts[sort]!, { perTurn: (id) => turn.get(id) ?? null, success: (id) => ledger.success(id), known: (id) => ledger.known(id), rank });
 		return [
-			{ label: `${app.style.sym.auto} ${t.auto}`, detail: t.autoDetail, value: AUTO_MODEL, words: "auto otomatis pintar smart", current: now === AUTO_MODEL },
+			...(seeing ? [] : [{ label: `${app.style.sym.auto} ${t.auto}`, detail: t.autoDetail, value: AUTO_MODEL, words: "auto otomatis pintar smart", current: now === AUTO_MODEL }]),
 			...list.map((m) => ({
 				label: m.id,
-				detail: `${eachWidth ? `${each(m).padEnd(eachWidth)}  ` : ""}${price(m, app.lang).padEnd(priceWidth)}  ${(m.contextWindow ? tokens(m.contextWindow, app.lang) : "?").padStart(6)}  ${m.down ? `${app.style.sym.fail} ` : ""}${healthWord(m, app.lang)}`,
-				brief: [...(each(m) ? [`${each(m)}  ${price(m, app.lang)}`, `${each(m)} · ${price(m, app.lang).split(" · ")[0]}`] : []), price(m, app.lang), price(m, app.lang).split(" · ")[0]!],
+				detail: `${eachWidth ? `${each(m).padEnd(eachWidth)}  ` : ""}${price(m, app.lang).padEnd(priceWidth)}  ${(m.contextWindow ? tokens(m.contextWindow, app.lang) : "?").padStart(6)}  ${marks(m)}  ${padEnd(state(m) || healthWord(m, app.lang), stateWidth)}`,
+				// Yang mati atau lambat tetap ditandai di lebar berapa pun; yang sehat boleh tanpa tanda.
+				brief: [
+					...(each(m) ? [[each(m), price(m, app.lang), marks(m), state(m)], [each(m), price(m, app.lang).split(" · ")[0]!, marks(m), state(m)]] : []),
+					[price(m, app.lang), marks(m), state(m)],
+					[price(m, app.lang).split(" · ")[0]!, marks(m), state(m)],
+					[marks(m), state(m)],
+					[state(m)],
+				].map((x) => x.filter((p) => p.trim()).join("  ")),
 				value: m.id,
 				words: `${m.name} ${can(m)}`,
 				current: now === m.id,
@@ -461,7 +543,7 @@ export async function model(app: App, args = ""): Promise<void> {
 		];
 	};
 	let toThinking = false;
-	const heading = () => `${t.title} · ${t.sorted[sorts[sort]!]}`;
+	const heading = () => `${t.title} · ${seeing ? t.onlyVision : t.sorted[sorts[sort]!]}`;
 	const picked = await app.card<string>({
 		title: heading(),
 		search: true,
@@ -469,9 +551,18 @@ export async function model(app: App, args = ""): Promise<void> {
 		keys: t.keys,
 		empty: t.none,
 		options: options(),
+		about: (o, width, s, max) => modelAbout(app, all.find((m) => m.id === o.value), o.value === AUTO_MODEL, turn.get(o.value) ?? null, width, s, max),
 		key: (data, card) => {
 			if (data === "\t") {
 				sort = (sort + 1) % sorts.length;
+				card.setOptions(options());
+				card.spec.title = heading();
+				return true;
+			}
+			if (matchesKey(data, "left")) {
+				seeing = !seeing;
+				card.spec.keys = seeing ? t.keysAll : t.keys;
+				card.spec.hint = seeing ? t.hintAll : t.hint;
 				card.setOptions(options());
 				card.spec.title = heading();
 				return true;
@@ -487,6 +578,27 @@ export async function model(app: App, args = ""): Promise<void> {
 	if (!picked) return;
 	await useModel(app, picked);
 	if (toThinking) await thinking(app);
+}
+
+/** Keterangan model yang sedang disorot. Yang tidak disebut router ditulis belum diketahui, tidak ditebak dari namanya. */
+function modelAbout(app: App, m: CatalogEntry | undefined, auto: boolean, turn: number | null, width: number, s: Style, max: number): string[] {
+	const t = app.t.models;
+	if (auto) return wrap(s.dim(t.aboutAuto), width).slice(0, max);
+	if (!m) return [];
+	const dot = s.dim(` ${s.sym.dot} `);
+	const facts = modelFacts(m, app.lang);
+	const say = (x: string) => s.dim(x);
+	const warn = m.endpoint === "messages" ? wrap(s.warn(`! ${t.claude}`), width) : [];
+	const rows = [
+		...wrapFacts([`${say(t.fact.vision)} ${m.vision ? s.ok(facts.vision) : facts.vision}`, `${say(t.fact.thinking)} ${facts.thinking}`, `${say(t.fact.tools)} ${m.tools === false ? s.warn(facts.tools) : facts.tools}`, `${say("PDF")} ${facts.pdf}`, `${say(t.fact.search)} ${facts.search}`], dot, width),
+		...wrapFacts([`${say(t.fact.context)} ${facts.context}`, `${say(t.fact.output)} ${facts.output}`, `${say(t.fact.price)} ${price(m, app.lang)}`, ...(turn === null ? [] : [t.perTurn(credits(turn, app.lang))])], dot, width),
+		...wrapFacts([m.down ? s.bad(`${s.sym.fail} ${app.t.health.down}`) : m.health.state === "degraded" ? s.warn(`! ${app.t.health.degraded}`) : `${say(t.fact.health)} ${healthWord(m, app.lang)}`, ...facts.measured], dot, width),
+	];
+	// Di layar pendek peringatan biaya didahulukan: tanpanya tarifnya menyesatkan.
+	const legend = s.dim(t.legend);
+	const room = max - warn.length;
+	if (room < 1) return warn.slice(0, max);
+	return [...warn, ...rows.slice(0, room), ...(room > rows.length && visibleWidth(legend) <= width ? [legend] : [])];
 }
 
 async function useModel(app: App, id: string): Promise<void> {
@@ -739,7 +851,9 @@ async function blockedModels(app: App): Promise<void> {
 
 export async function report(app: App): Promise<void> {
 	const t = app.t.report;
-	const text = await makeReport(app.s, app.version, [`Model: ${app.engine.currentModel()}`, `Mode: ${app.mode}`]);
+	const r = await app.fetching(app.t.loading.report, () => makeReport(app.s, app.version, [`Model: ${app.engine.currentModel()}`, `Mode: ${app.mode}`]));
+	if (r.stopped) return;
+	const text = r.value;
 	const save = await app.card<boolean>({ title: t.title, body: (width, s) => [...wrap(s.dim(t.body), width), "", ...wrap(text.trimEnd(), width)], options: [{ label: t.save, value: true }, { label: t.close, value: false }] });
 	if (!save) return;
 	mkdirSync(app.s.paths.logs, { recursive: true, mode: 0o700 });

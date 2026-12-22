@@ -39,6 +39,16 @@ export interface CardSpec<T> {
 	hint?: string;
 	/** Tombol yang harus tetap terlihat saat petunjuknya tidak muat di garis bawah. */
 	keys?: string;
+	/** Baris di atas isi yang tidak ikut tergulir. */
+	pinned?: (width: number, s: Style) => string[];
+	/** Isinya yang utama: panah menggulirnya, dan pilihan dijalankan dengan angka atau `Tab`. */
+	reader?: boolean;
+	/** Selama benar, bagian terbawah isinya selalu terlihat kecuali pengguna menggulir ke atas. */
+	follow?: () => boolean;
+	/** Untuk kartu yang hanya dibaca: jawabannya bila ada pertanyaan lain yang harus tampil. */
+	yields?: T;
+	/** Keterangan di bawah daftar untuk pilihan yang sedang disorot, paling banyak [max] baris. */
+	about?: (o: Option<T>, width: number, s: Style, max: number) => string[];
 	/** Tombol tambahan. Mengembalikan true bila dipakai. */
 	key?: (data: string, card: Card<T>) => boolean;
 	/** Nada judul. */
@@ -46,6 +56,7 @@ export interface CardSpec<T> {
 	empty?: string;
 }
 
+const stripAnsi = (x: string) => x.replace(/\x1b\[[\d;]*m/g, "");
 const isDigit = (data: string) => /^[1-9]$/.test(data);
 
 export class Card<T> implements Component, Focusable {
@@ -62,6 +73,10 @@ export class Card<T> implements Component, Focusable {
 	private bodyTotal = 0;
 	private readonly armedAt: number;
 	private paste: string | null = null;
+	/** Mengikuti isi terbaru; berhenti begitu pengguna menggulir ke atas. */
+	private stuck = true;
+	private following = false;
+	private aboutRoom = 0;
 
 	constructor(spec: CardSpec<T>, env: { style: () => Style; t: () => Text; rows: () => number }, close: (value: T | null) => void) {
 		this.spec = spec;
@@ -84,7 +99,7 @@ export class Card<T> implements Component, Focusable {
 		if (!this.spec.search || !this.query) return this.spec.options;
 		const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
 		return this.spec.options.filter((o) => {
-			const hay = `${o.label} ${o.detail ?? ""} ${o.words ?? ""}`.toLowerCase();
+			const hay = `${o.label} ${stripAnsi(o.detail ?? "")} ${o.words ?? ""}`.toLowerCase();
 			return words.every((w) => hay.includes(w));
 		});
 	}
@@ -125,7 +140,11 @@ export class Card<T> implements Component, Focusable {
 				this.query = "";
 				this.index = 0;
 			} else this.close(null);
-		} else if (matchesKey(data, "up") || matchesKey(data, "ctrl+p")) this.move(-1, options.length);
+		} else if (this.spec.reader && (matchesKey(data, "up") || matchesKey(data, "down"))) this.scroll(matchesKey(data, "up") ? -1 : 1);
+		else if (this.spec.reader && matchesKey(data, "home")) this.scroll(-this.bodyTotal);
+		else if (this.spec.reader && matchesKey(data, "end")) this.scroll(this.bodyTotal);
+		else if (this.spec.reader && matchesKey(data, "tab")) this.move(1, options.length);
+		else if (matchesKey(data, "up") || matchesKey(data, "ctrl+p")) this.move(-1, options.length);
 		else if (matchesKey(data, "down") || matchesKey(data, "ctrl+n")) this.move(1, options.length);
 		else if (matchesKey(data, "pageUp") || (canScroll && !this.spec.search && data === "k")) this.scroll(-page);
 		else if (matchesKey(data, "pageDown") || (canScroll && !this.spec.search && (data === "j" || data === " "))) this.scroll(page);
@@ -155,6 +174,7 @@ export class Card<T> implements Component, Focusable {
 
 	private scroll(by: number): void {
 		this.top = Math.max(0, Math.min(this.bodyTotal - this.bodyRoom, this.top + by));
+		this.stuck = this.top >= this.bodyTotal - this.bodyRoom;
 	}
 
 	render(width: number): string[] {
@@ -163,16 +183,28 @@ export class Card<T> implements Component, Focusable {
 		const boxed = width >= 40;
 		const inner = Math.max(8, boxed ? width - 4 : width);
 		const options = this.shown();
-		const hint = width >= 60 ? (this.spec.hint ?? (this.spec.search ? t.card.searchHint : t.card.hint)) : "";
+		const hint = width >= 60 ? (this.spec.hint ?? (this.spec.search ? t.card.searchHint : this.spec.reader ? t.card.readerHint : t.card.hint)) : "";
 		const out: string[] = [];
 
 		// Pilihan lebih dulu: tingginya menentukan sisa ruang untuk isi.
-		const roomy = Math.max(6, this.rows() - 6);
-		const list = this.renderOptions(options, inner, s, Math.max(3, Math.min(this.spec.search ? 12 : 20, roomy - (this.spec.body ? 4 : 1))));
+		const keys = this.spec.keys && (!hint || visibleWidth(hint) + 6 > width) ? wrapTextWithAnsi(s.dim(this.spec.keys), inner) : [];
+		const roomy = Math.max(6, this.rows() - 6 - keys.length);
+		const active = options[this.index];
+		const about = active && this.spec.about ? this.spec.about(active, inner, s, roomy >= 22 ? 8 : roomy >= 14 ? 4 : roomy >= 9 ? 2 : 0) : [];
+		// Tinggi daftarnya tidak ikut berubah saat sorotan berpindah, supaya barisnya tidak melompat.
+		this.aboutRoom = Math.max(this.aboutRoom, about.length);
+		const list = this.renderOptions(options, inner, s, Math.max(3, Math.min(this.spec.search ? 12 : 20, roomy - (this.spec.body ? 4 : 1) - (this.aboutRoom ? this.aboutRoom + 1 : 0))));
+		const pinned = this.spec.pinned?.(inner, s) ?? [];
+		if (pinned.length) out.push(...pinned, "");
 		const body = this.spec.body?.(inner, s) ?? [];
 		this.bodyTotal = body.length;
-		this.bodyRoom = Math.max(3, roomy - list.length - 1);
+		this.bodyRoom = Math.max(3, roomy - list.length - 1 - out.length);
 		if (body.length > this.bodyRoom) this.bodyRoom--;
+		const following = this.spec.follow?.() === true;
+		if (following && this.stuck) this.top = body.length;
+		// Begitu selesai, yang dicari adalah hasilnya, dan itu ada di atas.
+		else if (this.following && !following) this.top = 0;
+		this.following = following;
 		this.top = Math.max(0, Math.min(this.top, Math.max(0, body.length - this.bodyRoom)));
 		out.push(...body.slice(this.top, this.top + this.bodyRoom));
 		if (body.length > this.bodyRoom) {
@@ -181,7 +213,8 @@ export class Card<T> implements Component, Focusable {
 		}
 		if (body.length && list.length) out.push("");
 		out.push(...list);
-		if (this.spec.keys && (!hint || visibleWidth(hint) + 6 > width)) out.push(...wrapTextWithAnsi(s.dim(this.spec.keys), inner));
+		if (this.aboutRoom && about.length) out.push("", ...about, ...Array<string>(Math.max(0, this.aboutRoom - about.length)).fill(""));
+		out.push(...keys);
 
 		const tone = s[this.spec.tone ?? "accent"];
 		const cursor = this.focused ? CURSOR_MARKER : "";
@@ -212,10 +245,10 @@ export class Card<T> implements Component, Focusable {
 				const name = `${label}${o.current ? s.ok(mark(o)) : ""}`;
 				if (o.detail && !edge && column(o)) return [`${lead}${name}${" ".repeat(labels - visibleWidth(o.label) + gap - visibleWidth(mark(o)))}${s.dim(o.detail)}`];
 				const spare = width - pad - visibleWidth(o.label) - visibleWidth(mark(o)) - 2;
-				const beside = edge ? [o.detail, ...(active ? [] : (o.brief ?? []))].find((d) => d && visibleWidth(d) <= spare) : undefined;
+				const beside = edge ? [o.detail, ...(active && !this.spec.about ? [] : (o.brief ?? []))].find((d) => d && visibleWidth(d) <= spare) : undefined;
 				if (beside) return [`${lead}${name}${" ".repeat(spare + 2 - visibleWidth(beside))}${s.dim(beside)}`];
 				const lines = wrapTextWithAnsi(name, Math.max(6, width - pad)).map((l, k) => (k ? " ".repeat(pad) : lead) + l);
-				if (o.detail && (active || !this.spec.search)) lines.push(...wrapTextWithAnsi(s.dim(o.detail), Math.max(6, width - pad)).map((l) => " ".repeat(pad) + l));
+				if (o.detail && !this.spec.about && (active || !this.spec.search)) lines.push(...wrapTextWithAnsi(s.dim(o.detail), Math.max(6, width - pad)).map((l) => " ".repeat(pad) + l));
 				return lines;
 			});
 		};

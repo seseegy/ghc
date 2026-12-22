@@ -1,0 +1,279 @@
+/** Bagian layar yang membantu mengikuti pekerjaan: lipatan langkah, keadaan memuat, subagent, dan kemampuan model. */
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { type MockReply } from "./fixtures/mock-router.ts";
+import { conversation } from "./fixtures/scenario.ts";
+import { bash, call, type Tui, withTui } from "./fixtures/tui.ts";
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const agent = (title: string, task: string) => call("subagent", { title, task });
+/** Baris di antara chat dan kolom tulis. */
+const above = (screen: string) => screen.slice(0, screen.lastIndexOf("╭─")).split("\n").filter((l) => l.trim());
+const fits = (screen: string, columns: number) => {
+	for (const l of screen.split("\n")) assert.ok(l.trimEnd().length <= columns, l);
+};
+
+describe("lipatan langkah", { concurrency: 3 }, () => {
+	const LONG = "src/fitur/pembayaran/komponen/dalam/sekali/berkas-dengan-nama-yang-sangat-panjang.js";
+	const script = [
+		[/^kerja/, [
+			{ tools: [call("read", { path: "a.js" }), call("read", { path: LONG }), call("grep", { pattern: "x" })] },
+			{ tools: [call("edit", { path: "a.js", edits: [{ oldText: "const x = 1;", newText: "const x = 2;" }] }), call("read", { path: "hilang.js" }), bash("echo satu")] },
+			{ tool: bash("npm install left-pad") },
+			{ text: "Beres." },
+		]],
+		[/^lagi/, [{ tool: call("read", { path: "a.js" }) }, { text: "Sudah." }]],
+	] as const;
+	const seed = (b: any) => (b.put("a.js", "const x = 1;\n"), b.put(LONG, "1;\n"));
+
+	for (const lang of ["id", "en"] as const)
+		test(`setelah selesai menjadi satu ringkasan; perubahan, kegagalan, dan penolakan tetap terlihat (${lang})`, () =>
+			withTui(script as any, { columns: 60, rows: 40, lang }, async (u) => {
+				await u.say("kerja");
+				await u.answer(/npm install left-pad[\s\S]*3 {2}/, "3");
+				await u.see(lang === "id" ? "Apa yang sebaiknya dilakukan?" : /instead|do\?/);
+				u.key("enter");
+				await u.see(/Beres\.[\s\S]*✓/);
+				const all = await u.all();
+				assert.match(all, lang === "id" ? /✓ 4 langkah · 2 berkas dibaca · 1 pencarian +Ctrl\+O\n +1 perintah\n/ : /✓ 4 steps · 2 files read · 1 search · 1 command/);
+				assert.match(all, lang === "id" ? /✓ Mengubah a\.js +\+1 −1/ : /✓ Edit a\.js +\+1 −1/);
+				assert.match(all, lang === "id" ? /✗ Membaca hilang\.js/ : /✗ Read hilang\.js/);
+				assert.match(all, /■ .*npm install left-pad +\S+/);
+				// Isi perubahan dan bacaan tidak ikut memakan layar.
+				assert.doesNotMatch(all, /const x = 2|berkas-dengan-nama/);
+
+				// Dibuka: path panjang dilipat, bukan dipotong.
+				u.key("ctrlO");
+				await u.see(/const x = 2|Detail/);
+				const open = await u.all();
+				assert.ok(open.replace(/\n +/g, "").includes(LONG), open);
+				assert.doesNotMatch(open, /…/);
+				fits(open, 60);
+				u.key("ctrlO");
+
+				// Satu langkah saja tetap ditulis lengkap.
+				await u.say("lagi");
+				await u.see(/Sudah\.[\s\S]*✓/);
+				assert.match(await u.all(), lang === "id" ? /› lagi\s+✓ Membaca a\.js/ : /› lagi\s+✓ Read a\.js/);
+
+				await u.stopKeeping();
+				const again = u.again({ columns: 60, rows: 40, lang, open: "last" });
+				await again.see("Sudah.");
+				assert.match(await again.all(), lang === "id" ? /✓ 4 langkah · 2 berkas dibaca/ : /✓ 4 steps · 2 files read/);
+				await again.kill();
+				await again.exited;
+			}, seed));
+
+	test("sebelum selesai langkahnya tampil satu per satu, dan yang sedang dibaca tidak bergeser saat dilipat", () =>
+		withTui([[/^kerja/, [...Array.from({ length: 12 }, (_, i) => ({ tool: call("grep", { pattern: `kata${i}` }) })), { text: "Tunggu.", tool: call("find", {}) }, { delayMs: 2_500, text: "Beres." }]]], { rows: 20 }, async (u) => {
+			await u.say("kerja");
+			await u.see(/kata11[\s\S]*Tunggu\./);
+			u.key("home");
+			await u.see(/› kerja[\s\S]*Mencari "kata2"/);
+			await wait(2_800);
+			const after = await u.screen();
+			assert.match(after, /› kerja/);
+			assert.match(after, /12 pencarian/);
+		}));
+});
+
+describe("keadaan memuat", { concurrency: 3 }, () => {
+	test("setiap perintah jaringan langsung menyebut yang diambil; Esc membatalkannya", () =>
+		withTui([], {}, async (u) => {
+			await u.see("saldo 100");
+			await wait(300);
+			u.bench.mock.opts.getDelayMs = 4_000;
+			for (const [command, label] of [["/cost", "Mengambil biaya hari ini"], ["/balance", "Mengambil saldo dan pemakaian hari ini"], ["/doctor", "Memeriksa"], ["/report", "Memeriksa pemasangan untuk laporan"], ["/limit harian 50", "Membaca pemakaian hari ini"]] as const) {
+				await u.say(command);
+				const now = await u.see(new RegExp(`${label}.*Esc untuk batal`), 1_500);
+				assert.ok(above(now).at(-1)!.includes(label), now);
+				u.key("esc");
+				await u.gone(label);
+				await u.see(command.startsWith("/limit") ? /Batas harian|Dibatalkan/ : "Dibatalkan");
+			}
+			// Yang dibatalkan tidak muncul belakangan.
+			u.bench.mock.opts.getDelayMs = 0;
+			await wait(300);
+			assert.doesNotMatch(await u.screen(), /╭─ (?:Saldo|Biaya|Pemeriksaan)/);
+			await u.say("/cost");
+			await u.see(/╭─ Biaya/);
+		}));
+
+	test("tanpa koneksi: kalimatnya jelas, dan data terakhir tetap tampil", () =>
+		withTui([], { lang: "en" }, async (u) => {
+			await u.see("balance 100");
+			await wait(300);
+			u.bench.mock.opts.offline = true;
+			await u.say("/balance");
+			assert.match(await u.see(/╭─ Balance/), /! No connection to the router\.[\s\S]*Balance 100 credits/);
+			u.key("esc");
+			await u.say("/cost");
+			assert.match(await u.see(/╭─ Cost/), /! No connection to the router\./);
+		}));
+
+	test("selagi agent bekerja: Esc hanya berhenti menunggu, agent tetap jalan", () =>
+		withTui([[/^kerja/, [{ delayMs: 3_000, text: "Beres." }]]], {}, async (u) => {
+			await u.see("saldo 100");
+			await wait(300);
+			await u.say("kerja");
+			await u.see("Esc untuk berhenti");
+			u.bench.mock.opts.getDelayMs = 5_000;
+			await u.say("/cost");
+			await u.see(/Mengambil biaya hari ini.*Esc untuk batal menunggu/);
+			u.key("esc");
+			await u.gone("Mengambil biaya hari ini");
+			await u.see(/Beres\.[\s\S]*✓ Selesai/);
+		}));
+});
+
+describe("subagent di layar", { concurrency: 3 }, () => {
+	const slow = (n: number, ms: number) => [
+		[/^cari/, [{ tools: Array.from({ length: n }, (_, i) => agent(`Bagian ${i + 1}`, `TUGAS ${i + 1}`)) }, { text: "Beres." }]],
+		[/^TUGAS/, [{ text: "Saya mulai dari berkas utama.", tools: [call("read", { path: "a.js" }), bash("git status")] }, { delayMs: ms, text: "## Temuan\n\nAda di `a.js`." }]],
+	] as any;
+	const seed = (b: any) => b.put("a.js", "1;\n");
+
+	test("satu berjalan: satu baris di atas kolom tulis, dan Ctrl+T langsung membukanya", () =>
+		withTui(slow(1, 2_500), { columns: 88 }, async (u) => {
+			await u.say("cari");
+			const now = await u.see(/◐ Bagian 1 · membaca · berpikir +.*Ctrl\+T/);
+			assert.match(above(now).at(-1)!, /Bagian 1/);
+			assert.equal(above(now).filter((l) => /Bagian 1/.test(l)).length, 2, "satu di chat, satu di atas kolom tulis");
+			u.key("ctrlT");
+			await u.see(/╭─ Bagian 1[\s\S]*bekerja ·[\s\S]*Tugas\s+│\n│ TUGAS 1[\s\S]*│ Saya mulai dari berkas utama\.[\s\S]*✓ Membaca a\.js[\s\S]*Menjalankan git status[\s\S]*◐ berpikir[\s\S]*1 {2}Berhenti dan tulis laporan/);
+			// Tetap terbuka saat selesai, dan laporannya muncul di sana.
+			const done = await u.see(/╭─ Bagian 1[\s\S]*Laporan[\s\S]*Temuan[\s\S]*Ada di a\.js\.[\s\S]*Langkah \(3\)[\s\S]*1 {2}Kembali/);
+			assert.doesNotMatch(done, /##|`a\.js`/);
+			u.key("ctrlT");
+			await u.see(/Beres\.[\s\S]*✓ Selesai/);
+			assert.doesNotMatch(above(await u.screen()).at(-1)!, /Bagian 1/);
+
+			// Chat yang dibuka lagi masih menyimpan langkah dan laporannya.
+			await u.stopKeeping();
+			const again = u.again({ open: "last" });
+			await again.see("Beres.");
+			await again.say("/agents");
+			await again.see(/1 {2}Bagian 1/);
+			again.raw("1");
+			await again.see(/╭─ Bagian 1[\s\S]*TUGAS 1[\s\S]*Ada di a\.js\.[\s\S]*Langkah \(3\)[\s\S]*Membaca a\.js/);
+			await again.kill();
+			await again.exited;
+		}, seed));
+
+	test("beberapa: satu baris masing-masing selama muat, dan satu ringkasan di layar pendek", () =>
+		withTui(slow(4, 4_000), { columns: 60, rows: 36 }, async (u) => {
+			await u.say("cari");
+			const tall = above(await u.see(/○ Bagian 4 · menunggu giliran/)).slice(-4);
+			assert.deepEqual(tall.map((l) => /Bagian (\d)/.exec(l)?.[1]), ["1", "2", "3", "4"]);
+			assert.equal(tall.filter((l) => l.includes("Ctrl+T")).length, 1);
+			// Keyboard HP terbuka.
+			for (const [c, r] of [[60, 14], [44, 16], [32, 14]] as const) {
+				u.resize(c, r);
+				await u.see(/◐ 4 subagent · 3 jalan/);
+				let small = "";
+				for (let i = 0; i < 40 && (!small || small.split("\n").some((l) => l.trimEnd().length > c)); i++) {
+					await wait(50);
+					small = await u.screen();
+				}
+				assert.ok(!above(small).slice(-2).some((l) => /○ Bagian/.test(l)), small);
+				fits(small, c);
+				if (c >= 44) assert.match(small, /Ctrl\+T/);
+			}
+		}, seed));
+
+	test("lebih dari lima: ringkasannya menghitung yang menunggu, dan daftarnya di Ctrl+T", () =>
+		withTui(slow(7, 4_000), { columns: 88, lang: "en" }, async (u) => {
+			await u.say("cari");
+			await u.see(/◐ 7 subagents · 3 working, 4 waiting +Ctrl\+T see all\n/);
+			u.key("ctrlT");
+			const list = await u.see(/╭─ Subagents and background jobs/);
+			assert.match(list, /1 {2}Bagian 1 [\s\S]*3 {2}Bagian 3 [\s\S]*4 {2}Bagian 4 +waiting its turn/);
+			u.raw("4");
+			await u.see(/╭─ Bagian 4[\s\S]*waiting its turn/);
+		}, seed));
+
+	test("pertanyaan izin tidak tertahan di belakang layar subagent, dan layarnya kembali sesudahnya", () =>
+		withTui([
+			[/^cari/, [{ tool: call("subagent", { title: "Pasang", task: "TUGAS", profile: "full" }) }, { text: "Beres." }]],
+			[/^TUGAS/, [{ tool: call("read", { path: "a.js" }) }, { delayMs: 1_500, tool: bash("npm install left-pad") }, (r) => ({ delayMs: 1_500, text: /denied/i.test(r.at(-1)!) ? "Ditolak." : "Jalan." })]],
+		], {}, async (u) => {
+			await u.say("cari");
+			await u.see("Ctrl+T");
+			u.key("ctrlT");
+			await u.see(/╭─ Pasang/);
+			await u.answer('Subagent "Pasang" · Jalankan perintah ini?', "3");
+			await u.see("Apa yang sebaiknya dilakukan?");
+			u.key("enter");
+			await u.see(/╭─ Pasang[\s\S]*■ .*npm install left-pad/);
+			assert.match(await u.see(/╭─ Pasang[\s\S]*Laporan/), /Ditolak\./);
+		}, seed));
+});
+
+describe("lama berpikir yang datang terlambat", { concurrency: 3 }, () => {
+	const deep = { model: "deepseek-v4.1-flash", columns: 66 };
+	const late = (o: Partial<MockReply>): any => [[/./, [{ thinking: "Dihitung dulu.", text: "Tiga.", ...o }]]];
+	test("diam setelah jawaban dimulai dihitung sebagai berpikir, tanpa tanda batas", () =>
+		withTui(late({ thinkMs: 2_200 }), deep, async (u) => {
+			await u.say("hitung");
+			await u.see(/Tiga\.[\s\S]*✓ Selesai/);
+			assert.match(await u.screen(), /◆ Berpikir 2,\d dtk · Ctrl\+O/);
+		}));
+	test("semuanya tiba sekaligus setelah lama: perkiraan, bukan batas atas", () =>
+		withTui(late({ burst: true, delayMs: 5_600 }), deep, async (u) => {
+			await u.say("hitung");
+			await u.see(/Tiga\.[\s\S]*✓ Selesai/);
+			assert.match(await u.screen(), /◆ Berpikir ~[56] dtk · Ctrl\+O/);
+		}));
+});
+
+describe("kemampuan model", { concurrency: 3 }, () => {
+	const rowOf = (screen: string, id: string) => screen.split("\n").find((l) => l.includes(id)) ?? "";
+	test("keterangan model yang disorot, tanda di daftar, dan saringan yang membaca gambar", () =>
+		withTui([], { columns: 88, rows: 40 }, async (u) => {
+			await u.see("saldo 100");
+			await wait(400);
+			u.key("ctrlL");
+			await u.see(/╭─ Model/);
+			u.key("down");
+			const now = await u.see(/Gambar bisa · Berpikir Rendah sampai Maks · Tool bisa/);
+			assert.match(now, /Konteks \S+ · Jawaban \S+ · Tarif [\d,]+\/1jt · min [\d,]+/);
+			assert.match(now, /Keadaan bekerja · 99% berhasil · mulai menjawab [\d,]+ dtk · 80 token\/dtk/);
+			assert.match(now, /G membaca gambar · P bisa berpikir/);
+			assert.match(rowOf(now, "gpt-6.1-terra"), / GP /);
+			assert.match(rowOf(now, "gpt-6.2-sol"), / P /);
+			assert.match(now, /← yang baca gambar/);
+			u.key("left");
+			const only = await u.see("Model · hanya yang membaca gambar");
+			assert.doesNotMatch(only, /gpt-6\.2-sol|Otomatis \(Pintar\)/);
+			assert.match(only, /← semua model/);
+			u.type("claude");
+			await u.see(/! Hitungan token model Claude[\s\S]*Gambar bisa/);
+		}));
+
+	test("mati dan lambat tetap ditandai di layar sempit; yang tidak disebut router ditulis belum diketahui", async () => {
+		for (const columns of [88, 60, 44, 34])
+			await withTui([], { columns, rows: 36 }, async (u: Tui) => {
+				await u.see("100");
+				await wait(400);
+				u.key("ctrlL");
+				await u.see("Pintar");
+				u.type("fable");
+				const now = await u.see(/✗ mati/);
+				for (const l of now.split("\n").filter((x) => /claude-fable-/.test(x))) assert.match(l, /✗ mati/, `${columns}: ${l}`);
+				fits(now, columns);
+				u.key("esc");
+				u.type("samar");
+				await u.see(/Gambar belum diketahui/);
+				assert.match(await u.screen(), /lambat/);
+			}, (b) => (b.mock.opts.extraModels = [{ id: "model-samar", object: "model", capabilities: {} }], b.mock.opts.slowModels = ["model-samar"]));
+	});
+});
+
+test("satu pesan subagent tidak membawa langkahnya ke model", () =>
+	withTui([[/^cari/, [{ tool: agent("A", "TUGAS") }, { text: "Beres." }]], [/^TUGAS/, [{ tool: call("grep", { pattern: "rahasia-langkah" }) }, { text: "Laporan." }]]], {}, async (u) => {
+		await u.say("cari");
+		await u.see(/Beres\.[\s\S]*✓ Selesai/);
+		assert.deepEqual(conversation(u.bench.mock.calls.at(-1)!.body).results, ["Laporan."]);
+		assert.doesNotMatch(JSON.stringify(u.bench.mock.calls.at(-1)!.body), /rahasia-langkah/);
+	}));

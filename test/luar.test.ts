@@ -47,7 +47,12 @@ describe("akses luar", { concurrency: 3 }, () => {
 			async (u) => {
 				await u.say("apa versi terbaru foo?");
 				await u.see(/Versi 5\.[\s\S]*✓ Selesai/);
+				// Setelah selesai keduanya satu ringkasan; rinciannya lewat Ctrl+O.
+				assert.match(await u.all(), /✓ 2 kali ke web +Ctrl\+O/);
+				u.key("ctrlO");
+				await u.see("Detail dibuka");
 				const all = await u.all();
+				u.key("ctrlO");
 				assert.match(all, /✓ Mencari di web "versi terbaru foo" +1 sumber/);
 				assert.match(all, /✓ Membaca halaman docs\.example\.com\/rilis +\d+ huruf/);
 				const [found, page] = lastResults(u);

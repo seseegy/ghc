@@ -1,14 +1,15 @@
 /** Isi chat: pesan, satu baris per kegiatan, dan baris akhir giliran. Setiap blok menyimpan hasil gambarnya per lebar. */
 
-import { type Component, Markdown, type MarkdownTheme, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { type Component, type Markdown, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { failureExcerpt, plainText } from "@griphub-code/core";
 import type { JobDetails, ThoughtTime, TurnSummary } from "../agent/engine.ts";
 import { credits, duration, seconds, tokens } from "../format.ts";
-import type { AgentView } from "../agent/subagents.ts";
+import type { AgentStep, AgentView } from "../agent/subagents.ts";
 import { cleanPass, type TestOutcome } from "../agent/verify.ts";
 import { testLine, testNotes } from "../messages.ts";
 import { visible } from "../policy-check.ts";
 import type { Lang, Text } from "../text.ts";
+import { makeMarkdown } from "./markdown.ts";
 import type { Style } from "./style.ts";
 
 export interface View {
@@ -31,6 +32,13 @@ export abstract class Block implements Component {
 	}
 	/** Baris kosong di atas blok ini. */
 	gap = true;
+	protected get spaced(): boolean {
+		return this.gap;
+	}
+	/** Blok yang tidak menggambar apa pun selama detail dilipat; langkah di kedua sisinya tetap satu rangkaian. */
+	get blank(): boolean {
+		return false;
+	}
 	invalidate(): void {
 		this.cache = null;
 	}
@@ -46,7 +54,7 @@ export abstract class Block implements Component {
 		const key = `${width}|${this.version}|${this.v.open()}`;
 		if (this.cache?.key === key && !this.live()) return this.cache.lines;
 		const lines = this.draw(width);
-		const out = lines.length && this.gap ? ["", ...lines] : lines;
+		const out = lines.length && this.spaced ? ["", ...lines] : lines;
 		this.cache = { key, lines: out };
 		return out;
 	}
@@ -60,25 +68,6 @@ export function sides(left: string, right: string, width: number, more: string):
 	if (!right || room < Math.min(24, visibleWidth(left))) return truncateToWidth(left, width, more);
 	const cut = truncateToWidth(left, room, more);
 	return cut + " ".repeat(Math.max(2, width - visibleWidth(cut) - visibleWidth(right))) + right;
-}
-
-export function markdownTheme(s: Style): MarkdownTheme {
-	return {
-		heading: (x) => s.bold(s.accent(x)),
-		link: s.underline,
-		linkUrl: s.dim,
-		code: s.name,
-		codeBlock: (x) => x,
-		codeBlockBorder: s.dim,
-		quote: (x) => s.dim(x),
-		quoteBorder: s.dim,
-		hr: s.dim,
-		listBullet: s.accent,
-		bold: s.bold,
-		italic: s.italic,
-		strikethrough: s.strike,
-		underline: s.underline,
-	};
 }
 
 export class UserBlock extends Block {
@@ -117,11 +106,14 @@ export class TextBlock extends Block {
 	get empty(): boolean {
 		return !this.text.trim();
 	}
+	override get blank(): boolean {
+		return this.empty;
+	}
 	protected draw(width: number): string[] {
 		if (this.empty) return [];
 		const s = this.v.style();
 		if (!this.md || this.look !== s) {
-			this.md = new Markdown(this.text, 0, 0, markdownTheme(s));
+			this.md = makeMarkdown(this.text, s);
 			this.look = s;
 		}
 		const p = pad(width);
@@ -144,7 +136,10 @@ export class Thought {
 	}
 	get total(): ThoughtTime {
 		const all = [...this.parts.values()];
-		return { ms: all.reduce((n, p) => n + p.ms, 0), ...(all.some((p) => p.atMost) && { atMost: true as const }) };
+		const ms = all.reduce((n, p) => n + p.ms, 0);
+		// Tanda "<" hanya bila bagian yang tidak terukur memang bisa mengubah angkanya.
+		const loose = all.reduce((n, p) => n + (p.atMost ? p.ms : 0), 0);
+		return { ms, ...(loose > ms * 0.2 && { atMost: true as const }) };
 	}
 }
 
@@ -172,6 +167,9 @@ export class ThinkingBlock extends Block {
 	private get running(): boolean {
 		return this.thought.live?.block === this;
 	}
+	override get blank(): boolean {
+		return !this.first && !this.running;
+	}
 	/** Bagian lain di giliran ini menambah lamanya, jadi yang pertama digambar ulang selama ada yang berjalan. */
 	protected override live(): boolean {
 		return this.running || this.first;
@@ -181,8 +179,9 @@ export class ThinkingBlock extends Block {
 		const t = this.v.t().chat;
 		const mark = this.running ? s.accent(s.animate ? s.sym.spinner[Math.floor(Date.now() / 100) % s.sym.spinner.length]! : s.sym.run) : s.accent(s.sym.think);
 		const lang = this.v.lang();
-		// Batas atas ditulis "<2 dtk": detik penuh berikutnya, supaya tidak terbaca sebagai angka terukur.
-		const time = this.running ? duration(ms, lang) : atMost ? `<${duration((Math.floor(ms / 1_000) + 1) * 1_000, lang)}` : (ms < 10_000 ? seconds : duration)(ms, lang);
+		// Pikiran yang tiba sekaligus hanya diketahui sejak permintaannya dikirim. Bila lama, hampir semuanya memang
+		// berpikir, jadi "~23 dtk". Bila sebentar, jaringanlah yang dominan, jadi batas atasnya: "<2 dtk".
+		const time = this.running ? duration(ms, lang) : atMost ? (ms >= 5_000 ? `~${duration(ms, lang)}` : `<${duration((Math.floor(ms / 1_000) + 1) * 1_000, lang)}`) : (ms < 10_000 ? seconds : duration)(ms, lang);
 		const head = `${mark} ${s.bold(s.accent(t.thinking))}${time ? ` ${s.accent2(time)}` : ""}`;
 		if (!this.first) return truncateToWidth(head, width, "");
 		const key = `${head}${s.dim(` ${s.sym.dot} `)}${s.name("Ctrl+O")}`;
@@ -279,19 +278,21 @@ const short = (path: string, project: string) => {
 const folder = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : ".");
 
 /** Diff pi (`+12 teks`, `-12 teks`, ` 12 teks`) menjadi baris bernomor. */
-export function diffLines(diff: string, width: number, s: Style): { lines: string[]; plus: number; minus: number } {
+export function diffLines(diff: string, width: number, s: Style, whole = false): { lines: string[]; plus: number; minus: number } {
 	const rows = plainText(diff).split("\n").map((l) => /^([+\- ])\s*(\d*) ?(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null);
 	const digits = Math.max(2, ...rows.map((m) => m[2]!.length));
 	let plus = 0;
 	let minus = 0;
-	const lines = rows.map((m) => {
+	const lines = rows.flatMap((m) => {
 		const [, sign, n, text] = m;
 		if (sign === "+") plus++;
 		if (sign === "-") minus++;
 		if (!n && /^\.{3}/.test(text!)) return s.dim(`${" ".repeat(digits)} ${s.sym.line} ${s.sym.more}`);
-		const body = truncateToWidth(text!.replaceAll("\t", "  "), Math.max(4, width - digits - 5), s.sym.more);
-		const row = `${n!.padStart(digits)} ${s.sym.line} ${sign} ${body}`;
-		return sign === "+" ? s.ok(row) : sign === "-" ? s.bad(row) : s.dim(row);
+		const room = Math.max(4, width - digits - 5);
+		const code = text!.replaceAll("\t", "  ");
+		const paint = sign === "+" ? s.ok : sign === "-" ? s.bad : s.dim;
+		const parts = whole ? wrapTextWithAnsi(code, room) : [truncateToWidth(code, room, s.sym.more)];
+		return (parts.length ? parts : [""]).map((body, i) => paint(`${(i ? "" : n!).padStart(digits)} ${s.sym.line} ${i ? " " : sign} ${body}`));
 	});
 	return { lines, plus, minus };
 }
@@ -331,10 +332,18 @@ export function toolTitle(c: { name: string; args: any; details?: any }, text: T
 	}
 }
 
+/** Yang tetap terlihat setelah langkah-langkahnya dilipat: perubahan, yang disimpan, dan semua yang tidak berjalan mulus. */
+const keeps = (c: Call): boolean => c.state !== "done" || ["edit", "write", "remember", "job"].includes(c.name) || (c.name === "subagent" && c.details?.state !== undefined && c.details.state !== "done");
+
+/** `utuh`: detail dibuka. `ringkas`: sudah dilipat, jadi satu baris saja. `langkah`: di layar subagent. */
+type Look = "biasa" | "utuh" | "ringkas" | "langkah";
+
 /** Satu baris per kegiatan. Bacaan yang beruntun digabung: "Membaca 3 berkas". */
 export class ToolBlock extends Block {
 	private readonly calls: Call[] = [];
 	private readonly now: () => number;
+	/** Rangkaian langkah yang dilipat bersama setelah gilirannya selesai; ringkasannya digambar oleh yang pertama. */
+	private group: ToolBlock[] | null = null;
 	constructor(v: View, now: () => number = Date.now) {
 		super(v);
 		this.now = now;
@@ -342,7 +351,7 @@ export class ToolBlock extends Block {
 
 	/** Apakah [name] bisa digabung ke blok ini. */
 	accepts(name: string): boolean {
-		return this.calls.length > 0 && name === "read" && this.calls.every((c) => c.name === "read" && c.state !== "denied" && c.state !== "asking");
+		return this.calls.length > 0 && !this.group && name === "read" && this.calls.every((c) => c.name === "read" && c.state !== "denied" && c.state !== "asking");
 	}
 	has(id: string): boolean {
 		return this.calls.some((c) => c.id === id);
@@ -357,6 +366,7 @@ export class ToolBlock extends Block {
 		Object.assign(c, change);
 		if (change.state && change.state !== "running" && change.state !== "asking") c.ended ??= this.now();
 		this.touch();
+		if (this.group?.[0] !== this) this.group?.[0]!.touch();
 	}
 	state(id: string): ToolState | undefined {
 		return this.calls.find((x) => x.id === id)?.state;
@@ -365,8 +375,21 @@ export class ToolBlock extends Block {
 	stop(): void {
 		for (const c of this.calls) if (c.state === "running" || c.state === "asking") this.update(c.id, { state: "stopped" });
 	}
+	get folded(): boolean {
+		return this.group !== null;
+	}
+	static fold(group: ToolBlock[]): void {
+		for (const b of group) {
+			b.group = group;
+			b.touch();
+		}
+	}
 	protected override live(): boolean {
-		return this.calls.some((c) => c.state === "running" && ["bash", "subagent", "web_search", "web_fetch"].includes(c.name));
+		return this.calls.some((c) => c.state === "running");
+	}
+	/** Di dalam lipatan, baris yang tersisa merapat ke ringkasannya. */
+	protected override get spaced(): boolean {
+		return this.gap && (!this.group || this.group[0] === this || this.v.open());
 	}
 	/** Untuk baris kerja di bawah. */
 	get active(): Call | undefined {
@@ -379,22 +402,24 @@ export class ToolBlock extends Block {
 		if (c.state === "asking") return s.warn(t.asking);
 		if (c.state === "denied") return s.warn(t.denied);
 		if (c.state === "stopped") return s.dim(t.stopped);
-		if (c.name === "bash") {
-			const ms = (c.ended ?? this.now()) - c.started;
-			if (c.state === "running") return ms >= 1_000 ? s.accent2(duration(ms, lang)) : "";
-			const code = c.details?.ended === "timeout" ? t.timeout : c.details?.code ? t.code(c.details.code) : "";
-			return [code && s.bad(code), c.details?.blocked ? s.warn(this.v.t().sandbox.blocked) : "", ms >= 100 ? s.accent2(seconds(c.details?.ms ?? ms, lang)) : ""].filter(Boolean).join(` ${s.dim(s.sym.dot)} `);
-		}
 		if (c.name === "subagent" && c.details?.state) {
 			const v: AgentView = c.details;
 			return agentFacts(c.state === "running" && ["running", "closing"].includes(v.state) ? { ...v, ms: this.now() - c.started } : v, this.v.t(), lang, s);
+		}
+		const ms = (c.ended ?? this.now()) - c.started;
+		// Semua yang menunggu lama (perintah, web, server MCP) memperlihatkan bahwa ia masih berjalan.
+		if (c.state === "running") return ms >= 1_000 ? s.accent2(duration(ms, lang)) : "";
+		if (c.name === "bash") {
+			const code = c.details?.ended === "timeout" ? t.timeout : c.details?.code ? t.code(c.details.code) : "";
+			return [code && s.bad(code), c.details?.blocked ? s.warn(this.v.t().sandbox.blocked) : "", ms >= 100 ? s.accent2(seconds(c.details?.ms ?? ms, lang)) : ""].filter(Boolean).join(` ${s.dim(s.sym.dot)} `);
 		}
 		if (c.state !== "done") return "";
 		if (c.name === "web_search") return s.dim(this.v.t().web.sources(c.details?.sources?.length ?? 0));
 		if (c.name === "web_fetch") return c.details?.moved ? s.dim(this.v.t().web.moved) : s.dim(this.v.t().web.chars(tokens(c.details?.chars ?? 0, lang)));
 		if (c.name === "grep") return s.dim(t.hits(c.details?.matches ?? 0));
 		if (c.name === "find") return s.dim(t.files(c.details?.files ?? 0));
-		if (c.name === "write") return s.ok(`+${String(c.args.content ?? "").replace(/\n$/, "").split("\n").length}`);
+		if (c.name === "write") return s.ok(`+${c.details?.plus ?? String(c.args.content ?? "").replace(/\n$/, "").split("\n").length}`);
+		if (c.name === "edit" && c.details?.plus !== undefined) return `${s.ok(`+${c.details.plus}`)} ${s.bad(`${s.sym.minus}${c.details.minus}`)}`;
 		return "";
 	}
 
@@ -402,37 +427,86 @@ export class ToolBlock extends Block {
 		return { running: s.accent2(s.sym.run), asking: s.warn(s.sym.ask), done: s.ok(s.sym.ok), failed: s.bad(s.sym.fail), denied: s.warn(s.sym.stop), stopped: s.dim(s.sym.stop) }[state];
 	}
 
-	private one(c: Call, width: number, s: Style): string[] {
-		const p = pad(width);
+	private one(c: Call, width: number, s: Style, look: Look = this.v.open() ? "utuh" : "biasa"): string[] {
+		const p = look === "langkah" ? "" : pad(width);
 		const t = this.v.t();
 		const mark = this.mark(c.state, s);
 		const indent = p + " ".repeat(visibleWidth(mark) + 1);
 		const inner = Math.max(8, width - indent.length);
 		let right = this.right(c, s);
 		const under: string[] = [];
-		const open = this.v.open();
+		const open = look === "utuh";
+		const brief = look === "ringkas";
 		// Kode keluar sudah tampil di kanan; kalimatnya ditulis untuk model.
 		const output = c.name === "bash" ? c.output?.replace(/\n*\[This ran in a sandbox: [^\]]*\]$/, "").replace(/\n*Command (?:exited with code \d+|timed out after \d+ seconds and was stopped)\.$/, "") : c.output;
-		if (c.name === "subagent" && c.state === "running" && c.details?.now) under.push(s.dim(truncateToWidth(toolTitle({ ...c, name: c.details.now.tool, args: c.details.now.args ?? {} }, this.v.t(), this.v.project), inner, s.sym.more)));
 		if (c.name === "edit" && c.state === "done" && c.details?.diff) {
-			const d = diffLines(c.details.diff, inner, s);
+			const d = diffLines(c.details.diff, inner, s, open);
 			right = `${s.ok(`+${d.plus}`)} ${s.bad(`${s.sym.minus}${d.minus}`)}`;
-			const changed = d.lines;
-			const max = open ? 400 : 10;
-			under.push(...changed.slice(0, max));
-			if (changed.length > max) under.push(s.dim(t.chat.moreLines(changed.length - max)));
+			const max = brief ? 0 : open ? 400 : 10;
+			under.push(...d.lines.slice(0, max));
+			if (!brief && d.lines.length > max) under.push(s.dim(t.chat.moreLines(d.lines.length - max)));
 		} else if (c.name === "write" && open && c.state === "done") under.push(...clip(String(c.args.content ?? ""), 60, inner, s, t));
 		else if (c.state === "denied" && c.why) under.push(...wrapTextWithAnsi(s.dim(c.why), inner));
-		else if (c.state === "failed" && output) under.push(...clip(output, open ? 200 : 8, inner, s, t, "end"));
-		else if (open && output && c.name !== "edit") under.push(...clip(output, 60, inner, s, t));
-		// Perintah panjang ditampilkan utuh saat detail dibuka.
+		else if (look === "langkah" && c.state === "failed" && c.why) under.push(...clip(c.why, 4, inner, s, t, "end"));
+		else if (c.state === "failed" && output) under.push(...clip(output, open ? 200 : brief ? 3 : 8, inner, s, t, "end"));
+		else if ((open || look === "langkah") && output && c.name !== "edit") under.push(...clip(output, open ? 60 : 3, inner, s, t));
 		const title = toolTitle(c, this.v.t(), this.v.project, s.name);
-		const head = open && visibleWidth(title) > inner - visibleWidth(right) - 2 ? wrapTextWithAnsi(title, inner).map((l, i) => (i ? indent : `${p}${mark} `) + l) : [`${p}${mark} ${sides(title, right, inner, s.sym.more)}`];
-		return [...head, ...under.map((l) => indent + l)];
+		// Path dan perintah panjang ditampilkan utuh saat detail dibuka, dan keterangannya tidak hilang.
+		const whole = open || look === "langkah";
+		let head: string[];
+		if (whole && visibleWidth(title) > inner - (right ? visibleWidth(right) + 2 : 0)) {
+			head = wrapTextWithAnsi(title, inner);
+			if (right) {
+				const last = head.at(-1)!;
+				if (visibleWidth(last) + visibleWidth(right) + 2 <= inner) head[head.length - 1] = sides(last, right, inner, "");
+				else head.push(" ".repeat(Math.max(0, inner - visibleWidth(right))) + right);
+			}
+		} else head = [sides(title, right, inner, s.sym.more)];
+		return [...head.map((l, i) => (i ? indent : `${p}${mark} `) + l), ...under.map((l) => indent + l)];
+	}
+
+	/** Satu langkah subagent, dengan bentuk yang sama seperti di chat. */
+	static step(v: View, x: Extract<AgentStep, { kind: "tool" }>, output: string, width: number, elapsed: number): string[] {
+		const b = new ToolBlock(v, () => elapsed);
+		// Isi berkas yang dibaca tidak ditampilkan: judulnya sudah cukup, dan panjangnya menenggelamkan langkah lain.
+		return b.one({ id: "", name: x.name, args: x.args, state: x.state, started: 0, ...(x.state !== "running" && { ended: x.ms ?? 0 }), details: x.details ?? {}, ...(x.why && { why: x.why }), ...(output && x.name === "bash" && { output }) }, width, v.style(), "langkah");
+	}
+
+	/** `✓ 9 langkah · 23 berkas dibaca · 1 perintah · 1 subagent` */
+	private summary(hidden: Call[], width: number, s: Style): string[] {
+		const t = this.v.t().tool.folded;
+		const count = (...names: string[]) => hidden.filter((c) => names.includes(c.name)).length;
+		const known = ["read", "grep", "find", "bash", "web_search", "web_fetch", "subagent"];
+		const kinds = [
+			[t.read, new Set(hidden.filter((c) => c.name === "read").map((c) => c.args.path)).size],
+			[t.search, count("grep", "find")],
+			[t.bash, count("bash")],
+			[t.web, count("web_search", "web_fetch")],
+			[t.agent, count("subagent")],
+			[t.other, hidden.filter((c) => !known.includes(c.name)).length],
+		] as const;
+		const parts = kinds.filter(([, n]) => n > 0).map(([say, n]) => say(n));
+		if (parts.length > 1) parts.unshift(t.steps(hidden.length));
+		const p = pad(width);
+		const mark = s.ok(s.sym.ok);
+		const indent = p + " ".repeat(visibleWidth(mark) + 1);
+		const inner = Math.max(8, width - indent.length);
+		const dot = s.dim(` ${s.sym.dot} `);
+		// Tempat tombolnya disisihkan dulu, supaya cara membukanya selalu terlihat.
+		const lines = wrapFacts(parts, dot, Math.max(8, inner - 8));
+		lines[0] = sides(lines[0]!, s.dim("Ctrl+O"), inner, "");
+		return lines.map((l, i) => (i ? indent : `${p}${mark} `) + l);
 	}
 
 	protected draw(width: number): string[] {
 		const s = this.v.style();
+		if (this.group && !this.v.open()) {
+			const hidden = this.group.flatMap((b) => b.calls).filter((c) => !keeps(c));
+			const mine = this.calls.filter(keeps);
+			// Satu langkah saja tidak menjadi lebih pendek bila diringkas.
+			if (hidden.length < 2) return this.calls.flatMap((c) => this.one(c, width, s, "ringkas"));
+			return [...(this.group[0] === this ? this.summary(hidden, width, s) : []), ...mine.flatMap((c) => this.one(c, width, s, "ringkas"))];
+		}
 		if (this.calls.length > 1 && !this.v.open() && this.calls.every((c) => c.name === "read" && (c.state === "done" || c.state === "running"))) {
 			const running = this.calls.some((c) => c.state === "running");
 			const p = pad(width);
@@ -591,7 +665,7 @@ export class TurnBlock extends Block {
 	}
 }
 
-function wrapFacts(facts: string[], dot: string, width: number): string[] {
+export function wrapFacts(facts: string[], dot: string, width: number): string[] {
 	const out: string[] = [];
 	for (const f of facts) {
 		const now = out.at(-1);

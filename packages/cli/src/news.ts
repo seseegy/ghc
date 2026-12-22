@@ -3,6 +3,22 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.2.0-uji.3": {
+		id: [
+			"Setelah selesai, langkah agent dilipat menjadi satu ringkasan; Ctrl+O membukanya",
+			"Subagent yang bekerja terlihat di atas kolom tulis, dan Ctrl+T membuka langkahnya",
+			"/model menampilkan kemampuan: baca gambar, berpikir, konteks, tarif, dan keadaannya",
+			"/cost, /balance, dan perintah lain memperlihatkan yang sedang diambil; Esc membatalkan",
+			"Blok kode berwarna tanpa tanda ```, dan daftar tugas memakai kotak",
+		],
+		en: [
+			"When a turn ends, the agent's steps fold into one summary; Ctrl+O opens them",
+			"Working subagents show above the input, and Ctrl+T opens their steps",
+			"/model shows what a model can do: images, thinking, context, price and state",
+			"/cost, /balance and other commands show what they are fetching; Esc cancels",
+			"Code blocks are colored without the ``` marks, and task lists use boxes",
+		],
+	},
 	"0.2.0-uji.2": {
 		id: ["griphub -p memberi tahu agent sejak awal perintah apa yang boleh, supaya kredit tidak habis untuk percobaan yang ditolak"],
 		en: ["griphub -p tells the agent up front which commands are allowed, so no credits go to refused attempts"],

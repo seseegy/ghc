@@ -42,10 +42,11 @@ export async function login(app: App): Promise<boolean> {
 		submit: (v) => tryKey(app.s, v, app.lang),
 	});
 	if (value === null) return false;
-	app.say(t.reading, 20_000);
-	await app.keyChanged();
-	const a = await app.s.account.refresh(5_000).catch(() => null);
-	app.say("", 0);
+	const r = await app.fetching(t.reading, async () => {
+		await app.keyChanged();
+		return app.s.account.refresh(5_000).catch(() => null);
+	});
+	const a = r.stopped ? null : r.value;
 	const place = app.s.keyInfo();
 	app.note([a ? t.welcome(credits(a.balance, app.lang)) : t.stored, place && place !== "locked" && place.source === "file" ? t.inFile : ""].filter(Boolean).join(" "), "ok");
 	return true;

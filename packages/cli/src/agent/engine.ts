@@ -22,7 +22,7 @@ import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type Stream
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
 import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, scriptLimits, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
-import { type AgentView, type Subagent, Subagents } from "./subagents.ts";
+import { type AgentRecord, type AgentView, type Subagent, Subagents } from "./subagents.ts";
 import { contextView } from "./context.ts";
 import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
 import { agentTools, type JobCall, jobTool, rememberTool, runShell, type Step, subagentTool } from "./tools.ts";
@@ -622,6 +622,20 @@ export class Engine {
 	}
 
 	/** Percakapan subagent: di memori, tanpa skill, dengan penjaga izin yang sama dan tool yang lebih sedikit. */
+	/** Semua subagent di chat ini, terbaru lebih dulu; yang dari sebelum chat dibuka lagi disusun dari riwayatnya. */
+	agentRecords(): AgentRecord[] {
+		const out: AgentRecord[] = [];
+		const tasks = new Map<string, string>();
+		for (const e of this.session.sessionManager.getBranch() as any[]) {
+			const m = e.type === "message" ? e.message : null;
+			if (m?.role === "assistant") for (const c of m.content) if (c.type === "toolCall" && c.name === "subagent") tasks.set(c.id, plainText(String(c.arguments?.task ?? "")));
+			if (m?.role !== "toolResult" || m.toolName !== "subagent" || !m.details?.state || this.agents.all.has(m.toolCallId)) continue;
+			const said = plainText(m.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n")).trim();
+			out.push({ view: { ...m.details, steps: Array.isArray(m.details.steps) ? m.details.steps : [] }, task: tasks.get(m.toolCallId) ?? "", report: said, outputs: new Map() });
+		}
+		return [...out, ...this.agents.all.values()].reverse();
+	}
+
 	private async openAgent(a: Subagent): Promise<AgentSession> {
 		const pi = this.pi;
 		const read = a.view.profile === "read";
@@ -2092,9 +2106,12 @@ export class Engine {
 	 */
 	private thoughtTime(): ThoughtTime {
 		const { ms, ended } = this.thought;
-		const sent = this.gateway.sentAt;
-		if (ms >= 50 || sent === null) return { ms: Math.max(1, Math.round(ms)) };
-		return { ms: Math.round((ended ?? performance.now()) - sent), atMost: true };
+		const { sentAt, replyAt } = this.gateway;
+		if (ms >= 50 || sentAt === null) return { ms: Math.max(1, Math.round(ms)) };
+		const end = ended ?? performance.now();
+		// Router sudah mulai menjawab jauh sebelum pikirannya tiba: jeda itulah waktu berpikirnya.
+		if (replyAt !== null && replyAt >= sentAt && end - replyAt >= 50) return { ms: Math.round(end - replyAt) };
+		return { ms: Math.round(end - sentAt), atMost: true };
 	}
 
 	private onSession(event: AgentSessionEvent): void {

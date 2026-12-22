@@ -1,6 +1,8 @@
 /** Pemeriksaan versi baru dan `griphub update`. Tidak pernah memasang sendiri tanpa diminta. */
 
 import { spawnSync } from "node:child_process";
+import { type Lang, TEXT } from "./text.ts";
+import { waiting } from "./wait.ts";
 
 /** Cabang tempat versi ini dipasang. */
 export const CHANNEL = "tahap-2-pembeda";
@@ -33,7 +35,13 @@ export function newer(a: string, b: string): boolean {
 	return false;
 }
 
-export async function runInstaller(): Promise<number> {
-	const script = await read(INSTALL_URL);
+export async function runInstaller(lang: Lang): Promise<number> {
+	let script: string;
+	try {
+		script = await waiting(TEXT[lang].loading.update, lang, () => read(INSTALL_URL));
+	} catch (e) {
+		console.error(TEXT[lang].loading.noUpdate((e as Error).message));
+		return 1;
+	}
 	return spawnSync("sh", ["-s"], { input: script, stdio: ["pipe", "inherit", "inherit"] }).status ?? 1;
 }

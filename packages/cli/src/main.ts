@@ -145,7 +145,7 @@ async function dispatch(argv: string[]): Promise<number> {
 			case "doctor":
 				return c.doctorCommand(sv, version);
 			case "update":
-				return (await import("./update.ts")).runInstaller();
+				return (await import("./update.ts")).runInstaller(early);
 			case "help":
 				console.log(t.usage);
 				return 0;

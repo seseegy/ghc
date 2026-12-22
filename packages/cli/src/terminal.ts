@@ -2,13 +2,15 @@
 
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { AccountService, atomicWrite, forgetKey, type Key, Ledger, newKeyIn, ROUTER_ORIGIN, RouterFailure, storeKey } from "@griphub-code/core";
+import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { AccountService, atomicWrite, forgetKey, type Key, Ledger, newKeyIn, ROUTER_ORIGIN, RouterFailure, storeKey, thinkingLevels } from "@griphub-code/core";
 import { credits, tokens } from "./format.ts";
-import { allModels, balanceLines, doctor, doctorLines, healthWord, orderModels, price, table } from "./info.ts";
+import { allModels, balanceLines, doctor, doctorLines, healthWord, modelFacts, orderModels, price, table } from "./info.ts";
 import { errorText } from "./messages.ts";
 import type { Services } from "./services.ts";
 import { TEXT } from "./text.ts";
 import { appearanceFromEnv, colorDepth, makeStyle, type Style, unicodeTerminal } from "./ui/style.ts";
+import { waiting } from "./wait.ts";
 
 const screen = (): { s: Style; width: number } => ({
 	s: makeStyle({ depth: process.stdout.isTTY ? colorDepth() : 0, appearance: appearanceFromEnv() ?? "dark", unicode: unicodeTerminal(), animate: false, bare: !process.stdout.isTTY }),
@@ -73,13 +75,13 @@ export async function loginCommand(sv: Services): Promise<number> {
 	for (let left = 3; left > 0; left--) {
 		const raw = await readSecret(t.prompt);
 		if (raw === null) return 130;
-		const problem = await tryKey(sv, raw, sv.lang);
+		const problem = await waiting(t.testing, sv.lang, () => tryKey(sv, raw, sv.lang));
 		if (problem === null) break;
 		console.error(problem);
 		// Kode 4 hanya untuk kunci yang memang ditolak; router yang tidak terjangkau bukan salah kuncinya.
 		if (left === 1 || !process.stdin.isTTY) return problem === t.rejected || problem === t.notAKey ? NO_KEY : 1;
 	}
-	const a = await sv.account.refresh(0).catch(() => null);
+	const a = await waiting(t.reading, sv.lang, () => sv.account.refresh(0)).catch(() => null);
 	console.log(a ? t.welcome(credits(a.balance, sv.lang)) : t.stored);
 	const k = sv.keyInfo();
 	if (k && k !== "locked") console.log(k.source === "keychain" ? t.inKeychain : t.inFile);
@@ -99,12 +101,15 @@ export function logoutCommand(sv: Services): number {
 export async function balanceCommand(sv: Services, json: boolean): Promise<number> {
 	if (!needKey(sv)) return NO_KEY;
 	const account: AccountService = sv.account;
+	let today: Awaited<ReturnType<typeof account.refreshToday>> | null;
 	try {
-		await account.refresh(0);
+		today = await waiting(TEXT[sv.lang].loading.balance, sv.lang, async () => {
+			await account.refresh(0);
+			return account.refreshToday(0).catch(() => null);
+		});
 	} catch (e) {
 		return failed(sv, e);
 	}
-	const today = await account.refreshToday(0).catch(() => null);
 	const c = account.snapshot();
 	const a = c.account!;
 	if (json) {
@@ -119,8 +124,10 @@ export async function balanceCommand(sv: Services, json: boolean): Promise<numbe
 export async function modelsCommand(sv: Services, json: boolean): Promise<number> {
 	if (!needKey(sv)) return NO_KEY;
 	try {
-		await sv.models.refresh();
-		await Promise.allSettled([sv.account.refresh(5 * 60_000), sv.models.refreshHealth()]);
+		await waiting(TEXT[sv.lang].loading.models, sv.lang, async () => {
+			await sv.models.refresh();
+			await Promise.allSettled([sv.account.refresh(5 * 60_000), sv.models.refreshHealth()]);
+		});
 	} catch (e) {
 		if (!sv.models.snapshot().models.length) return failed(sv, e);
 	}
@@ -128,12 +135,18 @@ export async function modelsCommand(sv: Services, json: boolean): Promise<number
 	const ledger = new Ledger(sv.paths.usage);
 	const { book } = sv.account.snapshot();
 	if (json) {
-		console.log(JSON.stringify({ v: 1, models: list.map((m) => ({ id: m.id, credits_per_million: m.credits ?? null, minimum: m.floor ?? null, context: m.contextWindow ?? null, vision: m.vision, reasoning: m.reasoning, turn_credits: ledger.perTurn(book, m.id), health: m.down ? "down" : m.health.state })) }));
+		console.log(JSON.stringify({ v: 1, models: list.map((m) => ({ id: m.id, credits_per_million: m.credits ?? null, minimum: m.floor ?? null, context: m.contextWindow ?? null, max_output: m.maxOutput ?? null, vision: m.vision ?? null, reasoning: m.reasoningUnknown ? null : m.reasoning, thinking_levels: thinkingLevels(m), tools: m.tools ?? null, pdf: m.pdf ?? null, search: m.search ?? null, turn_credits: ledger.perTurn(book, m.id), health: m.down ? "down" : m.health.state, success_percent: m.health.successRate ?? null, first_token_ms: m.health.ttftMs ?? null, tokens_per_second: m.health.tokensPerSecond ?? null })) }));
 		return 0;
 	}
 	const { s, width } = screen();
-	const h = TEXT[sv.lang].models.header;
-	print(table([[h.model, h.price, h.context, h.health], ...list.map((m) => [m.id, price(m, sv.lang).replace(/\/1(?:jt|M)/, ""), m.contextWindow ? tokens(m.contextWindow, sv.lang) : "?", healthWord(m, sv.lang)])], width, s));
+	const { header: h, able, fact, claude, answer } = TEXT[sv.lang].models;
+	// Satu huruf per kemampuan, supaya tabelnya muat di layar HP; artinya ditulis di bawah tabel.
+	const can = (m: (typeof list)[number]) =>
+		([["vision", m.vision], ["thinking", m.reasoningUnknown ? undefined : m.reasoning], ["tools", m.tools], ["pdf", m.pdf], ["search", m.search]] as const).map(([k, v]) => (v === undefined ? "?" : v ? able[k][0] : s.dim("-"))).join(" ");
+	const state = (m: (typeof list)[number]) => (m.down ? s.bad(`${s.sym.fail} ${healthWord(m, sv.lang)}`) : m.health.state === "degraded" ? s.warn(`! ${healthWord(m, sv.lang)}`) : healthWord(m, sv.lang));
+	print(table([[h.model, h.health, h.price, h.context, answer, h.can], ...list.map((m) => [m.id, state(m), price(m, sv.lang).replace(/\/1(?:jt|M)/, ""), modelFacts(m, sv.lang).context, modelFacts(m, sv.lang).output, can(m)])], width, s));
+	print(["", ...wrapTextWithAnsi(s.dim(`${h.can}: ${Object.values(able).join(", ")}, ? ${fact.unknown}`), width)]);
+	if (list.some((m) => m.endpoint === "messages")) print(["", ...wrapTextWithAnsi(`! ${claude}`, width)]);
 	return 0;
 }
 
@@ -151,7 +164,7 @@ export async function keyCommand(sv: Services, what: string | undefined): Promis
 	if (!process.stdin.isTTY) return console.error(t.needsTerminal), 2;
 	// Dipastikan masih berlaku dulu, supaya kegagalan sesudahnya jelas artinya.
 	try {
-		await sv.account.refresh(0);
+		await waiting(TEXT[sv.lang].loading.balance, sv.lang, () => sv.account.refresh(0));
 	} catch (e) {
 		return failed(sv, e);
 	}
@@ -173,7 +186,7 @@ export async function keyCommand(sv: Services, what: string | undefined): Promis
 	};
 	let r: Awaited<ReturnType<typeof sv.client.post>> | null = null;
 	try {
-		r = await sv.client.post("/api/user-usage/rotate");
+		r = await waiting(TEXT[sv.lang].loading.key, sv.lang, () => sv.client.post("/api/user-usage/rotate"));
 	} catch (e) {
 		sv.log("rotate", e);
 	}
@@ -203,7 +216,7 @@ export async function keyCommand(sv: Services, what: string | undefined): Promis
 }
 
 export async function doctorCommand(sv: Services, version: string): Promise<number> {
-	const checks = await doctor(sv, version);
+	const checks = await waiting(TEXT[sv.lang].doctor.running, sv.lang, () => doctor(sv, version));
 	const { s, width } = screen();
 	print(doctorLines(checks, width, s));
 	return checks.some((c) => c.state === "bad") ? 1 : 0;

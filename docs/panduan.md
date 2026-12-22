@@ -14,7 +14,7 @@ GripHub Code (perintah `griphub`) adalah agent coding di terminal yang memakai G
 | `griphub -p "pesan"` | Sekali jalan tanpa layar, untuk skrip. Pilihan: `--json`, `--allow "<perintah>"`, `--max-credits <n>`, `--max-turns <n>`, `--no-session` |
 | `griphub login`, `griphub logout` | Simpan atau hapus kunci. Kunci juga dibaca dari `GRIPHUB_API_KEY` |
 | `griphub key rotate` | Ganti kunci. Kunci lama mati di semua perangkat |
-| `griphub balance`, `griphub models` | Saldo dan daftar model. Tambahkan `--json` untuk skrip |
+| `griphub balance`, `griphub models` | Saldo dan daftar model. `models` juga menyebut kemampuan setiap model: gambar, berpikir, tool, PDF, dan cari web. Tambahkan `--json` untuk skrip |
 | `griphub mcp list`, `add`, `remove` | Server MCP. Contoh: `griphub mcp add dokumen -- npx -y nama-paket`, atau `--url https://…` |
 | `griphub skill list`, `add`, `update`, `remove` | Skill dari GitHub. Contoh: `griphub skill add pemilik/repo/folder` |
 | `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak |
@@ -26,13 +26,13 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `!perintah` menjalankan perin
 
 | Perintah | Guna |
 |---|---|
-| `/model`, `/thinking` | Model dan tingkat berpikir. `Tab` di pemilih model mengganti urutan: rekomendasi, termurah, tercepat, terpopuler |
+| `/model`, `/thinking` | Model dan tingkat berpikir. `Tab` di pemilih model mengganti urutan: rekomendasi, termurah, tercepat, terpopuler. `←` menyaring yang bisa membaca gambar. Kemampuan, konteks, tarif, dan keadaan model yang disorot tampil di bawah daftarnya; yang tidak disebut router ditulis "belum diketahui" |
 | `/mode`, `/plan` | Kapan agent bertanya; mode rencana membaca dulu dan mengubah setelah disetujui |
 | `/balance`, `/topup`, `/cost`, `/limit` | Saldo, isi saldo, rincian biaya, batas kredit per chat atau harian |
 | `/diff`, `/undo`, `/redo`, `/commit` | Tinjau, kembalikan, batalkan undo, dan simpan perubahan ke git |
 | `/test` | Jalankan tes proyek. `/test <berkas>` meminta agent menulis tes |
 | `/review`, `/explain`, `/fix` | Permintaan siap pakai untuk meninjau, menjelaskan, dan memperbaiki |
-| `/agents` | Subagent dan pekerjaan latar: lihat dan hentikan |
+| `/agents` | Subagent dan pekerjaan latar: buka untuk melihat langkah dan laporannya, juga setelah selesai, atau hentikan |
 | `/queue` | Pesan yang menunggu: ubah, hapus, kirim sekarang |
 | `/context`, `/compact` | Isi konteks dan biaya membawanya; ringkas sekarang |
 | `/memory` | Yang diingat antar chat. `/memory <fakta>` menambah untuk proyek ini |
@@ -41,7 +41,7 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `!perintah` menjalankan perin
 | `/mcp` | Keadaan server MCP dan tool-nya |
 | `/history`, `/settings`, `/doctor`, `/report`, `/dismiss`, `/login`, `/logout`, `/help`, `/quit` | Pesan lama, setelan, pemeriksaan, laporan masalah, tutup pengumuman, ganti atau hapus kunci, bantuan, keluar |
 
-Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah dan `PgUp`/`PgDn` menggulir chat.
+Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail (setelah giliran selesai, langkahnya dilipat menjadi satu ringkasan), `Ctrl+T` lihat subagent yang bekerja, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah dan `PgUp`/`PgDn` menggulir chat.
 
 ## Biaya
 

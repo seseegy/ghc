@@ -27,9 +27,12 @@ describe("subagent", { concurrency: 3 }, () => {
 				await u.see(/Gabungan: 2 laporan\.[\s\S]*✓ Selesai/);
 				await u.see(/✓ Selesai[\s\S]*\(\+0,\d+ subagent\)/);
 				const all = await u.all();
-				assert.match(all, /✓ Subagent · Cari A +.*kredit/);
-				assert.match(all, /✓ Subagent · Cari B +.*kredit/);
+				assert.match(all, /✓ 2 subagent +Ctrl\+O/);
 				assert.ok(!all.includes("Laporan A di"));
+				u.key("ctrlO");
+				const open = await u.see(/✓ Subagent · Cari A +.*kredit/);
+				assert.match(open, /✓ Subagent · Cari B +.*kredit/);
+				u.key("ctrlO");
 				const main = conversation(u.bench.mock.calls.at(-1)!.body);
 				assert.deepEqual(main.results, ["Laporan A di a.js:1.", "Laporan B."]);
 				// Membaca saja: tanpa edit, tanpa write, dan tidak bisa membuat subagent lagi.
@@ -168,14 +171,17 @@ describe("subagent", { concurrency: 3 }, () => {
 				u.type("/agents");
 				u.key("enter");
 				await u.see(/╭─ Subagent dan pekerjaan latar/);
-				u.raw("2");
-				await u.see("Berhenti dan tulis laporan");
 				u.raw("1");
-				await u.see(/╭─ Subagent dan pekerjaan latar/);
+				await u.see(/╭─ Lama[\s\S]*Berhenti dan tulis laporan/);
 				u.raw("1");
-				await u.see("Hentikan sekarang");
+				// Layarnya tetap terbuka sampai laporannya ada.
+				assert.match(await u.see(/╭─ Lama[\s\S]*laporan sebagian/), /Laporan\s+│\n│ Ini yang sudah ditemukan\.[\s\S]*1 {2}Kembali/);
+				u.raw("1");
+				await u.see(/╭─ Subagent dan pekerjaan latar[\s\S]*1 {2}Macet[\s\S]*2 {2}Lama/);
+				u.raw("1");
+				await u.see(/╭─ Macet[\s\S]*2 {2}Hentikan sekarang/);
 				u.raw("2");
-				await u.see(/╭─ Subagent dan pekerjaan latar/);
+				await u.see(/╭─ Macet[\s\S]*dihentikan/);
 				u.key("esc");
 				await u.see(/Beres\.[\s\S]*✓ Selesai/);
 				const [a, b] = conversation(u.bench.mock.calls.at(-1)!.body).results;

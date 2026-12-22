@@ -9,6 +9,7 @@ import { visible } from "./policy-check.ts";
 import type { Services } from "./services.ts";
 import { fetchSkill, type FoundSkill, install, installed, parseSource, skillDiff, SkillError } from "./skills.ts";
 import { TEXT } from "./text.ts";
+import { waiting } from "./wait.ts";
 
 const say = (text: string) => console.log(text);
 const complain = (text: string) => (console.error(text), 2);
@@ -125,7 +126,7 @@ export async function skillCommand(sv: Services, argv: string[]): Promise<number
 		if (!source) return complain(t.badSource);
 		let s: FoundSkill;
 		try {
-			s = await fetchSkill(source);
+			s = await waiting(TEXT[sv.lang].loading.skill, sv.lang, () => fetchSkill(source));
 		} catch (e) {
 			return explain(e);
 		}
@@ -153,7 +154,7 @@ export async function skillCommand(sv: Services, argv: string[]): Promise<number
 		for (const old of mine) {
 			let s: FoundSkill;
 			try {
-				s = await fetchSkill(old.source!);
+				s = await waiting(TEXT[sv.lang].loading.skill, sv.lang, () => fetchSkill(old.source!));
 			} catch (e) {
 				code = explain(e);
 				continue;
