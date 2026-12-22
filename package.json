@@ -19,12 +19,16 @@
     "policy:score": "node scripts/policy-score.ts",
     "bench": "node scripts/bench-startup.mjs",
     "secrets": "node scripts/scan-secrets.mjs",
-    "check": "npm run typecheck && npm run secrets && npm run build && npm test"
+    "check": "npm run typecheck && npm run secrets && npm run build && npm test",
+    "rilis": "node scripts/rilis.mjs"
   },
   "devDependencies": {
     "@types/node": "22.19.1",
     "@xterm/headless": "6.0.0",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
+  },
+  "overrides": {
+    "semver": "7.8.6"
   }
 }
