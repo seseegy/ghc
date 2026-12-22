@@ -214,6 +214,7 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti. Kolom bukti menunjuk tes atau 
 | Tempel gambar dari clipboard | Hanya di desktop dengan `wl-clipboard`, `xclip`, atau macOS, dan belum dicoba di sana. Lewat SSH pakai `@gambar.png` |
 | `↑` untuk pesan sebelumnya | Diganti `Ctrl+P` dan `Ctrl+N`. Di layar penuh, usapan di Termux dan roda mouse datang sebagai `↑` dan `↓`, jadi keduanya dipakai menggulir chat |
 | Info perintah (`?`, `/balance`, `/cost`, `/doctor`, `/topup`) | Panel di atas kolom tulis, bukan bagian chat. Ditutup dengan perintah yang sama, `Esc`, atau saat pesan dikirim |
+| Proses berpikir | Dilipat menjadi satu baris per giliran, "Berpikir · Ctrl+O untuk lihat", hanya bila model mengirim isinya. Dipilih pengguna |
 | Usapan di Termux | Perilakunya dibaca dari kode sumber Termux dan ditiru di tes dan tmux; belum dicoba di HP sungguhan |
 | macOS | Tes otomatis berjalan di GitHub Actions; belum pernah dipakai orang di Mac sungguhan |
 | Model nyata | Bukti di atas memakai router tiruan. Dari pemakaian pertama di VPS: masuk, saldo, pemilihan model otomatis, dan jawaban biasa jalan di router asli. Ubah berkas, kartu izin, undo, dan batas kredit belum |

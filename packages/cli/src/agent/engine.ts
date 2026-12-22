@@ -351,7 +351,12 @@ export class Engine {
 
 	/** Pekerjaan rumah sekali per pembukaan, di latar. */
 	housekeeping(): void {
-		pruneOutputs(outputDir());
+		// Folder sementara yang tidak bisa ditulis bukan alasan untuk gagal dibuka.
+		try {
+			pruneOutputs(outputDir());
+		} catch (e) {
+			this.s.log("outputs", e);
+		}
 		void this.points().then((c) => c?.prune()).catch(() => {});
 	}
 

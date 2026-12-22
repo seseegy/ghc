@@ -125,16 +125,24 @@ export class TextBlock extends Block {
 }
 
 /** Pikiran model: satu baris, isinya hanya bila detail dibuka. */
+/** Isi pikiran model. Saat dilipat, satu baris menandai bahwa ada yang bisa dibuka. */
 export class ThinkingBlock extends Block {
 	private text = "";
+	/** Hanya yang pertama di satu giliran yang ditandai; jawaban dengan banyak langkah bisa berpikir berkali-kali. */
+	private readonly marked: boolean;
+	constructor(v: View, marked: boolean) {
+		super(v);
+		this.marked = marked;
+	}
 	set(text: string): void {
 		this.text = plainText(text).trim();
 		this.touch();
 	}
 	protected draw(width: number): string[] {
-		if (!this.v.open() || !this.text) return [];
+		if (!this.text) return [];
 		const s = this.v.style();
 		const p = pad(width);
+		if (!this.v.open()) return this.marked ? [p + truncateToWidth(s.dim(`${this.v.t().chat.thinking} ${s.sym.dot} ${this.v.t().chat.thinkingOpen}`), width - p.length, s.sym.more)] : [];
 		return this.text.split("\n").flatMap((l) => wrapTextWithAnsi(s.dim(s.italic(l)), Math.max(8, width - p.length))).map((l) => p + l);
 	}
 }

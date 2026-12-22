@@ -245,6 +245,54 @@ describe("panel info", { concurrency: 4 }, () => {
 		}));
 });
 
+test("proses berpikir: satu baris saat dilipat, sekali per giliran, dan hanya bila ada isinya", () =>
+	withTui(
+		[
+			[/hitung/, [{ thinking: "Perlu dicek dulu.\nPakai echo.", tool: { name: "bash", arguments: { command: "echo 3" } } }, { thinking: "Hasilnya cocok.", text: "Hasilnya 3." }]],
+			[/halo/, [{ text: "Hai." }]],
+		],
+		{ columns: 66, rows: 34, model: "deepseek-v4.1-flash" },
+		async (u) => {
+			const mark = /Berpikir · Ctrl\+O untuk lihat/g;
+			await u.see("Tulis pesan");
+			await u.say("hitung ini");
+			await u.see(/Hasilnya 3\.[\s\S]*✓ Selesai/);
+			let all = await u.all();
+			assert.equal(all.match(mark)?.length, 1, all);
+			assert.match(all, /› hitung ini\s+Berpikir · Ctrl\+O untuk lihat\s+✓ Menjalankan echo 3/);
+			assert.doesNotMatch(all, /Perlu dicek|Hasilnya cocok/);
+			u.key("ctrlO");
+			await u.see(/Perlu dicek dulu\.[\s\S]*Pakai echo\.[\s\S]*Hasilnya cocok\./);
+			assert.doesNotMatch(await u.all(), mark);
+			u.key("ctrlO");
+			await u.gone("Perlu dicek");
+
+			// Jawaban tanpa isi pikiran tidak ditandai; giliran baru punya baris sendiri.
+			await u.say("halo");
+			await u.see(/Hai\.[\s\S]*✓ Selesai/);
+			assert.equal((await u.all()).match(mark)?.length, 1);
+			await u.say("hitung lagi");
+			await u.see(/lagi[\s\S]*Hasilnya 3\.[\s\S]*✓ Selesai/);
+			assert.equal((await u.all()).match(mark)?.length, 2);
+			for (const c of [40, 32, 24]) {
+				u.resize(c, 34);
+				await wait(80);
+				all = await u.all();
+				assert.equal(all.split("\n").filter((l) => /^\s*Berpikir ·/.test(l)).length, 2, all);
+				assert.doesNotMatch(all, /^\s*(?:untuk )?lihat$/m);
+			}
+			await u.stopKeeping();
+			const again = u.again({ open: "last", columns: 66, rows: 34, lang: "en" });
+			try {
+				await again.see("Hasilnya 3.");
+				all = await again.all();
+				assert.equal(all.match(/(?:Thinking · Ctrl\+O to view|Berpikir · Ctrl\+O untuk lihat)/g)?.length, 2, all);
+			} finally {
+				await again.kill();
+			}
+		},
+	));
+
 test("saldo dibaca lagi sampai tagihannya terhitung", () =>
 	withTui({ balance: 9.05, staleBalance: 2, reply: () => ({ text: "Hai." }) }, {}, async (u) => {
 		await u.see("9,05");
