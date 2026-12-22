@@ -178,6 +178,7 @@ export async function run(o: RunOptions): Promise<number> {
 	const onSignal = (name: "SIGINT" | "SIGTERM") => {
 		if (signal) process.exit(close("interrupted", {}, name));
 		signal = name;
+		engine.hurryUp();
 		if (engine.isOpen) void engine.abort();
 	};
 	process.on("SIGINT", onSignal);

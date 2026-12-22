@@ -166,7 +166,7 @@ describe("griphub -p --json", { concurrency: 4 }, () => {
 				child.kill(name);
 				const exit = await new Promise((r) => child.on("close", (c) => r(c)));
 				assert.equal(exit, code);
-				assert.ok(Date.now() - at < 10_000);
+				assert.ok(Date.now() - at < 7_000, `berhenti setelah ${Date.now() - at} ms`);
 				const all = events(out);
 				assert.equal(all.filter((e) => e.type === "turn.completed").length, 1);
 				assert.deepEqual([all.at(-1).status, all.at(-1).exit_code], ["interrupted", code]);

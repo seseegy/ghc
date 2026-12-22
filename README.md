@@ -39,7 +39,11 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 | `/plan` | Baca dulu, ubah setelah rencananya disetujui |
 | `Shift+Tab` atau `/mode` | Kapan agent perlu bertanya |
 | `@berkas`, `!perintah` | Lampirkan berkas; jalankan perintah sendiri |
-| `?` | Semua perintah dan tombol |
+| `?` | Semua perintah dan tombol; `?` lagi atau `Esc` menutupnya |
+| Usap layar, `↑` `↓`, `PgUp` `PgDn` | Gulir chat; `End` kembali ke yang terbaru |
+| `Ctrl+P` | Pesan yang pernah dikirim |
+
+Layar chat memakai seluruh terminal, dengan kolom tulis tetap di bawah. Mouse tidak diambil alih, jadi mengetuk layar di Termux tetap membuka keyboard dan memilih teks tetap milik terminal. Kecuali di tmux dengan `mouse on`: di sana griphub ikut memakai mouse supaya roda dan usapan bekerja. Saat keluar, isi chat ditulis ke terminal biasa.
 
 ## Cek biaya dengan permintaan nyata
 

@@ -93,8 +93,22 @@ export class PromptEditor extends Editor {
 	/** Tombol milik app, diperiksa lebih dulu. Mengembalikan true bila sudah dipakai. */
 	intercept: ((data: string) => boolean) | undefined;
 
+	/** Benar bila PgUp dan PgDn bukan untuk menggulir chat. */
+	captures: (() => boolean) | undefined;
+	/** Pesannya lebih dari satu baris di layar, jadi ↑ dan ↓ berarti memindahkan kursor. */
+	tall = false;
+
 	override handleInput(data: string): void {
 		if (!this.intercept?.(data)) super.handleInput(data);
+	}
+
+	override get capturesViewportInput(): boolean {
+		return super.capturesViewportInput || this.captures?.() === true;
+	}
+
+	/** Pesan sebelumnya atau berikutnya, dengan aturan ↑ dan ↓ milik pi-tui. */
+	recall(by: -1 | 1): void {
+		super.handleInput(by < 0 ? "\x1b[A" : "\x1b[B");
 	}
 
 	get empty(): boolean {
@@ -130,6 +144,7 @@ export class PromptEditor extends Editor {
 		const lines = text.map((l, i) => `${i ? "  " : `${s[this.env.tone()](s.sym.prompt)} `}${l}`);
 		const above = Number(raw[0]!.slice(1));
 		const below = Number(raw[end]!.slice(1));
+		this.tall = text.length > 1;
 		if (above) lines[0] = `  ${s.dim(`${s.sym.up} ${this.env.t().chat.moreLines(above)}`)}`;
 		if (below) lines[lines.length - 1] = `  ${s.dim(`${s.sym.down} ${this.env.t().chat.moreLines(below)}`)}`;
 		const list = menu.map((l) => `  ${truncateToWidth(l, width - 2, "")}`);

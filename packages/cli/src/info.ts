@@ -202,7 +202,13 @@ export async function doctor(sv: Services, version: string): Promise<Check[]> {
 
 export function doctorLines(checks: Check[], width: number, s: Style): string[] {
 	const names = Math.min(16, Math.max(...checks.map((c) => visibleWidth(c.name))));
-	return checks.map((c) => truncateToWidth(`${c.state === "ok" ? s.ok(s.sym.ok) : c.state === "warn" ? s.warn("!") : s.bad(s.sym.fail)} ${padEnd(c.name, names)}  ${c.state === "ok" ? s.dim(c.text) : c.text}`, width, s.sym.more));
+	return checks.flatMap((c) => {
+		const lead = `${c.state === "ok" ? s.ok(s.sym.ok) : c.state === "warn" ? s.warn("!") : s.bad(s.sym.fail)} ${padEnd(c.name, names)}  `;
+		const indent = visibleWidth(lead);
+		// Yang bermasalah dibaca utuh; yang baik-baik saja cukup satu baris.
+		if (c.state === "ok") return [truncateToWidth(lead + s.dim(c.text), width, s.sym.more)];
+		return wrapTextWithAnsi(c.text, Math.max(10, width - indent)).map((l, i) => (i ? " ".repeat(indent) : lead) + l);
+	});
 }
 
 /** Laporan masalah: keadaan perangkat dan galat terakhir, tanpa isi chat, path home, atau kunci. */
