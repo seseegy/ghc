@@ -79,7 +79,8 @@ describe("syarat selesai Tahap 1", { concurrency: 3 }, () => {
 			assert.match(readFileSync(file("src/form.js"), "utf8"), /isEmail\(email\)/);
 			assert.ok(existsSync(file("docs/baru.md")) && existsSync(file("paket.json")) && !existsSync(file("package.json")));
 			await u.say("Sekarang commit");
-			await u.see("Sudah di-commit.");
+			// Esc saat giliran masih berjalan berarti berhenti, jadi tunggu sampai benar-benar selesai.
+			await u.see(/Sudah di-commit\.[\s\S]*✓ Selesai/);
 			assert.match(gitIn(u.bench.project)("log", "--oneline"), /Tambah validasi email/);
 
 			// Esc dua kali, pilih pesan pertama, lalu berkas dan chat.

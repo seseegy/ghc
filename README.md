@@ -2,25 +2,44 @@
 
 Coding agent di terminal untuk [GripHub Router](https://griphubrouter.web.id). Perintahnya `griphub`.
 
-**Status: Tahap 0 (fondasi) selesai.** Belum ada tampilan chat, belum ada di npm. Rancangan lengkapnya di [projectghc.md](projectghc.md).
+**Status: Tahap 1 (inti yang bisa dipakai), versi uji.** Semua fitur utamanya sudah ada dan lulus tes dengan router tiruan; pemakaian dengan model nyata baru dimulai. Belum ada di npm. Rancangannya di [projectghc.md](projectghc.md), daftar yang sudah terbukti dan yang kurang di [rencana kerja](docs/rencana-tahap-1.md#daftar-periksa-p1).
 
-## Yang sudah bisa dipakai
+## Pasang
 
-Perlu Node.js 22.19 atau lebih baru.
+Perlu Node.js 22.19 atau lebih baru dan git. Tidak perlu root.
 
 ```bash
-git clone -b tahap-0-fondasi https://github.com/seseegy/ghc
-cd ghc
-npm ci
-npm run griphub -- policy check "rm -rf build"
+curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-1-inti/pasang.sh | sh
 ```
 
-| Perintah | Isi |
-|---|---|
-| `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak, beserta alasannya. Tidak menjalankan apa pun |
-| `griphub -p "<pesan>" --model <id>` | Percobaan sekali jalan di atas pi. Memakai kredit. Tindakan yang seharusnya ditanyakan langsung ditolak |
+Program ditaruh di `~/.local/share/griphub-code` dan perintahnya di `~/.local/bin/griphub`. `~/.griphub` (agent server milik app), `~/.pi`, dan berkas shell tidak disentuh. Mencopot:
 
-Di dalam repo, tulis `npm run griphub --` di depannya. Kode keluar `policy check`: 0 diizinkan, 3 ditanyakan atau ditolak, 2 salah pakai.
+```bash
+curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-1-inti/pasang.sh | sh -s -- --copot
+```
+
+Chat, setelan, dan kunci di `~/.griphub-code` tetap ada setelah dicopot. `griphub logout` menghapus kunci saja.
+
+## Pakai
+
+Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan di kolom tersembunyi.
+
+| Di terminal | |
+|---|---|
+| `griphub`, `griphub "pesan"` | Buka chat di folder ini |
+| `griphub -c`, `griphub -r` | Lanjutkan chat terakhir, atau pilih |
+| `griphub -p "pesan"` | Sekali jalan untuk skrip; lihat [mode skrip](projectghc.md#9-mode-skrip-dan-ci) |
+| `griphub login`, `logout`, `balance`, `models`, `doctor`, `update` | |
+| `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak. Tidak menjalankan apa pun |
+
+| Di dalam chat | |
+|---|---|
+| `/limit 5` | Batas kredit chat ini: bertanya di 90%, berhenti di batasnya |
+| `/undo` atau `Esc Esc` | Kembalikan berkas, chat, atau keduanya |
+| `/plan` | Baca dulu, ubah setelah rencananya disetujui |
+| `Shift+Tab` atau `/mode` | Kapan agent perlu bertanya |
+| `@berkas`, `!perintah` | Lampirkan berkas; jalankan perintah sendiri |
+| `?` | Semua perintah dan tombol |
 
 ## Cek biaya dengan permintaan nyata
 
@@ -29,7 +48,7 @@ Sudah dijalankan pada 22 Desember 2026: 50 dari 50 cocok ([hasilnya](docs/temuan
 Mencocokkan perkiraan biaya dengan log router pada 50 permintaan kecil. Berkasnya berdiri sendiri, jadi tidak perlu `npm ci`:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/tahap-0-fondasi/cek-biaya.mjs
+curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/tahap-1-inti/cek-biaya.mjs
 node cek-biaya.mjs
 ```
 
@@ -41,11 +60,12 @@ Skrip berhenti berdasarkan pemakaian nyata, dan angka "Paling buruk" memuat satu
 
 | Folder | Isi |
 |---|---|
-| `packages/core` | Akun, tarif, model, penyimpanan, dan pemeriksa perintah. Tanpa tampilan, tanpa paket luar |
-| `packages/cli` | Titik masuk `griphub`, teks Indonesia dan Inggris, ekstensi pi |
+| `packages/core` | Akun, tarif, model, izin, titik simpan, batas kredit, dan Router Pintar. Tanpa tampilan, tanpa paket luar |
+| `packages/cli` | Layar chat, mode skrip, perintah terminal, dan teks Indonesia dan Inggris. pi dipakai sebagai mesin agent |
 | `packages/link` | Kosong, untuk Tahap 3 |
-| `test` | Router tiruan, daftar kasus perintah, dan tes lewat proses sungguhan |
-| `docs` | [Temuan Tahap 0](docs/temuan.md) dan [batas keamanan](docs/keamanan.md) |
+| `test` | Router tiruan, terminal tiruan, daftar kasus perintah, dan tes ujung ke ujung |
+| `rilis` | Paket yang dipasang `pasang.sh`, dibuat `npm run rilis` |
+| `docs` | [Rencana dan daftar periksa](docs/rencana-tahap-1.md), [temuan](docs/temuan.md), dan [batas keamanan](docs/keamanan.md) |
 
 ## Mengerjakan
 
@@ -53,6 +73,7 @@ Skrip berhenti berdasarkan pemakaian nyata, dan angka "Paling buruk" memuat satu
 npm run check          # tipe, pemindaian rahasia, bangun, semua tes
 npm run policy:score   # berbahaya yang lolos dan aman yang ditanya
 npm run bench          # kecepatan buka di mesin ini
+npm run rilis          # menyusun paket untuk pasang.sh
 ```
 
 Tes tidak menghubungi internet dan tidak memakai kredit. Versi pi dikunci di `packages/cli/package.json`; naik versi hanya setelah semua tes lulus.

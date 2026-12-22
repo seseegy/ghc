@@ -17,11 +17,27 @@ Dua ukuran dijaga oleh `npm run policy:score`: perintah berbahaya yang lolos, da
 
 ## Kunci API
 
-- Dibaca dari `GRIPHUB_API_KEY` atau berkas berizin 0600, lalu hanya disimpan di memori. Tidak diwarisi perintah, dan tidak tertulis di riwayat chat, simpanan, atau log.
+- Dibaca dari `GRIPHUB_API_KEY`, keychain sistem, atau berkas berizin 0600, lalu hanya disimpan di memori. Tidak diwarisi perintah, dan tidak tertulis di riwayat chat, simpanan, atau log.
 - Ditolak bila ditulis di argumen.
 - **Batas di Linux:** `/proc/<pid>/environ` tetap memuat environment saat proses dimulai, walau variabelnya sudah dihapus. Program yang dijalankan agent dan sudah diizinkan bisa membaca kunci di sana. Berkas kunci tidak punya masalah ini, tetapi program yang sama tetap bisa membuka berkasnya.
 - Di CI, pakai kunci khusus dengan batas kredit yang dibuat di portal.
 
 ## Alamat router
 
-Tetap di kode. Tidak ada setelan, berkas proyek, atau environment yang bisa mengalihkannya, dan pengalihan (redirect) tidak diikuti saat membaca akun, tarif, dan model. Permintaan chat dikirim oleh pi, yang mengikuti pengalihan dari router; menutupnya masuk Tahap 1.
+Tetap di kode. Tidak ada setelan, berkas proyek, atau environment yang bisa mengalihkannya, dan pengalihan (redirect) tidak pernah diikuti, termasuk untuk permintaan chat. Kunci tidak diberikan ke pi; ia baru dipasang di permintaan yang memang menuju router.
+
+## Yang tidak dilindungi undo
+
+Titik simpan mencakup berkas di folder proyek. Paket yang dipasang, folder build, database, commit, dan yang sudah dikirim keluar tidak ikut kembali. Di folder home atau folder yang sangat besar, hanya berkas yang diubah lewat alat ubah dan tulis yang tersimpan.
+
+## Batas kredit
+
+Diperiksa sebelum setiap permintaan, dengan pemakaian yang dihitung router. Permintaan yang sudah terkirim tidak bisa ditarik, jadi batas bisa terlewati oleh satu permintaan. Batas ini dihitung di perangkat ini; untuk batas yang tidak bisa dilewati siapa pun, pakai kunci dengan batas dari portal.
+
+## Isi folder proyek
+
+Skill dan setelan dari repo baru dipakai setelah foldernya dipercaya, dan ditanyakan lagi bila isinya berubah. `AGENTS.md` dan `CLAUDE.md` selalu dibaca tanpa ditanya: isinya bisa mengarahkan agent, tetapi tidak bisa mengubah izin. MCP, hook, dan ekstensi proyek tidak pernah dijalankan.
+
+## Pemasang
+
+`pasang.sh` memeriksa sha256 paketnya, dan `npm ci` memeriksa setiap paket pendukung terhadap lockfile. Skrip pemasangan milik paket tidak dijalankan. Skrip dan paketnya datang dari cabang GitHub yang sama, jadi yang dipercaya adalah repo ini.

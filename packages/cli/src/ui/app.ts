@@ -598,7 +598,7 @@ export class App {
 			// Belum ada yang dikerjakan: pesannya kembali ke kolom tulis, bukan tertinggal di chat.
 			const echo = this.lastUser();
 			if (echo) this.transcript.removeChild(echo);
-			this.note(sum.error?.text ?? "", "bad");
+			this.note(sum.error?.text ?? "", sum.error?.code?.startsWith("limit_") ? "warn" : "bad");
 			const draft = this.drafts.get("last");
 			if (draft && this.editor.empty) this.editor.setText(draft);
 		} else {

@@ -197,6 +197,13 @@ describe("griphub -p --json", { concurrency: 4 }, () => {
 			assert.equal(b.session().filter((l) => l.customType === "griphub.cost").length, b.mock.log.length);
 		}));
 
+	test("pengalihan dari router tidak diikuti, jadi kunci tidak bisa terkirim ke alamat lain", () =>
+		withBench({ reply: () => ({ error: { status: 307, body: {}, headers: { location: "https://jahat.example/v1/responses" } } }) }, async (b) => {
+			const { end } = await json(b, ["-p", "halo", "--model", "gpt-5.6-luna"]);
+			assert.equal(end.status, "failed");
+			assert.deepEqual(b.strangers, []);
+		}));
+
 	test("masukan lewat pipa: pesan \"-\"", () =>
 		withBench([[/dari pipa/, [{ text: "Terbaca." }]]], async (b) => {
 			assert.equal((await b.run(["-p", "-"], {}, BIN, "pesan dari pipa\n")).stdout, "Terbaca.\n");

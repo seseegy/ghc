@@ -67,6 +67,6 @@ test("salah pakai selalu kode 2, dan kunci di argumen ditolak tanpa diulang", ()
 });
 
 test("versi dan bantuan", () => {
-	assert.match(run(["--version"]).out, /^griphub \d+\.\d+\.\d+ \(pi \d+\.\d+\.\d+\)\n$/);
+	assert.match(run(["--version"]).out, /^griphub \d+\.\d+\.\d+(-[a-z]+\.\d+)? \(pi \d+\.\d+\.\d+\)\n$/);
 	assert.equal(run(["--help"]).code, 0);
 });

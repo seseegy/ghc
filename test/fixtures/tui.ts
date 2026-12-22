@@ -20,6 +20,8 @@ export interface TuiOptions {
 	lang?: "id" | "en";
 	/** Lewati layar pertama: setelan dianggap sudah ada. */
 	settled?: boolean;
+	/** Folder home sama dengan folder proyek. */
+	homeIsProject?: boolean;
 }
 
 export class Tui {
@@ -49,12 +51,12 @@ export class Tui {
 	}
 
 	private open(o: TuiOptions): Tui {
-		const { columns = 80, rows = 40, env = {}, settled: _s, ...options } = o;
+		const { columns = 80, rows = 40, env = {}, settled: _s, homeIsProject, ...options } = o;
 		this.child = fork(path("./tui-host.ts"), [JSON.stringify({ columns, rows, options })], {
 			cwd: this.bench.project,
 			execArgv: ["--import", path("./redirect-router.mjs")],
 			stdio: ["ignore", "pipe", "pipe", "ipc"],
-			env: { PATH: process.env.PATH, HOME: this.bench.root, LANG: "C.UTF-8", TERM: "xterm-256color", GRIPHUB_CODE_HOME: this.bench.data, GRIPHUB_API_KEY: this.bench.mock.opts.key ?? MOCK_KEY, MOCK_ORIGIN: this.bench.mock.origin, MOCK_BLOCKED: join(this.bench.root, "blocked"), GRIPHUB_TEST_PACE: "0.02", ...env },
+			env: { PATH: process.env.PATH, HOME: homeIsProject ? this.bench.project : this.bench.root, LANG: "C.UTF-8", TERM: "xterm-256color", GRIPHUB_CODE_HOME: this.bench.data, GRIPHUB_API_KEY: this.bench.mock.opts.key ?? MOCK_KEY, MOCK_ORIGIN: this.bench.mock.origin, MOCK_BLOCKED: join(this.bench.root, "blocked"), GRIPHUB_TEST_PACE: "0.02", ...env },
 		});
 		this.child.stderr!.on("data", (d) => (this.stderr += d));
 		this.child.on("message", (m: any) => {
