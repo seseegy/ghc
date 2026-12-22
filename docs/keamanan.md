@@ -55,6 +55,12 @@ Hasil tool yang tampak memuat kunci, token, atau kunci privat ditahan sebelum di
 - Setiap tool MCP ditanyakan. "Selalu" terikat pada server, konfigurasinya, dan penjelasan tool itu; bila salah satunya berubah, izinnya gugur. Panggilan yang gagal tidak diulang sendiri.
 - Skill dari GitHub dikunci ke satu commit. Isinya ditampilkan sebelum dipasang, dan pembaruan menampilkan bedanya. Skill berisi tautan berkas ditolak.
 
+## Pekerjaan latar, ingatan, dan ekspor
+
+- Perintah latar ditanyakan persis seperti perintah biasa, dan berhenti saat chat ditutup. Perubahannya terjadi di luar giliran, jadi tidak ikut `/undo`.
+- Ingatan hanya ditulis setelah kamu setuju, disimpan di folder data dan bukan di repo, dan tidak pernah berisi rahasia yang dikenali. Ingatan bukan izin: tidak ada pertanyaan yang dilewati karenanya.
+- Ekspor menyamarkan rahasia yang dikenali dan folder home. Pengenalannya berdasarkan bentuk, jadi baca dulu sebelum dibagikan.
+
 ## Pemasang
 
 `pasang.sh` memeriksa sha256 paketnya, dan `npm ci` memeriksa setiap paket pendukung terhadap lockfile. Skrip pemasangan milik paket tidak dijalankan. Skrip dan paketnya datang dari cabang GitHub yang sama, jadi yang dipercaya adalah repo ini.

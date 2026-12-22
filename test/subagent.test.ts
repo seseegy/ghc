@@ -43,7 +43,7 @@ describe("subagent", { concurrency: 3 }, () => {
 				await u.see(/Termasuk: subagent 0,\d+/);
 				u.key("esc");
 				await u.say("/agents");
-				const list = await u.see("Subagent di chat ini");
+				const list = await u.see("Subagent dan pekerjaan latar");
 				assert.match(list, /Cari A/);
 			},
 			(b) => b.put("a.js", "const x = 1;\n"),
@@ -167,15 +167,15 @@ describe("subagent", { concurrency: 3 }, () => {
 				await u.see("Subagent · Macet");
 				u.type("/agents");
 				u.key("enter");
-				await u.see("Subagent di chat ini");
+				await u.see("Subagent dan pekerjaan latar");
 				u.raw("2");
 				await u.see("Berhenti dan tulis laporan");
 				u.raw("1");
-				await u.see("Subagent di chat ini");
+				await u.see("Subagent dan pekerjaan latar");
 				u.raw("1");
 				await u.see("Hentikan sekarang");
 				u.raw("2");
-				await u.see("Subagent di chat ini");
+				await u.see("Subagent dan pekerjaan latar");
 				u.key("esc");
 				await u.see(/Beres\.[\s\S]*✓ Selesai/);
 				const [a, b] = conversation(u.bench.mock.calls.at(-1)!.body).results;

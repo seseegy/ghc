@@ -248,6 +248,60 @@ export function subagentTool(run: (id: string, o: { title: string; profile: "rea
 	};
 }
 
+export interface JobCall {
+	action: "start" | "output" | "stop";
+	title?: string;
+	command?: string;
+	id?: number;
+}
+
+/** Hanya untuk layar interaktif: proses skrip berakhir bersama jawabannya. */
+export function jobTool(run: (call: string, o: JobCall) => Promise<{ text: string; ok: boolean; details?: unknown }>): Tool {
+	const parameters = object(
+		{
+			action: { type: "string", enum: ["start", "output", "stop"], description: "start a command, read the latest output of a job, or stop a job" },
+			title: str("For start: what it is, in at most six words, in the user's language"),
+			command: str("For start: the bash command"),
+			id: num("For output and stop: the job number"),
+		},
+		["action"],
+	);
+	return {
+		name: "job",
+		label: "job",
+		description: "Run a long command in the background: a slow test suite, a build, an install, a dev server. It keeps running while you work, and you are called with its result when it ends, so never wait for it or poll it. At most 3 at a time, 60 minutes each. Jobs end when the chat closes.",
+		parameters,
+		prepareArguments: (a: unknown) => lenient(a, parameters),
+		async execute(id, p: any) {
+			const r = await run(id, p);
+			return { content: text(r.text), details: r.details, isError: !r.ok };
+		},
+	};
+}
+
+export function rememberTool(run: (o: { fact: string; scope: "user" | "project"; replaces?: string }, signal: AbortSignal | undefined) => Promise<{ text: string; ok: boolean }>): Tool {
+	const parameters = object(
+		{
+			fact: str("One short sentence in the user's language that still makes sense in a new chat, at most 400 characters"),
+			scope: { type: "string", enum: ["project", "user"], description: "project: only true for this project. user: about the user, in every project" },
+			replaces: str("The exact remembered fact this one corrects, if any"),
+		},
+		["fact", "scope"],
+	);
+	return {
+		name: "remember",
+		label: "remember",
+		description: "Propose one lasting fact for memory; the user decides on a card. Use it when the user asks you to remember something, or states a lasting preference or project rule that is not written in the repository. Not for the current task, not for what the code already shows, and never for secrets.",
+		executionMode: "sequential",
+		parameters,
+		prepareArguments: (a: unknown) => lenient(a, parameters),
+		async execute(_id, p: any, signal) {
+			const r = await run({ fact: String(p.fact ?? ""), scope: p.scope === "user" ? "user" : "project", ...(p.replaces && { replaces: String(p.replaces) }) }, signal);
+			return { content: text(r.text), details: undefined, isError: !r.ok };
+		},
+	};
+}
+
 const EMPTY = /^(?:none|null|undefined|nil|)$/i;
 
 /** Sebagian model mengisi parameter opsional dengan "None" atau mengirim angka sebagai teks. Dirapikan sebelum divalidasi. */

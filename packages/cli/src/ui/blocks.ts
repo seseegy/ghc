@@ -2,7 +2,7 @@
 
 import { type Component, Markdown, type MarkdownTheme, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { failureExcerpt, plainText } from "@griphub-code/core";
-import type { TurnSummary } from "../agent/engine.ts";
+import type { JobDetails, TurnSummary } from "../agent/engine.ts";
 import { credits, duration, seconds, tokens } from "../format.ts";
 import type { AgentView } from "../agent/subagents.ts";
 import { cleanPass, type TestOutcome } from "../agent/verify.ts";
@@ -234,6 +234,41 @@ export function diffLines(diff: string, width: number, s: Style): { lines: strin
 	return { lines, plus, minus };
 }
 
+/** `Membaca src/a.ts`, `$ npm test`, dan seterusnya. Dipakai di layar dan di ekspor. */
+export function toolTitle(c: { name: string; args: any; details?: any }, text: Text, project: string): string {
+	const t = text.tool;
+	const a = c.args;
+	const p = short(a.path ?? "", project);
+	switch (c.name) {
+		case "read":
+			return t.read(p + (a.offset ? `:${a.offset}${a.limit ? `-${Number(a.offset) + Number(a.limit) - 1}` : ""}` : ""));
+		case "edit":
+			return t.edit(p);
+		case "write":
+			return t.write(p);
+		case "grep":
+			return t.grep(visible(String(a.pattern ?? "")));
+		case "find":
+			return a.pattern ? t.find(visible(String(a.pattern))) : t.list(short(a.path ?? ".", project));
+		case "bash":
+			return t.bash(visible(String(a.command ?? "").trim()));
+		case "web_search":
+			return text.web.search(visible(String(a.query ?? "")));
+		case "web_fetch":
+			return text.web.fetch(visible(String(a.url ?? "").replace(/^https:\/\/(?:www\.)?/, "").replace(/\/$/, "")));
+		case "job":
+			return a.action === "start" || !a.action ? text.jobs.starting(visible(String(a.command ?? a.title ?? "").trim())) : a.action === "stop" ? text.jobs.stopping(String(a.id ?? "")) : text.jobs.reading(String(a.id ?? ""));
+		case "remember":
+			return `${text.memory.name} · ${visible(String(a.fact ?? ""))}`;
+		case "subagent":
+			return `${text.agents.name} · ${visible(String(a.title ?? c.details?.title ?? ""))}`;
+		default: {
+			const m = /^mcp__(.+?)__(.+)$/.exec(c.name);
+			return m ? `${visible(c.details?.server ?? m[1])} · ${visible(c.details?.tool ?? m[2])}` : t.other(visible(c.name));
+		}
+	}
+}
+
 /** Satu baris per kegiatan. Bacaan yang beruntun digabung: "Membaca 3 berkas". */
 export class ToolBlock extends Block {
 	private readonly calls: Call[] = [];
@@ -276,36 +311,6 @@ export class ToolBlock extends Block {
 		return this.calls.findLast((c) => c.state === "running");
 	}
 
-	private title(c: Call): string {
-		const t = this.v.t().tool;
-		const a = c.args;
-		const p = short(a.path ?? "", this.v.project);
-		switch (c.name) {
-			case "read":
-				return t.read(p + (a.offset ? `:${a.offset}${a.limit ? `-${Number(a.offset) + Number(a.limit) - 1}` : ""}` : ""));
-			case "edit":
-				return t.edit(p);
-			case "write":
-				return t.write(p);
-			case "grep":
-				return t.grep(visible(String(a.pattern ?? "")));
-			case "find":
-				return a.pattern ? t.find(visible(String(a.pattern))) : t.list(short(a.path ?? ".", this.v.project));
-			case "bash":
-				return t.bash(visible(String(a.command ?? "").trim()));
-			case "web_search":
-				return this.v.t().web.search(visible(String(a.query ?? "")));
-			case "web_fetch":
-				return this.v.t().web.fetch(visible(String(a.url ?? "").replace(/^https:\/\/(?:www\.)?/, "").replace(/\/$/, "")));
-			case "subagent":
-				return `${this.v.t().agents.name} · ${visible(String(a.title ?? c.details?.title ?? ""))}`;
-			default: {
-				const m = /^mcp__(.+?)__(.+)$/.exec(c.name);
-				return m ? `${visible(c.details?.server ?? m[1])} · ${visible(c.details?.tool ?? m[2])}` : t.other(visible(c.name));
-			}
-		}
-	}
-
 	private right(c: Call, s: Style): string {
 		const t = this.v.t().tool;
 		const lang = this.v.lang();
@@ -346,7 +351,7 @@ export class ToolBlock extends Block {
 		const open = this.v.open();
 		// Kode keluar sudah tampil di kanan; kalimatnya ditulis untuk model.
 		const output = c.name === "bash" ? c.output?.replace(/\n*Command (?:exited with code \d+|timed out after \d+ seconds and was stopped)\.$/, "") : c.output;
-		if (c.name === "subagent" && c.state === "running" && c.details?.now) under.push(s.dim(truncateToWidth(this.title({ ...c, name: c.details.now.tool, args: c.details.now.args ?? {} }), inner, s.sym.more)));
+		if (c.name === "subagent" && c.state === "running" && c.details?.now) under.push(s.dim(truncateToWidth(toolTitle({ ...c, name: c.details.now.tool, args: c.details.now.args ?? {} }, this.v.t(), this.v.project), inner, s.sym.more)));
 		if (c.name === "edit" && c.state === "done" && c.details?.diff) {
 			const d = diffLines(c.details.diff, inner, s);
 			right = `${s.ok(`+${d.plus}`)} ${s.bad(`${s.sym.minus}${d.minus}`)}`;
@@ -359,7 +364,7 @@ export class ToolBlock extends Block {
 		else if (c.state === "failed" && output) under.push(...clip(output, open ? 200 : 8, inner, s, t, "end"));
 		else if (open && output && c.name !== "edit") under.push(...clip(output, 60, inner, s, t));
 		// Perintah panjang ditampilkan utuh saat detail dibuka.
-		const title = this.title(c);
+		const title = toolTitle(c, this.v.t(), this.v.project);
 		const head = open && visibleWidth(title) > inner - visibleWidth(right) - 2 ? wrapTextWithAnsi(title, inner).map((l, i) => (i ? indent : `${p}${mark} `) + l) : [`${p}${mark} ${sides(title, right, inner, s.sym.more)}`];
 		return [...head, ...under.map((l) => indent + l)];
 	}
@@ -418,6 +423,29 @@ export class ShellBlock extends Block {
 		const right = !this.done ? s.dim(duration(Date.now() - this.started, lang)) : [this.done.code ? s.bad(t.tool.code(this.done.code)) : "", this.silent ? s.dim(t.chat.notShared) : ""].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
 		const indent = p + " ".repeat(visibleWidth(mark) + 1);
 		return [`${p}${mark} ${sides(`${s.accent("$")} ${visible(this.command)}`, right, width - indent.length, s.sym.more)}`, ...(this.output.trim() ? clip(this.output, this.v.open() ? 400 : 20, width - indent.length, s, t, "end").map((l) => indent + l) : [])];
+	}
+}
+
+/** Pekerjaan latar yang berakhir. */
+export class JobBlock extends Block {
+	private readonly job: JobDetails;
+	constructor(v: View, job: JobDetails) {
+		super(v);
+		this.job = job;
+	}
+	protected draw(width: number): string[] {
+		const s = this.v.style();
+		const t = this.v.t();
+		const { state, code, ms, title } = this.job;
+		const p = pad(width);
+		const mark = state === "done" ? s.ok(s.sym.ok) : state === "stopped" ? s.dim(s.sym.stop) : s.bad(s.sym.fail);
+		const right = [state === "failed" ? s.bad(code === null ? t.jobs.state.failed : t.tool.code(code)) : state === "done" ? "" : s.dim(t.jobs.state[state]), s.dim(duration(ms, this.v.lang()))].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
+		const left = `${t.jobs.name} ${s.dim(s.sym.dot)} ${visible(title)}`;
+		const indent = p.length + visibleWidth(mark) + 1;
+		const room = width - indent;
+		// Kode keluarnya tidak boleh hilang di layar sempit.
+		if (visibleWidth(left) + visibleWidth(right) + 2 > room) return [`${p}${mark} ${truncateToWidth(left, room, s.sym.more)}`, " ".repeat(indent) + right];
+		return [`${p}${mark} ${sides(left, right, room, s.sym.more)}`];
 	}
 }
 

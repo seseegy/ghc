@@ -25,3 +25,4 @@ export * from "./untrusted.ts";
 export * from "./verify.ts";
 export * from "./web.ts";
 export * from "./mcp.ts";
+export * from "./memory.ts";

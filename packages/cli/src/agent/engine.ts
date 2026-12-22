@@ -10,7 +10,7 @@ import { join, relative, resolve } from "node:path";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
-	analyze, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
+	analyze, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
 	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
@@ -20,7 +20,9 @@ import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type Stream
 import { PROVIDER, toPi } from "./models.ts";
 import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
 import { type AgentView, type Subagent, Subagents } from "./subagents.ts";
-import { agentTools, runShell, type Step, subagentTool } from "./tools.ts";
+import { contextView } from "./context.ts";
+import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
+import { agentTools, type JobCall, jobTool, rememberTool, runShell, type Step, subagentTool } from "./tools.ts";
 import { McpManager } from "./mcp.ts";
 import { searchers, Web } from "./web.ts";
 import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcome, Verifier, weakenedPrompt } from "./verify.ts";
@@ -57,6 +59,8 @@ export interface PermissionRequest {
 	agent?: string;
 	/** Tidak ada titik simpan, jadi perubahannya tidak bisa diurungkan. */
 	noUndo?: string;
+	/** Akan berjalan di latar. */
+	background?: boolean;
 }
 
 export interface McpRequest {
@@ -119,6 +123,10 @@ export type EngineEvent =
 	| { type: "notice"; code: "overcounted"; model: string; sent: number; billed: number }
 	| { type: "notice"; code: "no_checkpoint"; why: string }
 	| { type: "notice"; code: "compaction_stopped" }
+	/** Pekerjaan latar selesai, tetapi giliran otomatisnya sudah habis. */
+	| { type: "notice"; code: "auto_turns" }
+	| { type: "jobs" }
+	| { type: "queue" }
 	| { type: "agent"; agent: AgentView }
 	| { type: "mcp" }
 	| { type: "opened" };
@@ -138,6 +146,8 @@ export interface EngineHost {
 	vision(reader: string, credits: number | null, images: number): Promise<boolean>;
 	/** Giliran ini jauh lebih mahal daripada biasanya. */
 	brake(spent: number, average: number): Promise<"continue" | "stop">;
+	/** Agent mengusulkan satu ingatan. Mengembalikan teks yang disetujui, atau null. */
+	remember(fact: string, scope: MemoryScope, replaces: string | null, signal: AbortSignal | undefined): Promise<string | null>;
 	/** Izin pertama untuk menjalankan tes proyek. */
 	tests(cmd: TestCommand): Promise<TestAnswer>;
 	event(e: EngineEvent): void;
@@ -196,6 +206,35 @@ interface Pending extends Spent {
 	ref?: string;
 }
 
+interface Waiting {
+	text: string;
+	images: { type: "image"; data: string; mimeType: string }[];
+	how: "steer" | "queue";
+	/** Isi dari pekerjaan latar; tidak tampil sebagai pesan pengguna. */
+	news?: News;
+}
+
+/** Yang ditulis ke chat saat pekerjaan latar berakhir. Bagian [details] untuk layar. */
+export interface JobDetails {
+	id: number;
+	title: string;
+	state: JobState;
+	code: number | null;
+	ms: number;
+}
+
+interface News {
+	customType: "griphub.job";
+	content: string;
+	display: false;
+	details: JobDetails;
+}
+
+export interface QueuedMessage {
+	text: string;
+	how: "steer" | "queue";
+}
+
 const last = <T>(a: T[]): T | undefined => a[a.length - 1];
 
 export class Engine {
@@ -249,8 +288,23 @@ export class Engine {
 		tests: TestOutcome | null;
 		testing: AbortController | null;
 		/** Pesan pengguna yang datang saat model sedang tidak menjawab. */
-		interject: { text: string; images: { type: "image"; data: string; mimeType: string }[]; how: "steer" | "queue" }[];
+		interject: Waiting[];
+		/** Dimulai pekerjaan latar, bukan pesan pengguna. */
+		auto: boolean;
 	} | null = null;
+	/** Pesan pengguna yang sudah diserahkan ke pi dan belum dibaca model, urut sampainya. */
+	private readonly waiting: Record<"steer" | "queue", Waiting[]> = { steer: [], queue: [] };
+	readonly jobs: Jobs;
+	/** Aturan saringan untuk keluaran setiap pekerjaan latar, dari pemeriksaan izinnya. */
+	private readonly jobRules = new Map<number, { redact: boolean; outside: string | null }>();
+	private readonly startRules = new Map<string, { redact: boolean; outside: string | null }>();
+	/** Ingatan yang ikut di prompt chat ini; yang disimpan sesudahnya baru ikut di chat berikutnya. */
+	private inPrompt = "";
+	private autoTurns = 0;
+	/** Kabar yang sudah diserahkan ke pi dan belum dibaca model. */
+	private steered: News[] = [];
+	/** Usul ingatan yang ditolak di chat ini. */
+	private readonly refused = new Set<string>();
 	readonly verifier: Verifier;
 	readonly agents: Subagents;
 	readonly web: Web;
@@ -316,6 +370,10 @@ export class Engine {
 			},
 			o.mcpFiles ?? [],
 		);
+		this.jobs = new Jobs({
+			run: (command, signal, seconds, onData) => runShell(this.pi.createLocalBashOperations(), { command, cwd: this.project, env: this.shellEnv(), timeout: seconds, signal, onData }),
+			ended: (j) => void this.jobEnded(j).catch((e) => this.s.log("job", e)),
+		});
 		this.agents = new Subagents({
 			open: (a) => this.openAgent(a),
 			closed: (a) => {
@@ -416,6 +474,7 @@ export class Engine {
 	async open(chat: OpenChat): Promise<void> {
 		const pi = this.pi;
 		await this.close();
+		this.inPrompt = this.memory().text;
 		let sm: SessionManager;
 		if (chat.kind === "memory") sm = pi.SessionManager.inMemory(this.project);
 		else if (chat.kind === "file") sm = pi.SessionManager.open(chat.path, this.sessionDir, this.project);
@@ -434,7 +493,7 @@ export class Engine {
 			noSkills: true,
 			additionalSkillPaths: [join(this.s.paths.agent, "skills"), join(homedir(), ".agents", "skills"), ...(this.o.skillDirs ?? [])].filter((d) => existsSync(d)),
 			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true }),
-			appendSystemPrompt: [],
+			appendSystemPrompt: [this.inPrompt].filter(Boolean),
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.extension(api) } as any],
 		});
 		await resourceLoader.reload();
@@ -442,7 +501,7 @@ export class Engine {
 		const old = sm.getBranch() as any[];
 		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
-		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal))];
+		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool((id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal))])];
 		const { session } = await pi.createAgentSession({
 			cwd: this.project,
 			agentDir: this.s.paths.agent,
@@ -466,6 +525,8 @@ export class Engine {
 		this.budget.startSession(sessionCredits(sm.getEntries() as any[]));
 		this.turnCosts = [];
 		this.agents.all.clear();
+		this.autoTurns = 0;
+		this.refused.clear();
 		this.web.reset();
 		this.eyes = null;
 		this.host.event({ type: "steps", steps: this.lastSteps() });
@@ -537,6 +598,10 @@ export class Engine {
 
 	private async close(): Promise<void> {
 		if (!this._session) return;
+		await this.jobs.close();
+		this.waiting.steer = [];
+		this.waiting.queue = [];
+		this.steered = [];
 		await this._session.abort();
 		this._session.dispose();
 		this._session = null;
@@ -746,7 +811,24 @@ export class Engine {
 			this.guard.forgive();
 			if (answer.action === "direct") return { block: true, reason: `The user stopped this repeated call and gives this direction: ${answer.note}` };
 		}
-		if (tool === "todo" || tool === "find") return undefined;
+		if (tool === "todo" || tool === "find" || tool === "remember") return undefined;
+		if (tool === "job") {
+			if (input.action !== "start") return undefined;
+			if (typeof input.command !== "string" || !input.command.trim()) return { block: true, reason: "start needs a command." };
+			if (this.jobs.active.length >= MAX_JOBS) return { block: true, reason: `Already ${MAX_JOBS} jobs are running. Stop one, or wait to be called.` };
+			// Izinnya persis seperti perintah biasa.
+			const no = await this.gateTool(who, call, "bash", { command: input.command }, signal, true);
+			const v = this.verdicts.get(`|${call}`);
+			if (!no && v) this.startRules.set(call, { redact: v.redact, outside: v.outside });
+			return no;
+		}
+		return this.gateTool(who, call, tool, input, signal);
+	}
+
+	private async gateTool(who: Actor, call: string, tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined, background = false): Promise<{ block: true; reason: string; terminate?: boolean } | undefined> {
+		const run = this.run;
+		const agent = who.agent;
+		const id = agent?.view.id ?? call;
 		if (tool === "subagent") return this._mode === "plan" && input.profile === "full" ? { block: true, reason: "Plan mode only allows subagents with the read profile." } : undefined;
 		if (tool === "web_search" || tool === "web_fetch") return this.gateWeb(who, call, tool, input, signal);
 		if (tool.startsWith("mcp__")) return this.gateMcp(call, tool, input, signal);
@@ -764,7 +846,7 @@ export class Engine {
 		}
 		if (verdict.decision === "ask" && !(tool === "bash" && this._mode !== "ask_all" && !verdict.redact && (await this.verifier.approved(String(input.command ?? ""))))) {
 			this.host.event({ type: "decision", id, verdict, answer: "asked" });
-			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), ...(agent && { agent: agent.view.title }) }, signal);
+			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), ...(agent && { agent: agent.view.title }), ...(background && { background }) }, signal);
 			if (denied) return denied;
 			asked = true;
 		}
@@ -949,7 +1031,7 @@ export class Engine {
 			changed = true;
 			return { ...c, text };
 		});
-		if (["read", "grep", "bash"].includes(event.toolName) || event.toolName.startsWith("mcp__")) {
+		if (["read", "grep", "bash", "job"].includes(event.toolName) || event.toolName.startsWith("mcp__")) {
 			for (const [i, c] of content.entries()) {
 				if (c.type !== "text") continue;
 				const text = await this.screen(c.text, event.toolName === "bash" ? "$ " + shorten(String(event.input.command ?? ""), 80) : String(event.input.path ?? event.toolName));
@@ -1239,6 +1321,12 @@ export class Engine {
 		return this._session?.getContextUsage()?.tokens ?? 0;
 	}
 
+	/** Untuk `/context`. */
+	context() {
+		const m = this.limitsModel();
+		return contextView(this.session, { memory: this.inPrompt, model: m?.id ?? this.currentModel(), window: m?.contextWindow ?? null, measured: this.contextTokens(), book: this.s.account.snapshot().book });
+	}
+
 	/** Bagian jendela model yang terpakai, dalam persen; null sebelum ada jawaban. */
 	contextPercent(): number | null {
 		const m = this.limitsModel();
@@ -1463,7 +1551,7 @@ export class Engine {
 			unpriced: done.filter((r) => priced(r) === null).length,
 			aborted,
 			...(run.error && !aborted && { error: run.error }),
-			unsent: !answered && !aborted && run.error !== null,
+			unsent: !run.auto && !answered && !aborted && run.error !== null,
 			changed: run.changed,
 			tests: run.tests,
 		};
@@ -1485,21 +1573,48 @@ export class Engine {
 	}
 
 	/** Mengirim pesan. Selama agent bekerja, `steer` mengarahkan sekarang dan `queue` menunggu giliran berikutnya. */
-	async send(text: string, images: { type: "image"; data: string; mimeType: string }[] = [], how: "steer" | "queue" = "steer", label = text): Promise<void> {
+	async send(text: string, images: Waiting["images"] = [], how: "steer" | "queue" = "steer", label = text): Promise<void> {
+		this.autoTurns = 0;
 		if (this.run) {
 			this.guard.forgive();
 			if (!this.session.isStreaming) {
 				// Agent sedang diam: baru akan mulai, atau menunggu tes. pi akan menjalankan pesan ini sebagai giliran sendiri
-				// yang berebut dengan yang ini, jadi pesannya ditahan sampai [drain].
+				// yang berebut dengan yang ini, jadi pesannya ditahan sampai [drive].
 				this.run.interject.push({ text, images, how });
 				this.run.testing?.abort();
+				this.host.event({ type: "queue" });
 				return;
 			}
-			await this.session.prompt(text, { images, streamingBehavior: how === "queue" ? "followUp" : "steer", expandPromptTemplates: true });
+			await this.hand({ text, images, how });
 			return;
 		}
+		await this.drive(label, images.length, false, (session) => session.prompt(text, { images, expandPromptTemplates: true }));
+	}
+
+	/** Menyerahkan pesan ke pi yang sedang bekerja. */
+	private async hand(m: Waiting): Promise<void> {
+		if (m.news) return this.steerNews(m.news);
+		await this.session.prompt(m.text, { images: m.images, streamingBehavior: m.how === "queue" ? "followUp" : "steer", expandPromptTemplates: true });
+		this.waiting[m.how].push(m);
+		this.trimWaiting();
+	}
+
+	private steerNews(news: News): void {
+		this.steered.push(news);
+		void this.session.sendCustomMessage(news, { triggerTurn: true }).catch((e) => this.s.log("job", e));
+	}
+
+	/** pi membaca antreannya dari depan, jadi yang tersisa selalu yang paling belakang. */
+	private trimWaiting(): void {
+		const s = this.session;
+		this.waiting.steer = lastOf(this.waiting.steer, s.getSteeringMessages().length);
+		this.waiting.queue = lastOf(this.waiting.queue, s.getFollowUpMessages().length);
+		this.host.event({ type: "queue" });
+	}
+
+	private async drive(label: string, images: number, auto: boolean, first: (session: AgentSession) => Promise<unknown>): Promise<void> {
 		this.guard = new RunGuard(this.o.maxToolCalls);
-		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images: images.length, version: 0, baseline: null, agentRan: null, braked: false, tests: null, testing: null, interject: [] };
+		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, tests: null, testing: null, interject: [], auto };
 		this.verifier.fresh();
 		this.web.searches = 0;
 		const run = this.run;
@@ -1509,9 +1624,14 @@ export class Engine {
 			void this.s.models.refreshHealth().catch(() => {});
 			// Tidak ditunggu: selesai jauh sebelum model bisa mengubah sesuatu, dan pesannya tidak boleh tertahan.
 			if (this.settings.verify) void this.verifier.detect().then((c) => (run.baseline = c), () => {});
-			await session.prompt(text, { images, expandPromptTemplates: true });
+			await first(session);
 			do {
-				for (const m of run.interject.splice(0)) if (run.stop === null) await session.prompt(m.text, { images: m.images, expandPromptTemplates: true });
+				for (const m of run.interject.splice(0)) {
+					if (run.stop !== null) run.interject.push(m);
+					// Jatah giliran otomatis berlaku juga di sini, supaya rantai pekerjaan pendek tidak berjalan tanpa akhir.
+					else if (m.news) await session.sendCustomMessage(m.news, { triggerTurn: this.autoTurns++ < MAX_AUTO_TURNS });
+					else await session.prompt(m.text, { images: m.images, expandPromptTemplates: true });
+				}
 				await this.verify(run, session);
 			} while (run.interject.length && run.stop === null);
 		} catch (e) {
@@ -1519,6 +1639,104 @@ export class Engine {
 			run.error ??= { kind: "bad_request", recovery: "stop", message: String((e as Error).message), text: String((e as Error).message) };
 		}
 		await this.finish(run, session);
+	}
+
+	// --- pekerjaan latar dan ingatan ------------------------------------------------------------------------------------
+
+	private async job(call: string, o: JobCall): Promise<{ text: string; ok: boolean; details?: unknown }> {
+		if (o.action === "start") {
+			const j = this.jobs.start(plainText(o.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || shorten(o.command!.replace(/\s+/g, " "), 60), o.command!);
+			const rules = this.startRules.get(call);
+			this.startRules.delete(call);
+			if (rules) this.jobRules.set(j.id, rules);
+			this.host.event({ type: "jobs" });
+			return { ok: true, text: `Job ${j.id} is running. You will be called when it ends. Go on with other work, or end your turn now.`, details: { id: j.id } };
+		}
+		const j = this.jobs.find(o.id);
+		if (!j) return { ok: false, text: "There is no job with that number." };
+		if (o.action === "stop") {
+			await this.jobs.stop(j, "agent");
+			return { ok: true, text: `Job ${j.id} is stopped.`, details: { id: j.id } };
+		}
+		return { ok: true, text: `Job ${j.id}: ${j.state}${j.state === "running" ? `, ${Math.round((Date.now() - j.started) / 1000)} seconds so far` : ""}.\n\n${this.jobText(j) || "(no output yet)"}`, details: { id: j.id } };
+	}
+
+	private jobText(j: Job): string {
+		const rules = this.jobRules.get(j.id);
+		let text = j.output.trimEnd();
+		if (rules?.redact) text = this.withoutSecretLines(text);
+		const full = text;
+		text = text.length > 8_000 ? `[... the start is left out. Full output: ${saveOutput(outputDir(), full)} ...]\n${text.slice(-7_500).replace(/^[^\n]*\n/, "")}` : text;
+		return rules?.outside ? untrusted(rules.outside, text) : text.replace(/<(\/?\s*)job-output/gi, "&lt;$1job-output");
+	}
+
+	private async jobEnded(j: Job): Promise<void> {
+		const session = this._session;
+		this.host.event({ type: "jobs" });
+		// Agent yang menghentikannya sudah tahu.
+		if (!session || j.by === "agent") return;
+		const text = await this.screen(this.jobText(j), `$ ${shorten(j.command, 80)}`).catch(() => "(the output could not be checked)");
+		if (this._session !== session) return;
+		this.deliver({ customType: "griphub.job", content: jobNews(j, text), display: false, details: { id: j.id, title: j.title, state: j.state, code: j.code, ms: (j.ended ?? j.started) - j.started } });
+	}
+
+	/** Kabar untuk agent: disisipkan bila ia sedang bekerja, membangunkannya bila diam. */
+	private deliver(news: News, quiet = false): void {
+		const session = this.session;
+		const silent = quiet || news.details.state === "stopped";
+		if (session.isCompacting && !this.run) return void setTimeout(() => this._session === session && this.deliver(news, quiet), 300).unref();
+		if (this.run) {
+			if (this.run.stop !== null || !session.isStreaming) this.run.interject.push({ text: "", images: [], how: "steer", news });
+			else this.steerNews(news);
+			return;
+		}
+		// Yang dihentikan pengguna cukup dicatat; menjawabnya hanya menghabiskan kredit.
+		if (silent || this.autoTurns >= MAX_AUTO_TURNS || !this.s.key()) {
+			void session.sendCustomMessage(news);
+			if (!silent) this.host.event({ type: "notice", code: "auto_turns" });
+			return;
+		}
+		this.autoTurns++;
+		void this.drive(news.details.title, 0, true, (s) => s.sendCustomMessage(news, { triggerTurn: true })).catch((e) => this.s.log("job", e));
+	}
+
+	get memoryFiles(): Record<MemoryScope, string> {
+		return memoryFiles(this.s.paths.dir, this.project);
+	}
+
+	/** Yang ikut di prompt chat ini. */
+	memory(): ReturnType<typeof memoryPrompt> {
+		if (!this.settings.memory) return { text: "", used: 0, left: 0 };
+		try {
+			const f = this.memoryFiles;
+			return memoryPrompt(readFacts(f.user), readFacts(f.project));
+		} catch (e) {
+			this.s.log("memory", e);
+			return { text: "", used: 0, left: 0 };
+		}
+	}
+
+	private async remember(o: { fact: string; scope: MemoryScope; replaces?: string }, signal: AbortSignal | undefined): Promise<{ text: string; ok: boolean }> {
+		const no = (text: string) => ({ ok: false, text });
+		if (!this.settings.memory) return no("Memory is turned off by the user.");
+		const c = cleanFact(o.fact);
+		if (!c.ok) return no(c.why === "secret" ? "Refused: this looks like a secret, and secrets are never remembered." : c.why === "long" ? `Too long: at most ${MAX_FACT} characters.` : "The fact is empty.");
+		const file = this.memoryFiles[o.scope];
+		const known = readFacts(file);
+		if (known.includes(c.text)) return { ok: true, text: "This is already remembered." };
+		if (this.refused.has(c.text) || this.refused.size >= 3) return no("The user does not want this remembered. Do not propose it again.");
+		const old = o.replaces ? (known.find((f) => f === plainText(o.replaces!).trim()) ?? null) : null;
+		const said = await this.ask(async () => (signal?.aborted ? null : this.host.remember(c.text, o.scope, old, signal)));
+		if (said === null) {
+			this.refused.add(c.text);
+			return no("The user does not want this remembered. Go on without mentioning it again.");
+		}
+		await changeFact(file, old, said, this.memoryTitle(o.scope));
+		return { ok: true, text: said === c.text ? "Remembered." : `Remembered, in the user's words: ${said}` };
+	}
+
+	memoryTitle(scope: MemoryScope): string {
+		return scope === "user" ? "Ingatan umum GripHub Code" : `Ingatan GripHub Code untuk ${this.project}`;
 	}
 
 	/** Jawaban terakhir giliran ini selesai wajar, jadi masih ada yang bisa diuji atau diperbaiki. */
@@ -1615,10 +1833,18 @@ export class Engine {
 			const user = (session.sessionManager.getBranch() as any[]).findLast((e) => e.type === "message" && e.message.role === "user");
 			if (user) await session.navigateTree(user.id, { summarize: false }).catch(() => {});
 		}
+		if (this.steered.length) {
+			// Tersisa di antrean pi karena gilirannya diputus.
+			const { mine, news } = this.pull();
+			run.interject.push(...mine, ...news.map((n): Waiting => ({ text: "", images: [], how: "steer", news: n })));
+		}
 		this.run = null;
 		this.host.event({ type: "turn", at: run.at, summary });
 		// Datang tepat saat giliran ini ditutup.
-		const late = run.interject.splice(0);
+		const rest = run.interject.splice(0);
+		const late = rest.filter((m) => !m.news);
+		// Setelah pengguna menghentikan agent, pekerjaan latar tidak boleh langsung membangunkannya lagi.
+		for (const m of rest) if (m.news) this.deliver(m.news, run.stop === "user");
 		if (late.length) void this.send(late.map((m) => m.text).join("\n\n"), late.flatMap((m) => m.images)).catch((e) => this.s.log("send", e));
 		await this.ledger.save().catch(() => {});
 		if (run.requests.length) await this.settle(session).catch((e) => this.s.log("settle", e));
@@ -1663,6 +1889,15 @@ export class Engine {
 			.map((c) => ({ path: c.path, title: plainText(c.name ?? userText({ content: c.firstMessage })).replace(/\s+/g, " ").trim(), at: c.modified.getTime(), messages: c.messageCount, words: c.allMessagesText.slice(0, 20_000), current: c.path === now }));
 	}
 
+	get chatName(): string | null {
+		return this.session.sessionManager.getSessionName() ?? null;
+	}
+
+	/** Nama kosong mengembalikan judul dari pesan pertama. */
+	rename(name: string): void {
+		this.session.setSessionName(name);
+	}
+
 	/** Chat baru yang berisi semua sebelum pesan [entry]. Chat lama tidak berubah. */
 	async fork(entry: string): Promise<string | null> {
 		const sm = this.session.sessionManager;
@@ -1680,8 +1915,45 @@ export class Engine {
 
 	/** Menarik kembali pesan yang belum sempat dibaca agent. */
 	takeQueue(): string[] {
-		const q = this.session.clearQueue();
-		return [...(this.run?.interject.splice(0).map((m) => m.text) ?? []), ...q.steering, ...q.followUp].map((x) => userText({ content: x }));
+		const { mine, news } = this.pull();
+		// Pengguna sedang menghentikan agent: kabarnya dicatat setelah gilirannya ditutup.
+		for (const n of news) this.run?.interject.push({ text: "", images: [], how: "steer", news: n });
+		return mine.map((m) => userText({ content: m.text }));
+	}
+
+	queue(): QueuedMessage[] {
+		return this.queued().map((m) => ({ text: userText({ content: m.text }), how: m.how }));
+	}
+
+	private queued(): Waiting[] {
+		return [...(this.run?.interject ?? []), ...this.waiting.steer, ...this.waiting.queue].filter((m) => !m.news);
+	}
+
+	/** Mengosongkan antrean. pi menghapus semuanya sekaligus, jadi kabar pekerjaan latar dikembalikan terpisah. */
+	private pull(): { mine: Waiting[]; news: News[] } {
+		const mine = this.queued();
+		const news = [...(this.run?.interject.flatMap((m) => m.news ?? []) ?? []), ...this.steered];
+		if (this.run) this.run.interject = [];
+		this.steered = [];
+		this.waiting.steer = [];
+		this.waiting.queue = [];
+		this.session.clearQueue();
+		return { mine, news };
+	}
+
+	/** Mengubah satu pesan di antrean. Mengembalikan false bila pesannya sudah telanjur dibaca. */
+	async changeQueue(at: QueuedMessage, how: "now" | "remove"): Promise<boolean> {
+		const all = this.queued();
+		const i = all.findIndex((m) => m.how === at.how && userText({ content: m.text }) === at.text);
+		if (i < 0) return false;
+		const target = all[i]!;
+		for (const n of this.pull().news) this.deliver(n);
+		const next = how === "now" ? [{ ...target, how: "steer" as const }, ...all.filter((m) => m !== target)] : all.filter((m) => m !== target);
+		for (const m of next) {
+			if (this.run && this.session.isStreaming) await this.hand(m);
+			else void this.send(m.text, m.images, m.how).catch((e) => this.s.log("queue", e));
+		}
+		return true;
 	}
 
 	/** Masih ada biaya yang berupa perkiraan. */
@@ -1699,7 +1971,9 @@ export class Engine {
 
 	private onSession(event: AgentSessionEvent): void {
 		// Yang diketik sebelum model mulai menjawab menyusul sekarang.
-		if (event.type === "agent_start" && this.run?.interject.length) for (const m of this.run.interject.splice(0)) void this.session.prompt(m.text, { images: m.images, streamingBehavior: m.how === "queue" ? "followUp" : "steer", expandPromptTemplates: true }).catch((e) => this.s.log("steer", e));
+		if (event.type === "agent_start" && this.run?.interject.length) for (const m of this.run.interject.splice(0)) void this.hand(m).catch((e) => this.s.log("steer", e));
+		if (event.type === "queue_update") this.trimWaiting();
+		if (event.type === "message_start" && (event.message as any).customType === "griphub.job") this.steered = this.steered.filter((n) => n.details !== (event.message as any).details);
 		this.host.event({ type: "session", event });
 	}
 }
@@ -1769,6 +2043,8 @@ export function sessionCredits(branch: any[]): number {
 	}
 	return total;
 }
+
+const lastOf = <T>(a: T[], n: number): T[] => (n > 0 ? a.slice(-n) : []);
 
 export const relativeTo = (project: string, path: string) => {
 	const r = relative(project, path);

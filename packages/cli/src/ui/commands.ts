@@ -6,6 +6,7 @@ import { balanceLines, costLines, doctor, doctorLines, sessionRows } from "../in
 import type { App } from "./app.ts";
 import * as cards from "./cards.ts";
 import * as changes from "./changes.ts";
+import * as more from "./more.ts";
 import { login } from "./onboarding.ts";
 
 export interface Command {
@@ -68,10 +69,19 @@ export const COMMANDS: Command[] = [
 	{ name: "test", aliases: ["tes"], needs: "idle", run: (app, args) => changes.test(app, args) },
 	{ name: "agents", aliases: ["agen"], needs: "ready", run: (app) => cards.agents(app) },
 	{ name: "mcp", aliases: [], needs: "ready", run: (app) => cards.mcp(app) },
+	{ name: "queue", aliases: ["antrean"], needs: "ready", run: (app) => more.queue(app) },
+	{ name: "context", aliases: ["konteks"], needs: "ready", panel: true, run: (app) => more.context(app) },
+	{ name: "memory", aliases: ["ingatan"], needs: "ready", run: (app, args) => more.memory(app, args) },
+	{ name: "review", aliases: ["tinjau"], needs: "ready", run: (app, args) => more.template(app, "review", args) },
+	{ name: "explain", aliases: ["jelaskan"], needs: "ready", run: (app, args) => more.template(app, "explain", args) },
+	{ name: "fix", aliases: ["perbaiki"], needs: "ready", run: (app, args) => more.template(app, "fix", args) },
 	{ name: "compact", aliases: ["ringkas"], needs: "idle", run: (app) => app.engine.compact().catch((e) => app.s.log("compact", e)) },
 	{ name: "new", aliases: ["baru", "clear"], needs: "idle", run: (app) => app.openChat({ kind: "new" }) },
 	{ name: "resume", aliases: ["lanjut"], needs: "idle", run: (app) => cards.resume(app) },
 	{ name: "fork", aliases: ["cabang"], needs: "idle", run: (app) => cards.fork(app) },
+	{ name: "rename", aliases: ["namai"], needs: "ready", run: (app, args) => more.rename(app, args) },
+	{ name: "pin", aliases: ["sematkan"], needs: "ready", run: (app) => more.pin(app) },
+	{ name: "export", aliases: ["ekspor"], needs: "ready", run: (app, args) => more.exportChat(app, args) },
 	{ name: "history", aliases: ["riwayat"], needs: "nothing", run: (app) => cards.history(app) },
 	{ name: "settings", aliases: ["setelan"], needs: "idle", run: (app) => cards.settings(app) },
 	{
@@ -110,11 +120,8 @@ export const COMMANDS: Command[] = [
 			app.note(k && k !== "locked" && k.source === "env" ? app.t.logoutEnv : app.t.loggedOut, "ok");
 		},
 	},
-	{ name: "quit", aliases: ["keluar", "exit"], needs: "nothing", run: (app) => app.quit() },
+	{ name: "quit", aliases: ["keluar", "exit"], needs: "nothing", run: (app) => app.leave() },
 ];
-
-/** Direncanakan untuk tahap berikutnya. Dijawab jelas, bukan dikirim ke model. */
-export const LATER = new Set(["context", "konteks", "memory", "ingatan"]);
 
 export const findCommand = (name: string): Command | undefined => COMMANDS.find((c) => c.name === name || c.aliases.includes(name));
 

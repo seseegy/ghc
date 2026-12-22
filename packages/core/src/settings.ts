@@ -44,6 +44,8 @@ export interface Settings {
 	/** Batas satu subagent; 0 = tanpa batas. */
 	agentMinutes: number;
 	agentCredits: number;
+	/** Ingatan ikut di chat baru, dan agent boleh mengusulkan yang baru. */
+	memory: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -66,6 +68,7 @@ export const DEFAULTS: Settings = {
 	testCommand: "",
 	agentMinutes: 30,
 	agentCredits: 10,
+	memory: true,
 };
 
 const oneOf =
@@ -95,6 +98,7 @@ export const VALID: { [K in keyof Settings]: (v: unknown) => boolean } = {
 	verifyRounds: (v) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 20,
 	agentMinutes: (v) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 1_440,
 	agentCredits: amount,
+	memory: (v) => typeof v === "boolean",
 	testCommand: (v) => typeof v === "string" && v.length <= 500 && !/[\x00-\x1f\x7f]/.test(v),
 };
 

@@ -29,10 +29,11 @@ import { reasons, ruleText, visible } from "../policy-check.ts";
 import { mcpFiles, type Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
-import { type Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, TestBlock, TextBlock, ThinkingBlock, ToolBlock, TurnBlock, UserBlock, type View } from "./blocks.ts";
+import { type Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, ToolBlock, TurnBlock, UserBlock, type View } from "./blocks.ts";
 import { Ask, Card, type CardSpec } from "./card.ts";
-import { COMMANDS, findCommand, LATER } from "./commands.ts";
+import { COMMANDS, findCommand } from "./commands.ts";
 import * as cards from "./cards.ts";
+import * as more from "./more.ts";
 import { Completion, PromptEditor } from "./editor.ts";
 import { History, recentChats } from "./history.ts";
 import { onboard } from "./onboarding.ts";
@@ -306,6 +307,7 @@ export class App {
 				},
 				secret: (kinds, where) => this.question(this.t.ui.notify.permission, () => cards.secret(this, kinds, where)),
 				vision: (reader, cost, n) => this.question(this.t.ui.notify.permission, () => cards.vision(this, reader, cost, n)),
+				remember: (fact, scope, replaces, signal) => this.question(this.t.ui.notify.question, () => more.propose(this, fact, scope, replaces, signal)),
 				brake: (spent, average) => this.question(this.t.ui.notify.budget, () => cards.brake(this, spent, average)),
 				tests: (cmd) => this.question(this.t.ui.notify.question, () => cards.tests(this, cmd)),
 				event: (e) => this.onEvent(e),
@@ -446,7 +448,8 @@ export class App {
 	}
 
 	private header(): void {
-		const chats = recentChats(sessionDir(this.s.paths.agent, this.project), 3);
+		const { names } = more.readMarks(this.s.paths.dir);
+		const chats = recentChats(sessionDir(this.s.paths.agent, this.project), 3).map((c) => ({ ...c, title: names[basename(c.path)] ?? c.title }));
 		const block = new LinesBlock(this.view, (width, s) => {
 			const t = this.t;
 			const a = this.s.account.snapshot().account;
@@ -484,12 +487,16 @@ export class App {
 		// Pesan yang dikirim sebelum mesin siap sudah tampil; ia belum ada di riwayat.
 		if (this.isReady) this.echo = null;
 		const entries = this.engine.session.sessionManager.getBranch() as any[];
-		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction" || (e.type === "custom" && e.customType === ENTRY.tests));
+		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction" || (e.type === "custom_message" && e.customType === "griphub.job") || (e.type === "custom" && e.customType === ENTRY.tests));
 		const from = Math.max(0, messages.length - 300);
 		if (from) this.note(this.t.ui.earlier(from));
 		for (const e of messages.slice(from)) {
 			if (e.type === "compaction") {
 				this.note(this.t.ui.compacted);
+				continue;
+			}
+			if (e.type === "custom_message") {
+				this.add(new JobBlock(this.view, e.details));
 				continue;
 			}
 			if (e.type === "custom") {
@@ -577,6 +584,12 @@ export class App {
 			case "steps":
 				this.steps = e.steps;
 				break;
+			case "queue":
+				this.queued = this.engine.queue();
+				break;
+			case "jobs":
+				this.tick();
+				break;
 			case "mcp":
 			case "mode":
 			case "route":
@@ -612,6 +625,7 @@ export class App {
 				break;
 			case "notice":
 				if (e.code === "overcounted") this.note(this.t.ui.overcounted(e.model, plain(e.billed, this.lang), plain(e.sent, this.lang)), "warn");
+				else if (e.code === "auto_turns") this.note(this.t.jobs.paused, "warn");
 				else if (e.code === "no_checkpoint") this.note(this.t.ui.noCheckpoint, "warn");
 				else this.note(this.t.ui.compactionStopped, "warn");
 				break;
@@ -645,16 +659,13 @@ export class App {
 				this.phase = "waiting";
 				this.waitingSince = Date.now();
 				break;
-			case "queue_update":
-				this.queued = [...ev.steering.map((x) => ({ text: userText({ content: x }), how: "steer" as const })), ...ev.followUp.map((x) => ({ text: userText({ content: x }), how: "queue" as const }))];
-				break;
 			case "message_start": {
 				const m: any = ev.message;
 				this.parts.clear();
 				if (m.role === "user") {
 					if (this.echo) this.echo = null;
 					else this.add(new UserBlock(this.view, userText(m), imagesNote(this.t, m)));
-				}
+				} else if (m.role === "custom" && m.customType === "griphub.job") this.add(new JobBlock(this.view, m.details));
 				break;
 			}
 			case "message_update":
@@ -705,9 +716,21 @@ export class App {
 		if (on === this.busy) return;
 		this.busySince = on ? Date.now() : null;
 		this.stopping = false;
-		if (this.timer) clearInterval(this.timer);
-		this.timer = on ? setInterval(() => this.render(), this.style.animate ? 100 : 1_000) : null;
 		if (!on) this.retry = null;
+		this.tick();
+	}
+
+	/** Selama ada yang berjalan, detiknya di layar ikut maju. */
+	private tick(): void {
+		if (this.timer) clearInterval(this.timer);
+		const jobs = this.isReady && this.engine.jobs.active.length > 0;
+		this.timer = this.busy || jobs ? setInterval(() => this.render(), this.busy && this.style.animate ? 100 : 1_000) : null;
+	}
+
+	/** Keluar atas permintaan pengguna: pekerjaan latar yang masih jalan disebut dulu. */
+	async leave(): Promise<void> {
+		if (this.isReady && !(await more.leaveJobs(this))) return;
+		await this.quit();
 	}
 
 	private onTurn(at: number, sum: TurnSummary): void {
@@ -866,7 +889,7 @@ export class App {
 			if (this.busy) void this.stop();
 			else if (!empty) this.editor.setText("");
 			else if (this.panel) this.closePanel();
-			else if (Date.now() - this.quitAt < 2_000) void this.quit();
+			else if (Date.now() - this.quitAt < 2_000) void this.leave();
 			else {
 				this.quitAt = Date.now();
 				this.say(this.t.ui.quitAgain, 2_000);
@@ -874,7 +897,7 @@ export class App {
 			return true;
 		}
 		if (matchesKey(data, "ctrl+d") && empty) {
-			void this.quit();
+			void this.leave();
 			return true;
 		}
 		if (this.panel && !menu) {
@@ -1009,7 +1032,7 @@ export class App {
 			this.editor.addToHistory(text);
 			if (findCommand(name)) return void this.command(name, (slash[2] ?? "").trim());
 			this.editor.setText(raw);
-			return this.say(LATER.has(name) ? this.t.ui.later(name) : this.t.ui.noCommand(visible(name)), 6_000);
+			return this.say(this.t.ui.noCommand(visible(name)), 6_000);
 		}
 		const key = this.s.key();
 		if (key && text.includes(key)) {
@@ -1166,6 +1189,7 @@ export class App {
 
 	async openChat(chat: OpenChat): Promise<void> {
 		this.closePanel();
+		if (!(await more.leaveJobs(this))) return;
 		await this.engine.open(chat);
 		this.steps = [];
 		this.queued = [];
@@ -1209,6 +1233,8 @@ export class App {
 		const flash = this.flash && this.flash.until > now ? this.flash.text : null;
 		if (busy) out.push(pad + (flash ? truncateToWidth(s.warn(flash), room, s.sym.more) : this.activity(room, now)));
 		else if (flash) out.push(...wrapTextWithAnsi(s.dim(flash), Math.max(8, room)).slice(0, 3).map((l) => pad + l));
+		const jobs = this.isReady ? this.engine.jobs.active : [];
+		for (const j of jobs) out.push(pad + sides(`${s.accent2(s.sym.run)} ${t.jobs.name} ${s.dim(s.sym.dot)} ${visible(j.title)}`, s.dim(duration(now - j.started, this.lang)), room, s.sym.more));
 		for (const q of this.queued.slice(0, 3)) out.push(pad + truncateToWidth(s.dim(`${q.how === "queue" ? t.ui.queuedNext : t.ui.queuedNow} ${q.text.replace(/\s+/g, " ")}`), room, s.sym.more));
 		if (this.queued.length > 3) out.push(pad + s.dim(t.chat.moreLines(this.queued.length - 3)));
 		const { rows } = this.terminal;

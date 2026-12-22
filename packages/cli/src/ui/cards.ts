@@ -1,12 +1,14 @@
 /** Semua kartu: isinya, pilihannya, dan apa yang terjadi setelah dipilih. */
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
 	AUTO_MODEL, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, setTrust, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
 import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
+import type { Job } from "../agent/jobs.ts";
+import type { Subagent } from "../agent/subagents.ts";
 import type { TestAnswer } from "../agent/verify.ts";
 import { agentFacts } from "./blocks.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
@@ -15,6 +17,7 @@ import { reasons, ruleText, visible } from "../policy-check.ts";
 import { TEXT } from "../text.ts";
 import type { App } from "./app.ts";
 import type { Option } from "./card.ts";
+import { job, jobFacts, readMarks } from "./more.ts";
 import { qrLines } from "./qr.ts";
 import type { Style } from "./style.ts";
 
@@ -52,7 +55,7 @@ export async function permission(app: App, r: PermissionRequest, signal: AbortSi
 		...(always.length ? [{ label: t.always(always.map(ruleText).join(" · ")), value: "always" as const }] : []),
 		{ label: t.deny, value: "deny" },
 	];
-	const what = r.tool === "bash" ? t.command : r.tool === "edit" || r.tool === "write" ? t.change : t.read;
+	const what = r.background ? app.t.jobs.ask : r.tool === "bash" ? t.command : r.tool === "edit" || r.tool === "write" ? t.change : t.read;
 	const title = r.agent === undefined ? what : `${app.t.agents.name} "${visible(r.agent)}" · ${what}`;
 	const effects = r.verdict.concerns.length ? reasons(r.verdict.concerns, app.lang) : app.t.changesFiles;
 	const choice = await app.card(
@@ -67,6 +70,7 @@ export async function permission(app: App, r: PermissionRequest, signal: AbortSi
 				"",
 				...field(t.effect, effects, width, s),
 				...(r.reason ? field(t.reason, t.fromAgent(visible(r.reason)), width, s) : []),
+				...(r.background ? wrap(s.dim(app.t.jobs.askNote), width) : []),
 				...(r.noUndo ? wrap(s.warn(`! ${r.noUndo === "huge" ? t.noUndoHuge : t.noUndo}`), width) : []),
 			],
 			options,
@@ -277,9 +281,27 @@ export async function agents(app: App): Promise<void> {
 	const t = app.t.agents;
 	for (;;) {
 		const all = [...app.engine.agents.all.values()].reverse().slice(0, 30);
-		if (!all.length) return app.say(t.none, 6_000);
-		const a = await app.card({ title: t.title, options: all.map((x) => ({ label: visible(x.view.title), detail: agentFacts(app.engine.agents.view(x), app.t, app.lang, app.style), value: x })) });
-		if (!a) return;
+		const jobs = [...app.engine.jobs.all].reverse().slice(0, 20);
+		if (!all.length && !jobs.length) return app.say(t.none, 6_000);
+		const pick = await app.card<{ agent: Subagent } | { job: Job }>({
+			title: t.title,
+			options: [
+				...jobs.map((j) => ({
+					label: `${app.t.jobs.name} · ${visible(j.title)}`,
+					get detail() {
+						return jobFacts(app, j);
+					},
+					value: { job: j },
+				})),
+				...all.map((x) => ({ label: visible(x.view.title), detail: agentFacts(app.engine.agents.view(x), app.t, app.lang, app.style), value: { agent: x } })),
+			],
+		});
+		if (!pick) return;
+		if ("job" in pick) {
+			if ((await job(app, pick.job)) === "close") return;
+			continue;
+		}
+		const a = pick.agent;
 		const live = () => ["waiting", "running", "closing"].includes(a.view.state);
 		const act = await app.card<"wrap" | "kill" | "back">({
 			title: visible(a.view.title),
@@ -528,8 +550,10 @@ async function savedRules(app: App): Promise<void> {
 
 export async function resume(app: App): Promise<void> {
 	const t = app.t.chats;
-	const all = await app.engine.chats();
-	const path = await app.card<string>({ title: t.title, search: true, hint: t.hint, empty: t.none, options: all.map((c) => ({ label: c.title.slice(0, 200) || "?", detail: ago(c.at, app.lang), value: c.path, words: c.words, current: c.current })) });
+	const marks = readMarks(app.s.paths.dir);
+	const pinned = (path: string) => marks.pinned.includes(basename(path));
+	const all = (await app.engine.chats()).sort((a, b) => Number(pinned(b.path)) - Number(pinned(a.path)));
+	const path = await app.card<string>({ title: t.title, search: true, hint: t.hint, empty: t.none, options: all.map((c) => ({ label: c.title.slice(0, 200) || "?", detail: `${pinned(c.path) ? `${app.t.marks.pinned} · ` : ""}${ago(c.at, app.lang)}`, value: c.path, words: c.words, current: c.current })) });
 	if (path) await app.openChat({ kind: "file", path });
 }
 
@@ -612,7 +636,7 @@ export async function settings(app: App): Promise<void> {
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
-		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits"];
+		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory"];
 		const k = await app.card<Key>({ title: t.title, start: at, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: words(x, app.s.settings[x]), value: x })) });
 		if (!k) return;
 		at = keys.indexOf(k);
@@ -629,7 +653,7 @@ export async function settings(app: App): Promise<void> {
 			const v = await app.ask({ title: t.names[k], body: (w) => wrap(k === "agentCredits" ? app.t.agents.askCredits : app.t.agents.askMinutes, w), placeholder: String(DEFAULTS[k]), check: (x) => (parseLimit(x) && VALID[k](parseLimit(x)!.value) ? null : app.t.limits.usage) });
 			if (v) await app.saveSetting({ [k]: parseLimit(v)!.value });
 		} else {
-			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "verifyRounds" ? [0, 1, 2, 3, 5, 10, 20] : k === "animation" || k === "verify" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
+			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "verifyRounds" ? [0, 1, 2, 3, 5, 10, 20] : k === "animation" || k === "verify" || k === "memory" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
 			const v = await app.card<{ v: unknown }>({ title: t.names[k as keyof typeof t.names], options: choices.map((c) => ({ label: words(k, c), value: { v: c }, current: app.s.settings[k] === c, ...(DEFAULTS[k] === c && { detail: t.default }) })) });
 			if (!v || !VALID[k](v.v)) continue;
 			await app.saveSetting({ [k]: v.v } as Partial<Settings>);

@@ -12,7 +12,7 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 | **M2** Verifikasi | Hasil kerja dites dulu, kesalahan diperbaiki sendiri | selesai |
 | **M3** Subagent | Tugas dibagi ke agent kecil yang punya batas kredit | selesai |
 | **M4** Akses luar | Cari di web, baca halaman, MCP, gambar, pasang skill | selesai |
-| **M5** Kerja panjang | Ingatan, pekerjaan latar, `/context`, template, ekspor | belum |
+| **M5** Kerja panjang | Ingatan, pekerjaan latar, `/context`, template, ekspor | selesai |
 | **M6** Akun dan bantuan | Perkiraan biaya per model, urutan tercepat, ganti kunci | belum |
 | **M7** Sandbox | Perintah agent dikurung di Linux dan macOS | belum |
 | **M8** Uji dan pasang | Versi sendiri untuk VPS, dan pembanding Router Pintar | belum |
@@ -155,9 +155,9 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | [ ] | 4.2 | Rupiah | M6 | |
 | [ ] | 4.3 | Perkiraan biaya per giliran | M6 | |
 | [ ] | 4.3 | Urutkan | M6 | |
-| [ ] | 4.4 | Kelola antrean | M5 | |
+| [x] | 4.4 | Kelola antrean | M5 | `panjang.test.ts` antrean |
 | [x] | 4.5 | Petunjuk ubah gagal | M1 | `test/perubahan`: edit yang meleset; `core/test/perubahan`: potongan terdekat |
-| [ ] | 4.5 | Pekerjaan latar | M5 | |
+| [x] | 4.5 | Pekerjaan latar | M5 | `panjang.test.ts` pekerjaan latar, kabar, dihentikan, lima giliran |
 | [x] | 4.6 | `/redo` | M1 | `test/perubahan`: undo lalu redo; `core/test/perubahan`: byte demi byte |
 | [x] | 4.6 | `/diff` | M1 | `test/perubahan`: tinjau per berkas; `core/test/perubahan`: tinjauan |
 | [x] | 4.6 | `/commit` | M1 | `test/perubahan`: tiga tes commit; `core/test/perubahan`: commit |
@@ -171,15 +171,15 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | [x] | 4.8 | Batas | M3 | `test/subagent`: tiga bersamaan, batas kredit, batas chat. Batas waktu: `cli/test/subagents` |
 | [x] | 4.8 | Pantau | M3 | `test/subagent`: dua pencarian bersamaan |
 | [x] | 4.8 | Hentikan | M3 | `test/subagent`: `/agents`, Esc |
-| [ ] | 4.9 | `/context` | M5 | |
-| [ ] | 4.9 | Sematkan dan ganti nama | M5 | |
-| [ ] | 4.9 | Ingatan | M5 | |
-| [ ] | 4.9 | Ekspor | M5 | |
+| [x] | 4.9 | `/context` | M5 | `panjang.test.ts` isi konteks |
+| [x] | 4.9 | Sematkan dan ganti nama | M5 | `panjang.test.ts` isi konteks, nama, sematan |
+| [x] | 4.9 | Ingatan | M5 | `panjang.test.ts` ingatan, `memory.test.ts` |
+| [x] | 4.9 | Ekspor | M5 | `panjang.test.ts` ekspor yang disaring |
 | [x] | 4.10 | Penerjemah gambar | M4 | `luar.test.ts` gambar untuk model yang tidak bisa melihat |
 | [x] | 4.10 | Cari di web | M4 | `luar.test.ts` mencari, lalu membaca hasilnya |
 | [x] | 4.10 | Baca halaman | M4 | `luar.test.ts` situs yang belum disebut, `web.test.ts` |
 | [x] | 4.11 | Pasang skill | M4 | `mcp.test.ts` pasang di satu commit |
-| [ ] | 4.11 | Template prompt | M5 | |
+| [x] | 4.11 | Template prompt | M5 | `panjang.test.ts` perintah siap pakai; `/test` di M2 |
 | [x] | 4.11 | MCP | M4 | `test/mcp.test.ts`, `core/test/mcp.test.ts` |
 | [ ] | 4.12 | Apa yang baru | M6 | |
 | [ ] | 4.12 | Bantuan | M6 | |
