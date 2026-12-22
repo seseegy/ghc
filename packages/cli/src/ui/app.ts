@@ -604,6 +604,7 @@ export class App {
 	private onSession(ev: Extract<EngineEvent, { type: "session" }>["event"]): void {
 		switch (ev.type) {
 			case "turn_start":
+				this.setBusy(true);
 				this.phase = "waiting";
 				this.waitingSince = Date.now();
 				break;

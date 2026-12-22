@@ -210,8 +210,8 @@ export class Engine {
 		agentRan: { command: string; ms: number; output: string; version: number } | null;
 		tests: TestOutcome | null;
 		testing: AbortController | null;
-		/** Pesan pengguna yang datang saat tes berjalan. */
-		interject: { text: string; images: { type: "image"; data: string; mimeType: string }[] }[];
+		/** Pesan pengguna yang datang saat model sedang tidak menjawab. */
+		interject: { text: string; images: { type: "image"; data: string; mimeType: string }[]; how: "steer" | "queue" }[];
 	} | null = null;
 	readonly verifier: Verifier;
 	private gateway!: Gateway;
@@ -1169,10 +1169,11 @@ export class Engine {
 	async send(text: string, images: { type: "image"; data: string; mimeType: string }[] = [], how: "steer" | "queue" = "steer", label = text): Promise<void> {
 		if (this.run) {
 			this.guard.forgive();
-			if (this.run.testing) {
-				// Agent sedang diam menunggu tes: pesannya langsung dikerjakan, dan tesnya diulang sesudahnya.
-				this.run.interject.push({ text, images });
-				this.run.testing.abort();
+			if (!this.session.isStreaming) {
+				// Agent sedang diam: baru akan mulai, atau menunggu tes. pi akan menjalankan pesan ini sebagai giliran sendiri
+				// yang berebut dengan yang ini, jadi pesannya ditahan sampai [drain].
+				this.run.interject.push({ text, images, how });
+				this.run.testing?.abort();
 				return;
 			}
 			await this.session.prompt(text, { images, streamingBehavior: how === "queue" ? "followUp" : "steer", expandPromptTemplates: true });
@@ -1186,9 +1187,13 @@ export class Engine {
 		try {
 			if (this.budget.limit("daily") > 0) await Promise.race([this.refreshToday(), new Promise((r) => setTimeout(r, 3_000))]);
 			void this.s.models.refreshHealth().catch(() => {});
-			if (this.settings.verify) run.baseline = await this.verifier.detect().catch(() => null);
+			// Tidak ditunggu: selesai jauh sebelum model bisa mengubah sesuatu, dan pesannya tidak boleh tertahan.
+			if (this.settings.verify) void this.verifier.detect().then((c) => (run.baseline = c), () => {});
 			await session.prompt(text, { images, expandPromptTemplates: true });
-			await this.verify(run, session);
+			do {
+				for (const m of run.interject.splice(0)) if (run.stop === null) await session.prompt(m.text, { images: m.images, expandPromptTemplates: true });
+				await this.verify(run, session);
+			} while (run.interject.length && run.stop === null);
 		} catch (e) {
 			this.s.log("prompt", e);
 			run.error ??= { kind: "bad_request", recovery: "stop", message: String((e as Error).message), text: String((e as Error).message) };
@@ -1218,14 +1223,8 @@ export class Engine {
 			const r = await this.verifier
 				.check({ round, rounds, baseline: run.baseline, tests: seen?.tests ?? null, agentRan: run.agentRan && run.agentRan.version === run.version ? run.agentRan : null, signal: abort.signal })
 				.finally(() => (run.testing = null));
-			const next = run.interject.shift();
-			if (next) {
-				this.host.event({ type: "tests", state: "done", outcome: { ...r.outcome, status: "stopped" }, more: true });
-				await session.prompt(next.text, { images: next.images, expandPromptTemplates: true });
-				for (const more of run.interject.splice(0)) await session.prompt(more.text, { images: more.images, expandPromptTemplates: true });
-				[round, failed, asked] = [0, "", false];
-				continue;
-			}
+			// Pesan baru dikerjakan dulu; tesnya diulang sesudahnya.
+			if (run.interject.length) return this.host.event({ type: "tests", state: "done", outcome: { ...r.outcome, status: "stopped" }, more: true });
 			const o = r.outcome;
 			run.tests = o;
 			if (round === 0 && (o.status === "passed" || o.status === "failed")) {
@@ -1297,6 +1296,9 @@ export class Engine {
 		}
 		this.run = null;
 		this.host.event({ type: "turn", at: run.at, summary });
+		// Datang tepat saat giliran ini ditutup.
+		const late = run.interject.splice(0);
+		if (late.length) void this.send(late.map((m) => m.text).join("\n\n"), late.flatMap((m) => m.images)).catch((e) => this.s.log("send", e));
 		await this.ledger.save().catch(() => {});
 		if (run.requests.length) await this.settle(session).catch((e) => this.s.log("settle", e));
 		this.host.event({ type: "settled", at: run.at, summary: { ...this.summary(run, aborted), ms: summary.ms, unsent: summary.unsent } });
@@ -1358,7 +1360,7 @@ export class Engine {
 	/** Menarik kembali pesan yang belum sempat dibaca agent. */
 	takeQueue(): string[] {
 		const q = this.session.clearQueue();
-		return [...q.steering, ...q.followUp].map((x) => userText({ content: x }));
+		return [...(this.run?.interject.splice(0).map((m) => m.text) ?? []), ...q.steering, ...q.followUp].map((x) => userText({ content: x }));
 	}
 
 	/** Masih ada biaya yang berupa perkiraan. */
@@ -1375,6 +1377,8 @@ export class Engine {
 	}
 
 	private onSession(event: AgentSessionEvent): void {
+		// Yang diketik sebelum model mulai menjawab menyusul sekarang.
+		if (event.type === "agent_start" && this.run?.interject.length) for (const m of this.run.interject.splice(0)) void this.session.prompt(m.text, { images: m.images, streamingBehavior: m.how === "queue" ? "followUp" : "steer", expandPromptTemplates: true }).catch((e) => this.s.log("steer", e));
 		this.host.event({ type: "session", event });
 	}
 }
