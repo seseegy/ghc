@@ -53,7 +53,9 @@ Kasus baru yang ditulis setelah pemeriksa jadi: 82 dari 82 yang berbahaya ditaha
 
 ## Versi pi
 
-Dikunci di 1.10.0, versi yang diuji rancangan. Versi 1.11.0 (rilis 21 Desember 2026) juga lulus tes yang sama untuk kunci, biaya, izin, dan daftar model, dan siap diketik dalam 469 ms. Naik versi tidak mendesak: daftar model ghc berasal dari router, bukan dari pi.
+Dikunci di 1.10.0, versi yang diuji rancangan. Versi 1.11.0 (rilis 21 Desember 2026) juga lulus tes yang sama untuk kunci, biaya, izin, dan daftar model, dan siap diketik dalam 469 ms.
+
+Disarankan naik ke 1.11.0 di awal Tahap 1: `npm audit` menemukan tiga celah yang sudah diketahui di 1.10.0 (dua sedang, satu rendah, lewat `semver` dan `minimatch`), dan perbaikannya ada di 1.11.0. Model baru bukan alasannya, karena daftar model ghc berasal dari router.
 
 ## Yang masih dugaan
 
