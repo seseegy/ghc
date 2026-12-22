@@ -2,7 +2,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
 	AUTO_MODEL, type BudgetCheck, type CatalogEntry, DEFAULTS, type Mode, plainText, type PolicyRule, type Scope, setTrust, type Settings, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
@@ -13,6 +13,7 @@ import { reasons, ruleText, visible } from "../policy-check.ts";
 import { TEXT } from "../text.ts";
 import type { App } from "./app.ts";
 import type { Option } from "./card.ts";
+import { lastTyped } from "./history.ts";
 import { qrLines } from "./qr.ts";
 import type { Style } from "./style.ts";
 
@@ -347,9 +348,61 @@ async function savedRules(app: App): Promise<void> {
 
 export async function resume(app: App): Promise<void> {
 	const t = app.t.chats;
-	const all = await app.engine.chats();
-	const path = await app.card<string>({ title: t.title, search: true, hint: t.hint, empty: t.none, options: all.map((c) => ({ label: c.title.slice(0, 200) || "?", detail: ago(c.at, app.lang), value: c.path, words: c.words, current: c.current })) });
-	if (path) await app.openChat({ kind: "file", path });
+	let at = 0;
+	for (let first = true; ; first = false) {
+		const all = await app.engine.chats();
+		// Setelah chat terakhir dihapus tidak ada lagi yang bisa dipilih.
+		if (!first && !all.length) return;
+		const current = all.findIndex((c) => c.current);
+		const pick = await app.card<{ path: string; remove?: true }>({
+			title: t.title,
+			search: true,
+			hint: t.hint,
+			keys: t.keys,
+			empty: t.none,
+			start: first ? Math.max(0, current) : Math.min(at, all.length - 1),
+			options: all.map((c) => ({ label: c.title.slice(0, 200) || "?", detail: ago(c.at, app.lang), value: { path: c.path }, words: c.words, current: c.current })),
+			key: (data, card) => {
+				if (!matchesKey(data, "ctrl+x") && !matchesKey(data, "delete")) return false;
+				const o = card.selected();
+				if (o) card.choose({ ...o.value, remove: true });
+				return true;
+			},
+		});
+		if (!pick) return;
+		if (!pick.remove) return app.openChat({ kind: "file", path: pick.path });
+		at = all.findIndex((c) => c.path === pick.path);
+		const chat = all[at]!;
+		if ((await confirmRemove(app, chat)) && (await app.removeChat(chat.path))) app.say(chat.current ? t.removedCurrent : t.removed);
+	}
+}
+
+async function confirmRemove(app: App, chat: { path: string; title: string; at: number }): Promise<boolean> {
+	const t = app.t.chats;
+	const last = lastTyped(chat.path);
+	const yes = await app.card<boolean>({
+		title: t.removeTitle,
+		tone: "bad",
+		start: 0,
+		armMs: 300,
+		body: (width, s) => [
+			truncateToWidth(s.bold(visible(chat.title) || "?"), width, s.sym.more),
+			...(last && last !== chat.title ? [truncateToWidth(s.dim(t.lastMessage(visible(last))), width, s.sym.more)] : []),
+			s.dim(ago(chat.at, app.lang)),
+			"",
+			...wrap(t.removeBody, width),
+		],
+		options: [{ label: t.removeNo, value: false }, { label: t.removeYes, value: true }],
+	});
+	return yes === true;
+}
+
+/** `/hapus`: chat yang sedang terbuka. */
+export async function removeCurrent(app: App): Promise<void> {
+	const t = app.t.chats;
+	const chat = (await app.engine.chats()).find((c) => c.current);
+	if (!chat) return app.say(t.nothingToRemove);
+	if ((await confirmRemove(app, chat)) && (await app.removeChat(chat.path))) app.say(t.removedCurrent);
 }
 
 export async function fork(app: App): Promise<void> {

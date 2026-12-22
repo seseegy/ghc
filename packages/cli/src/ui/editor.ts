@@ -76,6 +76,13 @@ export class Completion implements AutocompleteProvider {
 const PASTE = /\[paste #\d+ (?:\+(\d+) lines|(\d+) chars)\]/g;
 
 export class PromptEditor extends Editor {
+	/** Mengganti riwayat `Ctrl+P`, terlama lebih dulu. */
+	resetHistory(items: string[]): void {
+		// pi-tui tidak punya cara mengosongkannya; dikunci oleh tes hapus chat.
+		(this as unknown as { history: string[] }).history = [];
+		for (const x of items) this.addToHistory(x);
+	}
+
 	private readonly env: { style: () => Style; t: () => Text; placeholder: () => string; tone: () => "accent" | "warn" | "bad" };
 	constructor(tui: TUI, env: PromptEditor["env"]) {
 		const s = () => env.style();

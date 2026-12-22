@@ -3,9 +3,9 @@
  * [EngineHost], yaitu siapa yang menjawab pertanyaan izin dan batas.
  */
 
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
@@ -17,6 +17,7 @@ import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
 import { Gateway, type GatewayEvent, Halt, type Spent, type StreamSimple } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
+import { OpenChats } from "./open-chats.ts";
 import { COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
 import { agentTools, runShell, type Step } from "./tools.ts";
 
@@ -138,6 +139,7 @@ export class Engine {
 	readonly s: Services;
 	readonly budget: Budget;
 	readonly ledger: Ledger;
+	private readonly openChats: OpenChats;
 	readonly risk: Promise<FolderRisk>;
 	settings: Settings;
 	private readonly o: EngineOptions;
@@ -193,6 +195,7 @@ export class Engine {
 		if (o.mode === "plan") this.planNote = PLAN_NOTE;
 		this.budget = new Budget({ session: o.settings.sessionLimit, daily: o.settings.dailyLimit });
 		this.ledger = new Ledger(o.services.paths.usage);
+		this.openChats = new OpenChats(o.services.paths.cache);
 		this.saved = o.services.paths.permissions;
 		this.rules = [...(readStore(permissionStore(this.saved))[o.project] ?? []), ...(o.extraRules ?? [])];
 		this.guard = new RunGuard(o.maxToolCalls);
@@ -275,6 +278,7 @@ export class Engine {
 		else if (chat.kind === "file") sm = pi.SessionManager.open(chat.path, this.sessionDir, this.project);
 		else if (chat.kind === "last") sm = pi.SessionManager.continueRecent(this.project, this.sessionDir);
 		else sm = pi.SessionManager.create(this.project, this.sessionDir);
+		this.mark(sm.getSessionFile());
 		const settingsManager = pi.SettingsManager.inMemory({
 			retry: { enabled: false, provider: { maxRetries: 0 } },
 			cacheWarming: "off",
@@ -342,6 +346,16 @@ export class Engine {
 		await this._session.abort();
 		this._session.dispose();
 		this._session = null;
+		this.mark(undefined);
+	}
+
+	/** Penanda chat yang terbuka. Gagal menulisnya bukan alasan untuk gagal membuka chat. */
+	private mark(chat: string | undefined): void {
+		try {
+			this.openChats.set(chat);
+		} catch (e) {
+			this.s.log("open", e);
+		}
 	}
 
 	async dispose(): Promise<void> {
@@ -1050,6 +1064,18 @@ export class Engine {
 			.filter((c) => c.messageCount > 0)
 			.sort((a, b) => b.modified.getTime() - a.modified.getTime())
 			.map((c) => ({ path: c.path, title: plainText(c.name ?? userText({ content: c.firstMessage })).replace(/\s+/g, " ").trim(), at: c.modified.getTime(), messages: c.messageCount, words: c.allMessagesText.slice(0, 20_000), current: c.path === now }));
+	}
+
+	/**
+	 * Menghapus riwayat satu chat. Chat yang sedang terbuka di sini diganti chat baru lebih dulu. Titik simpan tidak
+	 * disentuh: isinya dipakai bersama chat lain dan cabangnya, dan dibersihkan sendiri setelah 30 hari.
+	 */
+	async removeChat(path: string): Promise<"removed" | "in_use"> {
+		if (dirname(path) !== this.sessionDir || !path.endsWith(".jsonl")) throw new Error(`not a chat of this project: ${path}`);
+		if (this.openChats.elsewhere(path)) return "in_use";
+		if (this._session?.sessionManager.getSessionFile() === path) await this.open({ kind: "new" });
+		rmSync(path, { force: true });
+		return "removed";
 	}
 
 	/** Chat baru yang berisi semua sebelum pesan [entry]. Chat lama tidak berubah. */

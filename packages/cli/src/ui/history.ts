@@ -1,9 +1,9 @@
 /** Pesan yang pernah dikirim di proyek ini, untuk panah atas dan `Ctrl+R`. Disimpan di folder data, tidak di repo. */
 
 import { createHash } from "node:crypto";
-import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { isObject, plainText, readStore, redactKeys, type StoreSpec, updateStore } from "@griphub-code/core";
+import { closeSync, copyFileSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { backupOf, isObject, plainText, readStore, redactKeys, type StoreSpec, updateStore } from "@griphub-code/core";
 import { userText } from "../agent/engine.ts";
 
 const KEPT = 200;
@@ -24,6 +24,51 @@ export class History {
 		this.items = put(this.items);
 		void updateStore(this.spec, (s) => ({ items: put(s.items) })).catch(() => {});
 	}
+	/** Membuang pesan milik chat yang dihapus. */
+	async forget(texts: ReadonlySet<string>): Promise<void> {
+		const gone = new Set([...texts].map((x) => redactKeys(x).slice(0, MAX_CHARS)));
+		const keep = (all: string[]) => all.filter((x) => !gone.has(x));
+		this.items = keep(this.items);
+		await updateStore(this.spec, (s) => ({ items: keep(s.items) }));
+		// Salinan cadangan masih memuat isi sebelum ini.
+		copyFileSync(this.spec.file, backupOf(this.spec.file));
+	}
+}
+
+/** Yang diketik pengguna di satu chat, seperti tersimpan di riwayat pesan: pesan, `!perintah`, dan `!!perintah`. */
+function typedIn(file: string): string[] {
+	const out: string[] = [];
+	for (const l of readFileSync(file, "utf8").split("\n")) {
+		if (!l.includes('"user"') && !l.includes('"bashExecution"')) continue;
+		try {
+			const e = JSON.parse(l);
+			if (e.type !== "message") continue;
+			if (e.message.role === "user") out.push(userText(e.message));
+			else if (e.message.role === "bashExecution") out.push(`!${e.message.command}`, `! ${e.message.command}`, `!!${e.message.command}`, `!! ${e.message.command}`);
+		} catch {}
+	}
+	return out;
+}
+
+/** Pesan terakhir di satu chat. Cabang berjudul sama dengan asalnya, jadi judul saja tidak cukup untuk membedakan. */
+export function lastTyped(file: string): string {
+	try {
+		return plainText(typedIn(file).at(-1) ?? "").replace(/\s+/g, " ").trim();
+	} catch {
+		return "";
+	}
+}
+
+/** Pesan yang hanya ada di chat [file], tidak di chat lain maupun cabangnya. */
+export function onlyIn(file: string): Set<string> {
+	const mine = new Set(typedIn(file));
+	for (const f of readdirSync(dirname(file))) {
+		if (!f.endsWith(".jsonl") || join(dirname(file), f) === file) continue;
+		try {
+			for (const x of typedIn(join(dirname(file), f))) mine.delete(x);
+		} catch {}
+	}
+	return mine;
 }
 
 export interface RecentChat {

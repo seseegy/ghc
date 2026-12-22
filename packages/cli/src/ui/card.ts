@@ -33,6 +33,8 @@ export interface CardSpec<T> {
 	start?: number;
 	/** Baris petunjuk; bawaannya sesuai jenis kartu. */
 	hint?: string;
+	/** Tombol yang harus tetap terlihat saat petunjuknya tidak muat di garis bawah. */
+	keys?: string;
 	/** Tombol tambahan. Mengembalikan true bila dipakai. */
 	key?: (data: string, card: Card<T>) => boolean;
 	/** Nada judul. */
@@ -81,6 +83,10 @@ export class Card<T> implements Component, Focusable {
 			const hay = `${o.label} ${o.detail ?? ""} ${o.words ?? ""}`.toLowerCase();
 			return words.every((w) => hay.includes(w));
 		});
+	}
+
+	choose(value: T): void {
+		this.close(value);
 	}
 
 	selected(): Option<T> | undefined {
@@ -171,6 +177,7 @@ export class Card<T> implements Component, Focusable {
 		}
 		if (body.length && list.length) out.push("");
 		out.push(...list);
+		if (this.spec.keys && (!hint || visibleWidth(hint) + 6 > width)) out.push(...wrapTextWithAnsi(s.dim(this.spec.keys), inner));
 
 		const tone = s[this.spec.tone ?? "accent"];
 		const cursor = this.focused ? CURSOR_MARKER : "";
