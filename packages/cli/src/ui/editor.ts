@@ -40,6 +40,8 @@ export class Completion implements AutocompleteProvider {
 				.filter((x) => (q ? x.name.startsWith(q) : x.main))
 				// Alias hanya muncul bila diketik; perintah yang sama tidak ditawarkan dua kali.
 				.filter((x, i, all) => all.findIndex((y) => y.c === x.c) === i)
+				// Yang diketik utuh didahulukan: `/mode` lalu Enter bukan `/model`.
+				.sort((a, b) => Number(b.name === q) - Number(a.name === q))
 				.map(({ name, c }): AutocompleteItem => ({ value: name, label: `/${name}`, description: c.description }));
 			return items.length ? { items, prefix: before } : null;
 		}

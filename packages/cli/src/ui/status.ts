@@ -57,7 +57,8 @@ export function statusLines(i: StatusInfo, width: number, s: Style, t: Text, lan
 			: width >= 80
 				? [[mode, model, long, cost, balance]]
 				: [];
-	tries.push([mode, model, context, spent && paintSpent(`${s.sym.minus}${i.estimated ? "~" : ""}${n(i.session)}`), balance], [mode, model, balance], [mode, balance]);
+	const brief = paintBalance(`${amount}${flag}`);
+	tries.push([mode, model, context, spent && paintSpent(`${s.sym.minus}${i.estimated ? "~" : ""}${n(i.session)}`), brief], [mode, model, balance], [mode, balance]);
 	for (const parts of tries) {
 		const line = fits(parts);
 		if (line) return [withHelp(line)];

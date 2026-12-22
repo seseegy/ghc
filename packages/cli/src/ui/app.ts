@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { type Component, Container, isKeyRelease, matchesKey, ProcessTerminal, setKeybindings, KeybindingsManager, type Terminal, truncateToWidth, TUI_KEYBINDINGS, TuiMainScreen, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { type Component, Container, isKeyRelease, matchesKey, ProcessTerminal, setKeybindings, KeybindingsManager, type Terminal, truncateToWidth, TUI_KEYBINDINGS, TuiMainScreen, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
 	AUTO_MODEL, balanceLevel, type BudgetCheck, git, type Mode, plainText, readProjectSettings, RouterFailure, saveSettings, type Settings, type Thinking, trustContent, trustState, wibDay, withProject,
 } from "@griphub-code/core";
@@ -598,12 +598,14 @@ export class App {
 			const draft = this.drafts.get("last");
 			if (draft && this.editor.empty) this.editor.setText(draft);
 		} else {
-			if (sum.error) this.note(sum.error.text, "bad");
+			if (sum.error) this.note(sum.error.text, sum.error.code?.startsWith("limit_") ? "warn" : "bad");
 			if (sum.requests || sum.aborted || !sum.error) {
 				const b = this.add(new TurnBlock(this.view, sum));
 				this.turns.set(at, b);
 			}
 		}
+		// Langkah yang tersisa hanya berarti bila pekerjaannya terputus.
+		if (!sum.error && !sum.aborted) this.steps = [];
 		this.echo = null;
 		this.planShown &&= this.mode === "plan";
 		if (sum.changed) void this.readBranch();
@@ -698,8 +700,14 @@ export class App {
 	private budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null): Promise<BudgetAnswer> {
 		return this.question(this.t.ui.notify.budget, () => cards.budget(this, c, cheaper));
 	}
-	private loop(tool: string, input: Record<string, unknown>): Promise<LoopAnswer> {
-		return this.question(this.t.ui.notify.question, () => cards.loop(this, tool, input));
+	private async loop(tool: string, input: Record<string, unknown>): Promise<LoopAnswer> {
+		// Panggilan yang ditahan belum berjalan, jadi detiknya tidak boleh ikut maju.
+		const held = this.transcript.children.findLast((b): b is ToolBlock => b instanceof ToolBlock && b.active !== undefined);
+		const id = held?.active?.id;
+		if (id) held!.update(id, { state: "asking" });
+		const a = await this.question(this.t.ui.notify.question, () => cards.loop(this, tool, input));
+		if (id) held!.update(id, { state: "running", started: Date.now() });
+		return a;
 	}
 	private plan(_plan: string, signal: AbortSignal | undefined): Promise<PlanAnswer> {
 		this.planShown = true;
@@ -843,6 +851,7 @@ export class App {
 			this.editor.setText(raw);
 			return void this.command("login", "");
 		}
+		this.flash = null;
 		this.drafts.set("last", raw);
 		const joining = this.busy;
 		if (!joining) {
@@ -852,6 +861,7 @@ export class App {
 			this.setBusy(true);
 		}
 		if (!(await this.ready)) return;
+		if (!this.s.models.snapshot().models.length) await this.s.models.refresh().then(() => this.engine.registerModels(), () => {});
 		if (!this.s.models.snapshot().models.length) {
 			this.unsend(raw);
 			return this.note(this.t.error.network, "bad");
@@ -952,7 +962,6 @@ export class App {
 		await this.s.models.refresh().catch(() => {});
 		if (this.isReady) {
 			this.engine.registerModels();
-			if (!this.engine.session.model) await this.engine.setModel(AUTO_MODEL).catch(() => {});
 		}
 	}
 
@@ -998,7 +1007,8 @@ export class App {
 			const label = this.phase === "waiting" && waited > 10_000 ? t.waitingModel(this.engine?.isOpen ? this.engine.currentModel() : "") : t.phase[this.phase];
 			text = `${label}${s.dim(` ${s.sym.dot} ${duration(now - this.busySince!, this.lang)}`)}`;
 		}
-		return sides(`${spin} ${text}`, s.dim(t.escStop), width, s.sym.more);
+		const left = `${spin} ${text}`;
+		return visibleWidth(left) + visibleWidth(t.escStop) + 2 <= width ? sides(left, s.dim(t.escStop), width, s.sym.more) : truncateToWidth(left, width, s.sym.more);
 	}
 
 	private status(width: number): string[] {

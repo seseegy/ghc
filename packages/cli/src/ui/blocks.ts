@@ -382,7 +382,7 @@ export class ShellBlock extends Block {
 		const p = pad(width);
 		const lang = this.v.lang();
 		const mark = !this.done ? s.accent2(s.sym.run) : this.done.code === 0 ? s.ok(s.sym.ok) : s.bad(s.sym.fail);
-		const right = !this.done ? s.dim(duration(Date.now() - this.started, lang)) : [this.done.code ? s.bad(t.tool.code(this.done.code)) : "", this.silent ? s.dim(t.chat.notShared) : ""].filter(Boolean).join(" ");
+		const right = !this.done ? s.dim(duration(Date.now() - this.started, lang)) : [this.done.code ? s.bad(t.tool.code(this.done.code)) : "", this.silent ? s.dim(t.chat.notShared) : ""].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
 		const indent = p + " ".repeat(visibleWidth(mark) + 1);
 		return [`${p}${mark} ${sides(`${s.accent("$")} ${visible(this.command)}`, right, width - indent.length, s.sym.more)}`, ...(this.output.trim() ? clip(this.output, this.v.open() ? 400 : 20, width - indent.length, s, t, "end").map((l) => indent + l) : [])];
 	}
@@ -405,11 +405,12 @@ export class TurnBlock extends Block {
 		const lang = this.v.lang();
 		const u = this.sum;
 		const p = pad(width);
-		const state = u.error ? s.bad(`${s.sym.fail} ${t.failed}`) : u.aborted ? s.dim(`${s.sym.stop} ${t.stopped}`) : `${s.ok(s.sym.ok)} ${t.done}`;
+		const limited = u.error?.code?.startsWith("limit_") === true;
+		const state = u.error && !limited ? s.bad(`${s.sym.fail} ${t.failed}`) : u.aborted || limited ? s.dim(`${s.sym.stop} ${t.stopped}`) : `${s.ok(s.sym.ok)} ${t.done}`;
 		const cost = u.unpriced && !u.settled ? t.costUnknown : t.cost(`${u.settled ? "" : "~"}${credits(u.credits, lang)}`);
 		const model = u.models.length ? `${u.auto ? `${s.accent(s.sym.auto)} ` : ""}${s.dim(u.models.join(` ${s.sym.arrow} `))}` : "";
 		const dot = s.dim(` ${s.sym.dot} `);
-		const left = `${state}${dot}${s.dim(duration(u.ms, lang))}`;
+		const left = `${state}${dot}${s.dim((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}`;
 		const facts = [model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", u.requests || u.credits ? s.dim(cost) : ""].filter(Boolean);
 		const one = `${left}${facts.length ? `   ${facts.join(dot)}` : ""}`;
 		const lines = visibleWidth(one) + p.length <= width ? [one] : [left, ...wrapFacts(facts, dot, width - p.length)];

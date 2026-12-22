@@ -10,7 +10,7 @@ import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } fr
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
 	analyze, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, compactAt, CompactionGuard,
-	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection,
+	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type Thinking, tokensOf, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
 import type { Services } from "../services.ts";
@@ -252,6 +252,11 @@ export class Engine {
 			maxTokens: 32_768,
 			route: (r) => this.routeRequest(r),
 		});
+		// Chat yang dibuka sebelum daftar model terbaca belum punya model.
+		if (this._session && this._session.model?.provider !== PROVIDER) {
+			const m = this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
+			if (m) void this._session.setModel(m, { persist: false }).catch((e) => this.s.log("model", e));
+		}
 	}
 
 	catalog(): CatalogEntry[] {
@@ -700,13 +705,19 @@ export class Engine {
 
 	// --- model, Router Pintar, dan cadangan ---------------------------------------------------------------------------
 
+	/** Pilihan pengguna: "auto" atau satu model. */
+	private get chosen(): string {
+		const m = this.session.model;
+		return m?.provider === PROVIDER ? m.id : this.settings.model;
+	}
+
 	get isAuto(): boolean {
-		return this.session.model?.id === AUTO_MODEL;
+		return this.chosen === AUTO_MODEL;
 	}
 
 	/** Model yang benar-benar menjawab terakhir kali, atau yang dipilih. */
 	currentModel(): string {
-		return this.isAuto ? (this.route?.model ?? AUTO_MODEL) : (this.session.model?.id ?? AUTO_MODEL);
+		return this.isAuto ? (this.route?.model ?? AUTO_MODEL) : this.chosen;
 	}
 
 	private limitsModel(): Model<Api> | undefined {
@@ -789,6 +800,15 @@ export class Engine {
 		void this.s.models.refreshHealth(0).catch(() => {});
 		this.s.log("fallback", `${failed.id} → ${found.choice.model.id}: ${error.kind}`);
 		return this.runtime.getPhysicalModel(PROVIDER, found.choice.model.id) ?? null;
+	}
+
+	/** Biaya terbesar yang mungkin untuk satu permintaan, menurut batas konteks model yang bisa dipakai sekarang. */
+	worstRequest(): { model: string; credits: number } | null {
+		const book = this.s.account.snapshot().book;
+		const blocked = new Set(this.settings.blockedModels);
+		const models = this.catalog().filter((m) => (this.isAuto ? m.endpoint !== "messages" && m.endpoint !== "images" && !m.down && !blocked.has(m.id) : m.id === this.chosen));
+		const all = models.map((m) => ({ model: m.id, credits: requestCeiling(book, m) })).filter((x) => Number.isFinite(x.credits));
+		return all.sort((a, b) => b.credits - a.credits)[0] ?? null;
 	}
 
 	/** Model yang lebih murah per giliran daripada yang sekarang, untuk kartu batas dan saldo. */

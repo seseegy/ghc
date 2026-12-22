@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
-	AUTO_MODEL, type BudgetCheck, type CatalogEntry, DEFAULTS, type Mode, plainText, type PolicyRule, requestCeiling, type Scope, setTrust, type Settings, type Thinking, thinkingLevels, type TrustContent, VALID,
+	AUTO_MODEL, type BudgetCheck, type CatalogEntry, DEFAULTS, type Mode, plainText, type PolicyRule, type Scope, setTrust, type Settings, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
 import type { BudgetAnswer, LoopAnswer, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
@@ -145,10 +145,8 @@ export async function empty(app: App): Promise<void> {
 
 /** Batas yang ditulis di layar harus jujur: satu permintaan yang sudah terkirim tidak bisa ditarik lagi. */
 function ceilingNote(app: App): string {
-	const id = app.engine.currentModel();
-	const m = app.engine.catalog().find((x) => x.id === id);
-	const most = m ? requestCeiling(app.s.account.snapshot().book, m) : Number.NaN;
-	return Number.isFinite(most) && most > 0 ? app.t.limits.ceiling(id, plain(most, app.lang)) : app.t.limits.ceilingUnknown;
+	const worst = app.engine.worstRequest();
+	return worst ? app.t.limits.ceiling(worst.model, plain(worst.credits, app.lang)) : app.t.limits.ceilingUnknown;
 }
 
 export async function setLimit(app: App, scope: Scope, value: number): Promise<void> {
