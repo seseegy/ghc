@@ -88,6 +88,13 @@ export class PromptEditor extends Editor {
 		this.env = env;
 	}
 
+	/** Tombol milik app, diperiksa lebih dulu. Mengembalikan true bila sudah dipakai. */
+	intercept: ((data: string) => boolean) | undefined;
+
+	override handleInput(data: string): void {
+		if (!this.intercept?.(data)) super.handleInput(data);
+	}
+
 	get empty(): boolean {
 		return this.getText() === "";
 	}

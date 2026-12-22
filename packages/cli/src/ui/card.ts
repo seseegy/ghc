@@ -227,7 +227,7 @@ export class Ask implements Component, Focusable {
 	focused = false;
 	private value = "";
 	private paste: string | null = null;
-	private readonly o: { title: string; body?: (width: number, s: Style) => string[]; placeholder?: string; secret?: boolean; hint?: string; check?: (v: string) => string | null };
+	private readonly o: { title: string; body?: (width: number, s: Style) => string[]; placeholder?: string; secret?: boolean; hint?: string; check?: (v: string) => string | null; submit?: (v: string) => Promise<string | null>; working?: string };
 	private readonly env: { style: () => Style; t: () => Text };
 	private readonly close: (value: string | null) => void;
 	private problem = "";
@@ -265,7 +265,12 @@ export class Ask implements Component, Focusable {
 		else if (matchesKey(data, "enter")) {
 			const problem = this.o.check?.(this.value.trim()) ?? null;
 			if (problem) this.problem = problem;
-			else this.close(this.value.trim());
+			else if (this.o.submit) {
+				const value = this.value.trim();
+				this.busy = this.o.working ?? "";
+				this.problem = "";
+				void this.o.submit(value).then((bad) => (bad === null ? this.close(value) : this.fail(bad)));
+			} else this.close(this.value.trim());
 		} else if (matchesKey(data, "backspace")) this.value = [...this.value].slice(0, -1).join("");
 		else if (matchesKey(data, "ctrl+u")) this.value = "";
 		// Tanpa tempelan berkurung, beberapa terminal mengirim seluruh teks sekaligus.

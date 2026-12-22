@@ -9,7 +9,7 @@ import { join, relative } from "node:path";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
-	analyze, AUTO_MODEL, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, compactAt, CompactionGuard,
+	analyze, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, compactAt, CompactionGuard,
 	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type Thinking, tokensOf, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
@@ -18,7 +18,7 @@ import { matchRow } from "./cost.ts";
 import { Gateway, type GatewayEvent, Halt, type Spent, type StreamSimple } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
 import { COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
-import { agentTools, type Step } from "./tools.ts";
+import { agentTools, runShell, type Step } from "./tools.ts";
 
 type Pi = typeof import("@earendil-works/pi-coding-agent");
 
@@ -209,7 +209,7 @@ export class Engine {
 	}
 
 	get sessionDir(): string {
-		return join(this.s.paths.agent, "sessions", `--${this.project.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`);
+		return sessionDir(this.s.paths.agent, this.project);
 	}
 
 	async load(pi: Pi): Promise<void> {
@@ -995,6 +995,51 @@ export class Engine {
 		return "The user closed the plan without running it. Do not change anything now. Reply with one short sentence and wait.";
 	}
 
+	/** `!perintah`: dijalankan atas nama pengguna, jadi tanpa pemeriksa izin. Hasilnya masuk konteks kecuali [silent]. */
+	async shell(command: string, silent: boolean, onData: (tail: string) => void, signal: AbortSignal): Promise<{ output: string; code: number | null; ended: "exit" | "timeout" | "aborted"; ms: number }> {
+		const r = await runShell(this.pi.createLocalBashOperations(), { command, cwd: this.project, env: this.shellEnv(), timeout: COMMAND_TIMEOUT_S, signal, onData });
+		let file: string | undefined;
+		const cut = headTail(r.output.trimEnd(), (lines, bytes) => `[... ${lines} lines (${Math.round(bytes / 1024)} KB) left out here. Full output: ${(file ??= saveOutput(outputDir(), r.output))} ...]`);
+		this.session.recordBashResult(command, { output: cut.text, exitCode: r.code ?? undefined, cancelled: r.ended !== "exit", truncated: file !== undefined, ...(file && { fullOutputPath: file }) } as any, { excludeFromContext: silent });
+		return r;
+	}
+
+	/** Chat proyek ini, terbaru lebih dulu. */
+	async chats(): Promise<{ path: string; title: string; at: number; messages: number; words: string; current: boolean }[]> {
+		const now = this.session.sessionManager.getSessionFile();
+		const all = await this.pi.SessionManager.list(this.project, this.sessionDir);
+		return all
+			.filter((c) => c.messageCount > 0)
+			.sort((a, b) => b.modified.getTime() - a.modified.getTime())
+			.map((c) => ({ path: c.path, title: plainText(c.name ?? userText({ content: c.firstMessage })).replace(/\s+/g, " ").trim(), at: c.modified.getTime(), messages: c.messageCount, words: c.allMessagesText.slice(0, 20_000), current: c.path === now }));
+	}
+
+	/** Chat baru yang berisi semua sebelum pesan [entry]. Chat lama tidak berubah. */
+	async fork(entry: string): Promise<string | null> {
+		const sm = this.session.sessionManager;
+		const text = this.prompts().find((p) => p.entry === entry)?.text ?? null;
+		const file = sm.getSessionFile();
+		const parent = sm.getEntry(entry)?.parentId;
+		if (!parent || !file) await this.open({ kind: file ? "new" : "memory" });
+		else {
+			const copy = this.pi.SessionManager.open(file, this.sessionDir, this.project);
+			const branch = copy.createBranchedSession(parent);
+			await this.open(branch ? { kind: "file", path: branch } : { kind: "new" });
+		}
+		return text;
+	}
+
+	/** Menarik kembali pesan yang belum sempat dibaca agent. */
+	takeQueue(): string[] {
+		const q = this.session.clearQueue();
+		return [...q.steering, ...q.followUp].map((x) => userText({ content: x }));
+	}
+
+	/** Masih ada biaya yang berupa perkiraan. */
+	get unsettled(): boolean {
+		return this.pending.length > 0;
+	}
+
 	leavePlan(): void {
 		if (this._mode === "plan") this.setMode(this.before === "plan" ? "ask_risky" : this.before);
 	}
@@ -1009,6 +1054,9 @@ export class Engine {
 }
 
 // --- pembantu ---------------------------------------------------------------------------------------------------------
+
+/** Letak chat sebuah proyek, sama seperti penamaan pi. */
+export const sessionDir = (agentDir: string, project: string): string => join(agentDir, "sessions", `--${project.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`);
 
 /** Folder hasil penuh, milik pengguna ini saja. Di luar folder data ghc, karena yang di sana dianggap rahasia. */
 export function outputDir(): string {

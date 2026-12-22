@@ -1,0 +1,1012 @@
+/**
+ * Layar chat. Semuanya ditulis di layar biasa terminal, jadi bisa digulir dan disalin seperti keluaran lain, dan mouse
+ * tidak pernah diambil alih.
+ *
+ * Susunannya: riwayat → langkah → baris kerja → antrean → kolom tulis atau satu kartu → status.
+ */
+
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { type Component, Container, isKeyRelease, matchesKey, ProcessTerminal, setKeybindings, KeybindingsManager, type Terminal, truncateToWidth, TUI_KEYBINDINGS, TuiMainScreen, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import {
+	AUTO_MODEL, balanceLevel, type BudgetCheck, git, type Mode, plainText, readProjectSettings, RouterFailure, saveSettings, type Settings, type Thinking, trustContent, trustState, wibDay, withProject,
+} from "@griphub-code/core";
+import { attach } from "../attach.ts";
+import { type BudgetAnswer, Engine, type EngineEvent, type LoopAnswer, type OpenChat, outputDir, type PermissionAnswer, type PermissionRequest, type PlanAnswer, sessionDir, type TurnSummary, userText } from "../agent/engine.ts";
+import { loadPi, type Pi } from "../agent/pi.ts";
+import type { Step } from "../agent/tools.ts";
+import { ago, credits, duration, plain } from "../format.ts";
+import { sessionRows } from "../info.ts";
+import { errorText, limitText, noModelText } from "../messages.ts";
+import { reasons, ruleText, visible } from "../policy-check.ts";
+import type { Services } from "../services.ts";
+import { type Lang, TEXT, type Text } from "../text.ts";
+import { latestVersion } from "../update.ts";
+import { type Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, TextBlock, ThinkingBlock, ToolBlock, TurnBlock, UserBlock, type View } from "./blocks.ts";
+import { Ask, Card, type CardSpec } from "./card.ts";
+import { COMMANDS, findCommand, LATER } from "./commands.ts";
+import * as cards from "./cards.ts";
+import { Completion, PromptEditor } from "./editor.ts";
+import { History, recentChats } from "./history.ts";
+import { onboard } from "./onboarding.ts";
+import { statusLines } from "./status.ts";
+import { appearanceFromEnv, colorDepth, isLight, makeStyle, type Style, unicodeTerminal } from "./style.ts";
+
+export interface AppOptions {
+	services: Services;
+	version: string;
+	/** Dikirim begitu siap. */
+	prompt?: string | undefined;
+	open: "new" | "last" | "pick";
+	model?: string | undefined;
+	thinking?: Thinking | undefined;
+	trust?: boolean;
+	terminal?: Terminal;
+}
+
+type AskSpec = ConstructorParameters<typeof Ask>[0];
+const MODES: Mode[] = ["plan", "ask_all", "ask_risky"];
+/** Setelah diam selama ini, terminal yang tidak melaporkan fokus dianggap ditinggal. */
+const AWAY_MS = 15_000;
+
+/** Bagian bawah layar: selalu digambar ulang, dan tingginya tetap selama agent bekerja. */
+class Bottom implements Component {
+	private readonly draw: (width: number) => string[];
+	constructor(draw: (width: number) => string[]) {
+		this.draw = draw;
+	}
+	invalidate(): void {}
+	render(width: number): string[] {
+		return this.draw(width);
+	}
+}
+
+export class App {
+	readonly s: Services;
+	readonly project: string;
+	readonly tui: TuiMainScreen;
+	readonly version: string;
+	settings: Settings;
+	lang: Lang;
+	style: Style;
+	engine!: Engine;
+	pi!: Pi;
+	readonly history: History;
+	readonly editor: PromptEditor;
+	private readonly o: AppOptions;
+	private readonly view: View;
+	private readonly transcript = new Container();
+	private readonly terminal: Terminal;
+	private appearance: "dark" | "light";
+	private open = false;
+	private active: (Component & { focused: boolean }) | null = null;
+	private queue: Promise<unknown> = Promise.resolve();
+	private readonly ready: Promise<boolean>;
+	private setReady!: (ok: boolean) => void;
+	private isReady = false;
+	private finish!: (code: number) => void;
+	private closing = false;
+
+	// Keadaan layar.
+	private flash: { text: string; until: number } | null = null;
+	private steps: Step[] = [];
+	private queued: { text: string; how: "steer" | "queue" }[] = [];
+	private busySince: number | null = null;
+	private phase: "waiting" | "thinking" | "writing" | "tools" | "compacting" = "waiting";
+	private waitingSince = 0;
+	private asking = false;
+	private retry: Extract<Extract<EngineEvent, { type: "gateway" }>["event"], { type: "retry" }> | null = null;
+	private spent = { credits: 0, estimated: false };
+	private branch: string | null = null;
+	private focused: boolean | null = null;
+	private lastKey = Date.now();
+	private quitAt = 0;
+	private escAt = 0;
+	private timer: NodeJS.Timeout | null = null;
+	private shellAbort: AbortController | null = null;
+
+	// Blok yang sedang diisi.
+	private echo: UserBlock | null = null;
+	private parts = new Map<number, TextBlock | ThinkingBlock>();
+	private readonly tools = new Map<string, ToolBlock>();
+	private readonly turns = new Map<number, TurnBlock>();
+	private planShown = false;
+	private readonly drafts = new Map<string, string>();
+
+	constructor(o: AppOptions) {
+		this.o = o;
+		this.s = o.services;
+		this.version = o.version;
+		this.settings = { ...o.services.settings };
+		this.lang = o.services.lang;
+		this.project = realpathSync(process.cwd());
+		this.appearance = appearanceFromEnv() ?? "dark";
+		this.style = this.makeStyle();
+		this.terminal = o.terminal ?? new ProcessTerminal();
+		// Di Termux dan sebagian terminal, `Ctrl+J` dan `Shift+Enter` sama-sama baris baru; sisanya bawaan pi-tui.
+		setKeybindings(new KeybindingsManager(TUI_KEYBINDINGS, {}));
+		this.tui = new TuiMainScreen(this.terminal, true, this.s.paths.logs);
+		this.history = new History(this.s.paths.cache, this.project);
+		this.view = { style: () => this.style, t: () => this.t, lang: () => this.lang, open: () => this.open, project: this.project };
+		this.editor = new PromptEditor(this.tui, { style: () => this.style, t: () => this.t, placeholder: () => (this.busy ? this.t.ui.placeholderBusy : this.t.ui.placeholder), tone: () => (this.mode === "bypass" ? "bad" : this.shellAbort || this.editor?.getText().startsWith("!") ? "warn" : "accent") });
+		this.editor.setAutocompleteProvider(new Completion(this.project, () => this.slashItems()));
+		for (const h of this.history.items) this.editor.addToHistory(h);
+		this.editor.onSubmit = (text) => void this.submit(text, "steer").catch((e) => this.bug(e));
+		this.editor.intercept = (data) => this.key(data);
+		this.ready = new Promise((r) => (this.setReady = r));
+		this.tui.addChild(this.transcript);
+		this.tui.addChild(new Bottom((w) => this.bottom(w)));
+	}
+
+	get t(): Text {
+		return TEXT[this.lang];
+	}
+	get busy(): boolean {
+		return this.busySince !== null;
+	}
+	get mode(): Mode {
+		return this.engine?.mode ?? this.settings.mode;
+	}
+
+	private makeStyle(): Style {
+		const { theme, symbols, animation } = this.settings;
+		return makeStyle({
+			depth: colorDepth(),
+			appearance: theme === "light" || theme === "dark" ? theme : this.appearance,
+			basic: theme === "terminal",
+			unicode: symbols === "auto" ? unicodeTerminal() : symbols === "unicode",
+			animate: animation,
+		});
+	}
+
+	/** Setelah tema, simbol, atau bahasa berubah. */
+	restyle(): void {
+		this.style = this.makeStyle();
+		this.tui.invalidate();
+		this.tui.requestRender(true);
+	}
+
+	render(): void {
+		this.tui.requestRender();
+	}
+
+	// --- hidup dan mati ------------------------------------------------------------------------------------------------
+
+	async run(): Promise<number> {
+		const done = new Promise<number>((r) => (this.finish = r));
+		const onSignal = (n: NodeJS.Signals) => void this.quit(n === "SIGTERM" ? 143 : n === "SIGHUP" ? 129 : 130);
+		const onCrash = (e: unknown) => {
+			this.s.log("crash", e);
+			this.restore();
+			process.stderr.write(`\n${this.t.bug(this.s.paths.log)}\n`);
+			process.exit(1);
+		};
+		for (const n of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(n, onSignal);
+		process.on("uncaughtException", onCrash);
+		process.on("unhandledRejection", onCrash);
+		this.tui.addInputListener((data) => this.listen(data));
+		this.tui.start();
+		this.tui.setFocus(this.editor);
+		this.terminal.write("\x1b[?1004h");
+		void this.detectColors();
+		void this.readBranch();
+		void this.start().catch(onCrash);
+		const code = await done;
+		for (const n of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.off(n, onSignal);
+		process.off("uncaughtException", onCrash);
+		process.off("unhandledRejection", onCrash);
+		return code;
+	}
+
+	private async start(): Promise<void> {
+		const first = !this.s.keyInfo() || this.s.keyInfo() === "locked";
+		const loading = loadPi(this.s.paths.agent);
+		loading.catch(() => {});
+		if (first) await onboard(this);
+		else this.header();
+		if (this.closing) return;
+		const content = trustContent(this.project);
+		let trusted = this.o.trust === true;
+		if (content && !trusted) {
+			const state = trustState(this.s.paths.trust, this.project, content);
+			trusted = state === "trusted" || (state !== "declined" && (await cards.trust(this, content, state === "changed")));
+		}
+		if (first) this.header();
+		const project = trusted || !content ? readProjectSettings(this.project) : null;
+		if (trusted && project) this.settings = withProject(this.settings, project.settings);
+		if (this.o.model) this.settings.model = this.o.model;
+		if (this.o.thinking) this.settings.thinking = this.o.thinking;
+		for (const p of this.s.problems) this.note(this.t.doctor.problem[p.kind](p.file), "warn");
+		void this.background();
+		if (!this.s.models.snapshot().models.length && this.s.key()) {
+			// Pemakaian pertama: tanpa daftar model tidak ada yang bisa dikerjakan.
+			this.say(this.t.ui.loadingModels, 60_000);
+			await this.s.models.refresh().catch((e) => this.note(this.failure(e), "bad"));
+			this.flash = null;
+		}
+		this.pi = await loading;
+		if (this.closing) return;
+		this.engine = new Engine({
+			project: this.project,
+			services: this.s,
+			settings: this.settings,
+			mode: this.settings.mode,
+			skillDirs: trusted ? (content?.skillDirs ?? []) : [],
+			...(process.env.GRIPHUB_TEST_PACE && { pace: Number(process.env.GRIPHUB_TEST_PACE), settleDelays: [0, 50, 200] }),
+			host: {
+				permission: (r, signal) => this.permission(r, signal),
+				budget: (c, cheaper) => this.budget(c, cheaper),
+				loop: (tool, input) => this.loop(tool, input),
+				plan: (plan, signal) => this.plan(plan, signal),
+				event: (e) => this.onEvent(e),
+				errorText: (e, m) => errorText(e, m, this.lang),
+				limitText: (c) => limitText(c, this.lang),
+				// Dibaca model, jadi selalu dalam bahasa Inggris.
+				denyText: (v) => TEXT.en.blocked(reasons(v.concerns, "en"), ""),
+				noModelText: (r) => noModelText(r, this.lang),
+			},
+		});
+		await this.engine.load(this.pi);
+		await this.engine.open(this.o.open === "last" ? { kind: "last" } : { kind: "new" });
+		if (this.settings.model !== AUTO_MODEL && this.engine.isAuto) this.note(this.t.unknownModel(this.settings.model), "warn");
+		this.isReady = true;
+		this.setReady(true);
+		this.engine.housekeeping();
+		void this.engine.risk.then((r) => r && this.note(this.t.ui.risk[r], "warn"));
+		if (this.o.open === "pick") await cards.resume(this);
+		if (this.o.prompt) await this.submit(this.o.prompt, "steer");
+		this.render();
+	}
+
+	/** Penyegaran yang tidak ditunggu: layar sudah tampil dari simpanan. */
+	private async background(): Promise<void> {
+		const quiet = (p: Promise<unknown>) => p.catch(() => {}).then(() => this.render());
+		if (this.s.key()) {
+			void this.s.account
+				.refresh(20_000)
+				.catch((e) => e instanceof RouterFailure && e.info.kind === "invalid_key" && this.note(this.failure(e), "bad"))
+				.then(() => this.render());
+			void quiet(this.s.models.refresh().then((m) => m.length && this.engine?.registerModels()));
+			void quiet(this.s.models.refreshHealth());
+		}
+		void quiet(this.s.notices.refresh().then(() => {}));
+		void quiet(this.s.notices.checkLatest(() => latestVersion()));
+	}
+
+	private restore(): void {
+		if (this.timer) clearInterval(this.timer);
+		this.terminal.write("\x1b[?1004l");
+		this.tui.stop();
+	}
+
+	async quit(code = 0): Promise<void> {
+		if (this.closing) return;
+		this.closing = true;
+		this.setReady(false);
+		const chat = this.isReady && this.engine.isOpen && this.engine.prompts().length > 0;
+		// Kartu dan kolom tulis hilang dari layar terakhir; yang tertinggal hanya isi chat.
+		this.active = null;
+		this.tui.renderNow();
+		this.restore();
+		if (chat) process.stdout.write(`${this.t.ui.resumeHint}\n`);
+		await Promise.race([this.engine?.dispose().catch(() => {}), new Promise((r) => setTimeout(r, 3_000).unref())]);
+		this.finish(code);
+	}
+
+	private async detectColors(): Promise<void> {
+		const use = (c: { background?: { r: number; g: number; b: number } }) => {
+			const look = c.background && (isLight(c.background) ? "light" : "dark");
+			if (!look || look === this.appearance) return;
+			this.appearance = look;
+			this.restyle();
+		};
+		if (colorDepth() === 0) return;
+		use(await this.tui.queryTerminalColors({ timeoutMs: 1_000, onLateReply: use as any }) as any);
+	}
+
+	private async readBranch(): Promise<void> {
+		const r = await git(["symbolic-ref", "--short", "-q", "HEAD"], { cwd: this.project, timeoutMs: 3_000 }).catch(() => null);
+		const name = r?.code === 0 ? plainText(r.stdout.toString("utf8")).trim() : "";
+		if ((name || null) !== this.branch) {
+			this.branch = name || null;
+			this.render();
+		}
+	}
+
+	bug(e: unknown): void {
+		this.s.log("app", e);
+		this.note(this.t.bug(this.s.paths.log), "bad");
+	}
+
+	failure(e: unknown): string {
+		return e instanceof RouterFailure ? errorText(e.info, "", this.lang) : this.t.routerFailed((e as Error).message);
+	}
+
+	// --- isi chat ------------------------------------------------------------------------------------------------------
+
+	private add<T extends Block>(b: T): T {
+		this.transcript.addChild(b);
+		this.render();
+		return b;
+	}
+
+	note(text: string, tone: NoteTone = "info"): void {
+		this.add(new NoteBlock(this.view, text, tone));
+	}
+
+	lines(make: (width: number, s: Style) => string[]): void {
+		this.add(new LinesBlock(this.view, make));
+	}
+
+	/** Pesan singkat di atas kolom tulis yang hilang sendiri. */
+	say(text: string, ms = 4_000): void {
+		this.flash = { text, until: Date.now() + ms };
+		setTimeout(() => this.render(), ms + 20).unref();
+		this.render();
+	}
+
+	private shortFolder(): string {
+		const home = homedir();
+		return this.project === home ? "~" : this.project.startsWith(`${home}/`) ? `~${this.project.slice(home.length)}` : this.project;
+	}
+
+	private header(): void {
+		this.transcript.clear();
+		const chats = recentChats(sessionDir(this.s.paths.agent, this.project), 3);
+		this.lines((width, s) => {
+			const t = this.t;
+			const a = this.s.account.snapshot().account;
+			const out = [
+				sides(`${s.bold(s.accent("GripHub Code"))} ${s.dim(this.version)}`, a ? s.dim(t.ui.balanceShort(credits(a.balance, this.lang))) : "", width, s.sym.more),
+				truncateToWidth(`${this.shortFolder()}${this.branch ? s.dim(`  (${this.branch})`) : ""}`, width, s.sym.more),
+			];
+			const [first, ...rest] = this.s.notices.open();
+			if (first) out.push("", ...wrapTextWithAnsi(`${s.warn("!")} ${this.lang === "id" ? first.textId : first.textEn}${rest.length ? ` ${t.ui.moreNotices(rest.length)}` : ""}`, width).slice(0, 3), s.dim(t.ui.dismissHint));
+			const latest = this.s.notices.latest();
+			if (latest && latest !== this.version) out.push(...wrapTextWithAnsi(s.dim(t.ui.newVersion), width));
+			if (this.o.open === "new" && !this.o.prompt) {
+				out.push("");
+				if (chats.length) out.push(s.dim(t.ui.recent), ...chats.map((c) => `  ${sides(visible(c.title), s.dim(ago(c.at, this.lang)), width - 2, s.sym.more)}`), s.dim(t.ui.resumeWith));
+				else out.push(s.dim(t.ui.examples), ...t.ui.exampleList.map((e) => truncateToWidth(`  ${e}`, width, s.sym.more)));
+			}
+			return out;
+		});
+	}
+
+	/** Menyusun ulang layar dari riwayat chat, setelah dibuka, dicabang, atau diurungkan. */
+	private rebuild(): void {
+		const first = this.transcript.children[0];
+		this.transcript.clear();
+		if (first) this.transcript.addChild(first);
+		this.parts.clear();
+		this.tools.clear();
+		this.turns.clear();
+		this.echo = null;
+		const entries = this.engine.session.sessionManager.getBranch() as any[];
+		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction");
+		const from = Math.max(0, messages.length - 300);
+		if (from) this.note(this.t.ui.earlier(from));
+		for (const e of messages.slice(from)) {
+			if (e.type === "compaction") {
+				this.note(this.t.ui.compacted);
+				continue;
+			}
+			const m = e.message;
+			if (m.role === "user") this.add(new UserBlock(this.view, userText(m), imagesNote(this.t, m)));
+			else if (m.role === "assistant") {
+				for (const c of m.content) {
+					if (c.type === "text" && c.text.trim()) this.add(new TextBlock(this.view)).set(c.text);
+					else if (c.type === "thinking" && c.thinking?.trim()) this.add(new ThinkingBlock(this.view)).set(c.thinking);
+					else if (c.type === "toolCall") this.toolStart(c.id, c.name, c.arguments);
+				}
+				if (m.stopReason === "error" && m.errorMessage) this.note(plainText(m.errorMessage), "bad");
+			} else if (m.role === "toolResult") this.toolEnd(m.toolCallId, m, m.isError, true);
+			else if (m.role === "bashExecution") this.add(new ShellBlock(this.view, m.command, m.excludeFromContext === true)).set(m.output, { code: m.cancelled ? null : (m.exitCode ?? 0), ms: 0, ended: "exit" });
+		}
+		for (const b of this.tools.values()) b.stop();
+		this.refreshSpent();
+		this.tui.requestRender(true);
+	}
+
+	private toolStart(id: string, name: string, args: any): void {
+		if (name === "todo") return;
+		if (name === "present_plan") {
+			if (args?.plan) this.add(new TextBlock(this.view)).set(String(args.plan));
+			return;
+		}
+		const last = this.transcript.children.at(-1);
+		const block = last instanceof ToolBlock && (last.accepts(name) || last.has(id)) ? last : new ToolBlock(this.view);
+		if (block !== last) {
+			block.gap = !(last instanceof ToolBlock);
+			this.add(block);
+		}
+		if (!block.has(id)) block.start(id, name, args);
+		this.tools.set(id, block);
+	}
+
+	private toolEnd(id: string, result: any, isError: boolean, old = false): void {
+		const b = this.tools.get(id);
+		if (!b) return;
+		const output = plainText((result?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n"));
+		b.update(id, { output, details: result?.details, ...(old && { started: 0, ended: 0 }) });
+		b.update(id, { state: isError ? "failed" : "done" });
+	}
+
+	private refreshSpent(): void {
+		if (!this.isReady && !this.engine?.isOpen) return;
+		const r = sessionRows(this.engine.session.sessionManager.getBranch() as any[], () => undefined, 1);
+		this.spent = { credits: this.engine.budget.used("session"), estimated: r.estimated || this.engine.unsettled };
+	}
+
+	// --- peristiwa agent -----------------------------------------------------------------------------------------------
+
+	private onEvent(e: EngineEvent): void {
+		switch (e.type) {
+			case "session":
+				this.onSession(e.event);
+				break;
+			case "gateway":
+				if (e.event.type === "retry") this.retry = e.event;
+				else {
+					this.retry = null;
+					if (e.event.type === "switch") this.note(this.t.switched(e.event.from, e.event.to, this.t.why[e.event.error.kind]), "warn");
+					this.waitingSince = Date.now();
+				}
+				break;
+			case "decision": {
+				const b = this.tools.get(e.id);
+				const why = e.verdict.forbidden ? this.t.forbidden : reasons(e.verdict.concerns, this.lang);
+				b?.update(e.id, e.answer === "asked" ? { state: "asking" } : e.answer === "allowed" ? { state: "running", started: Date.now() } : { state: "denied", why });
+				break;
+			}
+			case "steps":
+				this.steps = e.steps;
+				break;
+			case "mode":
+			case "route":
+				break;
+			case "cost":
+				this.refreshSpent();
+				break;
+			case "turn":
+				this.onTurn(e.at, e.summary);
+				break;
+			case "settled":
+				this.turns.get(e.at)?.set(e.summary);
+				this.refreshSpent();
+				if (e.summary.requests) void this.s.account.refresh(0).catch(() => {}).then(() => this.render());
+				break;
+			case "notice":
+				if (e.code === "overcounted") this.note(this.t.ui.overcounted(e.model, plain(e.billed, this.lang), plain(e.sent, this.lang)), "warn");
+				else if (e.code === "no_checkpoint") this.note(this.t.ui.noCheckpoint, "warn");
+				else this.note(this.t.ui.compactionStopped, "warn");
+				break;
+			case "opened":
+				this.rebuild();
+				break;
+		}
+		this.render();
+	}
+
+	private onSession(ev: Extract<EngineEvent, { type: "session" }>["event"]): void {
+		switch (ev.type) {
+			case "turn_start":
+				this.phase = "waiting";
+				this.waitingSince = Date.now();
+				break;
+			case "queue_update":
+				this.queued = [...ev.steering.map((x) => ({ text: userText({ content: x }), how: "steer" as const })), ...ev.followUp.map((x) => ({ text: userText({ content: x }), how: "queue" as const }))];
+				break;
+			case "message_start": {
+				const m: any = ev.message;
+				this.parts.clear();
+				if (m.role === "user") {
+					if (this.echo) this.echo = null;
+					else this.add(new UserBlock(this.view, userText(m), imagesNote(this.t, m)));
+				}
+				break;
+			}
+			case "message_update":
+			case "message_end": {
+				const m: any = ev.message;
+				if (m.role !== "assistant") break;
+				for (const [i, c] of m.content.entries()) {
+					if (c.type !== "text" && c.type !== "thinking") continue;
+					const text = c.type === "text" ? c.text : (c.thinking ?? "");
+					if (!text.trim()) continue;
+					let b = this.parts.get(i);
+					if (!b) {
+						b = this.add(c.type === "text" ? new TextBlock(this.view) : new ThinkingBlock(this.view));
+						this.parts.set(i, b);
+					}
+					b.set(text);
+				}
+				const last = m.content.at(-1);
+				if (ev.type === "message_update" && last) {
+					this.phase = last.type === "thinking" ? "thinking" : last.type === "text" ? "writing" : "tools";
+					this.retry = null;
+				}
+				break;
+			}
+			case "tool_execution_start":
+				this.phase = "tools";
+				this.toolStart(ev.toolCallId, ev.toolName, ev.args);
+				break;
+			case "tool_execution_end":
+				this.toolEnd(ev.toolCallId, ev.result, ev.isError);
+				break;
+			case "compaction_start":
+				this.phase = "compacting";
+				this.setBusy(true);
+				break;
+			case "compaction_end":
+				if (ev.result) this.note(this.t.ui.compacted, "ok");
+				else if (!ev.aborted && ev.reason === "manual") this.note(this.t.ui.compactFailed(plainText(ev.errorMessage ?? "")), "warn");
+				this.phase = "waiting";
+				this.waitingSince = Date.now();
+				if (ev.reason === "manual") this.setBusy(false);
+				break;
+		}
+	}
+
+	private setBusy(on: boolean): void {
+		if (on === this.busy) return;
+		this.busySince = on ? Date.now() : null;
+		if (this.timer) clearInterval(this.timer);
+		this.timer = on ? setInterval(() => this.render(), this.style.animate ? 100 : 1_000) : null;
+		if (!on) this.retry = null;
+	}
+
+	private onTurn(at: number, sum: TurnSummary): void {
+		this.setBusy(false);
+		for (const b of this.tools.values()) b.stop();
+		this.tools.clear();
+		if (sum.unsent) {
+			// Belum ada yang dikerjakan: pesannya kembali ke kolom tulis, bukan tertinggal di chat.
+			const echo = this.lastUser();
+			if (echo) this.transcript.removeChild(echo);
+			this.note(sum.error?.text ?? "", "bad");
+			const draft = this.drafts.get("last");
+			if (draft && this.editor.empty) this.editor.setText(draft);
+		} else {
+			if (sum.error) this.note(sum.error.text, "bad");
+			if (sum.requests || sum.aborted || !sum.error) {
+				const b = this.add(new TurnBlock(this.view, sum));
+				this.turns.set(at, b);
+			}
+		}
+		this.echo = null;
+		this.planShown &&= this.mode === "plan";
+		if (sum.changed) void this.readBranch();
+		if (sum.error?.kind === "credits_exhausted" && !sum.error.code?.startsWith("limit_")) void cards.empty(this);
+		else if (!sum.error && !sum.aborted && this.mode === "plan" && !this.planShown && this.looksLikePlan()) void this.offerPlan();
+		else if (!this.queued.length) this.notify(sum.error ? this.t.ui.notify.failed : this.t.ui.notify.done);
+	}
+
+	private lastUser(): Component | undefined {
+		return this.transcript.children.findLast((c) => c instanceof UserBlock);
+	}
+
+	private looksLikePlan(): boolean {
+		return ((this.engine.session.getLastAssistantText() ?? "").match(/^\s*\d+[.)]\s+\S/gm)?.length ?? 0) >= 2;
+	}
+
+	/** Rencana yang ditulis sebagai jawaban biasa mendapat kartu yang sama. */
+	private async offerPlan(): Promise<void> {
+		const a = await cards.plan(this);
+		if (a.action === "run") {
+			this.engine.leavePlan();
+			await this.submit(this.t.ui.runPlan, "steer");
+		} else if (a.action === "change") await this.submit(a.note, "steer");
+		else this.engine.leavePlan();
+		this.render();
+	}
+
+	// --- pertanyaan ----------------------------------------------------------------------------------------------------
+
+	/** Satu kotak pada satu waktu: yang berikutnya menunggu. */
+	private show<T>(make: (close: (v: T | null) => void) => Component & { focused: boolean }, signal?: AbortSignal): Promise<T | null> {
+		const run = () =>
+			new Promise<T | null>((done) => {
+				if (signal?.aborted || this.closing) return done(null);
+				let over = false;
+				const close = (v: T | null) => {
+					if (over) return;
+					over = true;
+					signal?.removeEventListener("abort", onAbort);
+					this.active = null;
+					this.tui.setFocus(this.editor);
+					this.render();
+					done(v);
+				};
+				const onAbort = () => close(null);
+				signal?.addEventListener("abort", onAbort, { once: true });
+				this.active = make(close);
+				this.tui.setFocus(this.active);
+				this.render();
+			});
+		const next = this.queue.then(run, run);
+		this.queue = next.catch(() => {});
+		return next;
+	}
+
+	private env() {
+		return { style: () => this.style, t: () => this.t, rows: () => this.terminal.rows };
+	}
+
+	card<T>(spec: CardSpec<T>, signal?: AbortSignal): Promise<T | null> {
+		return this.show<T>((close) => new Card(spec, this.env(), close), signal);
+	}
+
+	ask(o: AskSpec, signal?: AbortSignal): Promise<string | null> {
+		const submit = o.submit;
+		const again = async (v: string) => {
+			this.render();
+			const r = await submit!(v);
+			queueMicrotask(() => this.render());
+			return r;
+		};
+		return this.show<string>((close) => new Ask({ ...o, ...(submit && { submit: again }) }, this.env(), close), signal);
+	}
+
+	private async question<T>(text: string, run: () => Promise<T>): Promise<T> {
+		this.asking = true;
+		this.notify(text);
+		try {
+			return await run();
+		} finally {
+			this.asking = false;
+			this.waitingSince = Date.now();
+			this.render();
+		}
+	}
+
+	private permission(r: PermissionRequest, signal: AbortSignal | undefined): Promise<PermissionAnswer> {
+		return this.question(this.t.ui.notify.permission, () => cards.permission(this, r, signal));
+	}
+	private budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null): Promise<BudgetAnswer> {
+		return this.question(this.t.ui.notify.budget, () => cards.budget(this, c, cheaper));
+	}
+	private loop(tool: string, input: Record<string, unknown>): Promise<LoopAnswer> {
+		return this.question(this.t.ui.notify.question, () => cards.loop(this, tool, input));
+	}
+	private plan(_plan: string, signal: AbortSignal | undefined): Promise<PlanAnswer> {
+		this.planShown = true;
+		return this.question(this.t.ui.notify.plan, () => cards.plan(this, signal));
+	}
+
+	private notify(text: string): void {
+		const { notify } = this.settings;
+		if (notify === "off") return;
+		const away = this.focused === false || (this.focused === null && Date.now() - this.lastKey > AWAY_MS);
+		if (notify === "unfocused" && !away) return;
+		this.terminal.write(`\x07\x1b]9;GripHub Code: ${text}\x07`);
+	}
+
+	// --- masukan -------------------------------------------------------------------------------------------------------
+
+	private listen(data: string): { consume?: boolean } | undefined {
+		if (data === "\x1b[I" || data === "\x1b[O") {
+			this.focused = data === "\x1b[I";
+			return { consume: true };
+		}
+		if (!isKeyRelease(data)) this.lastKey = Date.now();
+		return undefined;
+	}
+
+	private key(data: string): boolean {
+		const empty = this.editor.empty;
+		const menu = this.editor.isShowingAutocomplete();
+		if (matchesKey(data, "ctrl+c")) {
+			if (this.busy) void this.stop();
+			else if (!empty) this.editor.setText("");
+			else if (Date.now() - this.quitAt < 2_000) void this.quit();
+			else {
+				this.quitAt = Date.now();
+				this.say(this.t.ui.quitAgain, 2_000);
+			}
+			return true;
+		}
+		if (matchesKey(data, "ctrl+d") && empty) {
+			void this.quit();
+			return true;
+		}
+		if (matchesKey(data, "escape") && !menu) {
+			if (this.busy) void this.stop();
+			else if (empty && Date.now() - this.escAt < 600) {
+				this.escAt = 0;
+				this.command("undo", "");
+			} else if (empty) {
+				this.escAt = Date.now();
+				this.say(this.t.ui.escAgain, 600);
+			}
+			return true;
+		}
+		if (matchesKey(data, "shift+tab")) {
+			const at = MODES.indexOf(this.mode);
+			this.setMode(MODES[(at + 1) % MODES.length]!);
+			return true;
+		}
+		if (matchesKey(data, "tab") && this.busy && !menu && !empty) {
+			const text = this.editor.getExpandedText();
+			this.editor.setText("");
+			void this.submit(text, "queue").catch((e) => this.bug(e));
+			return true;
+		}
+		if (matchesKey(data, "ctrl+l")) return this.command("model", "");
+		if (matchesKey(data, "ctrl+r")) return this.command("history", "");
+		if (matchesKey(data, "ctrl+o")) {
+			this.open = !this.open;
+			this.say(this.open ? this.t.ui.detailsOpen : this.t.ui.detailsClosed, 1_500);
+			return true;
+		}
+		if (matchesKey(data, "ctrl+g")) {
+			this.externalEditor();
+			return true;
+		}
+		if (matchesKey(data, "ctrl+v")) {
+			void this.pasteImage();
+			return true;
+		}
+		if (data === "?" && empty) return this.command("help", "");
+		return false;
+	}
+
+	setMode(mode: Mode): void {
+		if (!this.isReady) this.settings.mode = mode === "plan" || mode === "bypass" || mode === "script" ? this.settings.mode : mode;
+		else this.engine.setMode(mode);
+		this.say(this.t.ui.modeNow[mode as Exclude<Mode, "script">], 5_000);
+	}
+
+	private async stop(): Promise<void> {
+		this.shellAbort?.abort();
+		if (!this.isReady) return;
+		// Pesan yang belum dibaca agent kembali ke kolom tulis, bukan hilang.
+		const back = this.engine.takeQueue();
+		if (back.length && this.editor.empty) this.editor.setText(back.join("\n\n"));
+		await this.engine.abort();
+	}
+
+	/** Perintah `/` dan tombolnya memakai jalan yang sama. */
+	command(name: string, args: string): true {
+		const c = findCommand(name)!;
+		void (async () => {
+			if (c.needs !== "nothing" && !(await this.ready)) return;
+			if (c.needs === "idle" && this.busy) return this.say(this.t.ui.waitFirst);
+			await c.run(this, args);
+		})()
+			.catch((e) => this.bug(e))
+			.finally(() => this.render());
+		return true;
+	}
+
+	private slashItems() {
+		const t = this.t.commands;
+		const skills = this.isReady ? this.engine.session.resourceLoader.getSkills().skills.map((k) => ({ name: `skill:${k.name}`, description: plainText(k.description).replace(/\s+/g, " ") })) : [];
+		return [...COMMANDS.filter((c) => !c.hidden).map((c) => ({ name: c.name, description: t[c.name as keyof typeof t], aliases: c.aliases })), ...skills];
+	}
+
+	async submit(raw: string, how: "steer" | "queue"): Promise<void> {
+		const text = raw.trim();
+		if (!text) return;
+		const slash = /^\/([\w:-]+)(?:\s+([\s\S]*))?$/.exec(text);
+		if (slash && !slash[1]!.startsWith("skill:")) {
+			const name = slash[1]!.toLowerCase();
+			this.history.add(text);
+			this.editor.addToHistory(text);
+			if (findCommand(name)) return void this.command(name, (slash[2] ?? "").trim());
+			this.editor.setText(raw);
+			return this.say(LATER.has(name) ? this.t.ui.later(name) : this.t.ui.noCommand(visible(name)), 6_000);
+		}
+		const key = this.s.key();
+		if (key && text.includes(key)) {
+			this.editor.setText(raw);
+			return this.say(this.t.ui.keyInMessage, 8_000);
+		}
+		this.history.add(text);
+		this.editor.addToHistory(text);
+		if (text.startsWith("!")) return this.shell(text.replace(/^!!?\s*/, ""), text.startsWith("!!"));
+		if (!key) {
+			this.editor.setText(raw);
+			return void this.command("login", "");
+		}
+		this.drafts.set("last", raw);
+		const joining = this.busy;
+		if (!joining) {
+			this.echo = this.add(new UserBlock(this.view, text));
+			this.phase = "waiting";
+			this.waitingSince = Date.now();
+			this.setBusy(true);
+		}
+		if (!(await this.ready)) return;
+		if (!this.s.models.snapshot().models.length) {
+			this.unsend(raw);
+			return this.note(this.t.error.network, "bad");
+		}
+		const a = await attach(this.pi, this.project, this.s.paths.dir, text);
+		for (const p of a.problems) this.note(this.t.attachProblem(visible(p.path), p.why), "warn");
+		if (a.images.length && !this.engine.isAuto && !this.engine.catalog().find((m) => m.id === this.engine.currentModel())?.vision) {
+			if (!joining) this.unsend(raw);
+			else this.editor.setText(raw);
+			return this.note(this.t.ui.noVision(this.engine.currentModel()), "warn");
+		}
+		if (this.echo && a.images.length) {
+			this.transcript.removeChild(this.echo);
+			this.echo = this.add(new UserBlock(this.view, text, this.t.ui.images(a.images.length)));
+		}
+		await this.engine.send(a.text, a.images, how, text);
+	}
+
+	private unsend(raw: string): void {
+		if (this.echo) this.transcript.removeChild(this.echo);
+		this.echo = null;
+		this.setBusy(false);
+		this.editor.setText(raw);
+	}
+
+	private async shell(command: string, silent: boolean): Promise<void> {
+		if (!command) return;
+		if (this.shellAbort) return this.say(this.t.ui.waitFirst);
+		if (!(await this.ready)) return;
+		const block = this.add(new ShellBlock(this.view, command, silent));
+		const abort = new AbortController();
+		this.shellAbort = abort;
+		const alone = !this.busy;
+		if (alone) {
+			this.phase = "tools";
+			this.setBusy(true);
+		}
+		try {
+			const r = await this.engine.shell(command, silent, (tail) => {
+				block.set(tail);
+				this.render();
+			}, abort.signal);
+			block.set(r.output, r);
+		} catch (e) {
+			block.set(String((e as Error).message), { code: 1, ms: 0, ended: "exit" });
+		} finally {
+			this.shellAbort = null;
+			if (alone) this.setBusy(false);
+			void this.readBranch();
+			this.render();
+		}
+	}
+
+	private externalEditor(): void {
+		const program = process.env.VISUAL || process.env.EDITOR || (spawnSync("sh", ["-c", "command -v nano || command -v vi"], { encoding: "utf8" }).stdout ?? "").split("\n")[0];
+		if (!program) return this.say(this.t.ui.noEditor);
+		const dir = mkdtempSync(join(tmpdir(), "griphub-"));
+		const file = join(dir, "pesan.md");
+		try {
+			writeFileSync(file, this.editor.getExpandedText(), { mode: 0o600 });
+			this.terminal.write("\x1b[?1004l");
+			this.tui.stop({ preserveScreen: true });
+			// `$EDITOR` boleh berisi argumen, misalnya `code --wait`.
+			const r = spawnSync("sh", ["-c", `${program} "$1"`, "sh", file], { stdio: "inherit", env: this.isReady ? this.engine.shellEnv() : process.env });
+			if (r.status === 0) this.editor.setText(readFileSync(file, "utf8").replace(/\n+$/, ""));
+			else this.say(this.t.ui.editorFailed(basename(program.split(" ")[0]!)));
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+			this.tui.start();
+			this.terminal.write("\x1b[?1004h");
+			this.tui.requestRender(true);
+		}
+	}
+
+	private async pasteImage(): Promise<void> {
+		if (!(await this.ready)) return;
+		const { clipboardImage } = await import("../clipboard.ts");
+		const file = await clipboardImage(outputDir());
+		if (file) this.editor.insertTextAtCursor(`@${file} `);
+		else this.say(this.t.ui.noImage);
+	}
+
+	async openChat(chat: OpenChat): Promise<void> {
+		await this.engine.open(chat);
+		this.steps = [];
+		this.queued = [];
+	}
+
+	async saveSetting(change: Partial<Settings>): Promise<void> {
+		Object.assign(this.settings, change);
+		Object.assign(this.s.settings, change);
+		await saveSettings(this.s.paths.settings, change);
+	}
+
+	/** Setelah kunci baru masuk. */
+	async keyChanged(): Promise<void> {
+		await this.background();
+		await this.s.models.refresh().catch(() => {});
+		if (this.isReady) {
+			this.engine.registerModels();
+			if (!this.engine.session.model) await this.engine.setModel(AUTO_MODEL).catch(() => {});
+		}
+	}
+
+	// --- bagian bawah --------------------------------------------------------------------------------------------------
+
+	private bottom(width: number): string[] {
+		if (this.closing) return [""];
+		const s = this.style;
+		const t = this.t;
+		const pad = width >= 60 ? "  " : width >= 40 ? " " : "";
+		const room = width - pad.length;
+		const out: string[] = [""];
+		const now = Date.now();
+		const busy = this.busySince !== null;
+		const done = this.steps.filter((x) => x.state === "done").length;
+		if (this.steps.length && (busy || done < this.steps.length)) {
+			const at = this.steps.find((x) => x.state === "active") ?? this.steps.find((x) => x.state === "todo");
+			if (this.open) {
+				const mark = { done: s.ok(s.sym.ok), active: s.accent(s.sym.run), todo: s.dim(s.sym.wait) };
+				out.push(...this.steps.map((x) => pad + truncateToWidth(`${mark[x.state]} ${x.state === "todo" ? s.dim(x.text) : x.text}`, room, s.sym.more)));
+			} else out.push(pad + truncateToWidth(`${s.accent(t.ui.step(Math.min(done + (at ? 1 : 0), this.steps.length), this.steps.length))}${at ? ` ${s.dim(s.sym.dot)} ${at.text}` : ""}`, room, s.sym.more));
+		}
+		const flash = this.flash && this.flash.until > now ? this.flash.text : null;
+		if (busy) out.push(pad + (flash ? truncateToWidth(s.warn(flash), room, s.sym.more) : this.activity(room, now)));
+		else if (flash) out.push(...wrapTextWithAnsi(s.dim(flash), Math.max(8, room)).slice(0, 3).map((l) => pad + l));
+		for (const q of this.queued.slice(0, 3)) out.push(pad + truncateToWidth(s.dim(`${q.how === "queue" ? t.ui.queuedNext : t.ui.queuedNow} ${q.text.replace(/\s+/g, " ")}`), room, s.sym.more));
+		if (this.queued.length > 3) out.push(pad + s.dim(t.chat.moreLines(this.queued.length - 3)));
+		out.push(...(this.active ?? this.editor).render(width));
+		out.push(...this.status(width));
+		return out;
+	}
+
+	private activity(width: number, now: number): string {
+		const s = this.style;
+		const t = this.t.ui;
+		if (this.asking) return truncateToWidth(`${s.warn(s.sym.ask)} ${t.waitingYou}`, width, s.sym.more);
+		const spin = s.accent2(s.animate ? s.sym.spinner[Math.floor(now / 100) % s.sym.spinner.length]! : s.sym.run);
+		const r = this.retry;
+		let text: string;
+		if (r) text = s.warn(t.retry(this.t.why[r.error.kind], duration(Math.max(1_000, r.until - now), this.lang), r.attempt, r.of));
+		else {
+			const waited = now - this.waitingSince;
+			const label = this.phase === "waiting" && waited > 10_000 ? t.waitingModel(this.engine?.isOpen ? this.engine.currentModel() : "") : t.phase[this.phase];
+			text = `${label}${s.dim(` ${s.sym.dot} ${duration(now - this.busySince!, this.lang)}`)}`;
+		}
+		return sides(`${spin} ${text}`, s.dim(t.escStop), width, s.sym.more);
+	}
+
+	private status(width: number): string[] {
+		const cache = this.s.account.snapshot();
+		const a = cache.account;
+		const now = Date.now();
+		const open = this.engine?.isOpen === true;
+		const auto = open ? this.engine.isAuto : this.settings.model === AUTO_MODEL;
+		const model = open ? this.engine.currentModel() : this.settings.model;
+		return statusLines(
+			{
+				mode: this.mode,
+				model: model === AUTO_MODEL ? this.t.ui.autoShort : model,
+				auto,
+				context: open ? this.engine.contextPercent() : null,
+				session: this.spent.credits,
+				estimated: this.spent.estimated,
+				limit: open ? this.engine.budget.limit("session") : this.settings.sessionLimit,
+				balance: a?.balance ?? null,
+				level: a ? balanceLevel(a, cache.daily, wibDay(now), now).level : "ok",
+				stale: a !== null && a !== undefined && now - a.fetchedAt > 10 * 60_000,
+				folder: this.shortFolder(),
+				branch: this.branch,
+				help: !this.busy && !this.active,
+			},
+			width,
+			this.style,
+			this.t,
+			this.lang,
+		);
+	}
+}
+
+function imagesNote(t: Text, m: any): string {
+	const n = Array.isArray(m.content) ? m.content.filter((c: any) => c.type === "image").length : 0;
+	return n ? t.ui.images(n) : "";
+}
+
+export async function openApp(o: AppOptions): Promise<number> {
+	return new App(o).run();
+}
+
