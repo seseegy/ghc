@@ -1,0 +1,29 @@
+{
+  "name": "ghc",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GripHub Code: coding agent di terminal untuk GripHub Router",
+  "workspaces": [
+    "packages/core",
+    "packages/cli"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "griphub": "node packages/cli/bin/griphub.js",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test --test-timeout=120000 \"packages/*/test/*.test.ts\" \"test/*.test.ts\"",
+    "policy:score": "node scripts/policy-score.ts",
+    "bench": "node scripts/bench-startup.mjs",
+    "secrets": "node scripts/scan-secrets.mjs",
+    "check": "npm run typecheck && npm run secrets && npm run build && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

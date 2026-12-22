@@ -1,0 +1,157 @@
+/**
+ * Galat GripHub Router dalam satu bentuk, beserta apa yang boleh dilakukan sesudahnya.
+ *
+ * Router memakai dua bentuk badan galat (`{"error":"teks","code":"…"}` dan `{"error":{message,type,code}}`), dan memakai
+ * status 429 untuk dua hal berbeda: batas laju (tunggu) dan kuota model habis (pindah model).
+ */
+
+export type ErrorKind =
+	| "rate_limit"
+	| "model_capacity"
+	| "credits_exhausted"
+	| "invalid_key"
+	| "context_too_long"
+	| "content_policy"
+	| "bad_request"
+	| "not_found"
+	| "server"
+	| "network"
+	| "aborted";
+
+/** Tindakan menurut bagian 7.6 rancangan. */
+export type Recovery = "retry" | "wait" | "switch_model" | "stop";
+
+export interface RouterError {
+	kind: ErrorKind;
+	recovery: Recovery;
+	status?: number;
+	/** Pesan dari router, sudah tanpa kunci. Untuk log dan detail, bukan teks utama ke pengguna. */
+	message: string;
+	code?: string;
+	/** Berapa lama menunggu, bila router menyebutkannya. */
+	waitMs?: number;
+}
+
+export class RouterFailure extends Error {
+	readonly info: RouterError;
+	constructor(info: RouterError) {
+		super(info.message);
+		this.name = "RouterFailure";
+		this.info = info;
+	}
+}
+
+export const MAX_RETRIES = 3;
+
+const RECOVERY: Record<ErrorKind, Recovery> = {
+	rate_limit: "wait",
+	model_capacity: "switch_model",
+	credits_exhausted: "stop",
+	invalid_key: "stop",
+	context_too_long: "stop",
+	content_policy: "stop",
+	bad_request: "stop",
+	not_found: "stop",
+	server: "retry",
+	network: "retry",
+	aborted: "stop",
+};
+
+const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+
+/** Kunci dan token yang ikut tercetak di pesan galat tidak boleh sampai ke log atau layar. */
+export function redactKeys(s: string): string {
+	return s.replace(/\bBearer\s+\S+/gi, "Bearer ***").replace(/\b(sk|gh[pousr]|key|grip(?:hub)?)[-_][A-Za-z0-9_-]{8,}/gi, "$1-***");
+}
+
+export function parseErrorBody(body: string): { message?: string; code?: string; type?: string } {
+	let json: any;
+	try {
+		json = JSON.parse(body);
+	} catch {
+		const plain = body.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+		return plain ? { message: plain.slice(0, 300) } : {};
+	}
+	const e = json?.error;
+	const message = text(e) ?? text(e?.message) ?? text(json?.message);
+	const code = text(json?.code) ?? text(e?.code);
+	const type = text(e?.type) ?? text(json?.type);
+	return { ...(message && { message }), ...(code && { code }), ...(type && { type }) };
+}
+
+type HeaderSource = { get(name: string): string | null } | Record<string, string | undefined>;
+const header = (h: HeaderSource | undefined, name: string): string | undefined => {
+	if (!h) return undefined;
+	const v = typeof (h as any).get === "function" ? (h as Headers).get(name) : (h as Record<string, string | undefined>)[name];
+	return v ?? undefined;
+};
+
+export interface RateWindow {
+	limit?: number;
+	remaining?: number;
+	/** Berapa lama lagi jendelanya diulang. */
+	resetMs?: number;
+}
+
+/**
+ * `x-ratelimit-reset` tidak dijelaskan satuannya di mana pun, jadi ketiga bentuk yang lazim dikenali: detik tersisa, detik
+ * epoch, dan milidetik epoch. Hasilnya dibatasi satu menit, sepanjang jendela router (600 permintaan per 60 detik).
+ */
+export function parseRateHeaders(h: HeaderSource | undefined, now = Date.now()): RateWindow {
+	const num = (name: string) => {
+		const v = header(h, name);
+		const n = v === undefined || v.trim() === "" ? Number.NaN : Number(v);
+		return Number.isFinite(n) && n >= 0 ? n : undefined;
+	};
+	const limit = num("x-ratelimit-limit");
+	const remaining = num("x-ratelimit-remaining");
+	const reset = num("retry-after") ?? num("x-ratelimit-reset");
+	const out: RateWindow = { ...(limit !== undefined && { limit }), ...(remaining !== undefined && { remaining }) };
+	if (reset !== undefined) {
+		const ms = reset > 1e12 ? reset - now : reset > 1e9 ? reset * 1000 - now : reset * 1000;
+		out.resetMs = Math.min(60_000, Math.max(0, ms));
+	}
+	return out;
+}
+
+const CAPACITY = /out of quota|out_of_quota|no (?:available )?capacity|capacity|overloaded|model .*(?:unavailable|exhausted)/i;
+// Belum ada contoh nyata dari router untuk saldo habis; status 402 dan kata-kata ini adalah dugaan (docs/temuan.md).
+const CREDITS = /insufficient (?:credit|balance|fund)|not enough credit|credits? (?:limit |balance )?(?:exhausted|exceeded|depleted)|out of credits?|no credits|saldo/i;
+const CONTEXT = /context[ _](?:length|window|too)|too many tokens|prompt is too long|maximum context/i;
+const POLICY = /content[ _]policy|safety system/i;
+
+export function classifyError(status: number, body: string, headers?: HeaderSource, now?: number): RouterError {
+	const { message, code, type } = parseErrorBody(body);
+	const all = [message, code, type].filter(Boolean).join(" ");
+	let kind: ErrorKind;
+	if (status === 401) kind = "invalid_key";
+	else if (status === 402 || CREDITS.test(all)) kind = "credits_exhausted";
+	else if (CONTEXT.test(all) || status === 413) kind = "context_too_long";
+	else if (POLICY.test(all)) kind = "content_policy";
+	else if (status === 429 || status === 503 || status === 529) kind = CAPACITY.test(all) ? "model_capacity" : status === 429 ? "rate_limit" : "server";
+	else if (status === 403) kind = "invalid_key";
+	else if (status === 404) kind = "not_found";
+	else if (status === 408 || status >= 500) kind = "server";
+	else kind = "bad_request";
+	const info: RouterError = { kind, recovery: RECOVERY[kind], status, message: redactKeys(message ?? `HTTP ${status}`) };
+	if (code) info.code = code;
+	if (kind === "rate_limit") info.waitMs = parseRateHeaders(headers, now).resetMs ?? 10_000;
+	return info;
+}
+
+export function classifyThrown(e: unknown): RouterError {
+	if (e instanceof RouterFailure) return e.info;
+	const name = (e as Error)?.name;
+	const kind: ErrorKind = name === "AbortError" ? "aborted" : "network";
+	const cause = (e as any)?.cause?.code;
+	const message = redactKeys(String((e as Error)?.message ?? e));
+	return { kind, recovery: RECOVERY[kind], message: cause ? `${message} (${cause})` : message };
+}
+
+/** Jeda sebelum percobaan ke-[attempt] (mulai 1), atau null bila tidak boleh diulang. */
+export function retryDelay(e: RouterError, attempt: number, random = Math.random): number | null {
+	if (attempt > MAX_RETRIES) return null;
+	if (e.recovery === "wait") return (e.waitMs ?? 10_000) + Math.round(random() * 500);
+	if (e.recovery === "retry") return Math.round(1_000 * 2 ** (attempt - 1) * (0.75 + random() * 0.5));
+	return null;
+}

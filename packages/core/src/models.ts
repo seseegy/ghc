@@ -1,0 +1,189 @@
+/**
+ * Katalog model GripHub: kemampuan dari `/v1/models`, tarif dari `/api/user-usage`, kesehatan dari
+ * `/api/portal/model-status`. "Tidak disebut" tetap tidak diketahui, tidak pernah dianggap ada.
+ */
+
+import type { RouterClient } from "./client.ts";
+import { breakEvenTokens, creditsPerUnit, floorOf, lookup, type PriceBook } from "./pricing.ts";
+import { isObject, readStore, type StoreProblem, type StoreSpec, updateStore } from "./storage.ts";
+
+export type Endpoint = "messages" | "responses" | "chat" | "images";
+export type Thinking = "off" | "low" | "medium" | "high" | "max";
+export type Health = "up" | "degraded" | "down" | "quiet" | "unknown";
+
+export interface ModelInfo {
+	id: string;
+	name: string;
+	endpoint: Endpoint;
+	vision?: boolean;
+	pdf?: boolean;
+	tools?: boolean;
+	search?: boolean;
+	reasoning: boolean;
+	thinkingFormat?: string;
+	/** false: model selalu berpikir, jadi "Mati" tidak ditawarkan. */
+	canDisableThinking?: boolean;
+	/** Yang benar-benar bisa dikirim: terkecil dari jendela konteks dan batas masukan. */
+	contextWindow?: number;
+	maxOutput?: number;
+}
+
+export interface HealthInfo {
+	state: Health;
+	successRate?: number;
+	ttftMs?: number;
+	tokensPerSecond?: number;
+}
+
+export interface CatalogEntry extends ModelInfo {
+	credits?: number;
+	floor?: number;
+	breakEven?: number;
+	perImage?: true;
+	stock?: string;
+	health: HealthInfo;
+	/** Router menyatakan model ini mati, lewat salah satu dari dua sumber status. */
+	down: boolean;
+}
+
+export function endpointFor(id: string, kind?: string): Endpoint {
+	if (kind === "image") return "images";
+	const bare = id.trim().toLowerCase().replace(/^.*\//, "");
+	if (bare.startsWith("claude")) return "messages";
+	if (bare.startsWith("gpt") || /^o\d/.test(bare)) return "responses";
+	return "chat";
+}
+
+const posInt = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : undefined);
+const bool = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+const least = (...v: (number | undefined)[]) => {
+	const known = v.filter((n): n is number => n !== undefined);
+	return known.length ? Math.min(...known) : undefined;
+};
+const without = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+
+export function parseModels(body: any): ModelInfo[] {
+	const items: any[] = Array.isArray(body?.data) ? body.data : [];
+	const out: ModelInfo[] = [];
+	for (const m of items) {
+		const id = typeof m?.id === "string" ? m.id.trim() : "";
+		if (!id) continue;
+		const kind = typeof m.kind === "string" ? m.kind.toLowerCase() : undefined;
+		if (kind === "video" || kind === "embedding" || kind === "audio") continue;
+		const c: any = isObject(m.capabilities) ? m.capabilities : {};
+		out.push(
+			without<ModelInfo>({
+				id,
+				name: (typeof m.display_name === "string" && m.display_name) || (typeof m.name === "string" && m.name) || id,
+				endpoint: endpointFor(id, kind),
+				vision: bool(c.vision),
+				pdf: bool(c.pdf),
+				tools: bool(c.tools),
+				search: bool(c.search),
+				reasoning: c.reasoning === true,
+				thinkingFormat: typeof c.thinkingFormat === "string" ? c.thinkingFormat : undefined,
+				canDisableThinking: bool(c.thinkingCanDisable),
+				contextWindow: least(posInt(m.context_window) ?? posInt(c.contextWindow), posInt(m.max_input_tokens), posInt(m.max_prompt_tokens)),
+				maxOutput: posInt(m.max_output_tokens) ?? posInt(c.maxOutput),
+			} as ModelInfo),
+		);
+	}
+	return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Tingkat berpikir yang boleh ditawarkan. Pilihan yang akan ditolak router tidak ditampilkan sejak awal. */
+export function thinkingLevels(m: ModelInfo): Thinking[] {
+	if (!m.reasoning) return ["off"];
+	const levels: Thinking[] = ["low", "medium", "high", "max"];
+	return m.canDisableThinking === false ? levels : ["off", ...levels];
+}
+
+/** `idle` (tidak ada pemakaian) baru muncul di router sekarang dan diperlakukan seperti `quiet`. */
+export function healthState(v: unknown): Health {
+	if (v === "up" || v === "degraded" || v === "down" || v === "quiet") return v;
+	return v === "idle" ? "quiet" : "unknown";
+}
+
+export function parseHealth(body: any, window: string): Record<string, HealthInfo> {
+	// Jendela yang tidak dikenal dijawab 200 dengan data jendela lain; jawaban seperti itu ditolak.
+	if (body?.window !== window || !Array.isArray(body.models)) throw new Error("unexpected /api/portal/model-status response");
+	const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+	const out: Record<string, HealthInfo> = {};
+	for (const m of body.models) {
+		if (typeof m?.model !== "string") continue;
+		out[m.model] = without<HealthInfo>({
+			state: healthState(m.state),
+			successRate: n(m.recentSuccessRate) ?? n(m.successRate),
+			ttftMs: n(m.ttftP50Ms),
+			tokensPerSecond: n(m.tokensPerSecond),
+		} as HealthInfo);
+	}
+	return out;
+}
+
+export function catalog(models: ModelInfo[], book: PriceBook, modelUp: Record<string, boolean>, health: Record<string, HealthInfo>, now?: number): CatalogEntry[] {
+	return models.map((m) => {
+		const rate = lookup(book.rates, m.id);
+		const h = lookup(health, m.id) ?? { state: "unknown" as const };
+		return without<CatalogEntry>({
+			...m,
+			...(rate && { credits: creditsPerUnit(rate, now) }),
+			floor: rate?.perImage ? undefined : floorOf(book, m.id),
+			breakEven: breakEvenTokens(book, m.id, now) ?? undefined,
+			perImage: rate?.perImage ? true : undefined,
+			stock: rate?.stock,
+			health: h,
+			down: h.state === "down" || lookup(modelUp, m.id) === false,
+		} as CatalogEntry);
+	});
+}
+
+export interface ModelsCache {
+	models: ModelInfo[];
+	fetchedAt: number | null;
+	health: Record<string, HealthInfo>;
+	healthAt: number | null;
+}
+
+const DAY = 24 * 3_600_000;
+
+export class ModelService {
+	private readonly client: RouterClient;
+	private readonly spec: StoreSpec<ModelsCache>;
+	private cache: ModelsCache;
+
+	constructor(client: RouterClient, file: string, onProblem?: (p: StoreProblem) => void) {
+		this.client = client;
+		this.spec = {
+			file,
+			version: 1,
+			empty: () => ({ models: [], fetchedAt: null, health: {}, healthAt: null }),
+			valid: (v) => isObject(v) && Array.isArray(v.models) && isObject(v.health),
+			...(onProblem && { onProblem }),
+		};
+		this.cache = readStore(this.spec);
+	}
+
+	snapshot(): ModelsCache {
+		return this.cache;
+	}
+
+	/** Daftar model; simpanan dipakai selama belum lewat [maxAgeMs] (bawaan sehari). */
+	async refresh(maxAgeMs = DAY): Promise<ModelInfo[]> {
+		const now = this.client.now();
+		if (this.cache.fetchedAt !== null && this.cache.models.length && now - this.cache.fetchedAt < maxAgeMs) return this.cache.models;
+		const models = parseModels(await this.client.get("/v1/models"));
+		// Daftar kosong hampir pasti gangguan: jangan menghapus daftar yang masih baik.
+		if (!models.length) throw new Error("the router returned no models");
+		this.cache = await updateStore(this.spec, (c) => ({ ...c, models, fetchedAt: now }));
+		return models;
+	}
+
+	async refreshHealth(maxAgeMs = 5 * 60_000): Promise<Record<string, HealthInfo>> {
+		const now = this.client.now();
+		if (this.cache.healthAt !== null && now - this.cache.healthAt < maxAgeMs) return this.cache.health;
+		const health = parseHealth(await this.client.get("/api/portal/model-status?window=24h"), "24h");
+		this.cache = await updateStore(this.spec, (c) => ({ ...c, health, healthAt: now }));
+		return health;
+	}
+}
