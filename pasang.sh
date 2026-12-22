@@ -9,7 +9,7 @@
 set -eu
 
 VERSI="0.2.0-uji.1"
-SHA256="e30a22c2f00c42d82660a00d9489282a87e0e984330052047f2df16157ff6e56"
+SHA256="62c19454839f455317df079971de1555c319b53b3194894e86df2255648a64ae"
 SUMBER="${GRIPHUB_SUMBER:-https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda}"
 
 gagal() {

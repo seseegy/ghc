@@ -15,7 +15,7 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 | **M5** Kerja panjang | Ingatan, pekerjaan latar, `/context`, template, ekspor | selesai |
 | **M6** Akun dan bantuan | Perkiraan biaya per model, urutan tercepat, ganti kunci | selesai |
 | **M7** Sandbox | Perintah agent dikurung di Linux dan macOS | selesai |
-| **M8** Uji dan pasang | Versi sendiri untuk VPS, dan pembanding Router Pintar | belum |
+| **M8** Uji dan pasang | Versi sendiri untuk VPS, dan pembanding Router Pintar | siap dicoba di VPS |
 
 - **Cakupan:** 37 fitur P2 dari rancangan bagian 4, masing-masing tepat sekali di [daftar periksa](#daftar-periksa-p2), ditambah 6 hal P2 di bagian lain.
 - **Tidak masuk:** pasang dari portal (butuh perubahan portal) dan mode pembaca layar (rancangan menaruhnya di Tahap 4).
@@ -113,7 +113,7 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 | | Isi |
 |---|---|
 | **Layar** | Pemilih model dengan `≈ 0,4 kredit/giliran` dan empat urutan. `griphub key rotate` dengan konfirmasi yang diketik. Catatan versi sekali setelah pembaruan |
-| **Mesin** | `core/{ledger,models}.ts`, `cli/key.ts`, `docs/panduan.md` yang dibaca agent |
+| **Mesin** | `core/{ledger,models}.ts`, `cli/terminal.ts`, `docs/panduan.md` yang dibaca agent |
 | **Hati-hati** | Bentuk jawaban `/api/user-usage/rotate` belum pernah dilihat. Kunci baru yang tidak dikenali disimpan ke berkas pribadi, bukan hilang |
 | **Selesai bila** | Semua angka biaya di pemilih model berasal dari pemakaian sendiri atau diberi tanda perkiraan |
 
@@ -132,11 +132,21 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 
 ## M8. Uji dan pasang
 
+Pasang: `curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda/pasang.sh | sh`. Pembanding: `banding.mjs`, dijelaskan di [README](../README.md).
+
 1. Semua tes Tahap 1 dan 2 lulus. Tampilan baru direkam di 40, 60, 80, dan 120 kolom, lalu dilihat satu per satu.
 2. Versi `0.2.0-uji.1` dengan perintah pasang sendiri dari cabang ini. Data Tahap 1 tetap terbaca.
 3. Skrip pembanding: tugas kecil yang sama dengan Router Pintar dan dengan satu model tetap. Kunci memakai login yang tersimpan atau kolom tersembunyi. Perkiraan biaya tampil dulu, dan skrip berhenti menurut pemakaian nyata.
 
 **Selesai bila** Router Pintar lebih murah dengan tingkat berhasil setara. Itu baru terbukti setelah skripnya kamu jalankan.
+
+| Yang diperiksa | Hasil |
+|---|---|
+| Pasang di akun kosong yang sudah berisi Tahap 1 | Berhasil, versi lama disisakan satu |
+| Chat, setelan, dan catatan biaya dari Tahap 1 | Terbaca di versi ini, dan chat yang dilanjutkan di sini masih terbuka di Tahap 1 |
+| `banding.mjs` dengan router tiruan | `banding.test.ts`: keenam tugas bisa diselesaikan, yang tidak dikerjakan dinilai gagal, berhenti di batas |
+| Tampilan 40, 60, 80, dan 120 kolom | Dilihat satu per satu. Kartu setelan melebihi layar ponsel, dan sudah diperbaiki |
+| Router dan model asli | **Belum pernah dicoba.** Menunggu kamu menjalankannya di VPS |
 
 ---
 

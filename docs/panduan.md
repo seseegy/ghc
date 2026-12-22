@@ -37,6 +37,7 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `!perintah` menjalankan perin
 | `/context`, `/compact` | Isi konteks dan biaya membawanya; ringkas sekarang |
 | `/memory` | Yang diingat antar chat. `/memory <fakta>` menambah untuk proyek ini |
 | `/new`, `/resume`, `/fork`, `/rename`, `/pin`, `/export` | Chat baru, lanjutkan, cabang, beri nama, sematkan, simpan ke Markdown atau HTML |
+| `/delete` | Hapus riwayat chat ini setelah konfirmasi. Untuk chat lain: `Ctrl+X` di `/resume`. Berkas proyek tidak berubah |
 | `/mcp` | Keadaan server MCP dan tool-nya |
 | `/history`, `/settings`, `/doctor`, `/report`, `/dismiss`, `/login`, `/logout`, `/help`, `/quit` | Pesan lama, setelan, pemeriksaan, laporan masalah, tutup pengumuman, ganti atau hapus kunci, bantuan, keluar |
 

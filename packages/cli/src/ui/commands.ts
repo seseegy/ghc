@@ -78,6 +78,7 @@ export const COMMANDS: Command[] = [
 	{ name: "compact", aliases: ["ringkas"], needs: "idle", run: (app) => app.engine.compact().catch((e) => app.s.log("compact", e)) },
 	{ name: "new", aliases: ["baru", "clear"], needs: "idle", run: (app) => app.openChat({ kind: "new" }) },
 	{ name: "resume", aliases: ["lanjut"], needs: "idle", run: (app) => cards.resume(app) },
+	{ name: "delete", aliases: ["hapus"], needs: "idle", run: (app) => cards.removeCurrent(app) },
 	{ name: "fork", aliases: ["cabang"], needs: "idle", run: (app) => cards.fork(app) },
 	{ name: "rename", aliases: ["namai"], needs: "ready", run: (app, args) => more.rename(app, args) },
 	{ name: "pin", aliases: ["sematkan"], needs: "ready", run: (app) => more.pin(app) },

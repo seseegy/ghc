@@ -1,10 +1,10 @@
 /** Ingatan, isi konteks, antrean, nama dan sematan chat, ekspor, dan permintaan siap pakai. */
 
-import { existsSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { atomicWrite, changeFact, cleanFact, isObject, MAX_FACT, type MemoryScope, plainText, readFacts, readStore, type StoreSpec, updateStore } from "@griphub-code/core";
+import { atomicWrite, backupOf, changeFact, cleanFact, isObject, MAX_FACT, type MemoryScope, plainText, readFacts, readStore, type StoreSpec, updateStore } from "@griphub-code/core";
 import type { ContextView } from "../agent/context.ts";
 import type { Job } from "../agent/jobs.ts";
 import { exportItems, exportTarget, toHtml, toMarkdown, writeExport } from "../export.ts";
@@ -209,6 +209,19 @@ export async function rename(app: App, args: string): Promise<void> {
 		return { ...m, names };
 	});
 	app.say(name ? t.renamed(visible(name)) : t.unnamed, 5_000);
+}
+
+/** Nama yang diketik pengguna juga isi chat, jadi ikut hilang saat chat-nya dihapus. */
+export async function forgetMarks(app: App, path: string): Promise<void> {
+	const key = basename(path);
+	const marks = readMarks(app.s.paths.dir);
+	if (!marks.pinned.includes(key) && marks.names[key] === undefined) return;
+	await updateStore(marksStore(app.s.paths.dir), (m) => {
+		const { [key]: _, ...names } = m.names;
+		return { pinned: m.pinned.filter((p) => p !== key), names };
+	});
+	const { file } = marksStore(app.s.paths.dir);
+	copyFileSync(file, backupOf(file));
 }
 
 export async function pin(app: App): Promise<void> {

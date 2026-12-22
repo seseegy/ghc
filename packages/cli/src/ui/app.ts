@@ -36,7 +36,7 @@ import { COMMANDS, findCommand } from "./commands.ts";
 import * as cards from "./cards.ts";
 import * as more from "./more.ts";
 import { Completion, PromptEditor } from "./editor.ts";
-import { History, recentChats } from "./history.ts";
+import { History, onlyIn, type RecentChat, recentChats } from "./history.ts";
 import { onboard } from "./onboarding.ts";
 import { Panel, type PanelLines } from "./panel.ts";
 import { statusLines } from "./status.ts";
@@ -491,9 +491,10 @@ export class App {
 		return this.project === home ? "~" : this.project.startsWith(`${home}/`) ? `~${this.project.slice(home.length)}` : this.project;
 	}
 
+	private recent: RecentChat[] = [];
 	private header(): void {
 		const { names } = more.readMarks(this.s.paths.dir);
-		const chats = recentChats(sessionDir(this.s.paths.agent, this.project), 3).map((c) => ({ ...c, title: names[basename(c.path)] ?? c.title }));
+		this.recent = recentChats(sessionDir(this.s.paths.agent, this.project), 3).map((c) => ({ ...c, title: names[basename(c.path)] ?? c.title }));
 		const block = new LinesBlock(this.view, (width, s) => {
 			const t = this.t;
 			const a = this.s.account.snapshot().account;
@@ -507,7 +508,7 @@ export class App {
 			if (latest && newer(latest, this.version)) out.push(...wrapTextWithAnsi(s.dim(t.ui.newVersion), width));
 			if (this.o.open === "new" && !this.o.prompt) {
 				out.push("");
-				if (chats.length) out.push(s.dim(t.ui.recent), ...chats.map((c) => `  ${sides(visible(c.title), s.dim(ago(c.at, this.lang)), width - 2, s.sym.more)}`), s.dim(t.ui.resumeWith));
+				if (this.recent.length) out.push(s.dim(t.ui.recent), ...this.recent.map((c) => `  ${sides(visible(c.title), s.dim(ago(c.at, this.lang)), width - 2, s.sym.more)}`), s.dim(t.ui.resumeWith));
 				else out.push(s.dim(t.ui.examples), ...t.ui.exampleList.map((e) => truncateToWidth(`  ${e}`, width, s.sym.more)));
 			}
 			return out;
@@ -1268,6 +1269,29 @@ export class App {
 		await this.engine.open(chat);
 		this.steps = [];
 		this.queued = [];
+	}
+
+	/** Benar bila chat-nya terhapus. Pesannya ikut hilang dari riwayat pesan, kecuali yang juga ada di chat lain. */
+	async removeChat(path: string): Promise<boolean> {
+		// Yang masih berjalan di chat ini ikut berhenti, jadi ditanyakan dulu.
+		if (path === this.engine.session.sessionManager.getSessionFile() && !(await more.leaveJobs(this))) return false;
+		try {
+			const typed = onlyIn(path);
+			if ((await this.engine.removeChat(path)) === "in_use") {
+				this.say(this.t.chats.inUse, 8_000);
+				return false;
+			}
+			await this.history.forget(typed);
+			await more.forgetMarks(this, path);
+			this.editor.resetHistory(this.history.items);
+			this.recent = this.recent.filter((c) => c.path !== path);
+			this.tui.requestRender(true);
+			return true;
+		} catch (e) {
+			this.s.log("remove", e);
+			this.say(this.t.chats.notRemoved(plainText((e as Error).message)), 8_000);
+			return false;
+		}
 	}
 
 	async saveSetting(change: Partial<Settings>): Promise<void> {

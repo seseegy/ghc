@@ -11,6 +11,8 @@ export interface Option<T> {
 	label: string;
 	/** Keterangan redup di kanan, atau di bawahnya bila sempit. */
 	detail?: string;
+	/** Pengganti [detail] saat ia tidak muat di baris yang sama, dari yang terpanjang. */
+	brief?: string[];
 	value: T;
 	/** Kata tambahan untuk pencarian. */
 	words?: string;
@@ -25,6 +27,8 @@ export interface CardSpec<T> {
 	options: Option<T>[];
 	/** Menyaring pilihan dengan mengetik. Tanpa ini, angka memilih langsung. */
 	search?: boolean;
+	/** Keterangannya berupa nilai pendek, jadi tetap sebaris dengan namanya selama muat. */
+	values?: boolean;
 	/** Tidak ada pilihan yang aktif saat dibuka, jadi `Enter` tidak memilih apa pun. */
 	careful?: boolean;
 	/** Tombol diabaikan sekian milidetik setelah kartu tampil. */
@@ -33,6 +37,8 @@ export interface CardSpec<T> {
 	start?: number;
 	/** Baris petunjuk; bawaannya sesuai jenis kartu. */
 	hint?: string;
+	/** Tombol yang harus tetap terlihat saat petunjuknya tidak muat di garis bawah. */
+	keys?: string;
 	/** Tombol tambahan. Mengembalikan true bila dipakai. */
 	key?: (data: string, card: Card<T>) => boolean;
 	/** Nada judul. */
@@ -81,6 +87,10 @@ export class Card<T> implements Component, Focusable {
 			const hay = `${o.label} ${o.detail ?? ""} ${o.words ?? ""}`.toLowerCase();
 			return words.every((w) => hay.includes(w));
 		});
+	}
+
+	choose(value: T): void {
+		this.close(value);
 	}
 
 	selected(): Option<T> | undefined {
@@ -171,6 +181,7 @@ export class Card<T> implements Component, Focusable {
 		}
 		if (body.length && list.length) out.push("");
 		out.push(...list);
+		if (this.spec.keys && (!hint || visibleWidth(hint) + 6 > width)) out.push(...wrapTextWithAnsi(s.dim(this.spec.keys), inner));
 
 		const tone = s[this.spec.tone ?? "accent"];
 		const cursor = this.focused ? CURSOR_MARKER : "";
@@ -182,28 +193,41 @@ export class Card<T> implements Component, Focusable {
 	private renderOptions(options: Option<T>[], width: number, s: Style, room: number): string[] {
 		if (!options.length) return [s.dim(this.spec.options.length ? this.t().card.noMatch : (this.spec.empty ?? this.t().card.noMatch))];
 		const numbered = !this.spec.search;
-		const from = Math.max(0, Math.min(Math.max(0, this.index) - Math.floor(room / 2), options.length - room));
-		const visible = options.slice(from, from + room);
-		const labels = Math.max(...visible.map((o) => visibleWidth(o.label)));
-		const out: string[] = [];
-		for (const [n, o] of visible.entries()) {
-			const i = from + n;
-			const active = i === this.index;
-			const lead = numbered ? `${active ? s.accent(s.sym.pick) : " "} ${i < 9 ? i + 1 : " "}  ` : `${active ? s.accent(s.sym.pick) : " "} `;
-			const pad = visibleWidth(lead);
-			const label = active ? s.accent(s.bold(o.label)) : o.label;
-			const mark = o.current ? s.ok(` ${s.sym.ok}`) : "";
-			const beside = o.detail && pad + labels + 3 + visibleWidth(o.detail) <= width;
-			if (beside) out.push(`${lead}${label}${mark}${" ".repeat(labels - visibleWidth(o.label) + (o.current ? 0 : visibleWidth(s.sym.ok) + 1) + 1)}${s.dim(o.detail!)}`);
-			else {
-				const wrapped = wrapTextWithAnsi(`${label}${mark}`, Math.max(6, width - pad));
-				out.push(...wrapped.map((l, k) => (k ? " ".repeat(pad) : lead) + l));
-				if (o.detail && (active || !this.spec.search)) out.push(...wrapTextWithAnsi(s.dim(o.detail), Math.max(6, width - pad)).map((l) => " ".repeat(pad) + l));
-			}
+		const pad = numbered ? 5 : 2;
+		const mark = (o: Option<T>) => (o.current ? ` ${s.sym.ok}` : "");
+		const near = Math.max(0, this.index);
+		/** Tinggi ruang dihitung per baris layar: satu pilihan bisa perlu beberapa baris di layar sempit. */
+		const layout = (from: number, count: number): string[][] => {
+			const visible = options.slice(from, from + count);
+			const labels = Math.max(...visible.map((o) => visibleWidth(o.label)));
+			const gap = visibleWidth(s.sym.ok) + 2;
+			const column = (o: Option<T>) => pad + labels + gap + visibleWidth(o.detail ?? "") <= width;
+			// Daftar yang tidak muat berkolom memakai tepi kanan, supaya nilainya tetap terlihat di setiap baris.
+			const edge = (this.spec.search || this.spec.values) && !visible.every(column);
+			return visible.map((o, n) => {
+				const i = from + n;
+				const active = i === this.index;
+				const lead = `${active ? s.accent(s.sym.pick) : " "} ${numbered ? `${i < 9 ? i + 1 : " "}  ` : ""}`;
+				const label = active ? s.accent(s.bold(o.label)) : o.label;
+				const name = `${label}${o.current ? s.ok(mark(o)) : ""}`;
+				if (o.detail && !edge && column(o)) return [`${lead}${name}${" ".repeat(labels - visibleWidth(o.label) + gap - visibleWidth(mark(o)))}${s.dim(o.detail)}`];
+				const spare = width - pad - visibleWidth(o.label) - visibleWidth(mark(o)) - 2;
+				const beside = edge ? [o.detail, ...(active ? [] : (o.brief ?? []))].find((d) => d && visibleWidth(d) <= spare) : undefined;
+				if (beside) return [`${lead}${name}${" ".repeat(spare + 2 - visibleWidth(beside))}${s.dim(beside)}`];
+				const lines = wrapTextWithAnsi(name, Math.max(6, width - pad)).map((l, k) => (k ? " ".repeat(pad) : lead) + l);
+				if (o.detail && (active || !this.spec.search)) lines.push(...wrapTextWithAnsi(s.dim(o.detail), Math.max(6, width - pad)).map((l) => " ".repeat(pad) + l));
+				return lines;
+			});
+		};
+		for (let count = Math.min(room, options.length); ; count--) {
+			const from = Math.max(0, Math.min(near - Math.floor(count / 2), options.length - count));
+			const blocks = layout(from, count);
+			const cut = count < options.length;
+			if (count > 1 && blocks.reduce((n, b) => n + b.length, 0) + Number(cut && !this.spec.search) > room) continue;
+			return [...blocks.flat(), ...(cut ? [s.dim(this.t().card.position(Math.max(1, this.index + 1), options.length))] : [])];
 		}
-		if (options.length > visible.length) out.push(s.dim(this.t().card.position(Math.max(1, this.index + 1), options.length)));
-		return out;
 	}
+
 }
 
 /** Kotak dengan judul di garis atas dan petunjuk di garis bawah. */

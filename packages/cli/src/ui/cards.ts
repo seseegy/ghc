@@ -2,7 +2,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
 	AUTO_MODEL, probeSandbox, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, setTrust, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
@@ -18,6 +18,7 @@ import { TEXT } from "../text.ts";
 import type { App } from "./app.ts";
 import type { Option } from "./card.ts";
 import { job, jobFacts, readMarks } from "./more.ts";
+import { lastTyped } from "./history.ts";
 import { qrLines } from "./qr.ts";
 import type { Style } from "./style.ts";
 
@@ -452,6 +453,7 @@ export async function model(app: App, args = ""): Promise<void> {
 			...list.map((m) => ({
 				label: m.id,
 				detail: `${eachWidth ? `${each(m).padEnd(eachWidth)}  ` : ""}${price(m, app.lang).padEnd(priceWidth)}  ${(m.contextWindow ? tokens(m.contextWindow, app.lang) : "?").padStart(6)}  ${m.down ? `${app.style.sym.fail} ` : ""}${healthWord(m, app.lang)}`,
+				brief: [...(each(m) ? [`${each(m)}  ${price(m, app.lang)}`, `${each(m)} · ${price(m, app.lang).split(" · ")[0]}`] : []), price(m, app.lang), price(m, app.lang).split(" · ")[0]!],
 				value: m.id,
 				words: `${m.name} ${can(m)}`,
 				current: now === m.id,
@@ -464,6 +466,7 @@ export async function model(app: App, args = ""): Promise<void> {
 		title: heading(),
 		search: true,
 		hint: t.hint,
+		keys: t.keys,
 		empty: t.none,
 		options: options(),
 		key: (data, card) => {
@@ -555,9 +558,61 @@ export async function resume(app: App): Promise<void> {
 	const t = app.t.chats;
 	const marks = readMarks(app.s.paths.dir);
 	const pinned = (path: string) => marks.pinned.includes(basename(path));
-	const all = (await app.engine.chats()).sort((a, b) => Number(pinned(b.path)) - Number(pinned(a.path)));
-	const path = await app.card<string>({ title: t.title, search: true, hint: t.hint, empty: t.none, options: all.map((c) => ({ label: c.title.slice(0, 200) || "?", detail: `${pinned(c.path) ? `${app.t.marks.pinned} · ` : ""}${ago(c.at, app.lang)}`, value: c.path, words: c.words, current: c.current })) });
-	if (path) await app.openChat({ kind: "file", path });
+	let at = 0;
+	for (let first = true; ; first = false) {
+		const all = (await app.engine.chats()).sort((a, b) => Number(pinned(b.path)) - Number(pinned(a.path)));
+		// Setelah chat terakhir dihapus tidak ada lagi yang bisa dipilih.
+		if (!first && !all.length) return;
+		const current = all.findIndex((c) => c.current);
+		const pick = await app.card<{ path: string; remove?: true }>({
+			title: t.title,
+			search: true,
+			hint: t.hint,
+			keys: t.keys,
+			empty: t.none,
+			start: first ? Math.max(0, current) : Math.min(at, all.length - 1),
+			options: all.map((c) => ({ label: c.title.slice(0, 200) || "?", detail: `${pinned(c.path) ? `${app.t.marks.pinned} · ` : ""}${ago(c.at, app.lang)}`, value: { path: c.path }, words: c.words, current: c.current })),
+			key: (data, card) => {
+				if (!matchesKey(data, "ctrl+x") && !matchesKey(data, "delete")) return false;
+				const o = card.selected();
+				if (o) card.choose({ ...o.value, remove: true });
+				return true;
+			},
+		});
+		if (!pick) return;
+		if (!pick.remove) return app.openChat({ kind: "file", path: pick.path });
+		at = all.findIndex((c) => c.path === pick.path);
+		const chat = all[at]!;
+		if ((await confirmRemove(app, chat)) && (await app.removeChat(chat.path))) app.say(chat.current ? t.removedCurrent : t.removed);
+	}
+}
+
+async function confirmRemove(app: App, chat: { path: string; title: string; at: number }): Promise<boolean> {
+	const t = app.t.chats;
+	const last = lastTyped(chat.path);
+	const yes = await app.card<boolean>({
+		title: t.removeTitle,
+		tone: "bad",
+		start: 0,
+		armMs: 300,
+		body: (width, s) => [
+			truncateToWidth(s.bold(visible(chat.title) || "?"), width, s.sym.more),
+			...(last && last !== chat.title ? [truncateToWidth(s.dim(t.lastMessage(visible(last))), width, s.sym.more)] : []),
+			s.dim(ago(chat.at, app.lang)),
+			"",
+			...wrap(t.removeBody, width),
+		],
+		options: [{ label: t.removeNo, value: false }, { label: t.removeYes, value: true }],
+	});
+	return yes === true;
+}
+
+/** `/hapus`: chat yang sedang terbuka. */
+export async function removeCurrent(app: App): Promise<void> {
+	const t = app.t.chats;
+	const chat = (await app.engine.chats()).find((c) => c.current);
+	if (!chat) return app.say(t.nothingToRemove);
+	if ((await confirmRemove(app, chat)) && (await app.removeChat(chat.path))) app.say(t.removedCurrent);
 }
 
 export async function fork(app: App): Promise<void> {
@@ -641,7 +696,7 @@ export async function settings(app: App): Promise<void> {
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
 		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "sandbox"];
-		const k = await app.card<Key>({ title: t.title, start: at, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: x === "sandbox" && app.s.settings.sandbox && box.why ? app.t.sandbox.off[box.why] : words(x, app.s.settings[x]), value: x })) });
+		const k = await app.card<Key>({ title: t.title, start: at, values: true, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: x === "sandbox" && app.s.settings.sandbox && box.why ? app.t.sandbox.off[box.why] : words(x, app.s.settings[x]), value: x })) });
 		if (!k) return;
 		at = keys.indexOf(k);
 		if (k === "model") await model(app);

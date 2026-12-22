@@ -60,6 +60,21 @@ describe("bagian layar lain", { concurrency: 4 }, () => {
 			assert.match(readFileSync(join(u.bench.data, "settings.json"), "utf8"), /"thinking": ?"high"/);
 		}));
 
+	test("layar ponsel: kartu setelan dan model tidak melebihi layar, dan nilainya terlihat", () =>
+		withTui([], { columns: 40, rows: 24 }, async (u) => {
+			await u.see("saldo 100");
+			await u.say("/settings");
+			const top = await u.see(/╭─ Setelan/);
+			assert.match(top, /› 1 {2}Bahasa +Indonesia/);
+			assert.match(top, /1 dari 20/);
+			for (let i = 0; i < 19; i++) u.key("down");
+			assert.match(await u.see("20 dari 20"), /╭─ Setelan[\s\S]*› +Sandbox untuk perintah agent/);
+			u.key("esc");
+			await u.gone("Setelan");
+			u.key("ctrlL");
+			assert.match(await u.see("Tab urutkan"), /╭─ Model[\s\S]*gpt-6\.1-terra +1,5\/1jt · min 0,01/);
+		}));
+
 	test("pengumuman satu baris, bisa ditutup, dan tidak muncul lagi", () =>
 		withTui({ messages: [{ id: "m1", title: "Pemeliharaan malam ini", message: "Router mati 23.00 sampai 23.30\u001b[31m" }] }, {}, async (u) => {
 			await u.see("! Pemeliharaan malam ini: Router mati 23.00 sampai 23.30");

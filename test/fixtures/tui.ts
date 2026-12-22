@@ -8,7 +8,7 @@ import { MOCK_KEY, type MockOptions, type MockTool } from "./mock-router.ts";
 import { type Script, scripted } from "./scenario.ts";
 
 const path = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
-export const KEYS = { enter: "\r", esc: "\x1b", tab: "\t", shiftTab: "\x1b[Z", ctrlC: "\x03", ctrlD: "\x04", ctrlG: "\x07", ctrlJ: "\n", ctrlL: "\x0c", ctrlO: "\x0f", ctrlR: "\x12", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", backspace: "\x7f", pageDown: "\x1b[6~", pageUp: "\x1b[5~", home: "\x1b[H", end: "\x1b[F", ctrlP: "\x10", ctrlN: "\x0e" } as const;
+export const KEYS = { enter: "\r", esc: "\x1b", tab: "\t", shiftTab: "\x1b[Z", ctrlC: "\x03", ctrlD: "\x04", ctrlG: "\x07", ctrlJ: "\n", ctrlL: "\x0c", ctrlO: "\x0f", ctrlR: "\x12", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", backspace: "\x7f", pageDown: "\x1b[6~", pageUp: "\x1b[5~", home: "\x1b[H", end: "\x1b[F", ctrlP: "\x10", ctrlN: "\x0e", ctrlX: "\x18", del: "\x1b[3~" } as const;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface TuiOptions {
@@ -25,6 +25,9 @@ export interface TuiOptions {
 	/** Folder home sama dengan folder proyek. */
 	homeIsProject?: boolean;
 }
+
+/** Mesin Mac di GitHub kadang terhenti belasan detik saat banyak program dimulai bersamaan. */
+const PATIENCE = process.platform === "darwin" && process.env.CI ? 45_000 : 15_000;
 
 export class Tui {
 	readonly bench: Bench;
@@ -108,7 +111,7 @@ export class Tui {
 	}
 
 	/** Menunggu layar memuat [want]; gagal dengan isi layar terakhir. */
-	async see(want: RegExp | string, ms = 15_000): Promise<string> {
+	async see(want: RegExp | string, ms = PATIENCE): Promise<string> {
 		const end = Date.now() + ms;
 		let now = "";
 		while (Date.now() < end) {
@@ -118,7 +121,7 @@ export class Tui {
 		}
 		throw new Error(`tidak muncul dalam ${ms} ms: ${want}\n${now}\n${this.stderr}`);
 	}
-	async gone(what: RegExp | string, ms = 15_000): Promise<string> {
+	async gone(what: RegExp | string, ms = PATIENCE): Promise<string> {
 		const end = Date.now() + ms;
 		let now = "";
 		while (Date.now() < end) {

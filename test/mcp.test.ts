@@ -94,6 +94,9 @@ describe("mcp", { concurrency: 3 }, () => {
 	test("server yang gagal, diam, atau mati di tengah tidak menahan chat", () =>
 		withTui({ reply: script }, {}, async (u) => {
 			await u.see(/Server MCP rusak tidak tersambung: .*modul tidak\s+ditemukan/s);
+			await u.say("/mcp");
+			await u.see(/uji +siap/);
+			u.key("esc");
 			await u.say("cuaca?");
 			await u.answer("Pakai cuaca dari uji?", "1");
 			await u.see(/Cerah\.[\s\S]*✓ Selesai/);
