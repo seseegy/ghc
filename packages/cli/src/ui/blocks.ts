@@ -2,7 +2,7 @@
 
 import { type Component, Markdown, type MarkdownTheme, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { plainText } from "@griphub-code/core";
-import type { TurnSummary } from "../agent/engine.ts";
+import type { ThoughtTime, TurnSummary } from "../agent/engine.ts";
 import { credits, duration, seconds, tokens } from "../format.ts";
 import { visible } from "../policy-check.ts";
 import type { Lang, Text } from "../text.ts";
@@ -129,18 +129,19 @@ export class TextBlock extends Block {
 
 /** Lama berpikir di satu giliran, dijumlahkan dari setiap jawaban model di dalamnya. */
 export class Thought {
-	private readonly parts = new Map<number, number>();
+	private readonly parts = new Map<number, ThoughtTime>();
 	/** Blok yang sedang diisi, dan sejak kapan. */
 	live: { block: ThinkingBlock; since: number } | null = null;
 
-	add(message: number, ms: number): void {
-		this.parts.set(message, ms);
+	add(message: number, time: ThoughtTime): void {
+		this.parts.set(message, time);
 	}
-	of(message: number): number {
-		return this.parts.get(message) ?? 0;
+	of(message: number): ThoughtTime {
+		return this.parts.get(message) ?? { ms: 0 };
 	}
-	get total(): number {
-		return [...this.parts.values()].reduce((a, b) => a + b, 0);
+	get total(): ThoughtTime {
+		const all = [...this.parts.values()];
+		return { ms: all.reduce((n, p) => n + p.ms, 0), ...(all.some((p) => p.atMost) && { atMost: true as const }) };
 	}
 }
 
@@ -173,11 +174,12 @@ export class ThinkingBlock extends Block {
 		return this.running || this.first;
 	}
 
-	private title(ms: number, open: boolean, width: number, s: Style): string {
+	private title({ ms, atMost }: ThoughtTime, open: boolean, width: number, s: Style): string {
 		const t = this.v.t().chat;
 		const mark = this.running ? s.accent(s.animate ? s.sym.spinner[Math.floor(Date.now() / 100) % s.sym.spinner.length]! : s.sym.run) : s.accent(s.sym.think);
-		// Selesai dalam sekejap tetap punya angka; chat lama belum mencatat lamanya.
-		const time = this.running ? duration(ms, this.v.lang()) : ms > 0 ? (ms < 10_000 ? seconds : duration)(ms, this.v.lang()) : "";
+		const lang = this.v.lang();
+		// Batas atas ditulis "<2 dtk": detik penuh berikutnya, supaya tidak terbaca sebagai angka terukur.
+		const time = this.running ? duration(ms, lang) : atMost ? `<${duration((Math.floor(ms / 1_000) + 1) * 1_000, lang)}` : (ms < 10_000 ? seconds : duration)(ms, lang);
 		const head = `${mark} ${s.bold(s.accent(t.thinking))}${time ? ` ${s.accent2(time)}` : ""}`;
 		if (!this.first) return truncateToWidth(head, width, "");
 		const key = `${head}${s.dim(` ${s.sym.dot} `)}${s.name("Ctrl+O")}`;
@@ -195,7 +197,7 @@ export class ThinkingBlock extends Block {
 		const bar = (l: string, paint: (x: string) => string = s.dim) => `${p}${s.accent(s.sym.line)} ${paint(l)}`;
 		const wrapped = (text: string) => text.split("\n").flatMap((l) => wrapTextWithAnsi(l, Math.max(8, inner - 3)));
 		if (this.running) {
-			const head = p + this.title(own + Date.now() - this.thought.live!.since, open, inner, s);
+			const head = p + this.title({ ms: own.ms + Date.now() - this.thought.live!.since }, open, inner, s);
 			if (open) return [head, ...wrapped(this.text).map((l) => bar(l))];
 			const rows = this.v.rows() >= 20 ? 3 : this.v.rows() >= 14 ? 2 : 1;
 			// Paragraf dilipat dari awalnya, supaya baris yang sudah tampil tidak bergeser saat teksnya bertambah.

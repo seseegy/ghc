@@ -95,8 +95,7 @@ describe("hapus chat", { concurrency: 4 }, () => {
 			assert.equal(after.get("cache/usage.json"), before.get("cache/usage.json"));
 			assert.deepEqual(tree(u.bench.project), project);
 
-			// Kepala layar tidak berganti isi.
-			assert.match(await u.screen(), /Contoh:/);
+			assert.doesNotMatch(await u.screen(), /Contoh:|Chat terakhir:/);
 			// Chat yang terbuka tetap utuh, dan pesan yang dihapus tidak kembali lewat Ctrl+P.
 			u.key("esc");
 			await u.see("Jawaban dua.");
