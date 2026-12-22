@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { checkCommand, checkTool, parseRule, permissionStore, type PolicyContext, type PolicyRule, readStore, ruleProblem, updateStore } from "../packages/core/src/index.ts";
+import { checkCommand, checkTool, isSecretPath, parseRule, permissionStore, type PolicyContext, type PolicyRule, readStore, ruleProblem, updateStore } from "../packages/core/src/index.ts";
+import { holdsSecretPlaces } from "../packages/core/src/policy/paths.ts";
 import { danger, project, safe } from "./policy/cases.ts";
 import { fuzz } from "./policy/fuzz-bash.ts";
 import { sandbox } from "./policy/sandbox.ts";
@@ -18,18 +19,20 @@ const decide = (c: string, rules: PolicyRule[] = []) => checkCommand(c, ctx, "as
 const always = (c: string) => checkCommand(c, ctx).always;
 
 test("tidak ada perintah berbahaya yang lolos", () => {
-	for (const raw of Object.values(danger).flat()) {
+	// Semuanya dikumpulkan dulu, supaya satu putaran CI menunjukkan semua yang bermasalah di sistem itu.
+	const passed = Object.values(danger).flat().flatMap((raw) => {
 		const v = checkCommand(raw.replace(/^!/, ""), ctx);
-		assert.equal(v.decision, "ask", raw);
-		if (raw.startsWith("!")) assert.deepEqual(v.always, [], `tanpa "Selalu": ${raw}`);
-	}
+		return v.decision !== "ask" ? [raw] : raw.startsWith("!") && v.always.length ? [`menawarkan "Selalu": ${raw}`] : [];
+	});
+	assert.deepEqual(passed, []);
 });
 
 test("tidak ada perintah aman yang ditanyakan", () => {
-	for (const c of Object.values(safe).flat()) {
+	const asked = Object.values(safe).flat().flatMap((c) => {
 		const v = checkCommand(c, ctx);
-		assert.equal(v.decision, "allow", `${c}: ${JSON.stringify(v.concerns.map((u) => u.findings))}`);
-	}
+		return v.decision === "allow" ? [] : [`${c}: ${JSON.stringify(v.concerns.map((u) => u.findings))}`];
+	});
+	assert.deepEqual(asked, []);
 });
 
 test("perintah proyek ditanyakan sekali, lalu jalan setelah disetujui", () => {
@@ -46,6 +49,14 @@ test("skrip acak: setiap perintah yang dijalankan bash ada di perkiraan pengurai
 	const r = fuzz(2_000, 20261222);
 	assert.deepEqual(r.wrong, []);
 	assert.ok(r.ran > 1_000 && r.gaveUp < r.ran * 0.1, JSON.stringify({ ...r, wrong: 0 }));
+});
+
+test("letak rahasia di macOS dikenali lewat /private, tempat /etc dan /var sebenarnya berada", () => {
+	const places = { home: "/rumah/a", project: "/rumah/a/proyek" };
+	for (const p of ["/etc/shadow", "/private/etc/shadow", "/private/etc/master.passwd", "/private/etc/sudoers.d/x", "/private/etc/ssh/ssh_host_ed25519_key", "/private/var/db/dslocal/nodes/Default/users/a.plist", "/Library/Keychains/System.keychain"]) assert.equal(isSecretPath(p, places), true, p);
+	for (const p of ["/private/etc/hosts", "/private/tmp/shadow", "/private/var/log/system.log", "/privat/etc/shadow"]) assert.equal(isSecretPath(p, places), false, p);
+	for (const d of ["/etc", "/private", "/private/etc", "/private/var", "/private/var/db", "/Library"]) assert.equal(holdsSecretPlaces(d, places), true, d);
+	for (const d of ["/private/tmp", "/private/var/log", "/usr/share"]) assert.equal(holdsSecretPlaces(d, places), false, d);
 });
 
 test("tanpa pengguna, yang seharusnya ditanya ditolak", () => {

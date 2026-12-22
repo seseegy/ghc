@@ -56,7 +56,10 @@ const SECRET_FILES = [
 	".pgpass", ".my.cnf", ".bash_history", ".zsh_history", ".python_history", ".node_repl_history", ".psql_history", ".mysql_history",
 	".local/share/fish/fish_history", ".composer/auth.json", ".config/composer/auth.json", ".wrangler/config/default.toml", ".envrc",
 ];
-const SECRET_SYSTEM = /^(?:\/etc\/(?:shadow|gshadow|sudoers|master\.passwd)-?|\/etc\/(?:sudoers\.d|ssl\/private)\/.*|\/etc\/ssh\/ssh_host_[^/]*_key|\/proc\/[^/]+\/(?:task\/[^/]+\/)?(?:environ|mem|cmdline|maps)|\/dev\/(?:mem|kmem)|\/run\/secrets(?:\/.*)?)$/;
+const SECRET_SYSTEM = /^(?:\/etc\/(?:shadow|gshadow|sudoers|master\.passwd)-?|\/etc\/(?:sudoers\.d|ssl\/private)\/.*|\/etc\/ssh\/ssh_host_[^/]*_key|\/proc\/[^/]+\/(?:task\/[^/]+\/)?(?:environ|mem|cmdline|maps)|\/dev\/(?:mem|kmem)|\/run\/secrets(?:\/.*)?|\/var\/db\/dslocal(?:\/.*)?|\/library\/keychains(?:\/.*)?)$/;
+
+/** Di macOS `/etc`, `/var`, dan `/tmp` adalah tautan ke `/private`, jadi letak sebenarnya berawalan itu. */
+const systemPath = (path: string): string => path.replace(/^\/private(?=\/(?:etc|var|tmp)(?:\/|$))/i, "");
 
 /** `.env.example` dan sejenisnya memang dibuat untuk dibaca. */
 const TEMPLATE = /\.(?:example|sample|template|dist|defaults?|schema)$/i;
@@ -79,7 +82,7 @@ export function isSecretPath(target: string, places: Places): boolean {
 	// macOS menganggap `~/.SSH` dan `~/.ssh` folder yang sama.
 	const path = target.toLowerCase();
 	const real = (p: string) => (realTarget(p) ?? p).toLowerCase();
-	if (SECRET_SYSTEM.test(path) || isSecretName(basename(path))) return true;
+	if (SECRET_SYSTEM.test(systemPath(path)) || isSecretName(basename(path))) return true;
 	if (/\.pub$/i.test(path) || basename(path) === "known_hosts") return false;
 	const home = real(places.home);
 	if (places.dataDir && isInside(path, real(places.dataDir))) return true;
@@ -89,7 +92,7 @@ export function isSecretPath(target: string, places: Places): boolean {
 /** Apakah menelusuri folder ini akan melewati letak rahasia di luar proyek (`grep -r … ~`). */
 export function holdsSecretPlaces(dir: string, places: Places): boolean {
 	const home = real(places.home);
-	return dir === "/" || isInside(home, dir) || /^\/(?:etc|proc|run|root)$/.test(dir) || SECRET_DIRS.some((d) => isInside(real(join(home, d)), dir));
+	return dir === "/" || isInside(home, dir) || /^\/(?:etc|proc|run|root|private|var\/db|library)$/i.test(systemPath(dir)) || /^\/private\/var$/i.test(dir) || SECRET_DIRS.some((d) => isInside(real(join(home, d)), dir));
 }
 
 /** Tempat di dalam proyek yang isinya dijalankan otomatis oleh git, CI, editor, atau ghc sendiri. */

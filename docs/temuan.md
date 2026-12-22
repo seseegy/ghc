@@ -41,6 +41,8 @@ Yang membuatnya cepat: memakai bundel pi (`dist/bundle`), bukan berkas terpisahn
 
 Kasus baru yang ditulis setelah pemeriksa jadi: 82 dari 82 yang berbahaya ditahan, dan 58 dari 60 yang aman jalan. Dua yang salah sudah diperbaiki, lalu semuanya masuk daftar.
 
+Tes di macOS menemukan satu celah yang tidak terlihat di Linux: `cat /etc/shadow` lolos, karena `/etc` di sana adalah tautan ke `/private/etc`. Sudah ditutup, bersama letak rahasia khas macOS.
+
 ## Uji biaya nyata
 
 Dijalankan di VPS pengguna pada 22 Desember 2026, dalam dua bagian (24 lalu 26 permintaan). **50 dari 50 cocok dengan log router, kredit dan token.** Syarat biaya Tahap 0 terpenuhi.
@@ -107,4 +109,4 @@ Disarankan naik ke 1.11.0 di awal Tahap 1: `npm audit` menemukan tiga celah yang
 - **Bentuk galat saat saldo habis.** Belum ada contoh nyata; dikenali dari status 402 dan kata-katanya.
 - **Satuan `x-ratelimit-reset`.** Detik tersisa, detik epoch, dan milidetik epoch ketiganya dibaca.
 - **Arti `stockStatus`.** Hanya disimpan untuk ditampilkan, tidak dipakai menyembunyikan model.
-- **macOS dan Windows.** macOS diuji oleh CI setelah kode dikirim. Windows belum diuji.
+- **Windows.** Belum diuji. Linux dan macOS diuji oleh CI. Di macOS, perbandingan dengan bash asli dilewati karena bash bawaannya versi 3.2.
