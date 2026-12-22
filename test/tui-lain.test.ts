@@ -218,6 +218,9 @@ describe("perintah terminal", { concurrency: 4 }, () => {
 		withBench({ balance: 1_250 }, async (b) => {
 			assert.equal((await b.run(["balance"], none)).code, 4);
 			assert.equal((await b.run(["login"], none, BIN, "kunci-salah-000000000000\n")).code, 4);
+			b.mock.opts.portalDown = b.mock.opts.creditsDown = true;
+			assert.equal((await b.run(["login"], none, BIN, `${MOCK_KEY}\n`)).code, 1, "router bermasalah bukan kunci yang salah");
+			b.mock.opts.portalDown = b.mock.opts.creditsDown = false;
 			const login = await b.run(["login"], none, BIN, `${MOCK_KEY}\n`);
 			assert.equal(login.code, 0, login.stderr);
 			assert.match(login.stdout, /Saldomu 1\.250 kredit/);

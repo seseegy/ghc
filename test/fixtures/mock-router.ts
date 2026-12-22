@@ -80,6 +80,8 @@ export interface MockOptions {
 	logDelayMs?: number;
 	/** Bagian /api/user-usage yang gagal, untuk menguji cadangan /v1/credits. */
 	portalDown?: boolean;
+	/** /v1/credits gagal di sisi server. */
+	creditsDown?: boolean;
 	/** Isi /api/public/messages. */
 	messages?: unknown[];
 }
@@ -162,6 +164,7 @@ export class MockRouter {
 	private get(url: URL, res: ServerResponse): void {
 		const path = url.pathname;
 		if (path === "/v1/models") return this.json(res, 200, { object: "list", data: CATALOG.map(modelRow) });
+		if (path === "/v1/credits" && this.opts.creditsDown) return this.json(res, 500, { error: "server error" });
 		if (path === "/v1/credits") return this.json(res, 200, this.credits());
 		if (path === "/api/user-usage") {
 			if (this.opts.portalDown) return this.json(res, 500, { error: "portal down" });

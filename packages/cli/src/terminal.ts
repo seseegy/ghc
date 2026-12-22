@@ -74,7 +74,8 @@ export async function loginCommand(sv: Services): Promise<number> {
 		const problem = await tryKey(sv, raw, sv.lang);
 		if (problem === null) break;
 		console.error(problem);
-		if (left === 1 || !process.stdin.isTTY) return NO_KEY;
+		// Kode 4 hanya untuk kunci yang memang ditolak; router yang tidak terjangkau bukan salah kuncinya.
+		if (left === 1 || !process.stdin.isTTY) return problem === t.rejected || problem === t.notAKey ? NO_KEY : 1;
 	}
 	const a = await sv.account.refresh(0).catch(() => null);
 	console.log(a ? t.welcome(credits(a.balance, sv.lang)) : t.stored);
