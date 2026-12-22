@@ -1,6 +1,8 @@
 /** Perintah terminal di luar chat: login, logout, balance, models, doctor, update. */
 
-import { AccountService, forgetKey, RouterFailure } from "@griphub-code/core";
+import { join } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { AccountService, atomicWrite, forgetKey, type Key, Ledger, newKeyIn, ROUTER_ORIGIN, RouterFailure, storeKey } from "@griphub-code/core";
 import { credits, tokens } from "./format.ts";
 import { allModels, balanceLines, doctor, doctorLines, healthWord, orderModels, price, table } from "./info.ts";
 import { errorText } from "./messages.ts";
@@ -123,14 +125,81 @@ export async function modelsCommand(sv: Services, json: boolean): Promise<number
 		if (!sv.models.snapshot().models.length) return failed(sv, e);
 	}
 	const list = orderModels(allModels(sv));
+	const ledger = new Ledger(sv.paths.usage);
+	const { book } = sv.account.snapshot();
 	if (json) {
-		console.log(JSON.stringify({ v: 1, models: list.map((m) => ({ id: m.id, credits_per_million: m.credits ?? null, minimum: m.floor ?? null, context: m.contextWindow ?? null, vision: m.vision, reasoning: m.reasoning, health: m.down ? "down" : m.health.state })) }));
+		console.log(JSON.stringify({ v: 1, models: list.map((m) => ({ id: m.id, credits_per_million: m.credits ?? null, minimum: m.floor ?? null, context: m.contextWindow ?? null, vision: m.vision, reasoning: m.reasoning, turn_credits: ledger.perTurn(book, m.id), health: m.down ? "down" : m.health.state })) }));
 		return 0;
 	}
 	const { s, width } = screen();
 	const h = TEXT[sv.lang].models.header;
 	print(table([[h.model, h.price, h.context, h.health], ...list.map((m) => [m.id, price(m, sv.lang).replace(/\/1(?:jt|M)/, ""), m.contextWindow ? tokens(m.contextWindow, sv.lang) : "?", healthWord(m, sv.lang)])], width, s));
 	return 0;
+}
+
+/** Mengganti kunci akun. Tidak bisa dibatalkan dan berlaku di semua perangkat, jadi dikonfirmasi dengan mengetik. */
+export async function keyCommand(sv: Services, what: string | undefined): Promise<number> {
+	const t = TEXT[sv.lang].key;
+	if (what !== "rotate") {
+		console.log(t.usage(ROUTER_ORIGIN));
+		return what === undefined ? 0 : 2;
+	}
+	if (!needKey(sv)) return NO_KEY;
+	const k = sv.keyInfo() as Key;
+	// Kunci di environment tidak bisa diperbarui dari sini, jadi yang baru akan hilang begitu saja.
+	if (k.source === "env") return console.error(t.fromEnv), 2;
+	if (!process.stdin.isTTY) return console.error(t.needsTerminal), 2;
+	// Dipastikan masih berlaku dulu, supaya kegagalan sesudahnya jelas artinya.
+	try {
+		await sv.account.refresh(0);
+	} catch (e) {
+		return failed(sv, e);
+	}
+	console.log(t.warning);
+	const rl = createInterface({ input: process.stdin, output: process.stderr });
+	const typed = await rl.question(`${t.confirm} `).catch(() => "");
+	rl.close();
+	if (typed.trim().toUpperCase() !== t.word) {
+		console.log(t.cancelled);
+		return 130;
+	}
+	const works = async () => {
+		try {
+			await sv.client.get("/v1/credits");
+			return true;
+		} catch (e) {
+			return e instanceof RouterFailure && e.info.kind === "invalid_key" ? false : null;
+		}
+	};
+	let r: Awaited<ReturnType<typeof sv.client.post>> | null = null;
+	try {
+		r = await sv.client.post("/api/user-usage/rotate");
+	} catch (e) {
+		sv.log("rotate", e);
+	}
+	const fresh = r?.ok ? newKeyIn(r.body, k.key) : null;
+	if (fresh) {
+		// Disimpan sebelum diperiksa: sejak titik ini kunci lama sudah mati.
+		const source = storeKey(sv.paths.credentials, fresh);
+		sv.setKey({ key: fresh, source });
+		if ((await works()) !== false) {
+			console.log(t.done(source === "keychain" ? TEXT[sv.lang].login.inKeychain : TEXT[sv.lang].login.inFile));
+			return 0;
+		}
+		console.error(t.notAccepted(ROUTER_ORIGIN));
+		return 1;
+	}
+	const still = await works();
+	if (still) {
+		console.error(t.unchanged(r ? `HTTP ${r.status}` : TEXT[sv.lang].error.network));
+		return 1;
+	}
+	if (r?.ok) {
+		const file = join(sv.paths.dir, `kunci-baru-${Date.now()}.txt`);
+		atomicWrite(file, r.body, 0o600);
+		console.error(t.unreadable(file));
+	} else console.error(t.unclear(ROUTER_ORIGIN));
+	return 1;
 }
 
 export async function doctorCommand(sv: Services, version: string): Promise<number> {

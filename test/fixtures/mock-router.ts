@@ -70,6 +70,8 @@ export interface MockCall {
 }
 
 export interface MockOptions {
+	/** Jawaban ganti kunci. Kunci lama mati bila [key] diisi. */
+	rotate?: { status: number; body: string; key?: string };
 	discount?: number;
 	balance?: number;
 	key?: string;
@@ -175,6 +177,12 @@ export class MockRouter {
 		const key = this.opts.key ?? MOCK_KEY;
 		if (!publicPath && bearer !== key && req.headers["x-api-key"] !== key) return this.json(res, ERR.badKey.status, ERR.badKey.body);
 		if (req.method === "GET") return this.get(url, res);
+		if (path === "/api/user-usage/rotate" && this.opts.rotate) {
+			const { status, body: text, key: next } = this.opts.rotate;
+			if (next) this.opts.key = next;
+			res.writeHead(status, { "content-type": "application/json" });
+			return void res.end(text);
+		}
 		if (path === "/v1/images/generations") return this.image(JSON.parse(Buffer.concat(chunks).toString()), res);
 		if (path in ENDPOINT) return this.chat(path as keyof typeof ENDPOINT, req, Buffer.concat(chunks).toString(), res);
 		return this.json(res, 404, { error: "Not found", code: "not_found" });

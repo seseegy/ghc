@@ -69,7 +69,7 @@ export interface Need {
 const OUT_OF_STOCK = /^(?:out|sold|empty|habis|unavailable)/i;
 
 /** Tagihannya pernah jauh di atas yang dikirim, dan sebabnya belum diketahui (docs/temuan.md). */
-const needsProof = (m: CatalogEntry) => m.endpoint === "messages";
+export const needsProof = (m: CatalogEntry) => m.endpoint === "messages";
 
 export function rejection(m: CatalogEntry, n: Need, ledger: Ledger): Rejection | null {
 	if (m.endpoint === "images" || m.perImage) return "image_model";

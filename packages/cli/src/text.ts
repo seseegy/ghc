@@ -1,5 +1,6 @@
 /** Semua teks yang dibaca pengguna, dalam bahasa Indonesia dan Inggris. Kuncinya sama di kedua bahasa (dijaga tipe). */
 
+import type { SortBy } from "./info.ts";
 import type { Decision, ErrorKind, Mode, Reason, Rejection, Scope, Thinking } from "@griphub-code/core";
 
 import { en2, id2 } from "./text-p2.ts";
@@ -21,6 +22,7 @@ const id = {
   griphub -r                  pilih chat untuk dilanjutkan
   griphub -p "pesan"          sekali jalan tanpa layar, untuk skrip
   griphub login, logout       simpan atau hapus kunci API
+  griphub key rotate          ganti kunci; kunci lama mati di semua perangkat
   griphub balance [--json]    saldo dan pemakaian
   griphub models [--json]     daftar model
   griphub doctor              pemeriksaan
@@ -351,7 +353,8 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		noPrice: "tarif belum diketahui",
 		price: (rate: string, min: string) => `${rate}/1jt · min ${min}`,
 		can: { vision: "gambar", thinking: "berpikir" },
-		sorted: { price: "Diurutkan dari termurah", name: "Diurutkan menurut nama", context: "Diurutkan dari konteks terbesar" },
+		perTurn: (n: string) => `≈${n}/giliran`,
+		sorted: { recommended: "Rekomendasi untuk coding", cheapest: "Termurah per giliran", fastest: "Tercepat menjawab", popular: "Paling banyak dipakai di GripHub" } satisfies Record<SortBy, string>,
 		isDown: (m: string) => `${m} sedang mati menurut router.`,
 		claude: "Hitungan token model Claude di router bisa jauh di atas isi yang dikirim (di Haiku 4.5, permintaan 40 token dihitung sekitar 20.700). Pantau biayanya dengan /cost.",
 		header: { model: "model", price: "tarif per 1 juta token", context: "konteks", health: "keadaan" },
@@ -652,6 +655,7 @@ const en: Text = {
   griphub -r                  choose a chat to continue
   griphub -p "message"        run once without a screen, for scripts
   griphub login, logout       save or remove the API key
+  griphub key rotate          replace the key; the old key stops working everywhere
   griphub balance [--json]    balance and usage
   griphub models [--json]     list models
   griphub doctor              checks
@@ -974,7 +978,8 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		noPrice: "price unknown",
 		price: (rate, min) => `${rate}/1M · min ${min}`,
 		can: { vision: "images", thinking: "thinking" },
-		sorted: { price: "Sorted by price", name: "Sorted by name", context: "Sorted by context size" },
+		perTurn: (n) => `≈${n}/turn`,
+		sorted: { recommended: "Recommended for coding", cheapest: "Cheapest per turn", fastest: "Fastest to answer", popular: "Most used on GripHub" },
 		isDown: (m) => `The router says ${m} is down.`,
 		claude: "The router can count far more tokens for Claude models than were sent (on Haiku 4.5, a 40-token request counted as about 20,700). Keep an eye on the cost with /cost.",
 		header: { model: "model", price: "price per 1M tokens", context: "context", health: "state" },

@@ -25,6 +25,7 @@ import { parseSteps, type Step } from "../agent/tools.ts";
 import { ago, credits, duration, plain } from "../format.ts";
 import { sessionRows } from "../info.ts";
 import { errorText, limitText, noModelText } from "../messages.ts";
+import { NEWS } from "../news.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
 import { mcpFiles, type Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
@@ -296,6 +297,7 @@ export class App {
 		if (this.o.thinking) this.settings.thinking = this.o.thinking;
 		for (const p of this.s.problems) this.note(this.t.doctor.problem[p.kind](p.file), "warn");
 		void this.background();
+		await this.whatsNew(first).catch((e) => this.s.log("news", e));
 		if (!this.s.models.snapshot().models.length && this.s.key()) {
 			// Pemakaian pertama: tanpa daftar model tidak ada yang bisa dikerjakan.
 			this.say(this.t.ui.loadingModels, 60_000);
@@ -354,6 +356,15 @@ export class App {
 		this.render();
 	}
 
+	/** Sekali setelah versi berubah. Pemasangan pertama tidak perlu tahu apa yang baru. */
+	private async whatsNew(first: boolean): Promise<void> {
+		const before = await this.s.notices.opened(this.version);
+		const news = NEWS[this.version]?.[this.lang];
+		if (first || !news || before === this.version || (before && newer(before, this.version))) return;
+		const block = new LinesBlock(this.view, (width, s) => [s.bold(this.t.news.title(this.version)), ...news.flatMap((l) => wrapTextWithAnsi(l, width - 2).map((x, i) => `${i ? " " : s.accent(s.sym.dot)} ${x}`)), ...wrapTextWithAnsi(s.dim(this.t.news.more), width)]);
+		this.add(block);
+	}
+
 	/** Di latar: chat sudah bisa dipakai sebelum servernya siap. Hanya yang gagal yang disebutkan. */
 	private async startMcp(): Promise<void> {
 		const { mcp } = this.engine;
@@ -375,6 +386,7 @@ export class App {
 			void quiet(this.s.models.refresh().then((m) => m.length && this.engine?.registerModels()));
 			void quiet(this.s.models.refreshHealth());
 		}
+		void quiet(this.s.models.refreshRank());
 		void quiet(this.s.notices.refresh().then(() => {}));
 		void quiet(this.s.notices.checkLatest(() => latestVersion()));
 	}

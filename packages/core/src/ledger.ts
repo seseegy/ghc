@@ -116,6 +116,23 @@ export class Ledger {
 		return t.length >= 3 ? t[Math.floor(t.length / 2)]! : null;
 	}
 
+	/** Giliran yang biasa bagi pengguna ini, dari semua model: median token terkirim, jawaban, dan permintaannya. */
+	typical(): { sent: number; output: number; requests: number } | null {
+		const all = Object.values(this.data);
+		const samples = all.flatMap((m) => m.samples);
+		const turns = all.flatMap((m) => m.turns);
+		if (samples.length < 5 || turns.length < 2) return null;
+		const middle = (n: number[]) => n.sort((a, b) => a - b)[Math.floor(n.length / 2)]!;
+		return { sent: middle(samples.map((s) => s[0])), output: middle(samples.map((s) => s[2])), requests: middle(turns) };
+	}
+
+	/** Perkiraan biaya satu giliran yang biasa dengan [model]; null selama pemakaiannya belum cukup untuk ditebak. */
+	perTurn(book: PriceBook, model: string, now?: number): number | null {
+		const t = this.typical();
+		const one = t && this.credits(book, model, t.sent, this.output(model, t.output), now);
+		return one === null ? null : one * (this.requests(model) ?? t!.requests);
+	}
+
 	/** Perkiraan biaya satu permintaan; null bila tarifnya belum diketahui. */
 	credits(book: PriceBook, model: string, sent: number, output = this.output(model, 600), now?: number): number | null {
 		return estimate(book, model, { input: this.input(model, sent), output, cacheRead: 0, cacheWrite: 0 }, { ...(now !== undefined && { now }) })?.credits ?? null;

@@ -121,6 +121,14 @@ export function parseHealth(body: any, window: string): Record<string, HealthInf
 	return out;
 }
 
+export function parseRank(body: any): Record<string, number> {
+	const rows: any[] = Array.isArray(body?.rows) ? body.rows : [];
+	const out: Record<string, number> = {};
+	// Tanpa jumlah permintaan, urutan barisnya sendiri adalah peringkatnya.
+	for (const [i, r] of rows.entries()) if (typeof r?.model === "string" && r.model) out[r.model] = typeof r.requests === "number" && Number.isFinite(r.requests) ? r.requests : rows.length - i;
+	return out;
+}
+
 export function catalog(models: ModelInfo[], book: PriceBook, modelUp: Record<string, boolean>, health: Record<string, HealthInfo>, now?: number): CatalogEntry[] {
 	return models.map((m) => {
 		const rate = lookup(book.rates, m.id);
@@ -139,6 +147,9 @@ export function catalog(models: ModelInfo[], book: PriceBook, modelUp: Record<st
 }
 
 export interface ModelsCache {
+	/** Pemakaian seluruh pengguna GripHub, untuk urutan terpopuler. */
+	rank?: Record<string, number>;
+	rankAt?: number;
 	models: ModelInfo[];
 	fetchedAt: number | null;
 	health: Record<string, HealthInfo>;
@@ -177,6 +188,15 @@ export class ModelService {
 		if (!models.length) throw new Error("the router returned no models");
 		this.cache = await updateStore(this.spec, (c) => ({ ...c, models, fetchedAt: now }));
 		return models;
+	}
+
+	/** Model yang paling sering dipakai di GripHub. Tidak butuh kunci. */
+	async refreshRank(maxAgeMs = DAY): Promise<Record<string, number>> {
+		const now = this.client.now();
+		if (this.cache.rank && this.cache.rankAt !== undefined && now - this.cache.rankAt < maxAgeMs) return this.cache.rank;
+		const rank = parseRank(await this.client.get("/api/public/model-rank", false));
+		this.cache = await updateStore(this.spec, (c) => ({ ...c, rank, rankAt: now }));
+		return rank;
 	}
 
 	async refreshHealth(maxAgeMs = 5 * 60_000): Promise<Record<string, HealthInfo>> {

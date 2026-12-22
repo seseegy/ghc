@@ -64,6 +64,33 @@ export function saveKeyFile(file: string, key: string): void {
 	atomicWrite(file, `${JSON.stringify({ version: 1, key: clean })}\n`, 0o600);
 }
 
+/**
+ * Kunci baru di jawaban ganti kunci. Bentuk jawabannya belum pernah dilihat, jadi hanya diterima bila tepat satu teks di
+ * dalamnya tampak seperti kunci dan berbeda dari yang lama.
+ */
+export function newKeyIn(body: string, old: string): string | null {
+	const named = new Set<string>();
+	const loose = new Set<string>();
+	const lead = /^[A-Za-z]+[-_]/.exec(old)?.[0] ?? "";
+	const visit = (v: unknown, name: string, depth: number): void => {
+		if (depth > 6) return;
+		if (typeof v === "string") {
+			const k = cleanKey(v);
+			if (!k || k === old || k.length < 16 || /^https?:|^\d{4}-\d\d-|\*{3}|…/.test(k)) return;
+			if (/^(?:api|new|plain|raw|full)?_?(?:api)?_?(?:key|token|secret)$/i.test(name)) named.add(k);
+			if (lead && k.startsWith(lead)) loose.add(k);
+		} else if (Array.isArray(v)) for (const x of v) visit(x, name, depth + 1);
+		else if (v && typeof v === "object") for (const [n, x] of Object.entries(v)) visit(x, n, depth + 1);
+	};
+	try {
+		visit(JSON.parse(body), "", 0);
+	} catch {
+		return null;
+	}
+	const pool = named.size ? named : loose;
+	return pool.size === 1 ? [...pool][0]! : null;
+}
+
 export const deleteKeyFile = (file: string): void => rmSync(file, { force: true });
 
 /** Penanda pendek untuk membedakan akun di simpanan lokal, tanpa menyimpan kuncinya. */

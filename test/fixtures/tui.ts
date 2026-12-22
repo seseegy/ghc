@@ -18,6 +18,7 @@ export interface TuiOptions {
 	open?: "new" | "last" | "pick";
 	prompt?: string;
 	model?: string;
+	version?: string;
 	lang?: "id" | "en";
 	/** Lewati layar pertama: setelan dianggap sudah ada. */
 	settled?: boolean;

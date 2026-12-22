@@ -53,6 +53,27 @@ export class RouterClient {
 		return p;
 	}
 
+	/**
+	 * POST tanpa isi, sekali saja dan tidak pernah diulang: satu-satunya pemakainya mengganti kunci. Jawabannya diberikan
+	 * mentah, karena bentuknya belum tentu dikenal dan isinya tidak boleh hilang.
+	 */
+	async post(path: string): Promise<{ ok: boolean; status: number; body: string }> {
+		const key = this.opts.key();
+		if (!key) throw new RouterFailure({ kind: "invalid_key", recovery: "stop", message: "no key" });
+		try {
+			const res = await (this.opts.fetch ?? fetch)(`${ROUTER_ORIGIN}${path}`, {
+				method: "POST",
+				headers: { accept: "application/json", "content-type": "application/json", "user-agent": "griphub-code", authorization: `Bearer ${key}` },
+				body: "{}",
+				signal: AbortSignal.timeout(this.opts.timeoutMs ?? 30_000),
+				redirect: "manual",
+			});
+			return { ok: res.ok, status: res.status, body: await readCapped(res, MAX_BODY) };
+		} catch (e) {
+			throw new RouterFailure(classifyThrown(e));
+		}
+	}
+
 	private async fetchJson(path: string, auth: boolean): Promise<unknown> {
 		const key = this.opts.key();
 		if (auth && !key) throw new RouterFailure({ kind: "invalid_key", recovery: "stop", message: "no key" });

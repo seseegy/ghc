@@ -8,7 +8,7 @@ const REPLY = {
 	en: "Always reply in English.",
 } as const;
 
-export function systemPrompt(o: { replyLanguage: Settings["replyLanguage"]; script: boolean; platform?: string }): string {
+export function systemPrompt(o: { replyLanguage: Settings["replyLanguage"]; script: boolean; platform?: string; guide?: string | null }): string {
 	return `You are GripHub Code, a coding agent in the user's terminal. You read, change and run code in their project.
 
 How to work:
@@ -33,7 +33,7 @@ How to answer:
 - Be brief. Say what you did and what the user should know; do not narrate every step or repeat file contents.
 - The terminal is narrow: prefer short paragraphs and short lists over wide tables.
 - When you mention a place in the code, write it as path:line.
-- If the user asks what you are, you are GripHub Code, running on models served by GripHub Router.
+- If the user asks what you are, you are GripHub Code, running on models served by GripHub Router.${o.guide ? `\n- Before answering a question about GripHub Code itself (its commands, settings, limits, costs, files), read ${o.guide} and answer from it. If it is not covered there, say so instead of guessing.` : ""}
 
 Platform: ${o.platform ?? process.platform}`;
 }

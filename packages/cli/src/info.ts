@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, statfsSync } from "node:fs";
 import { release } from "node:os";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { type AccountCache, balanceLevel, type CatalogEntry, catalog, redactKeys, type RequestRow, ROUTER_ORIGIN, probeSandbox, RouterFailure, wibDay, wibDayStart } from "@griphub-code/core";
+import { type AccountCache, balanceLevel, bandOf, needsProof, priceBands, type CatalogEntry, catalog, redactKeys, type RequestRow, ROUTER_ORIGIN, probeSandbox, RouterFailure, wibDay, wibDayStart } from "@griphub-code/core";
 import { ago, bytes, credits, date, plain, rupiah, tokens } from "./format.ts";
 import { errorText } from "./messages.ts";
 import type { Services } from "./services.ts";
@@ -134,6 +134,28 @@ export function healthWord(m: CatalogEntry, lang: Lang): string {
 }
 
 export const price = (m: CatalogEntry, lang: Lang): string => (m.credits === undefined ? TEXT[lang].models.noPrice : TEXT[lang].models.price(plain(m.credits, lang), m.floor === undefined ? "?" : plain(m.floor, lang)));
+
+export type SortBy = "recommended" | "cheapest" | "fastest" | "popular";
+
+/**
+ * Urutan di pemilih model. Yang mati selalu di bawah.
+ * - `recommended`: sekelas yang dipakai Router Pintar untuk coding, diurutkan menurut biaya per giliran dibagi keberhasilan tesnya.
+ * - `fastest`: waktu menunggu ditambah waktu menulis 500 token, dari pengukuran router.
+ */
+export function sortModels(all: CatalogEntry[], by: SortBy, o: { perTurn: (m: string) => number | null; success: (m: string) => number; known: (m: string) => boolean; rank: Record<string, number> }): CatalogEntry[] {
+	const bands = priceBands(all);
+	const cost = (m: CatalogEntry) => o.perTurn(m.id) ?? (m.credits === undefined ? Number.POSITIVE_INFINITY : Math.max(m.floor ?? 0, m.credits * 0.02));
+	const wait = (m: CatalogEntry) => (m.health.ttftMs === undefined || !m.health.tokensPerSecond ? Number.POSITIVE_INFINITY : m.health.ttftMs + 500_000 / m.health.tokensPerSecond);
+	const place = (m: CatalogEntry) => (m.tools === false ? 4 : m.health.state === "degraded" || (needsProof(m) && !o.known(m.id)) ? 3 : [2, 0, 1][bandOf(m, bands)]!);
+	const less = (a: number, b: number) => (a === b ? 0 : a - b);
+	const order: Record<SortBy, (a: CatalogEntry, b: CatalogEntry) => number> = {
+		recommended: (a, b) => less(place(a), place(b)) || less(cost(a) / o.success(a.id), cost(b) / o.success(b.id)),
+		cheapest: (a, b) => less(cost(a), cost(b)),
+		fastest: (a, b) => less(wait(a), wait(b)),
+		popular: (a, b) => less(o.rank[b.id] ?? 0, o.rank[a.id] ?? 0),
+	};
+	return [...all].sort((a, b) => Number(a.down) - Number(b.down) || order[by](a, b) || less(a.credits ?? 1e9, b.credits ?? 1e9) || a.id.localeCompare(b.id));
+}
 
 /** Hidup lebih dulu, lalu termurah; yang mati di bawah. */
 export const orderModels = (list: CatalogEntry[]): CatalogEntry[] =>

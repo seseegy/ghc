@@ -76,7 +76,7 @@ process.on("message", (m: any) => {
 });
 
 const services = openServices(options.lang);
-const app = new App({ open: "new", ...options, services, version: "0.0.0-uji", terminal });
+const app = new App({ open: "new", ...options, services, version: options.version ?? "0.0.0-uji", terminal });
 const code = await app.run();
 await new Promise<void>((done) => screen.write("", done));
 process.send!({ exit: code, text: text(true), written }, undefined, undefined, () => process.exit(code));

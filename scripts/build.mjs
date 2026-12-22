@@ -1,5 +1,5 @@
 // Menyatukan cli dan core menjadi beberapa berkas di packages/cli/dist. pi tetap paket terpisah dengan versi terkunci.
-import { rmSync } from "node:fs";
+import { cpSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
@@ -20,5 +20,8 @@ await build({
 	minifySyntax: true,
 	logLevel: "warning",
 });
+
+// Dibaca agent saat ditanya tentang GripHub Code.
+cpSync(fileURLToPath(new URL("../docs/panduan.md", import.meta.url)), `${cli}dist/panduan.md`);
 
 await import("./build-cek-biaya.mjs");

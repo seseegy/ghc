@@ -1,0 +1,86 @@
+# Panduan GripHub Code
+
+Berkas ini ikut terpasang dan dibaca agent saat kamu bertanya tentang GripHub Code.
+
+GripHub Code (perintah `griphub`) adalah agent coding di terminal yang memakai GripHub Router. Satu kunci GripHub untuk semua model. 1 kredit = Rp 300.
+
+## Di terminal
+
+| Perintah | Guna |
+|---|---|
+| `griphub` | Buka chat di folder ini |
+| `griphub "pesan"` | Buka chat dan langsung kirim |
+| `griphub -c`, `griphub -r` | Lanjutkan chat terakhir, atau pilih |
+| `griphub -p "pesan"` | Sekali jalan tanpa layar, untuk skrip. Pilihan: `--json`, `--allow "<perintah>"`, `--max-credits <n>`, `--max-turns <n>`, `--no-session` |
+| `griphub login`, `griphub logout` | Simpan atau hapus kunci. Kunci juga dibaca dari `GRIPHUB_API_KEY` |
+| `griphub key rotate` | Ganti kunci. Kunci lama mati di semua perangkat |
+| `griphub balance`, `griphub models` | Saldo dan daftar model. Tambahkan `--json` untuk skrip |
+| `griphub mcp list`, `add`, `remove` | Server MCP. Contoh: `griphub mcp add dokumen -- npx -y nama-paket`, atau `--url https://…` |
+| `griphub skill list`, `add`, `update`, `remove` | Skill dari GitHub. Contoh: `griphub skill add pemilik/repo/folder` |
+| `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak |
+| `griphub doctor`, `griphub update` | Pemeriksaan, dan memasang versi terbaru |
+
+## Di dalam chat
+
+Menulis: `@berkas` melampirkan berkas atau gambar, `!perintah` menjalankan perintah sendiri dan hasilnya dibaca agent, `!!perintah` tanpa dibaca agent.
+
+| Perintah | Guna |
+|---|---|
+| `/model`, `/thinking` | Model dan tingkat berpikir. `Tab` di pemilih model mengganti urutan: rekomendasi, termurah, tercepat, terpopuler |
+| `/mode`, `/plan` | Kapan agent bertanya; mode rencana membaca dulu dan mengubah setelah disetujui |
+| `/balance`, `/topup`, `/cost`, `/limit` | Saldo, isi saldo, rincian biaya, batas kredit per chat atau harian |
+| `/diff`, `/undo`, `/redo`, `/commit` | Tinjau, kembalikan, batalkan undo, dan simpan perubahan ke git |
+| `/test` | Jalankan tes proyek. `/test <berkas>` meminta agent menulis tes |
+| `/review`, `/explain`, `/fix` | Permintaan siap pakai untuk meninjau, menjelaskan, dan memperbaiki |
+| `/agents` | Subagent dan pekerjaan latar: lihat dan hentikan |
+| `/queue` | Pesan yang menunggu: ubah, hapus, kirim sekarang |
+| `/context`, `/compact` | Isi konteks dan biaya membawanya; ringkas sekarang |
+| `/memory` | Yang diingat antar chat. `/memory <fakta>` menambah untuk proyek ini |
+| `/new`, `/resume`, `/fork`, `/rename`, `/pin`, `/export` | Chat baru, lanjutkan, cabang, beri nama, sematkan, simpan ke Markdown atau HTML |
+| `/mcp` | Keadaan server MCP dan tool-nya |
+| `/history`, `/settings`, `/doctor`, `/report`, `/dismiss`, `/login`, `/logout`, `/help`, `/quit` | Pesan lama, setelan, pemeriksaan, laporan masalah, tutup pengumuman, ganti atau hapus kunci, bantuan, keluar |
+
+Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah dan `PgUp`/`PgDn` menggulir chat.
+
+## Biaya
+
+- Setiap permintaan ditagih yang lebih besar antara tarif token dan minimum model, lalu dipotong diskon tier.
+- Angka dengan `~` masih perkiraan; tanpa `~` sudah dari log router.
+- Otomatis (Pintar) memilih model termurah yang sanggup untuk setiap pesan, menghitung juga model yang tesnya sering gagal, dan naik kelas bila gagal. Kelas tertingginya di `/settings`.
+- `/limit 5` membatasi chat ini, `/limit harian 50` membatasi seluruh akun per hari WIB. Agent bertanya di 90% dan berhenti di batasnya. Satu permintaan yang sudah terkirim bisa melewati batas.
+- Bila satu giliran melewati 5 kali rata-rata, agent berhenti dan bertanya.
+
+## Izin
+
+- Mode: Rencana (membaca saja), Tanya semua, Yang berisiko (bawaan), Bypass semua.
+- "Selalu" menyimpan aturan untuk perintah itu di proyek ini. Lihat dan hapus di `/mode`.
+- Berkas rahasia seperti `.env` dan `~/.ssh` ditanyakan dulu. Bila isi berkas tampak memuat kunci, kamu ditanya sebelum dikirim ke model.
+- Sandbox mengurung perintah agent di Linux (butuh `bubblewrap`) dan macOS. `/doctor` menyebut nyala atau tidak. Perintah yang terhalang bisa dijalankan di luar sandbox setelah kamu izinkan.
+- Folder yang membawa setelan, skill, atau server MCP ditanyakan sekali, dan ditanyakan lagi bila isinya berubah.
+
+## Verifikasi, subagent, dan pekerjaan latar
+
+- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri, atau diisi di `testCommand` pada `.griphub-code/settings.json`.
+- Tes yang dilemahkan agent (dihapus, dilewati, atau pemeriksaannya berkurang) disebutkan.
+- Subagent mengerjakan tugas kecil di percakapan sendiri, paling banyak 3 bersamaan. Batas waktunya 30 menit dan 10 kredit, bisa diubah di `/settings`.
+- Pekerjaan latar untuk perintah panjang: paling banyak 3 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 5 kali berturut-turut tanpa pesanmu. Berhenti saat chat ditutup.
+
+## Ingatan dan aturan proyek
+
+- Agent mengusulkan ingatan dan kamu yang menyetujui. Tersimpan sebagai Markdown di `~/.griphub-code/memory`, di luar repo. Rahasia ditolak. Bisa dimatikan di `/settings`.
+- Aturan untuk satu proyek ditulis di `AGENTS.md` di folder proyek dan selalu dibaca.
+- Skill diletakkan di `.agents/skills/<nama>/SKILL.md` di proyek, atau dipasang dengan `griphub skill add`. Panggil dengan `/skill:<nama>`.
+
+## Data
+
+- Semuanya di `~/.griphub-code`: chat, setelan, izin, ingatan, titik simpan untuk undo. Kunci di keychain bila ada, selain itu di berkas yang hanya bisa kamu baca.
+- Chat dikirim ke GripHub Router dan penyedia modelnya. Tidak ada pelacakan pemakaian.
+- `/undo` tidak mengembalikan perubahan di luar proyek, di database, atau yang sudah dikirim ke server lain.
+
+## Masalah yang sering ditanyakan
+
+- "Kunci tidak dikenal": `griphub login`, atau ambil kunci yang berlaku dari portal GripHub.
+- Tes gagal karena sandbox: matikan "Sandbox untuk perintah agent" di `/settings`, atau izinkan saat ditanya.
+- Agent terlalu sering bertanya: pilih "Selalu" untuk perintah yang kamu percaya.
+- Terminal tanpa Unicode atau warna: atur "Simbol" dan "Tema" di `/settings`.
+- Belum ada: sinkron chat antar perangkat, layar pembaca khusus, dan Windows tanpa WSL.

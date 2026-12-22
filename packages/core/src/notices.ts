@@ -10,6 +10,8 @@ export interface NoticeState {
 	dismissed: string[];
 	latest: string | null;
 	latestAt: number | null;
+	/** Versi terakhir yang pernah dibuka di perangkat ini. */
+	seen?: string;
 }
 
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.replace(/<[^>]*>/g, " ").replace(/[\x00-\x1f\x7f-\x9f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) : undefined);
@@ -76,6 +78,13 @@ export class Notices {
 
 	async dismiss(ids: string[]): Promise<void> {
 		this.state = await updateStore(this.spec, (s) => ({ ...s, dismissed: [...new Set([...s.dismissed, ...ids])].slice(-200) }));
+	}
+
+	/** Versi yang dibuka sebelum ini, lalu mencatat [version]. Undefined bila belum pernah tercatat. */
+	async opened(version: string): Promise<string | undefined> {
+		const before = this.state.seen;
+		if (before !== version) this.state = await updateStore(this.spec, (s) => ({ ...s, seen: version }));
+		return before;
 	}
 
 	latest(): string | null {

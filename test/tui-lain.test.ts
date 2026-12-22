@@ -33,9 +33,15 @@ describe("bagian layar lain", { concurrency: 4 }, () => {
 			await u.see("saldo 100");
 			u.key("ctrlL");
 			const first = await u.see(/✦ Otomatis \(Pintar\) ✓ +termurah yang sanggup/);
-			assert.match(first, /gpt-5\.6-luna +0,3\/1jt · min 0,01 +\S+ +bekerja/);
+			// Yang tagihannya belum terbukti wajar tidak direkomendasikan lebih dulu.
+			assert.match(first, /Model · Rekomendasi untuk coding[\s\S]*Pintar[^\n]*\n.*gpt-6\.1-terra/);
 			u.key("tab");
-			await u.see("Diurutkan menurut nama");
+			await u.see("Termurah per giliran");
+			await u.see(/gpt-5\.6-luna +0,3\/1jt · min 0,01 +\S+ +bekerja/);
+			u.key("tab");
+			await u.see("Tercepat menjawab");
+			u.key("tab");
+			await u.see("Paling banyak dipakai di GripHub");
 			u.type("fable");
 			await u.see(/claude-fable\S* .*✗ mati/);
 			for (let i = 0; i < 5; i++) u.key("backspace");

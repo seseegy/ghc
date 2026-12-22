@@ -12,7 +12,7 @@ import type { Subagent } from "../agent/subagents.ts";
 import type { TestAnswer } from "../agent/verify.ts";
 import { agentFacts } from "./blocks.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
-import { allModels, canOpenBrowser, healthWord, openBrowser, orderModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
+import { allModels, canOpenBrowser, healthWord, openBrowser, orderModels, type SortBy, sortModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
 import { TEXT } from "../text.ts";
 import type { App } from "./app.ts";
@@ -425,7 +425,6 @@ export async function plan(app: App, signal?: AbortSignal): Promise<PlanAnswer> 
 
 // --- model -----------------------------------------------------------------------------------------------------------
 
-const SORTS = ["price", "name", "context"] as const;
 
 export async function model(app: App, args = ""): Promise<void> {
 	const t = app.t.models;
@@ -435,39 +434,43 @@ export async function model(app: App, args = ""): Promise<void> {
 		const hit = wanted === AUTO_MODEL ? AUTO_MODEL : (all.find((m) => m.id === wanted)?.id ?? (all.filter((m) => m.id.includes(wanted)).length === 1 ? all.find((m) => m.id.includes(wanted))!.id : null));
 		return hit ? useModel(app, hit) : app.say(app.t.unknownModel(visible(args)), 6_000);
 	}
+	const { book } = app.s.account.snapshot();
+	const rank = app.s.models.snapshot().rank ?? {};
+	const { ledger } = app.engine;
+	const sorts: SortBy[] = ["recommended", "cheapest", ...(all.some((m) => m.health.ttftMs !== undefined) ? ["fastest" as const] : []), ...(all.some((m) => rank[m.id]) ? ["popular" as const] : [])];
+	const turn = new Map(all.map((m) => [m.id, ledger.perTurn(book, m.id)]));
+	const each = (m: CatalogEntry) => (turn.get(m.id) == null ? "" : t.perTurn(credits(turn.get(m.id)!, app.lang)));
+	const eachWidth = Math.max(...all.map((m) => each(m).length), 0);
 	let sort = 0;
 	const now = app.engine.isAuto ? AUTO_MODEL : app.engine.currentModel();
-	const idWidth = Math.max(...all.map((m) => m.id.length), 0);
 	const priceWidth = Math.max(...all.map((m) => price(m, app.lang).length), 0);
 	const can = (m: CatalogEntry) => [m.vision && t.can.vision, m.reasoning && t.can.thinking].filter(Boolean).join(" ");
 	const options = (): Option<string>[] => {
-		const list = orderModels(all);
-		if (SORTS[sort] === "name") list.sort((a, b) => Number(a.down) - Number(b.down) || a.id.localeCompare(b.id));
-		if (SORTS[sort] === "context") list.sort((a, b) => Number(a.down) - Number(b.down) || (b.contextWindow ?? 0) - (a.contextWindow ?? 0));
+		const list = sortModels(all, sorts[sort]!, { perTurn: (id) => turn.get(id) ?? null, success: (id) => ledger.success(id), known: (id) => ledger.known(id), rank });
 		return [
 			{ label: `${app.style.sym.auto} ${t.auto}`, detail: t.autoDetail, value: AUTO_MODEL, words: "auto otomatis pintar smart", current: now === AUTO_MODEL },
 			...list.map((m) => ({
 				label: m.id,
-				detail: `${price(m, app.lang).padEnd(priceWidth)}  ${(m.contextWindow ? tokens(m.contextWindow, app.lang) : "?").padStart(6)}  ${m.down ? `${app.style.sym.fail} ` : ""}${healthWord(m, app.lang)}`,
+				detail: `${eachWidth ? `${each(m).padEnd(eachWidth)}  ` : ""}${price(m, app.lang).padEnd(priceWidth)}  ${(m.contextWindow ? tokens(m.contextWindow, app.lang) : "?").padStart(6)}  ${m.down ? `${app.style.sym.fail} ` : ""}${healthWord(m, app.lang)}`,
 				value: m.id,
 				words: `${m.name} ${can(m)}`,
 				current: now === m.id,
 			})),
 		];
 	};
-	void idWidth;
 	let toThinking = false;
+	const heading = () => `${t.title} · ${t.sorted[sorts[sort]!]}`;
 	const picked = await app.card<string>({
-		title: t.title,
+		title: heading(),
 		search: true,
 		hint: t.hint,
 		empty: t.none,
 		options: options(),
 		key: (data, card) => {
 			if (data === "\t") {
-				sort = (sort + 1) % SORTS.length;
+				sort = (sort + 1) % sorts.length;
 				card.setOptions(options());
-				app.say(t.sorted[SORTS[sort]!], 2_000);
+				card.spec.title = heading();
 				return true;
 			}
 			if (data === "\x1b[C" || data === "\x1bOC") {

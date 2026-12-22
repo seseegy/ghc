@@ -64,7 +64,7 @@ async function stdinText(): Promise<string> {
 const COMMAND_LIKE = /^[a-z][\w-]*$/i;
 
 /** Punya opsi sendiri, jadi tidak lewat [parse]. Kata lain sesudahnya berarti ini pesan biasa. */
-const EXTRAS: Record<string, string[]> = { mcp: ["list", "add", "remove"], skill: ["list", "add", "remove", "update"] };
+const EXTRAS: Record<string, string[]> = { mcp: ["list", "add", "remove"], skill: ["list", "add", "remove", "update"], key: ["rotate"] };
 
 async function dispatch(argv: string[]): Promise<number> {
 	const extra = argv[0] !== undefined && Object.hasOwn(EXTRAS, argv[0]) && (argv.length === 1 || EXTRAS[argv[0]]!.includes(argv[1]!) || argv[1] === "--help") ? argv[0] : null;
@@ -72,6 +72,7 @@ async function dispatch(argv: string[]): Promise<number> {
 		const { openServices } = await import("./services.ts");
 		const c = await import("./extras.ts");
 		const sv = openServices(usualLang());
+		if (extra === "key") return (await import("./terminal.ts")).keyCommand(sv, argv[1]);
 		return extra === "mcp" ? c.mcpCommand(sv, argv.slice(1)) : c.skillCommand(sv, argv.slice(1));
 	}
 	const p = parse(argv);

@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
@@ -240,6 +241,9 @@ export interface QueuedMessage {
 	text: string;
 	how: "steer" | "queue";
 }
+
+/** Panduan yang ikut terpasang di sebelah programnya, atau di folder docs saat dijalankan dari repo. */
+const GUIDE = ["./panduan.md", "../../../../docs/panduan.md"].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p)) ?? null;
 
 const last = <T>(a: T[]): T | undefined => a[a.length - 1];
 
@@ -539,7 +543,7 @@ export class Engine {
 			noThemes: true,
 			noSkills: true,
 			additionalSkillPaths: [join(this.s.paths.agent, "skills"), join(homedir(), ".agents", "skills"), ...(this.o.skillDirs ?? [])].filter((d) => existsSync(d)),
-			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true }),
+			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true, guide: GUIDE }),
 			appendSystemPrompt: [this.inPrompt].filter(Boolean),
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.extension(api) } as any],
 		});

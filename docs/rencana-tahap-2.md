@@ -13,7 +13,7 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 | **M3** Subagent | Tugas dibagi ke agent kecil yang punya batas kredit | selesai |
 | **M4** Akses luar | Cari di web, baca halaman, MCP, gambar, pasang skill | selesai |
 | **M5** Kerja panjang | Ingatan, pekerjaan latar, `/context`, template, ekspor | selesai |
-| **M6** Akun dan bantuan | Perkiraan biaya per model, urutan tercepat, ganti kunci | belum |
+| **M6** Akun dan bantuan | Perkiraan biaya per model, urutan tercepat, ganti kunci | selesai |
 | **M7** Sandbox | Perintah agent dikurung di Linux dan macOS | selesai |
 | **M8** Uji dan pasang | Versi sendiri untuk VPS, dan pembanding Router Pintar | belum |
 
@@ -146,15 +146,15 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 
 | | Rancangan | Fitur | Bagian | Bukti |
 |---|---|---|---|---|
-| [ ] | 4.1 | Ganti kunci | M6 | |
-| [ ] | 4.1 | Kunci terbatas | M6 | |
+| [x] | 4.1 | Ganti kunci | M6 | `akun.test.ts` ganti kunci; bentuk jawaban router belum pernah dilihat, jadi yang tidak dikenali disimpan ke berkas pribadi |
+| [x] | 4.1 | Kunci terbatas | M6 | `akun.test.ts` griphub key menjelaskan kunci terbatas |
 | [ ] | 4.1 | Pasang dari portal | - | Butuh perubahan portal, jadi tidak dikerjakan di repo ini |
 | [x] | 4.2 | Biaya subagent | M3 | `test/subagent`: dua pencarian bersamaan |
 | [x] | 4.2 | Rem per giliran | M3 | `test/subagent`: giliran yang jauh lebih mahal |
-| [ ] | 4.2 | Tier loyalitas | M6 | |
-| [ ] | 4.2 | Rupiah | M6 | |
-| [ ] | 4.3 | Perkiraan biaya per giliran | M6 | |
-| [ ] | 4.3 | Urutkan | M6 | |
+| [~] | 4.2 | Tier loyalitas | M6 | Tier dan diskon tampil. Jarak ke tier berikutnya belum, karena router belum diketahui mengirimnya |
+| [x] | 4.2 | Rupiah | M6 | `tui.test.ts` saldo dan biaya |
+| [x] | 4.3 | Perkiraan biaya per giliran | M6 | `akun.test.ts` urutan model |
+| [x] | 4.3 | Urutkan | M6 | `akun.test.ts` urutan model, `tui-lain.test.ts` pemilih model |
 | [x] | 4.4 | Kelola antrean | M5 | `panjang.test.ts` antrean |
 | [x] | 4.5 | Petunjuk ubah gagal | M1 | `test/perubahan`: edit yang meleset; `core/test/perubahan`: potongan terdekat |
 | [x] | 4.5 | Pekerjaan latar | M5 | `panjang.test.ts` pekerjaan latar, kabar, dihentikan, lima giliran |
@@ -181,8 +181,8 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | [x] | 4.11 | Pasang skill | M4 | `mcp.test.ts` pasang di satu commit |
 | [x] | 4.11 | Template prompt | M5 | `panjang.test.ts` perintah siap pakai; `/test` di M2 |
 | [x] | 4.11 | MCP | M4 | `test/mcp.test.ts`, `core/test/mcp.test.ts` |
-| [ ] | 4.12 | Apa yang baru | M6 | |
-| [ ] | 4.12 | Bantuan | M6 | |
+| [x] | 4.12 | Apa yang baru | M6 | `akun.test.ts` yang baru tampil sekali |
+| [x] | 4.12 | Bantuan | M6 | `akun.test.ts` agent menjawab dari panduan |
 
 ### P2 di luar bagian 4
 
