@@ -29,6 +29,7 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 | `griphub`, `griphub "pesan"` | Buka chat di folder ini |
 | `griphub -c`, `griphub -r` | Lanjutkan chat terakhir, atau pilih |
 | `griphub -p "pesan"` | Sekali jalan untuk skrip; lihat [mode skrip](projectghc.md#9-mode-skrip-dan-ci) |
+| `griphub mcp`, `griphub skill` | Server MCP dan skill dari GitHub: `list`, `add`, `remove` |
 | `griphub login`, `logout`, `balance`, `models`, `doctor`, `update` | |
 | `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak. Tidak menjalankan apa pun |
 
@@ -36,6 +37,11 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 |---|---|
 | `/limit 5` | Batas kredit chat ini: bertanya di 90%, berhenti di batasnya |
 | `/undo` atau `Esc Esc` | Kembalikan berkas, chat, atau keduanya |
+| `/diff`, `/commit`, `/redo` | Tinjau perubahan agent, simpan ke git, batalkan undo |
+| `/test` | Jalankan tes proyek. Setelah agent mengubah kode, tesnya jalan sendiri dan kegagalannya diperbaiki |
+| `/agents` | Subagent dan pekerjaan latar |
+| `/context`, `/memory` | Isi konteks dan biayanya; yang diingat antar chat |
+| `/review`, `/explain`, `/fix` | Permintaan siap pakai |
 | `/plan` | Baca dulu, ubah setelah rencananya disetujui |
 | `Shift+Tab` atau `/mode` | Kapan agent perlu bertanya |
 | `@berkas`, `!perintah` | Lampirkan berkas; jalankan perintah sendiri |
