@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,7 +39,10 @@ test("perintah proyek ditanyakan sekali, lalu jalan setelah disetujui", () => {
 	}
 });
 
-test("skrip acak: setiap perintah yang dijalankan bash ada di perkiraan pengurai", { timeout: 60_000 }, () => {
+// macOS membawa bash 3.2, yang aturan perluasannya berbeda dari bash sekarang.
+const modernBash = Number(spawnSync("/bin/bash", ["-c", "echo $BASH_VERSINFO"], { encoding: "utf8" }).stdout) >= 5;
+
+test("skrip acak: setiap perintah yang dijalankan bash ada di perkiraan pengurai", { timeout: 60_000, skip: !modernBash && "bash di sistem ini terlalu lama untuk jadi pembanding" }, () => {
 	const r = fuzz(2_000, 20261222);
 	assert.deepEqual(r.wrong, []);
 	assert.ok(r.ran > 1_000 && r.gaveUp < r.ran * 0.1, JSON.stringify({ ...r, wrong: 0 }));

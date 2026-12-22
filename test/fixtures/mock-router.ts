@@ -57,9 +57,12 @@ export interface MockCall {
 export interface MockOptions {
 	discount?: number;
 	balance?: number;
+	key?: string;
 	/** Batas laju per 60 detik; bawaannya 600 seperti router. */
 	limit?: number;
 	reply?: (call: MockCall, n: number) => MockReply;
+	/** Menagih berbeda dari rumus, untuk memastikan selisih terdeteksi. */
+	surcharge?: number;
 	/** Baris log baru muncul setelah sekian milidetik. */
 	logDelayMs?: number;
 	/** Bagian /api/user-usage yang gagal, untuk menguji cadangan /v1/credits. */
@@ -133,7 +136,8 @@ export class MockRouter {
 		for await (const c of req) chunks.push(c as Buffer);
 		const publicPath = path.startsWith("/api/public/");
 		const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
-		if (!publicPath && bearer !== MOCK_KEY && req.headers["x-api-key"] !== MOCK_KEY) return this.json(res, ERR.badKey.status, ERR.badKey.body);
+		const key = this.opts.key ?? MOCK_KEY;
+		if (!publicPath && bearer !== key && req.headers["x-api-key"] !== key) return this.json(res, ERR.badKey.status, ERR.badKey.body);
 		if (req.method === "GET") return this.get(url, res);
 		if (path === "/v1/images/generations") return this.image(JSON.parse(Buffer.concat(chunks).toString()), res);
 		if (path in ENDPOINT) return this.chat(path as keyof typeof ENDPOINT, req, Buffer.concat(chunks).toString(), res);
@@ -224,7 +228,7 @@ export class MockRouter {
 		if (!ok) return { credits: 0, floor: null };
 		const byTokens = (row.credits * (usage.input + usage.output)) / 1e6;
 		const min = row.floor ?? 0;
-		const credits = round6(Math.max(min, byTokens) * (1 - (this.opts.discount ?? 0)));
+		const credits = round6(Math.max(min, byTokens) * (1 - (this.opts.discount ?? 0)) * (this.opts.surcharge ?? 1));
 		return { credits, floor: min > byTokens ? { minimum: min, tokenCredits: round6(byTokens) } : null };
 	}
 
