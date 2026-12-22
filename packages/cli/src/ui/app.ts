@@ -413,6 +413,11 @@ export class App {
 		return b;
 	}
 
+	private addThinking(): ThinkingBlock {
+		const last = this.transcript.children.findLast((b) => b instanceof UserBlock || b instanceof ThinkingBlock);
+		return this.add(new ThinkingBlock(this.view, !(last instanceof ThinkingBlock)));
+	}
+
 	note(text: string, tone: NoteTone = "info"): void {
 		this.add(new NoteBlock(this.view, text, tone));
 	}
@@ -496,7 +501,7 @@ export class App {
 			else if (m.role === "assistant") {
 				for (const c of m.content) {
 					if (c.type === "text" && c.text.trim()) this.add(new TextBlock(this.view)).set(c.text);
-					else if (c.type === "thinking" && c.thinking?.trim()) this.add(new ThinkingBlock(this.view)).set(c.thinking);
+					else if (c.type === "thinking" && c.thinking?.trim()) this.addThinking().set(c.thinking);
 					else if (c.type === "toolCall") this.toolStart(c.id, c.name, c.arguments);
 				}
 				if (m.stopReason === "error" && m.errorMessage) this.note(plainText(m.errorMessage), "bad");
@@ -662,7 +667,7 @@ export class App {
 					if (!text.trim()) continue;
 					let b = this.parts.get(i);
 					if (!b) {
-						b = this.add(c.type === "text" ? new TextBlock(this.view) : new ThinkingBlock(this.view));
+						b = c.type === "text" ? this.add(new TextBlock(this.view)) : this.addThinking();
 						this.parts.set(i, b);
 					}
 					b.set(text);

@@ -45,6 +45,8 @@ let toolCount = 0;
 
 export interface MockReply {
 	text?: string;
+	/** Isi pikiran sebelum jawaban. Hanya untuk model Chat Completions. */
+	thinking?: string;
 	tool?: MockTool;
 	/** Beberapa panggilan dalam satu jawaban. */
 	tools?: MockTool[];
@@ -394,6 +396,7 @@ function chatEvents(model: string, text: string, r: MockReply, u: MockUsage): st
 	const chunk = (delta: unknown, finish: string | null = null, extra = {}) => sse({ id: "chatcmpl-mock", object: "chat.completion.chunk", created: 0, model, choices: [{ index: 0, delta, finish_reason: finish }], ...extra });
 	return [
 		chunk({ role: "assistant", content: "" }),
+		...pieces(r.thinking ?? "").map((p) => chunk({ reasoning_content: p })),
 		...pieces(text).map((p) => chunk({ content: p })),
 		...toolsOf(r).map((t, index) => chunk({ tool_calls: [{ index, id: `call_${++toolCount}`, type: "function", function: { name: t.name, arguments: JSON.stringify(t.arguments) } }] })),
 		chunk({}, toolsOf(r).length ? "tool_calls" : "stop", { usage: chatUsage(u) }),
