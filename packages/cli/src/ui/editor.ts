@@ -1,6 +1,6 @@
 /** Kolom tulis: editor pi-tui di dalam kotak, dengan pelengkapan `/` dan `@`, dan tempelan panjang yang dilipat. */
 
-import { type AutocompleteItem, type AutocompleteProvider, Editor, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { type AutocompleteItem, type AutocompleteProvider, CURSOR_MARKER, Editor, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { listFiles, searchPaths } from "@griphub-code/core";
 import type { Text } from "../text.ts";
 import { frame } from "./card.ts";
@@ -124,7 +124,7 @@ export class PromptEditor extends Editor {
 		const end = raw.findIndex((l, i) => i > 0 && l.startsWith("\x00"));
 		const text = raw.slice(1, end).map((l) => this.label(l));
 		const menu = raw.slice(end + 1);
-		if (this.empty) text[0] = `${text[0]!.trimEnd()}${s.dim(truncateToWidth(this.env.placeholder(), Math.max(0, inner - 2), s.sym.more))}`;
+		if (this.empty) text[0] = `${this.focused ? CURSOR_MARKER : ""}${s.dim(truncateToWidth(this.env.placeholder(), inner, s.sym.more))}`;
 		const lines = text.map((l, i) => `${i ? "  " : `${s[this.env.tone()](s.sym.prompt)} `}${l}`);
 		const above = Number(raw[0]!.slice(1));
 		const below = Number(raw[end]!.slice(1));

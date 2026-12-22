@@ -122,7 +122,7 @@ export async function run(o: RunOptions): Promise<number> {
 		else if (e.type === "route") emit({ type: "model.selected", model: e.model, class: ["light", "medium", "heavy"][e.level], reasons: e.reasons });
 		else if (e.type === "gateway" && e.event.type !== "resumed") {
 			const g = e.event;
-			say(g.type === "switch" ? t.switched(g.from, g.to) : t.retrying(Math.max(1, Math.round((g.until - Date.now()) / 1000)), g.attempt, g.of));
+			say(g.type === "switch" ? t.switched(g.from, g.to, t.why[g.error.kind]) : t.retrying(t.why[g.error.kind], Math.max(1, Math.round((g.until - Date.now()) / 1000)), g.attempt, g.of));
 			emit(g.type === "switch" ? { type: "model.switched", from: g.from, to: g.to, reason: g.error.kind } : { type: "request.retrying", reason: g.error.kind, attempt: g.attempt });
 		} else if (e.type === "session") {
 			const ev = e.event;

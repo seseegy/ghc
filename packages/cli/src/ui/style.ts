@@ -98,9 +98,12 @@ export interface StyleOptions {
 	basic?: boolean;
 	unicode: boolean;
 	animate: boolean;
+	/** Bukan terminal: tanpa kode apa pun, tebal pun tidak. */
+	bare?: boolean;
 }
 
 export function makeStyle(o: StyleOptions): Style {
+	const attr = o.bare ? () => none : wrap;
 	const depth: Depth = o.basic && o.depth > 16 ? 16 : o.depth;
 	const p = o.appearance === "light" ? LIGHT : DARK;
 	const basic = o.appearance === "light" ? BASIC_LIGHT : BASIC_DARK;
@@ -116,11 +119,11 @@ export function makeStyle(o: StyleOptions): Style {
 		dim: fg(p.dim, basic.dim),
 		border: fg(p.border, basic.dim),
 		surface: depth <= 16 ? none : wrap(depth === 24 ? `48;2;${rgb(p.surface).join(";")}` : `48;5;${o.appearance === "light" ? 255 : 234}`, "49"),
-		bold: wrap("1", "22"),
-		italic: wrap("3", "23"),
-		underline: wrap("4", "24"),
-		strike: wrap("9", "29"),
-		inverse: wrap("7", "27"),
+		bold: attr("1", "22"),
+		italic: attr("3", "23"),
+		underline: attr("4", "24"),
+		strike: attr("9", "29"),
+		inverse: attr("7", "27"),
 		sym: o.unicode ? UNICODE : ASCII,
 		unicode: o.unicode,
 		animate: o.animate,

@@ -3,7 +3,7 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { AccountService, dataPaths, type Key, loadKey, ModelService, Notices, readSettings, redactKeys, RouterClient, type Settings, type StoreProblem } from "@griphub-code/core";
-import type { Lang } from "./text.ts";
+import { type Lang, systemLang } from "./text.ts";
 
 /** Kunci dan akun layanan lain. pi akan menawarkan 200 lebih model lain bila melihatnya, jadi disembunyikan dari pi saja. */
 const OTHER_SERVICES = /(?:_API_KEY|_TOKEN|_CREDENTIALS|_ACCESS_KEY|_ACCESS_KEY_ID|_PROFILE)$|^(?:AWS|GOOGLE|GCLOUD|AZURE|ANTHROPIC|OPENAI|CLOUDFLARE|OLLAMA|LLAMA)_/;
@@ -33,11 +33,6 @@ export interface Services {
 	setKey: (k: Key | null) => void;
 	problems: StoreProblem[];
 	log: (where: string, what: unknown) => void;
-}
-
-/** Bahasa sistem: Inggris bila sistemnya berbahasa Inggris, selain itu Indonesia. */
-export function systemLang(env: NodeJS.ProcessEnv = process.env): Lang {
-	return /^en/i.test(env.LC_ALL || env.LC_MESSAGES || env.LANG || "") ? "en" : "id";
 }
 
 export function openServices(asked?: Lang): Services {

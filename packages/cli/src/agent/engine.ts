@@ -293,8 +293,9 @@ export class Engine {
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.extension(api) } as any],
 		});
 		await resourceLoader.reload();
-		const wanted = sm.buildSessionContext();
-		const fromChat = wanted.messages.length > 0 ? wanted.model : null;
+		// Yang dipilih pengguna, bukan yang terakhir menjawab: pada "auto" keduanya berbeda.
+		const old = sm.getBranch() as any[];
+		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
 		const customTools = agentTools(pi, {
 			project: this.project,
@@ -324,7 +325,7 @@ export class Engine {
 		this.router = START;
 		this.route = null;
 		this.compaction = new CompactionGuard();
-		this.budget.startSession(sessionCredits(sm.getBranch() as any[]));
+		this.budget.startSession(sessionCredits(sm.getEntries() as any[]));
 		this.host.event({ type: "steps", steps: this.lastSteps() });
 		this.host.event({ type: "opened" });
 	}

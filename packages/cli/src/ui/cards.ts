@@ -1,0 +1,479 @@
+/** Semua kartu: isinya, pilihannya, dan apa yang terjadi setelah dipilih. */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import {
+	AUTO_MODEL, type BudgetCheck, type CatalogEntry, DEFAULTS, type Mode, plainText, type PolicyRule, requestCeiling, type Scope, setTrust, type Settings, type Thinking, thinkingLevels, type TrustContent, VALID,
+} from "@griphub-code/core";
+import type { BudgetAnswer, LoopAnswer, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
+import { ago, credits, plain, tokens } from "../format.ts";
+import { allModels, canOpenBrowser, healthWord, openBrowser, orderModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
+import { reasons, ruleText, visible } from "../policy-check.ts";
+import { TEXT } from "../text.ts";
+import type { App } from "./app.ts";
+import type { Option } from "./card.ts";
+import { qrLines } from "./qr.ts";
+import type { Style } from "./style.ts";
+
+const wrap = (text: string, width: number) => text.split("\n").flatMap((l) => wrapTextWithAnsi(l, width));
+
+/** `Dampak   isi yang dibungkus di kolomnya sendiri`. */
+function field(name: string, text: string, width: number, s: Style): string[] {
+	const pad = width >= 50 ? 9 : 0;
+	if (!pad) return [s.dim(name), ...wrap(text, width)];
+	return wrap(text, width - pad).map((l, i) => s.dim((i ? "" : name).padEnd(pad)) + l);
+}
+
+// --- izin ------------------------------------------------------------------------------------------------------------
+
+/** Isi yang akan dijalankan atau ditulis, utuh; kartu menggulirnya bila panjang. */
+function requested(app: App, r: PermissionRequest, width: number, s: Style): string[] {
+	const show = (text: unknown, mark: string, paint: (x: string) => string) =>
+		plainText(String(text ?? "")).split("\n").flatMap((l) => wrap(paint(`${mark} ${visible(l)}`), width));
+	const i: any = r.input;
+	if (r.tool === "bash") return String(i.command ?? "").split("\n").flatMap((l, n) => wrap(`${s.accent(n ? " " : "$")} ${visible(l)}`, width));
+	const path = `${s.bold(visible(String(i.path ?? app.project)))}`;
+	if (r.tool === "edit") {
+		const edits: any[] = Array.isArray(i.edits) ? i.edits : [{ oldText: i.oldText, newText: i.newText }];
+		return [path, ...edits.flatMap((e) => [...show(e?.oldText, "-", s.bad), ...show(e?.newText, "+", s.ok)])];
+	}
+	if (r.tool === "write") return [path, ...show(i.content, "+", s.ok)];
+	return [path];
+}
+
+export async function permission(app: App, r: PermissionRequest, signal: AbortSignal | undefined): Promise<PermissionAnswer> {
+	const t = app.t.perm;
+	const always = r.noUndo ? [] : r.verdict.always;
+	const options: Option<"once" | "always" | "deny">[] = [
+		{ label: t.once, value: "once" },
+		...(always.length ? [{ label: t.always(always.map(ruleText).join(" · ")), value: "always" as const }] : []),
+		{ label: t.deny, value: "deny" },
+	];
+	const title = r.tool === "bash" ? t.command : r.tool === "edit" || r.tool === "write" ? t.change : t.read;
+	const effects = r.verdict.concerns.length ? reasons(r.verdict.concerns, app.lang) : app.t.changesFiles;
+	const choice = await app.card(
+		{
+			title,
+			tone: "warn",
+			careful: true,
+			armMs: 300,
+			hint: t.hint,
+			body: (width, s) => [
+				...requested(app, r, width, s),
+				"",
+				...field(t.effect, effects, width, s),
+				...(r.reason ? field(t.reason, t.fromAgent(visible(r.reason)), width, s) : []),
+				...(r.noUndo ? wrap(s.warn(`! ${r.noUndo === "huge" ? t.noUndoHuge : t.noUndo}`), width) : []),
+			],
+			options,
+		},
+		signal,
+	);
+	if (choice === null) return { choice: "stop" };
+	if (choice !== "deny") return { choice };
+	const note = await app.ask({ title: t.denyTitle, placeholder: t.denyHint }, signal);
+	return note ? { choice: "deny", note } : { choice: "deny" };
+}
+
+export async function trust(app: App, content: TrustContent, changed: boolean): Promise<boolean> {
+	const t = app.t.trust;
+	const yes = await app.card<boolean>({
+		title: changed ? t.changed : t.title,
+		tone: "warn",
+		body: (width, s) => [...wrap(t.body, width), "", ...content.items.map((i) => `  ${visible(i.path)}  ${s.dim(t.kind[i.kind])}`)],
+		options: [
+			{ label: t.no, detail: t.noDetail, value: false },
+			{ label: t.yes, detail: t.yesDetail, value: true },
+		],
+	});
+	if (yes === null) return false;
+	await setTrust(app.s.paths.trust, app.project, content, yes);
+	return yes;
+}
+
+// --- batas dan saldo -------------------------------------------------------------------------------------------------
+
+export async function budget(app: App, c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null): Promise<BudgetAnswer> {
+	const t = app.t.budget;
+	const n = (v: number) => credits(v, app.lang);
+	const step = app.settings[c.scope === "session" ? "sessionLimit" : "dailyLimit"] || c.limit;
+	// Batas baru harus benar-benar memberi ruang; kalau tidak, pertanyaan yang sama langsung muncul lagi.
+	let to = c.limit + step;
+	while (to <= c.used + c.next) to += step;
+	const balance = app.s.account.snapshot().account?.balance;
+	const a = await app.card<BudgetAnswer>({
+		title: t.title[c.state](app.t.limit.scope[c.scope]),
+		tone: "warn",
+		careful: true,
+		armMs: 300,
+		body: (width) => [...wrap(t.body(n(c.used), n(c.limit)) + (balance === undefined ? "" : ` ${t.balance(n(balance))}`), width), ...(c.state === "over" ? wrap(t.next(n(c.next)), width) : [])],
+		options: [
+			{ label: t.raise(n(to - c.limit)), detail: t.raiseTo(n(to)), value: { action: "raise", to } },
+			...(c.state === "warn" ? [{ label: t.continue, value: { action: "continue" } as const }] : []),
+			...(cheaper ? [{ label: t.cheaper(cheaper), value: { action: "cheaper" } as const }] : []),
+			{ label: t.stop, value: { action: "stop" } },
+		],
+	});
+	return a ?? { action: "stop" };
+}
+
+export function topup(app: App): void {
+	const t = app.t.topup;
+	const opened = canOpenBrowser() && openBrowser(TOPUP_URL);
+	app.lines((width, s) => {
+		const qr = opened ? null : qrLines(s);
+		return [...wrap(opened ? t.opened : t.link, width), s.underline(TOPUP_URL), ...(qr && width >= 34 ? ["", ...qr] : []), "", ...wrap(s.dim(t.after), width)];
+	});
+}
+
+export async function empty(app: App): Promise<void> {
+	const t = app.t.empty;
+	const cheaper = app.engine.cheaper();
+	const a = await app.card<"topup" | "cheaper" | "stop">({
+		title: t.title,
+		tone: "bad",
+		body: (width) => wrap(t.body, width),
+		options: [{ label: t.topup, value: "topup" }, ...(cheaper ? [{ label: app.t.budget.cheaper(cheaper), value: "cheaper" as const }] : []), { label: t.stop, value: "stop" }],
+	});
+	if (a === "topup") topup(app);
+	else if (a === "cheaper") {
+		await app.engine.setModel(cheaper!);
+		app.say(app.t.ui.modelNow(cheaper!));
+	}
+}
+
+/** Batas yang ditulis di layar harus jujur: satu permintaan yang sudah terkirim tidak bisa ditarik lagi. */
+function ceilingNote(app: App): string {
+	const id = app.engine.currentModel();
+	const m = app.engine.catalog().find((x) => x.id === id);
+	const most = m ? requestCeiling(app.s.account.snapshot().book, m) : Number.NaN;
+	return Number.isFinite(most) && most > 0 ? app.t.limits.ceiling(id, plain(most, app.lang)) : app.t.limits.ceilingUnknown;
+}
+
+export async function setLimit(app: App, scope: Scope, value: number): Promise<void> {
+	const t = app.t.limits;
+	app.engine.budget.setLimit(scope, value);
+	if (scope === "daily") {
+		await app.saveSetting({ dailyLimit: value });
+		if (value > 0) await app.engine.refreshToday(0);
+	}
+	const n = plain(value, app.lang);
+	const used = app.engine.budget.used(scope);
+	app.note(value > 0 ? `${t.set[scope](n, credits(used, app.lang))} ${ceilingNote(app)}` : t.off[scope], "ok");
+}
+
+/** `20`, `harian 50`, `mati`. */
+export function parseLimit(args: string): { scope: Scope; value: number } | null {
+	const m = /^(?:(harian|daily|sesi|session)\s+)?(\d+(?:[.,]\d+)?|mati|off)$/i.exec(args.trim());
+	if (!m) return null;
+	const value = /^\d/.test(m[2]!) ? Number(m[2]!.replace(",", ".")) : 0;
+	return value > 1_000_000 ? null : { scope: /^(?:harian|daily)$/i.test(m[1] ?? "") ? "daily" : "session", value };
+}
+
+export async function limit(app: App, args: string): Promise<void> {
+	const t = app.t.limits;
+	if (args) {
+		const p = parseLimit(args);
+		return p ? setLimit(app, p.scope, p.value) : app.say(t.usage, 8_000);
+	}
+	const now = (scope: Scope) => {
+		const l = app.engine.budget.limit(scope);
+		return l > 0 ? t.now(credits(app.engine.budget.used(scope), app.lang), plain(l, app.lang)) : t.none;
+	};
+	const scope = await app.card<Scope>({ title: t.title, options: [{ label: t.scope.session, detail: now("session"), value: "session" }, { label: t.scope.daily, detail: now("daily"), value: "daily" }] });
+	if (!scope) return;
+	const v = await app.ask({ title: t.scope[scope], body: (w) => wrap(t.askBody, w), placeholder: "20", check: (x) => (parseLimit(x) ? null : t.usage) });
+	if (v) await setLimit(app, scope, parseLimit(v)!.value);
+}
+
+// --- agent -----------------------------------------------------------------------------------------------------------
+
+export async function loop(app: App, tool: string, input: Record<string, unknown>): Promise<LoopAnswer> {
+	const t = app.t.loop;
+	const what = visible(String(input.command ?? input.path ?? input.pattern ?? tool));
+	const a = await app.card<"direct" | "continue" | "stop">({
+		title: t.title,
+		tone: "warn",
+		careful: true,
+		armMs: 300,
+		body: (width, s) => [...wrap(t.body, width), "", ...wrap(s.dim(what), width)],
+		options: [{ label: t.direct, value: "direct" }, { label: t.continue, value: "continue" }, { label: t.stop, value: "stop" }],
+	});
+	if (a === "continue") return { action: "continue" };
+	if (a !== "direct") return { action: "stop" };
+	const note = await app.ask({ title: t.direct, placeholder: app.t.perm.denyHint });
+	return note ? { action: "direct", note } : { action: "stop" };
+}
+
+export async function plan(app: App, signal?: AbortSignal): Promise<PlanAnswer> {
+	const t = app.t.plan;
+	for (;;) {
+		const a = await app.card<"run" | "change" | "exit">(
+			{ title: t.title, careful: true, armMs: 300, options: [{ label: t.run, detail: t.runDetail(app.t.mode[app.settings.mode]), value: "run" }, { label: t.change, value: "change" }, { label: t.exit, value: "exit" }] },
+			signal,
+		);
+		if (a !== "change") return { action: a ?? "exit" };
+		const note = await app.ask({ title: t.change, placeholder: t.changeHint }, signal);
+		if (note) return { action: "change", note };
+		if (signal?.aborted) return { action: "exit" };
+	}
+}
+
+// --- model -----------------------------------------------------------------------------------------------------------
+
+const SORTS = ["price", "name", "context"] as const;
+
+export async function model(app: App, args = ""): Promise<void> {
+	const t = app.t.models;
+	const all = allModels(app.s);
+	if (args) {
+		const wanted = args.toLowerCase() === "otomatis" ? AUTO_MODEL : args;
+		const hit = wanted === AUTO_MODEL ? AUTO_MODEL : (all.find((m) => m.id === wanted)?.id ?? (all.filter((m) => m.id.includes(wanted)).length === 1 ? all.find((m) => m.id.includes(wanted))!.id : null));
+		return hit ? useModel(app, hit) : app.say(app.t.unknownModel(visible(args)), 6_000);
+	}
+	let sort = 0;
+	const now = app.engine.isAuto ? AUTO_MODEL : app.engine.currentModel();
+	const idWidth = Math.max(...all.map((m) => m.id.length), 0);
+	const priceWidth = Math.max(...all.map((m) => price(m, app.lang).length), 0);
+	const can = (m: CatalogEntry) => [m.vision && t.can.vision, m.reasoning && t.can.thinking].filter(Boolean).join(" ");
+	const options = (): Option<string>[] => {
+		const list = orderModels(all);
+		if (SORTS[sort] === "name") list.sort((a, b) => Number(a.down) - Number(b.down) || a.id.localeCompare(b.id));
+		if (SORTS[sort] === "context") list.sort((a, b) => Number(a.down) - Number(b.down) || (b.contextWindow ?? 0) - (a.contextWindow ?? 0));
+		return [
+			{ label: `${app.style.sym.auto} ${t.auto}`, detail: t.autoDetail, value: AUTO_MODEL, words: "auto otomatis pintar smart", current: now === AUTO_MODEL },
+			...list.map((m) => ({
+				label: m.id,
+				detail: `${price(m, app.lang).padEnd(priceWidth)}  ${(m.contextWindow ? tokens(m.contextWindow, app.lang) : "?").padStart(6)}  ${m.down ? `${app.style.sym.fail} ` : ""}${healthWord(m, app.lang)}`,
+				value: m.id,
+				words: `${m.name} ${can(m)}`,
+				current: now === m.id,
+			})),
+		];
+	};
+	void idWidth;
+	let toThinking = false;
+	const picked = await app.card<string>({
+		title: t.title,
+		search: true,
+		hint: t.hint,
+		empty: t.none,
+		options: options(),
+		key: (data, card) => {
+			if (data === "\t") {
+				sort = (sort + 1) % SORTS.length;
+				card.setOptions(options());
+				app.say(t.sorted[SORTS[sort]!], 2_000);
+				return true;
+			}
+			if (data === "\x1b[C" || data === "\x1bOC") {
+				toThinking = true;
+				card.handleInput("\r");
+				return true;
+			}
+			return false;
+		},
+	});
+	if (!picked) return;
+	await useModel(app, picked);
+	if (toThinking) await thinking(app);
+}
+
+async function useModel(app: App, id: string): Promise<void> {
+	await app.engine.setModel(id);
+	await app.saveSetting({ model: id });
+	const m = allModels(app.s).find((x) => x.id === id);
+	app.say(app.t.ui.modelNow(id === AUTO_MODEL ? app.t.models.auto : id), 5_000);
+	if (m?.down) app.note(app.t.models.isDown(id), "warn");
+	// Hasil uji: Claude Haiku ditagih jauh di atas yang dikirim, dan model Claude lain belum diuji.
+	if (m?.endpoint === "messages") app.note(app.t.models.claude, "warn");
+}
+
+function levels(app: App): Thinking[] {
+	const m = app.engine.isAuto ? null : allModels(app.s).find((x) => x.id === app.engine.currentModel());
+	return m ? thinkingLevels(m) : ["off", "low", "medium", "high", "max"];
+}
+
+export async function thinking(app: App, args = ""): Promise<void> {
+	const t = app.t.thinking;
+	const all = levels(app);
+	if (all.length < 2) return app.say(t.fixed(app.engine.currentModel()), 6_000);
+	const now = app.engine.session.thinkingLevel;
+	const byName = all.find((l) => l === args.toLowerCase() || TEXT.id.thinking.level[l].toLowerCase() === args.toLowerCase());
+	if (args && !byName) return app.say(t.unknown(all.map((l) => t.level[l]).join(", ")), 6_000);
+	const level = byName ?? (await app.card<Thinking>({ title: t.title, options: all.map((l) => ({ label: t.level[l], detail: t.detail[l], value: l, current: l === now })) }));
+	if (!level) return;
+	app.engine.setThinking(level);
+	await app.saveSetting({ thinking: level });
+	app.say(t.now(t.level[level]));
+}
+
+// --- mode ------------------------------------------------------------------------------------------------------------
+
+export async function mode(app: App, args = ""): Promise<void> {
+	const t = app.t.modes;
+	const all: Exclude<Mode, "script">[] = ["plan", "ask_all", "ask_risky", "bypass"];
+	const rules = app.engine.savedRules();
+	const byName = all.find((m) => m === args.toLowerCase().replace(/[\s-]+/g, "_") || TEXT.id.mode[m].toLowerCase() === args.toLowerCase() || TEXT.en.mode[m].toLowerCase() === args.toLowerCase());
+	if (args && !byName) return app.say(t.unknown, 6_000);
+	const pick =
+		byName ??
+		(await app.card<Exclude<Mode, "script"> | "rules">({
+			title: t.title,
+			options: [...all.map((m) => ({ label: app.t.mode[m], detail: t.detail[m], value: m, current: app.mode === m })), { label: t.rules(rules.length), detail: t.rulesDetail, value: "rules" as const }],
+		}));
+	if (!pick) return;
+	if (pick === "rules") return savedRules(app);
+	if (pick === "bypass" && app.mode !== "bypass") {
+		const sure = await app.card<boolean>({ title: t.bypassTitle, tone: "bad", careful: true, armMs: 300, body: (width) => wrap(t.bypassBody, width), options: [{ label: t.bypassNo, value: false }, { label: t.bypassYes, value: true }] });
+		if (!sure) return;
+	}
+	app.setMode(pick);
+}
+
+async function savedRules(app: App): Promise<void> {
+	const t = app.t.modes;
+	for (;;) {
+		const rules = app.engine.savedRules();
+		const rule = await app.card<PolicyRule>({ title: t.rulesTitle, search: true, hint: t.rulesHint, empty: t.noRules, options: rules.map((r) => ({ label: ruleText(r), value: r })) });
+		if (!rule) return;
+		await app.engine.removeRule(rule);
+		app.say(t.ruleRemoved(ruleText(rule)), 5_000);
+	}
+}
+
+// --- chat ------------------------------------------------------------------------------------------------------------
+
+export async function resume(app: App): Promise<void> {
+	const t = app.t.chats;
+	const all = await app.engine.chats();
+	const path = await app.card<string>({ title: t.title, search: true, hint: t.hint, empty: t.none, options: all.map((c) => ({ label: c.title.slice(0, 200) || "?", detail: ago(c.at, app.lang), value: c.path, words: c.words, current: c.current })) });
+	if (path) await app.openChat({ kind: "file", path });
+}
+
+export async function fork(app: App): Promise<void> {
+	const t = app.t.chats;
+	const all = app.engine.prompts().reverse();
+	const entry = await app.card<string>({ title: t.forkTitle, search: true, empty: t.noPrompts, options: all.map((p) => ({ label: p.text.replace(/\s+/g, " ").slice(0, 200), detail: ago(p.at, app.lang), value: p.entry })) });
+	if (!entry) return;
+	const text = await app.engine.fork(entry);
+	if (text) app.editor.setText(text);
+	app.note(t.forked, "ok");
+}
+
+export async function undo(app: App): Promise<void> {
+	const t = app.t.undo;
+	const prompts = app.engine.prompts();
+	let at = prompts.length - 1;
+	if (at < 0) return app.say(t.nothing);
+	for (;;) {
+		const p = prompts[at]!;
+		const plan = await app.engine.undoPlan(p.entry);
+		const label = p.text.replace(/\s+/g, " ");
+		const files = plan.items.length > 0;
+		const touched = plan.items.some((i) => i.touchedSince);
+		const pick = await app.card<"both" | "files" | "chat" | "other">({
+			title: t.title(label.length > 40 ? `${label.slice(0, 39).trimEnd()}…` : label),
+			careful: true,
+			body: (width, s) => {
+				const names = Math.min(Math.max(...plan.items.map((i) => i.path.length), 0), Math.max(10, width - 34));
+				return [
+					...(files ? [] : wrap(s.dim(t.noFiles), width)),
+					...plan.items.flatMap((i) => wrap(`${visible(i.path).padEnd(names)}  ${s.dim(t.action[i.action])}${i.touchedSince ? s.warn(` ! ${t.touched}`) : ""}`, width)),
+					...(files ? ["", ...wrap(s.dim(t.cannot), width)] : []),
+					...(touched ? wrap(s.warn(`! ${t.touchedNote}`), width) : []),
+					...(plan.skipped.length ? wrap(s.dim(t.skipped(plan.skipped.slice(0, 5).map(visible).join(", "), plan.skipped.length)), width) : []),
+				];
+			},
+			options: [
+				...(files ? [{ label: t.both, value: "both" as const }, { label: t.filesOnly, value: "files" as const }] : []),
+				{ label: t.chatOnly, value: "chat" },
+				...(prompts.length > 1 ? [{ label: t.other, value: "other" as const }] : []),
+			],
+		});
+		if (!pick) return;
+		if (pick === "other") {
+			const entry = await app.card<string>({ title: t.pick, search: true, options: [...prompts].reverse().map((x) => ({ label: x.text.replace(/\s+/g, " ").slice(0, 200), detail: `${ago(x.at, app.lang)}${x.turn ? ` · ${t.changed}` : ""}`, value: x.entry })) });
+			if (!entry) return;
+			at = prompts.findIndex((x) => x.entry === entry);
+			continue;
+		}
+		const text = await app.engine.undo(p.entry, pick, plan);
+		if (text !== null && app.editor.empty) app.editor.setText(text);
+		app.note(pick === "chat" ? t.doneChat : t.done(plan.items.length), "ok");
+		return;
+	}
+}
+
+export async function history(app: App): Promise<void> {
+	const t = app.t.chats;
+	const pick = await app.card<string>({ title: t.historyTitle, search: true, empty: t.noHistory, options: [...app.history.items].reverse().map((x) => ({ label: x.replace(/\s+/g, " ").slice(0, 200), value: x })) });
+	if (pick) app.editor.setText(pick);
+}
+
+// --- setelan ---------------------------------------------------------------------------------------------------------
+
+type Key = keyof Settings;
+
+export async function settings(app: App): Promise<void> {
+	let at = 0;
+	for (;;) {
+		const t = app.t.settings;
+		const words = (k: Key, v: unknown): string => {
+			if (k === "dailyLimit" || k === "sessionLimit") return Number(v) > 0 ? app.t.ui.balanceShort(plain(Number(v), app.lang)).replace(/^\S+ /, "") : app.t.limits.none;
+			if (k === "model") return v === AUTO_MODEL ? app.t.models.auto : String(v);
+			if (k === "thinking") return app.t.thinking.level[v as Thinking];
+			if (k === "mode") return app.t.mode[v as Mode];
+			if (k === "blockedModels") return t.count((v as string[]).length);
+			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
+		};
+		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify"];
+		const k = await app.card<Key>({ title: t.title, start: at, options: keys.map((x) => ({ label: t.names[x], detail: words(x, app.s.settings[x]), value: x })) });
+		if (!k) return;
+		at = keys.indexOf(k);
+		if (k === "model") await model(app);
+		else if (k === "thinking") await thinking(app);
+		else if (k === "blockedModels") await blockedModels(app);
+		else if (k === "dailyLimit") {
+			const v = await app.ask({ title: t.names[k], body: (w) => wrap(app.t.limits.askBody, w), placeholder: "50", check: (x) => (parseLimit(x) ? null : app.t.limits.usage) });
+			if (v) await setLimit(app, "daily", parseLimit(v)!.value);
+		} else if (k === "sessionLimit") {
+			const v = await app.ask({ title: t.names[k], body: (w) => wrap(t.sessionDefault, w), placeholder: "20", check: (x) => (parseLimit(x) ? null : app.t.limits.usage) });
+			if (v) await app.saveSetting({ sessionLimit: parseLimit(v)!.value });
+		} else {
+			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "animation" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
+			const v = await app.card<{ v: unknown }>({ title: t.names[k], options: choices.map((c) => ({ label: words(k, c), value: { v: c }, current: app.s.settings[k] === c, ...(DEFAULTS[k] === c && { detail: t.default }) })) });
+			if (!v || !VALID[k](v.v)) continue;
+			await app.saveSetting({ [k]: v.v } as Partial<Settings>);
+			if (k === "language") app.setLanguage();
+			if (k === "mode") app.setMode(v.v as Mode);
+			if (k === "replyLanguage") app.note(t.nextChat);
+			app.restyle();
+		}
+	}
+}
+
+/** Model yang tidak boleh dipilih Router Pintar. */
+async function blockedModels(app: App): Promise<void> {
+	const t = app.t.settings;
+	for (;;) {
+		const blocked = app.s.settings.blockedModels;
+		const id = await app.card<string>({ title: t.names.blockedModels, search: true, hint: t.blockedHint, options: orderModels(allModels(app.s)).map((m) => ({ label: m.id, detail: blocked.includes(m.id) ? t.blocked : price(m, app.lang), value: m.id, current: blocked.includes(m.id) })) });
+		if (!id) return;
+		await app.saveSetting({ blockedModels: blocked.includes(id) ? blocked.filter((x) => x !== id) : [...blocked, id] });
+	}
+}
+
+// --- laporan ---------------------------------------------------------------------------------------------------------
+
+export async function report(app: App): Promise<void> {
+	const t = app.t.report;
+	const text = await makeReport(app.s, app.version, [`Model: ${app.engine.currentModel()}`, `Mode: ${app.mode}`]);
+	const save = await app.card<boolean>({ title: t.title, body: (width, s) => [...wrap(s.dim(t.body), width), "", ...wrap(text.trimEnd(), width)], options: [{ label: t.save, value: true }, { label: t.close, value: false }] });
+	if (!save) return;
+	mkdirSync(app.s.paths.logs, { recursive: true, mode: 0o700 });
+	const file = join(app.s.paths.logs, `laporan-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.md`);
+	writeFileSync(file, text, { mode: 0o600 });
+	app.note(t.saved(file, `${REPO_URL}/issues/new`), "ok");
+}

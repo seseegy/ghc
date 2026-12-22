@@ -162,9 +162,14 @@ export class NoteBlock extends Block {
 /** Teks yang sudah disusun menurut lebar: saldo, biaya, bantuan. */
 export class LinesBlock extends Block {
 	private readonly make: (width: number, s: Style) => string[];
-	constructor(v: View, make: (width: number, s: Style) => string[]) {
+	private readonly fresh: () => boolean;
+	constructor(v: View, make: (width: number, s: Style) => string[], fresh: () => boolean = () => false) {
 		super(v);
 		this.make = make;
+		this.fresh = fresh;
+	}
+	protected override live(): boolean {
+		return this.fresh();
 	}
 	protected draw(width: number): string[] {
 		const p = pad(width);
@@ -240,6 +245,9 @@ export class ToolBlock extends Block {
 		if (change.state && change.state !== "running" && change.state !== "asking") c.ended ??= this.now();
 		this.touch();
 	}
+	state(id: string): ToolState | undefined {
+		return this.calls.find((x) => x.id === id)?.state;
+	}
 	/** Yang belum selesai saat giliran berhenti. */
 	stop(): void {
 		for (const c of this.calls) if (c.state === "running" || c.state === "asking") this.update(c.id, { state: "stopped" });
@@ -289,7 +297,7 @@ export class ToolBlock extends Block {
 		if (c.state !== "done") return "";
 		if (c.name === "grep") return s.dim(t.hits(c.details?.matches ?? 0));
 		if (c.name === "find") return s.dim(t.files(c.details?.files ?? 0));
-		if (c.name === "write") return s.ok(`+${String(c.args.content ?? "").split("\n").length}`);
+		if (c.name === "write") return s.ok(`+${String(c.args.content ?? "").replace(/\n$/, "").split("\n").length}`);
 		return "";
 	}
 

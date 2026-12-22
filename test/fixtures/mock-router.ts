@@ -36,9 +36,20 @@ export interface MockUsage {
 	cacheWrite?: number;
 }
 
+export interface MockTool {
+	name: string;
+	arguments: Record<string, unknown>;
+}
+const toolsOf = (r: MockReply): MockTool[] => r.tools ?? (r.tool ? [r.tool] : []);
+let toolCount = 0;
+
 export interface MockReply {
 	text?: string;
-	tool?: { name: string; arguments: Record<string, unknown> };
+	tool?: MockTool;
+	/** Beberapa panggilan dalam satu jawaban. */
+	tools?: MockTool[];
+	/** Jeda antara potongan jawaban. */
+	paceMs?: number;
 	usage?: MockUsage;
 	/** Galat sebelum aliran dimulai. */
 	error?: { status: number; body: unknown; headers?: Record<string, string> };
@@ -69,6 +80,8 @@ export interface MockOptions {
 	logDelayMs?: number;
 	/** Bagian /api/user-usage yang gagal, untuk menguji cadangan /v1/credits. */
 	portalDown?: boolean;
+	/** Isi /api/public/messages. */
+	messages?: unknown[];
 }
 
 /** Dua bentuk galat yang sama-sama dipakai router. */
@@ -101,8 +114,8 @@ export class MockRouter {
 		this.opts = opts;
 	}
 
-	async start(): Promise<this> {
-		await new Promise<void>((done) => this.server.listen(0, "127.0.0.1", done));
+	async start(port = 0): Promise<this> {
+		await new Promise<void>((done) => this.server.listen(port, "127.0.0.1", done));
 		this.origin = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
 		return this;
 	}
@@ -171,7 +184,7 @@ export class MockRouter {
 			});
 		}
 		if (path === "/api/public/model-rank") return this.json(res, 200, { rows: CATALOG.slice(0, 5).map((m, i) => ({ model: m.id, requests: 1000 - i })) });
-		if (path === "/api/public/messages") return this.json(res, 200, { messages: [] });
+		if (path === "/api/public/messages") return this.json(res, 200, { messages: this.opts.messages ?? [] });
 		if (path === "/api/user-usage/keys" || path.startsWith("/api/topup")) return this.json(res, 401, { error: "Unauthorized" });
 		return this.json(res, 404, { error: "Not found", code: "not_found" });
 	}
@@ -287,7 +300,7 @@ export class MockRouter {
 		this.calls.push(call);
 		const reply = this.opts.reply?.(call, this.calls.length) ?? {};
 		if (reply.delayMs) await sleep(reply.delayMs);
-		const text = reply.text ?? (reply.tool ? "" : "Halo.");
+		const text = reply.text ?? (toolsOf(reply).length ? "" : "Halo.");
 		const usage: MockUsage = reply.usage ? { ...reply.usage } : { input: Math.ceil(raw.length / 4) + (path === "/v1/messages" ? 90 : 0), output: Math.ceil(text.length / 4) + 5 };
 		usage.input += this.opts.hiddenInput?.[row.id] ?? 0;
 		if (reply.error) {
@@ -313,6 +326,8 @@ export class MockRouter {
 				return;
 			}
 			res.write(e);
+			if (reply.paceMs) await sleep(reply.paceMs);
+			if (res.destroyed) return;
 		}
 		this.record(path, row.id, usage, true, credits, floor);
 		res.end();
@@ -356,8 +371,8 @@ function chatEvents(model: string, text: string, r: MockReply, u: MockUsage): st
 	return [
 		chunk({ role: "assistant", content: "" }),
 		...pieces(text).map((p) => chunk({ content: p })),
-		...(r.tool ? [chunk({ tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: r.tool.name, arguments: JSON.stringify(r.tool.arguments) } }] })] : []),
-		chunk({}, r.tool ? "tool_calls" : "stop", { usage: chatUsage(u) }),
+		...toolsOf(r).map((t, index) => chunk({ tool_calls: [{ index, id: `call_${++toolCount}`, type: "function", function: { name: t.name, arguments: JSON.stringify(t.arguments) } }] })),
+		chunk({}, toolsOf(r).length ? "tool_calls" : "stop", { usage: chatUsage(u) }),
 		sse("[DONE]"),
 	];
 }
@@ -380,12 +395,13 @@ function messagesEvents(model: string, text: string, r: MockReply, u: MockUsage)
 		out.push(sse({ type: "content_block_stop", index }, "content_block_stop"));
 		index++;
 	}
-	if (r.tool) {
-		out.push(sse({ type: "content_block_start", index, content_block: { type: "tool_use", id: "toolu_1", name: r.tool.name, input: {} } }, "content_block_start"));
-		out.push(sse({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: JSON.stringify(r.tool.arguments) } }, "content_block_delta"));
+	for (const t of toolsOf(r)) {
+		out.push(sse({ type: "content_block_start", index, content_block: { type: "tool_use", id: `toolu_${++toolCount}`, name: t.name, input: {} } }, "content_block_start"));
+		out.push(sse({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: JSON.stringify(t.arguments) } }, "content_block_delta"));
 		out.push(sse({ type: "content_block_stop", index }, "content_block_stop"));
+		index++;
 	}
-	out.push(sse({ type: "message_delta", delta: { stop_reason: r.tool ? "tool_use" : "end_turn" }, usage: { output_tokens: u.output } }, "message_delta"));
+	out.push(sse({ type: "message_delta", delta: { stop_reason: toolsOf(r).length ? "tool_use" : "end_turn" }, usage: { output_tokens: u.output } }, "message_delta"));
 	out.push(sse({ type: "message_stop" }, "message_stop"));
 	return out;
 }
@@ -397,7 +413,7 @@ const responsesUsage = (u: MockUsage) => ({ input_tokens: u.input, input_tokens_
 function outputItems(text: string, r: MockReply) {
 	return [
 		...(text ? [{ id: "msg_1", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: [] }] }] : []),
-		...(r.tool ? [{ id: "fc_1", type: "function_call", call_id: "call_1", name: r.tool.name, arguments: JSON.stringify(r.tool.arguments), status: "completed" }] : []),
+		...toolsOf(r).map((t) => ({ id: `fc_${++toolCount}`, type: "function_call", call_id: `call_${toolCount}`, name: t.name, arguments: JSON.stringify(t.arguments), status: "completed" })),
 	];
 }
 function wholeResponse(model: string, text: string, r: MockReply, u: MockUsage) {
