@@ -65,36 +65,42 @@ const READ_TOOLS = new Set(["read", "grep", "find", "ls"]);
 const WRITE_TOOLS = new Set(["write", "edit"]);
 
 /** Path seperti dibuka tool pi: spasi Unicode menjadi spasi, satu `@` di depan dibuang, `~` dan `file://` dikenali. */
-function toolPath(raw: unknown, home: string): string {
-	let p = String(raw ?? "").replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ");
-	if (p.startsWith("@")) p = p.slice(1);
-	if (p === "~" || p.startsWith("~/")) p = home + p.slice(1);
-	if (/^file:\/\//i.test(p)) {
+/**
+ * Semua path yang mungkin dibuka tool berkas pi untuk satu masukan. pi 1.11 memakai path persis seperti ditulis, lalu saat
+ * membaca mencoba ejaan lain (spasi Unicode, NFC/NFD, kutip lengkung); pi 1.10 membuang `@` di depan. Semuanya dinilai.
+ */
+function toolPaths(raw: unknown, home: string): string[] {
+	const written = String(raw ?? "");
+	const plain = (p: string) => p.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ");
+	const spellings = [written, plain(written)].flatMap((p) => (p.startsWith("@") ? [p, p.slice(1)] : [p]));
+	const forms = spellings.flatMap((p) => [p, p.normalize("NFC"), p.normalize("NFD"), p.replace(/[\u2018\u2019]/g, "'")]);
+	const placed = forms.map((p) => {
+		if (p === "~" || p.startsWith("~/")) return home + p.slice(1);
+		if (!/^file:\/\//i.test(p)) return p;
 		try {
-			p = decodeURIComponent(new URL(p).pathname);
+			return decodeURIComponent(new URL(p).pathname);
 		} catch {
 			return "";
 		}
-	}
-	return p;
+	});
+	return [...new Set(placed)];
 }
 
 /** Keputusan untuk satu panggilan tool. Tool yang tidak dikenal, termasuk `powershell` dan MCP, selalu ditanyakan. */
 export function checkTool(tool: string, input: Record<string, unknown>, ctx: PolicyContext, mode: Mode = "ask_risky", rules: PolicyRule[] = []): Verdict {
 	if (tool === "bash") return checkCommand(String(input.command ?? ""), ctx, mode, rules);
-	const path = toolPath(input.path, ctx.home);
 	const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
-	const from = (command: string): Unit[] => analyze(command, ctx).units.map((u) => ({ ...u, source: `${tool} ${path || "."}`, argv: undefined }) as Unit);
 	const units: Unit[] = [];
 	let redact = false;
-	if (READ_TOOLS.has(tool)) {
-		if (tool === "read" || tool === "grep") {
-			const a = analyze(tool === "read" ? `cat -- ${quote(path)}` : `grep -rn x ${quote(path || ".")}`, ctx);
-			units.push(...a.units.map((u) => ({ ...u, source: `${tool} ${path || "."}`, argv: undefined }) as Unit));
-			redact = a.redact;
-		}
-	} else if (WRITE_TOOLS.has(tool)) units.push(...from(`tee -- ${quote(path)}`));
-	else {
+	const known = READ_TOOLS.has(tool) || WRITE_TOOLS.has(tool);
+	for (const path of known ? toolPaths(input.path, ctx.home) : []) {
+		if (READ_TOOLS.has(tool) && tool !== "read" && tool !== "grep") continue;
+		const command = tool === "read" ? `cat -- ${quote(path)}` : tool === "grep" ? `grep -rn x ${quote(path || ".")}` : `tee -- ${quote(path)}`;
+		const a = analyze(command, ctx);
+		units.push(...a.units.map((u) => ({ ...u, source: `${tool} ${path || "."}`, argv: undefined }) as Unit));
+		if (READ_TOOLS.has(tool)) redact ||= a.redact;
+	}
+	if (!known) {
 		const finding: Finding = { category: "unknown", reason: "unknown_tool", detail: tool, always: false };
 		units.push({ source: tool, redirects: [], env: [], findings: [finding], writes: true, touches: [] });
 	}

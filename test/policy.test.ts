@@ -132,3 +132,15 @@ test("perintah raksasa dan bersarang dalam tidak membuat pemeriksa macet", () =>
 	for (const c of ["a".repeat(100_000), "$(".repeat(5_000), "{a,b}".repeat(200), "(".repeat(30_000), "x=1;".repeat(8_000), `echo ${"$X".repeat(5_000)}`, "`".repeat(9_999), "a|".repeat(10_000)]) decide(c);
 	assert.ok(performance.now() - start < 5_000, `${performance.now() - start} ms`);
 });
+
+test("path tool berkas dinilai untuk semua ejaan yang mungkin dibuka pi 1.10 dan 1.11", () => {
+	const t = (tool: string, path: string) => checkTool(tool, { path }, ctx).decision;
+	assert.equal(t("read", "@.env"), "ask");
+	assert.equal(t("read", "@~/.ssh/id_rsa"), "ask");
+	assert.equal(t("write", "@../luar.txt"), "ask");
+	assert.equal(t("write", "../luar\u00a0ini.txt"), "ask");
+	assert.equal(t("write", "@src/a.ts"), "allow");
+	assert.equal(t("write", "src/nama\u00a0lama.ts"), "allow");
+	assert.equal(t("write", "file:///etc/hosts"), "ask");
+	assert.equal(t("read", "file://%zz"), "allow", "URL rusak tidak membuka apa pun");
+});
