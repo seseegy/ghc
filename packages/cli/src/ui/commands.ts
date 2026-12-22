@@ -5,6 +5,7 @@ import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { balanceLines, costLines, doctor, doctorLines, sessionRows } from "../info.ts";
 import type { App } from "./app.ts";
 import * as cards from "./cards.ts";
+import * as changes from "./changes.ts";
 import { login } from "./onboarding.ts";
 
 export interface Command {
@@ -56,6 +57,9 @@ export const COMMANDS: Command[] = [
 	},
 	{ name: "limit", aliases: ["batas"], needs: "ready", run: (app, args) => cards.limit(app, args) },
 	{ name: "undo", aliases: ["urungkan"], needs: "idle", run: (app) => cards.undo(app) },
+	{ name: "redo", aliases: [], needs: "idle", run: (app) => changes.redo(app) },
+	{ name: "diff", aliases: ["perubahan"], needs: "idle", run: (app) => changes.diff(app) },
+	{ name: "commit", aliases: [], needs: "idle", run: (app) => changes.commit(app) },
 	{ name: "compact", aliases: ["ringkas"], needs: "idle", run: (app) => app.engine.compact().catch((e) => app.s.log("compact", e)) },
 	{ name: "new", aliases: ["baru", "clear"], needs: "idle", run: (app) => app.openChat({ kind: "new" }) },
 	{ name: "resume", aliases: ["lanjut"], needs: "idle", run: (app) => cards.resume(app) },
@@ -101,7 +105,7 @@ export const COMMANDS: Command[] = [
 ];
 
 /** Direncanakan untuk tahap berikutnya. Dijawab jelas, bukan dikirim ke model. */
-export const LATER = new Set(["redo", "diff", "perubahan", "commit", "test", "tes", "context", "konteks", "memory", "ingatan", "agents", "agen"]);
+export const LATER = new Set(["test", "tes", "context", "konteks", "memory", "ingatan", "agents", "agen"]);
 
 export const findCommand = (name: string): Command | undefined => COMMANDS.find((c) => c.name === name || c.aliases.includes(name));
 

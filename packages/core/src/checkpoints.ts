@@ -48,6 +48,22 @@ export interface UndoItem {
 	touchedSince: boolean;
 }
 
+/** Satu berkas yang berubah sejak giliran pertama, dibandingkan dengan isinya sekarang. */
+export interface ReviewItem {
+	/** Relatif ke proyek bila di dalamnya, selain itu absolut. */
+	path: string;
+	action: "created" | "changed" | "deleted";
+	plus: number;
+	minus: number;
+	binary: boolean;
+	/** Berubah bila isinya berubah lagi; dasar tanda "sudah ditinjau". */
+	id: string;
+	/** Berkas berubah lagi setelah giliran agent selesai. */
+	touchedSince: boolean;
+	before: FileState;
+	after: FileState;
+}
+
 export interface UndoPlan {
 	items: UndoItem[];
 	skipped: string[];
@@ -280,38 +296,95 @@ export class Checkpoints {
 	 */
 	plan(turns: Turn[]): Promise<UndoPlan> {
 		return this.serial(async () => {
-			await this.init();
-			const now = EMPTY_POINT();
-			if (this.full) await this.tree("", now);
-			const want = new Map<string, FileState>();
-			const lastAfter = new Map<string, FileState | undefined>();
-			for (const t of turns) {
-				const after = t.after ?? now;
-				const files = new Set([...(await this.changed(t.before, after)), ...Object.keys(t.before.files)]);
-				for (const f of files) {
-					if (!want.has(f)) {
-						const state = Object.hasOwn(t.before.files, f) ? t.before.files[f]! : await this.inTree(t.before, f);
-						if (state === undefined) continue;
-						want.set(f, state);
-					}
-					lastAfter.set(f, Object.hasOwn(after.files, f) ? after.files[f]! : await this.inTree(after, f));
-				}
-			}
 			const items: UndoItem[] = [];
 			const targets: UndoPlan["targets"] = [];
-			for (const [file, state] of want) {
-				const current = await this.stateOf(file);
-				if (sameState(current, state)) continue;
-				const last = lastAfter.get(file);
-				items.push({ path: this.shown(file), action: state === null ? "delete" : current === null ? "recreate" : "restore", touchedSince: last !== undefined && !sameState(current, last) });
-				targets.push({ file, want: state });
+			for (const c of await this.compare(turns)) {
+				items.push({ path: this.shown(c.file), action: c.was === null ? "delete" : c.now === null ? "recreate" : "restore", touchedSince: c.touchedSince });
+				targets.push({ file: c.file, want: c.was });
 			}
 			const order = (a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path);
 			return { items: items.sort(order), targets, skipped: [...new Set(turns.flatMap((t) => t.before.skipped))].sort(), emptyDirs: turns[0]?.before.emptyDirs ?? [] };
 		});
 	}
 
-	/** Menjalankan [plan]. Keadaan sekarang disimpan dulu dan dikembalikan, untuk `/redo` nanti. */
+	/** Berkas yang disentuh [turns] dan sekarang berbeda dari sebelum giliran pertama. */
+	private async compare(turns: Turn[]): Promise<{ file: string; was: FileState; now: FileState; touchedSince: boolean }[]> {
+		await this.init();
+		const now = EMPTY_POINT();
+		if (this.full) await this.tree("", now);
+		const want = new Map<string, FileState>();
+		const lastAfter = new Map<string, FileState | undefined>();
+		for (const t of turns) {
+			const after = t.after ?? now;
+			const files = new Set([...(await this.changed(t.before, after)), ...Object.keys(t.before.files)]);
+			for (const f of files) {
+				if (!want.has(f)) {
+					const state = Object.hasOwn(t.before.files, f) ? t.before.files[f]! : await this.inTree(t.before, f);
+					if (state === undefined) continue;
+					want.set(f, state);
+				}
+				lastAfter.set(f, Object.hasOwn(after.files, f) ? after.files[f]! : await this.inTree(after, f));
+			}
+		}
+		const out: Awaited<ReturnType<Checkpoints["compare"]>> = [];
+		for (const [file, was] of want) {
+			const current = await this.stateOf(file);
+			if (sameState(current, was)) continue;
+			const last = lastAfter.get(file);
+			out.push({ file, was, now: current, touchedSince: last !== undefined && !sameState(current, last) });
+		}
+		return out;
+	}
+
+	/** Perubahan bersih dari semua [turns], untuk ditinjau. */
+	review(turns: Turn[]): Promise<ReviewItem[]> {
+		return this.serial(async () => {
+			const out: ReviewItem[] = [];
+			for (const c of await this.compare(turns)) {
+				const [a, b] = [await this.blobOf(c.was), await this.blobOf(c.now)];
+				const binary = (await this.isBinary(a)) || (await this.isBinary(b));
+				// Bukan --numstat: atribut `-diff` di atas membuatnya selalu menjawab "-", walaupun dengan --text.
+				const body = binary ? [] : await this.hunks(a, b, 0);
+				const count = (sign: string) => body.filter((l) => l[0] === sign).length;
+				out.push({
+					path: this.shown(c.file),
+					action: c.was === null ? "created" : c.now === null ? "deleted" : "changed",
+					plus: count("+"),
+					minus: count("-"),
+					binary,
+					id: createHash("sha256").update(JSON.stringify([c.was, c.now])).digest("hex").slice(0, 16),
+					touchedSince: c.touchedSince,
+					before: c.was,
+					after: c.now,
+				});
+			}
+			return out.sort((x, y) => x.path.localeCompare(y.path));
+		});
+	}
+
+	/** Diff satu berkas: baris `@@`, ` `, `+`, dan `-`, tanpa kepala. */
+	patch(item: ReviewItem, context = 3): Promise<string[]> {
+		return this.serial(async () => this.hunks(await this.blobOf(item.before), await this.blobOf(item.after), context));
+	}
+
+	private async hunks(a: string, b: string, context: number): Promise<string[]> {
+		const out = await this.run(["diff", `-U${context}`, "--no-ext-diff", "--no-textconv", "--no-color", "--text", a, b], this.project);
+		const lines = out.toString("utf8").split("\n");
+		const at = lines.findIndex((l) => l.startsWith("@@"));
+		return at < 0 ? [] : lines.slice(at).filter((l, i, all) => i < all.length - 1 || l !== "");
+	}
+
+	private emptyBlob: string | null = null;
+	private async blobOf(state: FileState): Promise<string> {
+		if (state) return state.blob;
+		return (this.emptyBlob ??= (await this.run(["hash-object", "-w", "--no-filters", "--stdin"], this.project, undefined, "")).toString().trim());
+	}
+
+	private async isBinary(blob: string): Promise<boolean> {
+		return (await this.run(["cat-file", "blob", blob], this.project)).subarray(0, 8_000).includes(0);
+	}
+
+	/** Menjalankan [plan]. Keadaan sebelumnya disimpan dulu dan dikembalikan, untuk `/redo`. */
 	async apply(plan: UndoPlan): Promise<Point> {
 		const saved = await this.take();
 		for (const t of plan.targets) await this.keep(saved, t.file);

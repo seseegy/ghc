@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, statfsSync } from "node:fs";
 import { release } from "node:os";
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { type AccountCache, balanceLevel, type CatalogEntry, catalog, redactKeys, type RequestRow, ROUTER_ORIGIN, RouterFailure, wibDay, wibDayStart } from "@griphub-code/core";
 import { ago, bytes, credits, date, plain, rupiah, tokens } from "./format.ts";
 import { errorText } from "./messages.ts";
@@ -74,12 +74,15 @@ function sum(rows: { model: string; tokens: number; credits: number; floored: bo
 export function sessionRows(branch: any[], floorOf: (model: string) => number | undefined, keep: number) {
 	const real = new Map<number, any>();
 	const loose: any[] = [];
+	const refs = new Map<string, any>();
 	for (const e of branch) {
 		if (e.type !== "custom" || e.customType !== "griphub.cost") continue;
 		if (e.data.message !== undefined) real.set(e.data.message, e.data);
+		else if (e.data.ref) refs.set(e.data.ref, { ...refs.get(e.data.ref), ...e.data });
 		else loose.push(e.data);
 	}
-	let estimated = false;
+	loose.push(...refs.values());
+	let estimated = [...refs.values()].some((d) => d.request === null);
 	const rows = branch.flatMap((e) => {
 		const m = e.message;
 		if (e.type !== "message" || m.role !== "assistant" || !m.usage || m.usage.totalTokens === 0) return [];
@@ -89,8 +92,10 @@ export function sessionRows(branch: any[], floorOf: (model: string) => number | 
 		const floor = floorOf(m.model);
 		return [{ model: m.model, tokens: m.usage.input + m.usage.output + m.usage.cacheRead + m.usage.cacheWrite, credits: c, floored: floor !== undefined && Math.abs(c - floor * keep) < 1e-6 }];
 	});
-	rows.push(...loose.map((d) => ({ model: d.model, tokens: 0, credits: d.credits, floored: false })));
-	return { rows: sum(rows), estimated };
+	rows.push(...loose.map((d) => ({ model: d.model, tokens: d.tokens ?? 0, credits: d.credits, floored: false })));
+	const purposes = new Map<string, number>();
+	for (const d of loose) if (d.purpose) purposes.set(d.purpose, (purposes.get(d.purpose) ?? 0) + d.credits);
+	return { rows: sum(rows), estimated, purposes };
 }
 
 export function costLines(o: { session: ReturnType<typeof sessionRows>; cache: AccountCache; width: number; s: Style; lang: Lang; now?: number }): string[] {
@@ -103,7 +108,10 @@ export function costLines(o: { session: ReturnType<typeof sessionRows>; cache: A
 	const out: string[] = [];
 	const mine = o.session.rows;
 	out.push(`${s.bold(t.session)} ${s.dim(s.sym.dot)} ${o.session.estimated ? "~" : ""}${t.sum(n(total(mine)), rupiah(total(mine)))}`);
-	out.push(...(mine.length ? list(mine) : [s.dim(t.none)]), "");
+	out.push(...(mine.length ? list(mine) : [s.dim(t.none)]));
+	const aside = [...o.session.purposes].filter(([, c]) => c > 0).map(([p, c]) => `${t.purpose[p as keyof typeof t.purpose] ?? p} ${n(c)}`);
+	if (aside.length) out.push(...wrapTextWithAnsi(s.dim(`${t.included} ${aside.join(` ${s.sym.dot} `)}`), width));
+	out.push("");
 	const start = Date.parse(wibDayStart(now));
 	const today = sum(cache.requests.filter((r: RequestRow) => r.at >= start && r.ok && r.credits !== null).map((r) => ({ model: r.model, tokens: r.inputTokens + r.outputTokens, credits: r.credits!, floored: r.floor !== null })));
 	const known = cache.today?.day === wibDay(now) ? cache.today : null;

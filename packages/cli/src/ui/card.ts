@@ -227,7 +227,7 @@ export class Ask implements Component, Focusable {
 	focused = false;
 	private value = "";
 	private paste: string | null = null;
-	private readonly o: { title: string; body?: (width: number, s: Style) => string[]; placeholder?: string; secret?: boolean; hint?: string; check?: (v: string) => string | null; submit?: (v: string) => Promise<string | null>; working?: string };
+	private readonly o: { title: string; body?: (width: number, s: Style) => string[]; placeholder?: string; initial?: string; secret?: boolean; hint?: string; check?: (v: string) => string | null; submit?: (v: string) => Promise<string | null>; working?: string };
 	private readonly env: { style: () => Style; t: () => Text };
 	private readonly close: (value: string | null) => void;
 	private problem = "";
@@ -235,6 +235,7 @@ export class Ask implements Component, Focusable {
 
 	constructor(o: Ask["o"], env: Ask["env"], close: Ask["close"]) {
 		this.o = o;
+		this.value = o.initial ?? "";
 		this.env = env;
 		this.close = close;
 	}

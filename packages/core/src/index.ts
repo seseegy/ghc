@@ -17,5 +17,8 @@ export * from "./notices.ts";
 export * from "./output.ts";
 export * from "./settings.ts";
 export * from "./smartrouter.ts";
+export * from "./secrets.ts";
+export * from "./nearest.ts";
+export * from "./commit.ts";
 export * from "./trust.ts";
 export * from "./untrusted.ts";

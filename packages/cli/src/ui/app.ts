@@ -919,19 +919,49 @@ export class App {
 		}
 	}
 
+	/** Pekerjaan pendek milik perintah `/`, dengan baris kerja dan `Esc`. [taskStopped] benar bila pengguna menghentikannya. */
+	taskStopped = false;
+	private taskLabel: string | null = null;
+	async task<T>(label: string, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+		const abort = new AbortController();
+		this.taskStopped = false;
+		this.taskLabel = label;
+		this.shellAbort = abort;
+		this.setBusy(true);
+		try {
+			return await run(abort.signal);
+		} finally {
+			this.taskStopped = abort.signal.aborted;
+			this.taskLabel = null;
+			this.shellAbort = null;
+			this.setBusy(false);
+			this.render();
+		}
+	}
+
 	private externalEditor(): void {
+		const text = this.editText(this.editor.getExpandedText());
+		if (text !== null) this.editor.setText(text);
+	}
+
+	/** Membuka [text] di editor milik pengguna; null bila tidak jadi. */
+	editText(text: string): string | null {
 		const program = process.env.VISUAL || process.env.EDITOR || (spawnSync("sh", ["-c", "command -v nano || command -v vi"], { encoding: "utf8" }).stdout ?? "").split("\n")[0];
-		if (!program) return this.say(this.t.ui.noEditor);
+		if (!program) {
+			this.say(this.t.ui.noEditor);
+			return null;
+		}
 		const dir = mkdtempSync(join(tmpdir(), "griphub-"));
 		const file = join(dir, "pesan.md");
 		try {
-			writeFileSync(file, this.editor.getExpandedText(), { mode: 0o600 });
+			writeFileSync(file, text, { mode: 0o600 });
 			this.terminal.write("\x1b[?1004l");
 			this.tui.stop({ preserveScreen: true });
 			// `$EDITOR` boleh berisi argumen, misalnya `code --wait`.
 			const r = spawnSync("sh", ["-c", `${program} "$1"`, "sh", file], { stdio: "inherit", env: this.isReady ? this.engine.shellEnv() : process.env });
-			if (r.status === 0) this.editor.setText(readFileSync(file, "utf8").replace(/\n+$/, ""));
-			else this.say(this.t.ui.editorFailed(basename(program.split(" ")[0]!)));
+			if (r.status === 0) return readFileSync(file, "utf8").replace(/\n+$/, "");
+			this.say(this.t.ui.editorFailed(basename(program.split(" ")[0]!)));
+			return null;
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 			this.tui.start();
@@ -1008,7 +1038,7 @@ export class App {
 		if (r) text = s.warn(t.retry(this.t.why[r.error.kind], duration(Math.max(1_000, r.until - now), this.lang), r.attempt, r.of));
 		else {
 			const waited = now - this.waitingSince;
-			const label = this.phase === "waiting" && waited > 10_000 ? t.waitingModel(this.engine?.isOpen ? this.engine.currentModel() : "") : t.phase[this.phase];
+			const label = this.taskLabel ? this.taskLabel : this.phase === "waiting" && waited > 10_000 ? t.waitingModel(this.engine?.isOpen ? this.engine.currentModel() : "") : t.phase[this.phase];
 			text = `${label}${s.dim(` ${s.sym.dot} ${duration(now - this.busySince!, this.lang)}`)}`;
 		}
 		const left = `${spin} ${text}`;

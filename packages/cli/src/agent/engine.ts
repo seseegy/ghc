@@ -3,35 +3,41 @@
  * [EngineHost], yaitu siapa yang menjawab pertanyaan izin dan batas.
  */
 
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
-	analyze, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, compactAt, CompactionGuard,
-	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
-	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type Thinking, tokensOf, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
+	analyze, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
+	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
+	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
-import { Gateway, type GatewayEvent, Halt, type Spent, type StreamSimple } from "./gateway.ts";
+import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
-import { COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
+import { COMMIT_PROMPT, COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
 import { agentTools, runShell, type Step } from "./tools.ts";
 
 type Pi = typeof import("@earendil-works/pi-coding-agent");
 
 /** Jenis catatan ghc di riwayat chat. pi mengabaikannya saat menyusun konteks. */
-export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", steps: "griphub.steps" } as const;
+export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps" } as const;
 
 export interface CostEntry {
 	v: 1;
-	/** `timestamp` pesan jawaban yang ditagih; tidak ada untuk ringkasan atau permintaan yang dihentikan. */
+	/** `timestamp` pesan jawaban yang ditagih; tidak ada untuk permintaan sampingan atau yang dihentikan. */
 	message?: number;
+	/** Permintaan sampingan: perkiraannya ditulis segera, lalu catatan dengan `ref` yang sama memuat angka log. */
+	ref?: string;
+	/** Untuk apa, bila bukan chat. */
+	purpose?: Purpose;
+	/** Token masuk dan keluar menurut router, untuk permintaan sampingan. */
+	tokens?: number;
 	model: string;
-	/** Id permintaan di log router. */
-	request: number;
+	/** Id permintaan di log router; null selama masih perkiraan. */
+	request: number | null;
 	estimate: number | null;
 	credits: number;
 }
@@ -60,6 +66,8 @@ export interface TurnSummary {
 	floored: number;
 	tokens: number;
 	credits: number;
+	/** Bagian dari [credits] yang dipakai subagent. */
+	agents: number;
 	/** Semua biayanya sudah dari log router. */
 	settled: boolean;
 	unpriced: number;
@@ -125,8 +133,23 @@ export interface TurnRecord {
 	turn: Turn;
 }
 
+/** Catatan undo yang bisa dibatalkan `/redo`. */
+export interface Undone {
+	v: 1;
+	what: "both" | "files" | "chat";
+	/** Ujung chat sebelum undo. */
+	leaf: string | null;
+	turns: string[];
+	files: number;
+	label: string;
+	/** Isi berkas sebelum dan sesudah undo. */
+	saved: Point | null;
+	after: Point | null;
+}
+
 interface Pending extends Spent {
 	turnAt: number;
+	ref?: string;
 }
 
 const last = <T>(a: T[]): T | undefined => a[a.length - 1];
@@ -172,7 +195,13 @@ export class Engine {
 		stop: "limit" | "loop" | "user" | null;
 		images: number;
 	} | null = null;
+	private gateway!: Gateway;
+	/** Perkiraan biaya permintaan yang sedang berjalan, supaya yang bersamaan tidak melewati batas bersama-sama. */
+	private inflight = 0;
+	/** Sesi pi milik subagent. */
+	private readonly owners = new Map<string, Tag>();
 	private readonly pending: Pending[] = [];
+	private refs = 0;
 	private readonly usedRows = new Set<number>();
 	private readonly verdicts = new Map<string, { redact: boolean; writes: boolean; outside: string | null }>();
 	private readonly warned = new Set<string>();
@@ -220,18 +249,23 @@ export class Engine {
 			key: () => this.s.key(),
 			account: this.s.account,
 			ledger: this.ledger,
-			admit: (m, sent, signal) => this.admit(m, sent, signal),
-			fallback: (m, e, sent, context) => this.fallback(m, e, sent, context.messages.some((x: any) => Array.isArray(x.content) && x.content.some((c: any) => c.type === "image"))),
+			admit: (m, sent, signal, tag) => this.admit(m, sent, signal, tag),
+			release: (held) => {
+				this.inflight = Math.max(0, this.inflight - held);
+			},
+			owner: (id) => (id === undefined ? { kind: "compact" } : this.owners.get(id) ?? { kind: "main" }),
+			fallback: (m, e, sent, context, tag) => this.fallback(m, e, sent, context.messages.some((x: any) => Array.isArray(x.content) && x.content.some((c: any) => c.type === "image")), tag),
 			spent: (s) => this.spent(s),
 			event: (event) => this.host.event({ type: "gateway", event }),
-			explain: (e, model) => {
+			explain: (e, model, tag) => {
 				const text = this.host.errorText(e, model);
-				if (this.run) this.run.error = { ...e, text };
+				if (this.run && (tag.kind === "main" || tag.kind === "compact")) this.run.error = { ...e, text };
 				// pi mengenali konteks yang kepanjangan dari teks aslinya, lalu meringkas dan mencoba lagi.
 				return e.kind === "context_too_long" ? `${text} (${e.message})` : text;
 			},
 			...(this.o.pace !== undefined && { pace: this.o.pace }),
 		});
+		this.gateway = gateway;
 		const inner = this.runtime.streamSimple.bind(this.runtime) as unknown as StreamSimple;
 		const guarded = gateway.stream(inner);
 		// Pilihan "auto" diarahkan pi dulu ke model nyata, yang lalu masuk lagi lewat sini.
@@ -567,6 +601,23 @@ export class Engine {
 		return shorten(last(text.split(/(?<=[.!?:])\s+/).filter(Boolean)) ?? "", 200);
 	}
 
+	/** `edit` yang tidak menemukan teksnya mendapat potongan terdekat, supaya agent tidak membaca ulang seluruh berkas. */
+	private editHint(event: any): string | null {
+		const said = event.content.find((c: any) => c.type === "text")?.text ?? "";
+		const miss = /Could not find (?:the exact text|edits\[(\d+)\])/.exec(said);
+		if (!miss || typeof event.input.path !== "string") return null;
+		const edits = Array.isArray(event.input.edits) ? event.input.edits : [event.input];
+		const wanted = edits[Number(miss[1] ?? 0)]?.oldText;
+		const file = resolve(this.project, expandHome(event.input.path));
+		try {
+			if (typeof wanted !== "string" || statSync(file).size > 2 * 1024 * 1024 || this.isSecret(relative(this.project, file))) return null;
+			const n = nearest(readFileSync(file, "utf8"), wanted);
+			return n && `The closest text in the file is at lines ${n.from}-${n.to}. Copy the old text exactly from here:\n${n.text}`;
+		} catch {
+			return null;
+		}
+	}
+
 	private afterTool(event: any): { content?: any; isError?: boolean } | undefined {
 		const v = this.verdicts.get(event.toolCallId);
 		this.verdicts.delete(event.toolCallId);
@@ -580,6 +631,13 @@ export class Engine {
 			changed = true;
 			return { ...c, text };
 		});
+		if (v && event.isError && event.toolName === "edit") {
+			const hint = this.editHint(event);
+			if (hint) {
+				content = [...content, { type: "text", text: plainText(hint) }];
+				changed = true;
+			}
+		}
 		// Panggilan yang ditolak penjaga tidak punya catatan di sini dan tidak dihitung sebagai hasil.
 		if (v) {
 			const wrote = !event.isError && (event.toolName === "edit" || event.toolName === "write" || (event.toolName === "bash" && v.writes && !/^(?:npm|pnpm|yarn|bun|npx|make|cargo|go|pytest|python3?|node|flutter|dart)\b/.test(String(event.input.command ?? ""))));
@@ -655,15 +713,17 @@ export class Engine {
 	/** Giliran yang mengubah berkas di chat ini dan belum diurungkan, terlama lebih dulu. */
 	turns(): TurnRecord[] {
 		const out = new Map<string, TurnRecord>();
+		const gone = new Set<string>();
 		let user = "";
 		for (const e of this.session.sessionManager.getBranch() as any[]) {
 			if (e.type === "message" && e.message.role === "user") user = e.id;
 			if (e.type !== "custom") continue;
 			if (e.customType === ENTRY.turn) out.set(e.data.id, { id: e.data.id, user: out.get(e.data.id)?.user ?? user, turn: { label: e.data.label, before: e.data.before, after: null } });
 			else if (e.customType === ENTRY.turnEnd && out.has(e.data.id)) out.get(e.data.id)!.turn.after = e.data.after;
-			else if (e.customType === ENTRY.undo) for (const id of e.data.turns) out.delete(id);
+			else if (e.customType === ENTRY.undo) for (const id of e.data.turns) gone.add(id);
+			else if (e.customType === ENTRY.redo) for (const id of e.data.turns) gone.delete(id);
 		}
-		return [...out.values()];
+		return [...out.values()].filter((t) => !gone.has(t.id));
 	}
 
 	/** Pesan pengguna di chat ini, terlama lebih dulu, beserta giliran yang mengubah berkas. */
@@ -686,21 +746,123 @@ export class Engine {
 
 	/** Mengembalikan teks pesan bila chat-nya ikut mundur, untuk ditaruh lagi di kolom tulis. */
 	async undo(entry: string, what: "both" | "files" | "chat", plan: UndoPlan | null): Promise<string | null> {
+		const sm = this.session.sessionManager;
+		// Letak chat sebelum undo: `/redo` kembali ke sini, dan di sana gilirannya belum ditandai diurungkan.
+		const leaf = sm.getLeafId();
+		const undone: Undone = { v: 1, what, leaf, turns: [], files: plan && what !== "chat" ? plan.items.length : 0, label: shorten(this.prompts().find((p) => p.entry === entry)?.text.replace(/\s+/g, " ") ?? "", 80), saved: null, after: null };
 		if (what !== "chat" && plan) {
-			const turns = this.affected(entry).map((t) => t.id);
-			const saved = await (await this.points()).apply(plan);
-			this.session.sessionManager.appendCustomEntry(ENTRY.undo, { v: 1, turns, saved });
+			const cp = await this.points();
+			undone.turns = this.affected(entry).map((t) => t.id);
+			undone.saved = await cp.apply(plan);
+			undone.after = await cp.take();
+			for (const t of plan.targets) await cp.keep(undone.after, t.file);
+			if (what === "files") sm.appendCustomEntry(ENTRY.undo, { v: 1, turns: undone.turns });
 		}
 		if (what === "files") {
+			sm.appendCustomEntry(ENTRY.undone, undone);
 			// Agent masih mengingat isi berkas yang lama; tanpa catatan ini ia bekerja di atas isi yang sudah tidak ada.
 			await this.session.sendCustomMessage({ customType: "griphub.undo", content: `The user undid file changes. These files are back to an earlier state; read them again before using them: ${plan?.items.map((i) => i.path).slice(0, 50).join(", ")}`, display: false, details: undefined });
 			return null;
 		}
 		const text = this.prompts().find((p) => p.entry === entry)?.text ?? null;
 		await this.session.navigateTree(entry, { summarize: false });
+		sm.appendCustomEntry(ENTRY.undone, undone);
 		this.host.event({ type: "steps", steps: [] });
 		this.host.event({ type: "opened" });
 		return text;
+	}
+
+	/** Undo terakhir yang masih bisa dibatalkan: belum ada pesan baru sesudahnya. */
+	lastUndo(): Undone | null {
+		let skip = 0;
+		for (const e of [...(this.session.sessionManager.getBranch() as any[])].reverse()) {
+			if (e.type === "message" && e.message.role === "user") return null;
+			if (e.type !== "custom") continue;
+			if (e.customType === ENTRY.redo) skip++;
+			else if (e.customType === ENTRY.undone && skip-- <= 0) return e.data;
+		}
+		return null;
+	}
+
+	async redoPlan(u: Undone): Promise<UndoPlan | null> {
+		return u.saved ? (await this.points()).plan([{ label: u.label, before: u.saved, after: u.after }]) : null;
+	}
+
+	async redo(u: Undone, plan: UndoPlan | null): Promise<void> {
+		const sm = this.session.sessionManager;
+		if (plan) await (await this.points()).apply(plan);
+		if (u.what === "files") {
+			sm.appendCustomEntry(ENTRY.redo, { v: 1, turns: u.turns });
+			await this.session.sendCustomMessage({ customType: "griphub.undo", content: `The user redid file changes that were undone before. Read these files again before using them: ${plan?.items.map((i) => i.path).slice(0, 50).join(", ")}`, display: false, details: undefined });
+			return;
+		}
+		if (u.leaf) await this.session.navigateTree(u.leaf, { summarize: false });
+		this.host.event({ type: "steps", steps: this.lastSteps() });
+		this.host.event({ type: "opened" });
+	}
+
+	// --- meninjau dan commit -------------------------------------------------------------------------------------------
+
+	/** Semua perubahan agent di chat ini yang belum diurungkan, dibandingkan dengan isi sekarang. */
+	async review(): Promise<ReviewItem[]> {
+		return (await this.points()).review(this.turns().map((t) => t.turn));
+	}
+
+	async patch(item: ReviewItem): Promise<string[]> {
+		return (await this.points()).patch(item);
+	}
+
+	/** Berkas yang sudah ditandai ditinjau; tandanya gugur bila isinya berubah lagi. */
+	reviewed(): Set<string> {
+		const out = new Set<string>();
+		for (const e of this.session.sessionManager.getEntries() as any[]) if (e.type === "custom" && e.customType === ENTRY.reviewed) for (const id of e.data.ids) e.data.on ? out.add(id) : out.delete(id);
+		return out;
+	}
+
+	markReviewed(ids: string[], on: boolean): void {
+		this.session.sessionManager.appendCustomEntry(ENTRY.reviewed, { v: 1, ids, on });
+	}
+
+	/** Pesan commit dari model murah. Melempar bila gagal; pengguna tetap bisa menulisnya sendiri. */
+	async commitMessage(repo: RepoState, paths: string[], signal: AbortSignal): Promise<string> {
+		const [diff, subjects] = await Promise.all([commitDiff(repo, paths), recentSubjects(repo)]);
+		const asked = this.prompts().slice(-3).map((p) => `- ${shorten(p.text.replace(/\s+/g, " "), 300)}`);
+		const text = [
+			asked.length && `What the user asked for:\n${asked.join("\n")}`,
+			subjects.length && `Recent commit subjects in this repository (match their language and style):\n${subjects.map((x) => `- ${shorten(x, 100)}`).join("\n")}`,
+			`Files:\n${paths.join("\n")}`,
+			`Diff:\n${maskSecrets(diff, () => "secret").text}`,
+		].filter(Boolean).join("\n\n");
+		const r = await this.side({ purpose: "commit", system: COMMIT_PROMPT, text, signal });
+		const message = cleanMessage(plainText(r.text));
+		if (!message) throw new Error("empty message");
+		return message;
+	}
+
+	async commit(repo: RepoState, paths: string[], message: string, signal: AbortSignal): Promise<CommitResult> {
+		return commitFiles(repo, paths, message, { env: this.shellEnv(), signal });
+	}
+
+	// --- permintaan sampingan ------------------------------------------------------------------------------------------
+
+	/** Satu pertanyaan ke model murah di luar chat. Isinya tidak masuk riwayat; biayanya masuk. */
+	async side(o: { purpose: Purpose; system: string; text: string; images?: { type: "image"; data: string; mimeType: string }[]; model?: string; signal?: AbortSignal }): Promise<{ text: string; model: string }> {
+		const id = o.model ?? this.cheapest(tokensOf(o.system.length + o.text.length) + (o.images?.length ?? 0) * 1_500, (o.images?.length ?? 0) > 0);
+		const model = this.runtime.getPhysicalModel(PROVIDER, id);
+		if (!model) throw new Error(`unknown model ${id}`);
+		const content = [{ type: "text" as const, text: o.text }, ...(o.images ?? [])];
+		const stream = this.runtime.streamSimple(model, { systemPrompt: o.system, messages: [{ role: "user", content, timestamp: Date.now() }] } as any, { maxTokens: 2_000, ...(o.signal && { signal: o.signal }), ghc: { kind: o.purpose } } as any);
+		const m: any = await stream.result();
+		if (m.stopReason === "error" || m.stopReason === "aborted") throw new Error(m.errorMessage || m.stopReason);
+		const text = m.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n").trim();
+		return { text, model: m.model };
+	}
+
+	/** Model termurah yang sanggup, tanpa melihat kelas. Melempar kalimat untuk pengguna bila tidak ada. */
+	cheapest(tokens: number, vision = false): string {
+		const found = select(this.catalog(), this.need(tokens + 2_000, vision), 0, this.s.account.snapshot().book, this.ledger);
+		if (!found.ok) throw new Error(this.host.noModelText(found.rejected));
+		return found.choice.model.id;
 	}
 
 	// --- model, Router Pintar, dan cadangan ---------------------------------------------------------------------------
@@ -783,10 +945,11 @@ export class Engine {
 		return { model: physical(model.id)!, thinkingLevel: r.thinkingLevel };
 	}
 
-	private fallback(failed: Model<Api>, error: RouterError, sent: number, vision: boolean): Model<Api> | null {
+	private fallback(failed: Model<Api>, error: RouterError, sent: number, vision: boolean, tag: Tag): Model<Api> | null {
 		const run = this.run;
-		// Ringkasan di luar giliran juga boleh pindah, sekali.
-		const switched = run?.switched ?? new Map<string, string>();
+		const main = tag.kind === "main" || tag.kind === "compact";
+		// Ringkasan di luar giliran dan permintaan sampingan juga boleh pindah, sekali.
+		const switched = (main ? run?.switched : undefined) ?? new Map<string, string>();
 		run?.failed.add(failed.id);
 		if (switched.size) return null;
 		const models = this.catalog();
@@ -796,7 +959,7 @@ export class Engine {
 		const found = select(models, need, level, this.s.account.snapshot().book, this.ledger);
 		if (!found.ok) return null;
 		switched.set(failed.id, found.choice.model.id);
-		if (this.isAuto && this.route) this.route = { ...this.route, model: found.choice.model.id };
+		if (main && this.isAuto && this.route) this.route = { ...this.route, model: found.choice.model.id };
 		void this.s.models.refreshHealth(0).catch(() => {});
 		this.s.log("fallback", `${failed.id} → ${found.choice.model.id}: ${error.kind}`);
 		return this.runtime.getPhysicalModel(PROVIDER, found.choice.model.id) ?? null;
@@ -824,9 +987,10 @@ export class Engine {
 
 	// --- biaya dan batas -----------------------------------------------------------------------------------------------
 
-	private async admit(model: Model<Api>, sent: number, signal: AbortSignal | undefined): Promise<Model<Api>> {
+	private async admit(model: Model<Api>, sent: number, signal: AbortSignal | undefined, tag: Tag): Promise<{ model: Model<Api>; held: number }> {
 		const run = this.run;
-		if (run) {
+		const main = tag.kind === "main";
+		if (run && main) {
 			const other = run.switched.get(model.id);
 			if (other) model = this.runtime.getPhysicalModel(PROVIDER, other) ?? model;
 			if (this.o.maxTurns && run.turns >= this.o.maxTurns) {
@@ -836,7 +1000,7 @@ export class Engine {
 		}
 		for (;;) {
 			const next = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
-			const check = this.budget.check(next);
+			const check = this.budget.check(next + this.inflight);
 			if (check.state === "ok") break;
 			const cheaper = this.cheaper();
 			const answer = await this.ask(() => this.host.budget(check, cheaper));
@@ -844,7 +1008,7 @@ export class Engine {
 			if (answer.action === "raise") this.budget.setLimit(check.scope, answer.to);
 			else if (answer.action === "cheaper" && cheaper) {
 				this.budget.accept(check.scope);
-				await this.setModel(cheaper);
+				if (main) await this.setModel(cheaper);
 				model = this.runtime.getPhysicalModel(PROVIDER, cheaper) ?? model;
 				if (this.budget.check(this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0).state !== "stop") break;
 			} else if (answer.action === "continue" && check.state !== "stop") {
@@ -855,8 +1019,10 @@ export class Engine {
 				throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: `limit_${check.scope}`, message: this.host.limitText(check) });
 			}
 		}
-		if (run) run.turns++;
-		return model;
+		if (run && main) run.turns++;
+		const held = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
+		this.inflight += held;
+		return { model, held };
 	}
 
 	private spent(s: Spent): void {
@@ -864,7 +1030,12 @@ export class Engine {
 		this.pending.push(p);
 		if (this.run) {
 			this.run.requests.push(p);
-			if (!this.run.models.includes(s.model)) this.run.models.push(s.model);
+			if (s.tag.kind === "main" && !this.run.models.includes(s.model)) this.run.models.push(s.model);
+		}
+		// Tidak ada pesan di riwayat yang membawa biayanya, jadi perkiraannya ditulis sekarang.
+		if (s.usage && s.message === undefined && this._session) {
+			p.ref = `${s.at}-${++this.refs}`;
+			this._session.sessionManager.appendCustomEntry(ENTRY.cost, { v: 1, ref: p.ref, purpose: s.tag.kind, tokens: totalTokens(s.usage), model: s.model, request: null, estimate: s.estimate?.credits ?? null, credits: s.estimate?.credits ?? 0 } satisfies CostEntry);
 		}
 		if (s.usage) {
 			const billed = s.usage.input + s.usage.cacheRead + s.usage.cacheWrite;
@@ -899,7 +1070,7 @@ export class Engine {
 				else this.budget.spend(row.credits!);
 				actual.set(p, row.credits!);
 				(p as any).credits = row.credits!;
-				if (session === this._session) session.sessionManager.appendCustomEntry(ENTRY.cost, { v: 1, ...(p.message !== undefined && { message: p.message }), model: p.model, request: row.id, estimate: p.estimate?.credits ?? null, credits: row.credits! } satisfies CostEntry);
+				if (session === this._session) session.sessionManager.appendCustomEntry(ENTRY.cost, { v: 1, ...(p.message !== undefined && { message: p.message }), ...(p.ref && { ref: p.ref, tokens: totalTokens(p.usage!) }), ...(p.tag.kind !== "main" && { purpose: p.tag.kind }), model: p.model, request: row.id, estimate: p.estimate?.credits ?? null, credits: row.credits! } satisfies CostEntry);
 			}
 		}
 		// Permintaan yang dihentikan dan tidak pernah muncul di log memang tidak ditagih.
@@ -918,6 +1089,7 @@ export class Engine {
 			floored: done.filter((r) => r.estimate?.floored).length,
 			tokens: done.reduce((n, r) => n + r.usage!.input + r.usage!.output + r.usage!.cacheRead + r.usage!.cacheWrite, 0),
 			credits: run.requests.reduce((n, r) => n + (priced(r) ?? 0), 0),
+			agents: run.requests.reduce((n, r) => n + (r.tag.kind === "agent" ? (priced(r) ?? 0) : 0), 0),
 			settled: done.length > 0 && done.every((r) => (r as any).credits !== undefined),
 			unpriced: done.filter((r) => priced(r) === null).length,
 			aborted,
@@ -1125,12 +1297,15 @@ function loneRow(p: Spent, rows: RequestRow[], used: ReadonlySet<number>): Reque
 /** Biaya yang tercatat di satu chat: angka log bila ada, selain itu perkiraannya. */
 export function sessionCredits(branch: any[]): number {
 	const real = new Map<number, number>();
+	const refs = new Map<string, number>();
 	let total = 0;
 	for (const e of branch) {
 		if (e.type !== "custom" || e.customType !== ENTRY.cost) continue;
 		if (e.data.message !== undefined) real.set(e.data.message, e.data.credits);
+		else if (e.data.ref) refs.set(e.data.ref, e.data.credits);
 		else total += e.data.credits;
 	}
+	for (const c of refs.values()) total += c;
 	for (const e of branch) {
 		if (e.type === "message" && e.message.role === "assistant" && e.message.provider === PROVIDER) total += real.get(e.message.timestamp) ?? e.message.usage?.cost?.total ?? 0;
 	}

@@ -8,8 +8,8 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 
 | Bagian | Yang bisa kamu lakukan setelahnya | Keadaan |
 |---|---|---|
-| **M1** Perubahan | Meninjau per berkas, commit dari chat, membatalkan undo | dikerjakan |
-| **M2** Verifikasi | Hasil kerja dites dulu, kesalahan diperbaiki sendiri | belum |
+| **M1** Perubahan | Meninjau per berkas, commit dari chat, membatalkan undo | selesai |
+| **M2** Verifikasi | Hasil kerja dites dulu, kesalahan diperbaiki sendiri | dikerjakan |
 | **M3** Subagent | Tugas dibagi ke agent kecil yang punya batas kredit | belum |
 | **M4** Akses luar | Cari di web, baca halaman, MCP, gambar, pasang skill | belum |
 | **M5** Kerja panjang | Ingatan, pekerjaan latar, `/context`, template, ekspor | belum |
@@ -156,11 +156,11 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | [ ] | 4.3 | Perkiraan biaya per giliran | M6 | |
 | [ ] | 4.3 | Urutkan | M6 | |
 | [ ] | 4.4 | Kelola antrean | M5 | |
-| [ ] | 4.5 | Petunjuk ubah gagal | M1 | |
+| [x] | 4.5 | Petunjuk ubah gagal | M1 | `test/perubahan`: edit yang meleset; `core/test/perubahan`: potongan terdekat |
 | [ ] | 4.5 | Pekerjaan latar | M5 | |
-| [ ] | 4.6 | `/redo` | M1 | |
-| [ ] | 4.6 | `/diff` | M1 | |
-| [ ] | 4.6 | `/commit` | M1 | |
+| [x] | 4.6 | `/redo` | M1 | `test/perubahan`: undo lalu redo; `core/test/perubahan`: byte demi byte |
+| [x] | 4.6 | `/diff` | M1 | `test/perubahan`: tinjau per berkas; `core/test/perubahan`: tinjauan |
+| [x] | 4.6 | `/commit` | M1 | `test/perubahan`: tiga tes commit; `core/test/perubahan`: commit |
 | [ ] | 4.7 | Deteksi perintah tes | M2 | |
 | [ ] | 4.7 | Izin pertama | M2 | |
 | [ ] | 4.7 | Putaran perbaikan | M2 | |

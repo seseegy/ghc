@@ -13,8 +13,18 @@ import { PROVIDER } from "./models.ts";
 type Options = any;
 export type StreamSimple = (model: Model<Api>, context: Context, options?: Options) => AssistantMessageEventStream;
 
+/** Siapa yang mengirim permintaan. `main` adalah chat; selain itu biayanya dicatat terpisah. */
+export type Purpose = "main" | "compact" | "commit" | "search" | "vision" | "agent";
+export interface Tag {
+	kind: Purpose;
+	/** Id subagent. */
+	id?: string;
+}
+const MAIN: Tag = { kind: "main" };
+
 export interface Spent {
 	model: string;
+	tag: Tag;
 	/** Token taksiran yang dikirim. */
 	sent: number;
 	/** null bila permintaan dihentikan di tengah: router mungkin tetap menagih, jumlahnya baru terlihat di log. */
@@ -35,14 +45,20 @@ export interface GatewayHost {
 	key: () => string | undefined;
 	account: AccountService;
 	ledger: Ledger;
-	/** Dipanggil sebelum setiap permintaan. Boleh mengganti model, atau menghentikan dengan [Halt]. */
-	admit: (model: Model<Api>, sent: number, signal: AbortSignal | undefined) => Promise<Model<Api>>;
+	/**
+	 * Dipanggil sebelum setiap permintaan. Boleh mengganti model, atau menghentikan dengan [Halt]. [held] adalah perkiraan
+	 * biaya yang dipesan selama permintaan berjalan; dilepas lewat [release].
+	 */
+	admit: (model: Model<Api>, sent: number, signal: AbortSignal | undefined, tag: Tag) => Promise<{ model: Model<Api>; held: number }>;
+	release: (held: number) => void;
+	/** Pemilik permintaan dari sesi pi-nya; tanpa sesi berarti ringkasan. */
+	owner?: (sessionId: string | undefined) => Tag;
 	/** Model cadangan, atau null bila tidak ada atau sudah pernah pindah di prompt ini. */
-	fallback: (failed: Model<Api>, error: RouterError, sent: number, context: Context) => Model<Api> | null;
+	fallback: (failed: Model<Api>, error: RouterError, sent: number, context: Context, tag: Tag) => Model<Api> | null;
 	spent: (s: Spent) => void;
 	event: (e: GatewayEvent) => void;
 	/** Teks galat untuk pengguna, yang juga disimpan di riwayat. */
-	explain: (e: RouterError, model: string) => string;
+	explain: (e: RouterError, model: string, tag: Tag) => string;
 	fetch?: typeof fetch;
 	/** Untuk tes: pengali jeda. */
 	pace?: number;
@@ -183,18 +199,67 @@ export class Gateway {
 		}) as typeof fetch;
 	}
 
+	/**
+	 * Satu permintaan JSON tanpa pi, untuk kemampuan yang tidak dikenal pi seperti pencarian web bawaan model. Batas, coba
+	 * ulang, model cadangan, dan pencatatan biayanya sama dengan permintaan lain.
+	 */
+	async json(o: { model: Model<Api>; tag: Tag; signal: AbortSignal | undefined; body: (model: string) => { path: string; body: Record<string, unknown> }; usage: (reply: any) => Usage | null; timeoutMs?: number }): Promise<{ reply: any; model: string }> {
+		let model = o.model;
+		for (let attempt = 1; ; ) {
+			const { path, body } = o.body(model.id);
+			const text = JSON.stringify(body);
+			const sent = tokensOf(text.length);
+			const admitted = await this.host.admit(model, sent, o.signal, o.tag);
+			model = admitted.model;
+			const failure: { info?: RouterError } = {};
+			const started = Date.now();
+			try {
+				const signals = [AbortSignal.timeout(o.timeoutMs ?? 90_000), ...(o.signal ? [o.signal] : [])];
+				const res = await this.fetcher(failure)(`${ROUTER_ORIGIN}${path}`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: text, signal: AbortSignal.any(signals) });
+				if (res.ok) {
+					const reply: any = await res.json();
+					const usage = o.usage(reply);
+					this.host.release(admitted.held);
+					admitted.held = 0;
+					this.host.spent({ tag: o.tag, model: model.id, sent, usage, estimate: usage ? this.host.account.estimate(model.id, usage) : null, started, at: Date.now() });
+					return { reply, model: model.id };
+				}
+			} catch (e) {
+				if (o.signal?.aborted) {
+					this.host.spent({ tag: o.tag, model: model.id, sent, usage: null, estimate: null, started, at: Date.now() });
+					throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
+				}
+				failure.info ??= classifyThrown(e);
+			} finally {
+				if (admitted.held) this.host.release(admitted.held);
+			}
+			const info = failure.info ?? classifyThrown(new Error("no answer"));
+			const delay = info.recovery === "switch_model" ? null : retryDelay(info, attempt);
+			if (delay !== null) {
+				await sleep(delay * (this.host.pace ?? 1), o.signal);
+				attempt++;
+				continue;
+			}
+			throw new Halt(info);
+		}
+	}
+
 	stream(inner: StreamSimple): StreamSimple {
 		return (model, context, options) => {
 			const out = new Relay() as unknown as AssistantMessageEventStream;
 			void this.drive(inner, out, model, context, options).catch((e) => {
 				const info = e instanceof Halt ? e.info : classifyThrown(e);
-				this.fail(out, model, info, options?.signal);
+				this.fail(out, model, info, this.tagOf(options), options?.signal);
 			});
 			return out;
 		};
 	}
 
-	private fail(out: AssistantMessageEventStream, model: Model<Api>, info: RouterError, signal?: AbortSignal, partial?: AssistantMessage): void {
+	private tagOf(options: Options): Tag {
+		return options?.ghc ?? this.host.owner?.(options?.sessionId) ?? (options?.sessionId === undefined ? { kind: "compact" } : MAIN);
+	}
+
+	private fail(out: AssistantMessageEventStream, model: Model<Api>, info: RouterError, tag: Tag, signal?: AbortSignal, partial?: AssistantMessage): void {
 		const reason = signal?.aborted || info.kind === "aborted" ? "aborted" : "error";
 		const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 		const error = {
@@ -203,7 +268,7 @@ export class Gateway {
 			provider: model.provider,
 			model: model.id,
 			stopReason: reason,
-			errorMessage: reason === "aborted" ? "aborted" : this.host.explain(info, model.id),
+			errorMessage: reason === "aborted" ? "aborted" : this.host.explain(info, model.id, tag),
 		} as AssistantMessage;
 		out.push({ type: "error", reason, error });
 		out.end();
@@ -211,77 +276,91 @@ export class Gateway {
 
 	private async drive(inner: StreamSimple, out: AssistantMessageEventStream, first: Model<Api>, context: Context, options: Options): Promise<void> {
 		const signal: AbortSignal | undefined = options?.signal;
+		const tag = this.tagOf(options);
 		const sent = tokensOf(contextChars(context));
 		let model = first;
 		let attempt = 1;
 		let started = false;
 		let waited = false;
+		let moved = false;
 		for (;;) {
-			model = await this.host.admit(model, sent, signal);
-			const hold = this.holdUntil - Date.now();
-			if (hold > 0) {
-				this.host.event({ type: "retry", error: { kind: "rate_limit", recovery: "wait", message: "rate limited" }, model: model.id, attempt, of: 3, until: Date.now() + hold });
-				waited = true;
-				await sleep(hold * (this.host.pace ?? 1), signal);
-			}
-			if (waited) {
-				this.host.event({ type: "resumed" });
-				waited = false;
-			}
-			const failure: { info?: RouterError } = {};
-			const at = Date.now();
-			const attemptOptions = { ...options, maxRetries: 0, fetch: this.fetcher(failure), apiKey: "griphub", headers: { ...options?.headers } };
-			let failed: AssistantMessage | null = null;
-			for await (const e of inner(model, context, attemptOptions) as AsyncIterable<AssistantMessageEvent>) {
-				if (e.type === "done") {
-					const usage = usageOfMessage(e.message);
-					const estimate = this.host.account.estimate(model.id, usage);
-					// Satuannya kredit. Rincian per jenis token dibiarkan nol: tagihan GripHub tidak dirinci begitu.
-					e.message.usage = { ...e.message.usage, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: estimate?.credits ?? 0 } };
-					const loop = options?.sessionId !== undefined;
-					this.host.spent({ model: model.id, sent, usage, estimate, started: at, at: Date.now(), ...(loop && { message: e.message.timestamp }) });
+			const admitted = await this.host.admit(model, sent, signal, tag);
+			model = admitted.model;
+			let held: number | null = admitted.held;
+			const release = () => {
+				if (held !== null) this.host.release(held);
+				held = null;
+			};
+			try {
+				const hold = this.holdUntil - Date.now();
+				if (hold > 0) {
+					this.host.event({ type: "retry", error: { kind: "rate_limit", recovery: "wait", message: "rate limited" }, model: model.id, attempt, of: 3, until: Date.now() + hold });
+					waited = true;
+					await sleep(hold * (this.host.pace ?? 1), signal);
+				}
+				if (waited) {
+					this.host.event({ type: "resumed" });
+					waited = false;
+				}
+				const failure: { info?: RouterError } = {};
+				const at = Date.now();
+				const attemptOptions = { ...options, maxRetries: 0, fetch: this.fetcher(failure), apiKey: "griphub", headers: { ...options?.headers } };
+				let failed: AssistantMessage | null = null;
+				for await (const e of inner(model, context, attemptOptions) as AsyncIterable<AssistantMessageEvent>) {
+					if (e.type === "done") {
+						const usage = usageOfMessage(e.message);
+						const estimate = this.host.account.estimate(model.id, usage);
+						// Satuannya kredit. Rincian per jenis token dibiarkan nol: tagihan GripHub tidak dirinci begitu.
+						e.message.usage = { ...e.message.usage, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: estimate?.credits ?? 0 } };
+						const loop = tag.kind === "main";
+						release();
+						this.host.spent({ tag, model: model.id, sent, usage, estimate, started: at, at: Date.now(), ...(loop && { message: e.message.timestamp }) });
+						out.push(e);
+						out.end();
+						return;
+					}
+					if (e.type === "error") {
+						failed = e.error;
+						break;
+					}
+					if (e.type === "start") {
+						// Percobaan ulang meneruskan pesan yang sama: `start` kedua akan membuat pesan ganda.
+						if (started) continue;
+						started = true;
+					}
 					out.push(e);
-					out.end();
-					return;
 				}
-				if (e.type === "error") {
-					failed = e.error;
-					break;
+				if (!failed) throw new Error("the stream ended without a result");
+				if (signal?.aborted || failed.stopReason === "aborted") {
+					// Router mungkin menagih yang sudah dijawab. Jumlahnya dicari di log.
+					this.host.spent({ tag, model: model.id, sent, usage: null, estimate: null, started: at, at: Date.now() });
+					return this.fail(out, model, { kind: "aborted", recovery: "stop", message: "aborted" }, tag, signal, started ? { ...failed } : undefined);
 				}
-				if (e.type === "start") {
-					// Percobaan ulang meneruskan pesan yang sama: `start` kedua akan membuat pesan ganda.
-					if (started) continue;
-					started = true;
+				const info = failure.info ?? streamFailure(failed.errorMessage ?? "");
+				const delay = info.recovery === "switch_model" ? null : retryDelay(info, attempt);
+				if (delay !== null) {
+					const wait = delay * (this.host.pace ?? 1);
+					this.host.event({ type: "retry", error: info, model: model.id, attempt, of: 3, until: Date.now() + wait });
+					waited = true;
+					await sleep(wait, signal);
+					attempt++;
+					continue;
 				}
-				out.push(e);
+				// Jaringan putus akan gagal di model mana pun; galat lain mungkin hanya milik model ini.
+				const other = (tag.kind !== "main" && moved) ? null : info.recovery === "switch_model" || info.kind === "server" || info.kind === "not_found" ? this.host.fallback(model, info, sent, context, tag) : null;
+				if (other) {
+					this.host.event({ type: "switch", error: info, from: model.id, to: other.id });
+					model = other;
+					moved = true;
+					attempt = 1;
+					continue;
+				}
+				// Putus di tengah jawaban: yang sudah terbaca tetap ditampilkan, dan tagihannya dicari di log.
+				if (started) this.host.spent({ tag, model: model.id, sent, usage: null, estimate: null, started: at, at: Date.now() });
+				return this.fail(out, model, info, tag, signal, started ? failed : undefined);
+			} finally {
+				release();
 			}
-			if (!failed) throw new Error("the stream ended without a result");
-			if (signal?.aborted || failed.stopReason === "aborted") {
-				// Router mungkin menagih yang sudah dijawab. Jumlahnya dicari di log.
-				this.host.spent({ model: model.id, sent, usage: null, estimate: null, started: at, at: Date.now() });
-				return this.fail(out, model, { kind: "aborted", recovery: "stop", message: "aborted" }, signal, started ? { ...failed } : undefined);
-			}
-			const info = failure.info ?? streamFailure(failed.errorMessage ?? "");
-			const delay = info.recovery === "switch_model" ? null : retryDelay(info, attempt);
-			if (delay !== null) {
-				const wait = delay * (this.host.pace ?? 1);
-				this.host.event({ type: "retry", error: info, model: model.id, attempt, of: 3, until: Date.now() + wait });
-				waited = true;
-				await sleep(wait, signal);
-				attempt++;
-				continue;
-			}
-			// Jaringan putus akan gagal di model mana pun; galat lain mungkin hanya milik model ini.
-			const other = info.recovery === "switch_model" || info.kind === "server" || info.kind === "not_found" ? this.host.fallback(model, info, sent, context) : null;
-			if (other) {
-				this.host.event({ type: "switch", error: info, from: model.id, to: other.id });
-				model = other;
-				attempt = 1;
-				continue;
-			}
-			// Putus di tengah jawaban: yang sudah terbaca tetap ditampilkan, dan tagihannya dicari di log.
-			if (started) this.host.spent({ model: model.id, sent, usage: null, estimate: null, started: at, at: Date.now() });
-			return this.fail(out, model, info, signal, started ? failed : undefined);
 		}
 	}
 }

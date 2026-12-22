@@ -2,6 +2,8 @@
 
 import type { Decision, ErrorKind, Mode, Reason, Rejection, Scope, Thinking } from "@griphub-code/core";
 
+import { en2, id2 } from "./text-p2.ts";
+
 export type Lang = "id" | "en";
 
 /** Bahasa sistem: Inggris bila sistemnya berbahasa Inggris, selain itu Indonesia. */
@@ -10,6 +12,7 @@ export function systemLang(env: NodeJS.ProcessEnv = process.env): Lang {
 }
 
 const id = {
+	...id2,
 	usage: `GripHub Code: agent coding di terminal untuk GripHub Router
 
   griphub                     buka chat di folder ini
@@ -495,6 +498,8 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		model: "model",
 		requests: "permintaan",
 		floored: "kena minimum",
+		included: "Termasuk:",
+		purpose: { compact: "ringkasan", commit: "pesan commit", search: "cari web", vision: "baca gambar", agent: "subagent" },
 		tokens: "token",
 		credits: "kredit",
 	},
@@ -533,6 +538,9 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		cost: "rincian biaya chat ini dan hari ini",
 		limit: "batas kredit chat ini atau harian",
 		undo: "kembalikan berkas dan chat",
+		redo: "batalkan undo terakhir",
+		diff: "tinjau perubahan di chat ini",
+		commit: "pilih berkas, tinjau pesannya, lalu commit",
 		compact: "ringkas chat sekarang",
 		new: "chat baru",
 		resume: "lanjutkan chat lain",
@@ -592,6 +600,7 @@ export type Text = Loose<typeof id>;
 type Loose<T> = T extends (...a: infer A) => infer R ? (...a: A) => Loose<R> : T extends string ? string : T extends readonly (infer U)[] ? Loose<U>[] : { [K in keyof T]: Loose<T[K]> };
 
 const en: Text = {
+	...en2,
 	usage: `GripHub Code: a coding agent in your terminal for GripHub Router
 
   griphub                     open a chat in this folder
@@ -1064,6 +1073,8 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		model: "model",
 		requests: "requests",
 		floored: "at minimum",
+		included: "Included:",
+		purpose: { compact: "summaries", commit: "commit messages", search: "web search", vision: "reading images", agent: "subagents" },
 		tokens: "tokens",
 		credits: "credits",
 	},
@@ -1102,6 +1113,9 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		cost: "cost of this chat and today",
 		limit: "credit limit for this chat or per day",
 		undo: "restore files and chat",
+		redo: "cancel the last undo",
+		diff: "review the changes in this chat",
+		commit: "choose files, review the message, then commit",
 		compact: "summarize the chat now",
 		new: "new chat",
 		resume: "continue another chat",

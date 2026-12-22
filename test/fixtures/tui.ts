@@ -4,7 +4,8 @@ import { type ChildProcess, fork } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Bench } from "./griphub.ts";
-import { MOCK_KEY, type MockOptions } from "./mock-router.ts";
+import { MOCK_KEY, type MockOptions, type MockTool } from "./mock-router.ts";
+import { type Script, scripted } from "./scenario.ts";
 
 const path = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 export const KEYS = { enter: "\r", esc: "\x1b", tab: "\t", shiftTab: "\x1b[Z", ctrlC: "\x03", ctrlD: "\x04", ctrlG: "\x07", ctrlJ: "\n", ctrlL: "\x0c", ctrlO: "\x0f", ctrlR: "\x12", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", backspace: "\x7f", pageDown: "\x1b[6~" } as const;
@@ -149,5 +150,18 @@ export class Tui {
 	async stop(): Promise<void> {
 		await this.kill();
 		await this.bench.stop();
+	}
+}
+
+export const call = (name: string, args: Record<string, unknown>): MockTool => ({ name, arguments: args });
+export const bash = (command: string): MockTool => call("bash", { command });
+
+/** Satu layar untuk satu tes, selalu ditutup. */
+export async function withTui(scripts: Script[] | MockOptions, o: TuiOptions, body: (u: Tui) => Promise<void>, prepare?: (b: Bench) => void): Promise<void> {
+	const u = await Tui.start(Array.isArray(scripts) ? { reply: scripted(scripts) } : scripts, o, prepare);
+	try {
+		await body(u);
+	} finally {
+		await u.stop();
 	}
 }

@@ -18,12 +18,12 @@ export interface GitResult {
 }
 
 /** git tanpa setelan pengguna yang bisa menjalankan program lain (hook, fsmonitor, pager, filter). */
-export function git(args: string[], opts: { cwd: string; env?: NodeJS.ProcessEnv; input?: string | Buffer; timeoutMs?: number; maxBytes?: number }): Promise<GitResult> {
+export function git(args: string[], opts: { cwd: string; env?: NodeJS.ProcessEnv; input?: string | Buffer; timeoutMs?: number; maxBytes?: number; /** Ikuti setelan git milik pengguna, misalnya daftar abaikan globalnya. */ userConfig?: boolean }): Promise<GitResult> {
 	return new Promise((done) => {
 		const base: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
 		const child = spawn("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotepath=false", ...args], {
 			cwd: opts.cwd,
-			env: { ...base, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C", ...opts.env },
+			env: { ...base, ...(!opts.userConfig && { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }), GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C", ...opts.env },
 			stdio: ["pipe", "pipe", "pipe"],
 		});
 		const chunks: Buffer[] = [];
