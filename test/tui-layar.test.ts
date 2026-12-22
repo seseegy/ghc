@@ -175,7 +175,8 @@ describe("panel info", { concurrency: 4 }, () => {
 		}));
 
 	test("saldo, biaya, periksa, dan isi saldo: perintah yang sama menutup, dan tidak ada yang masuk chat", () =>
-		withTui([[/halo/, [{ text: "Hai." }]]], { columns: 66, rows: 34 }, async (u) => {
+		// Lewat SSH alamatnya ditampilkan sebagai QR; di desktop browser yang dibuka.
+		withTui([[/halo/, [{ text: "Hai." }]]], { columns: 66, rows: 34, env: { SSH_CONNECTION: "uji" } }, async (u) => {
 			await u.see("saldo 100");
 			for (const [command, title, text] of [["/balance", "Saldo", "/topup untuk mengisi"], ["/biaya", "Biaya", "Chat ini"], ["/doctor", "Pemeriksaan", "Node"], ["/topup", "Isi saldo", "pindai kodenya"]] as const) {
 				await u.say(command);
