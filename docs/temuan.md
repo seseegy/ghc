@@ -1,6 +1,6 @@
 # Temuan Tahap 0
 
-Diuji pada 22 Desember 2026 dengan router tiruan, kecuali disebut lain. Setiap baris yang menyebut tes bisa diulang dengan `npm test`.
+Diuji pada 22 Desember 2026 dengan router tiruan, kecuali bagian "Uji biaya nyata". Setiap baris yang menyebut tes bisa diulang dengan `npm test`.
 
 ## Tiga hal yang belum terbukti di rancangan 3.3
 
@@ -43,15 +43,47 @@ Kasus baru yang ditulis setelah pemeriksa jadi: 82 dari 82 yang berbahaya ditaha
 
 ## Uji biaya nyata
 
-Dijalankan di VPS pengguna pada 22 Desember 2026: **24 dari 24 permintaan cocok**, kredit dan token, di tiga model dan ketiga format. Rumus tagihan dan pembacaan `usage` di `core` benar untuk semuanya.
+Dijalankan di VPS pengguna pada 22 Desember 2026, dalam dua bagian (24 lalu 26 permintaan). **50 dari 50 cocok dengan log router, kredit dan token.** Syarat biaya Tahap 0 terpenuhi.
 
-Skripnya berhenti di 24 karena memakai 0,571 kredit, melewati 0,564 yang dijanjikan sebagai batas.
+| Model | Format | Cocok | Kena minimum | Dihitung dari token |
+|---|---|---|---|---|
+| `gpt-5.6-luna` | Responses | 26 dari 26 | 23 | 3 |
+| `deepseek-v4.1-flash` | Chat Completions | 18 dari 18 | 16 | 2 |
+| `claude-haiku-4.5` | Messages | 6 dari 6 | 0 | 6 |
 
-- **Sebabnya (disimpulkan, belum dilihat langsung):** router menghitung sekitar 39 ribu token tambahan di setiap permintaan ke Claude Haiku 4.5. Dengan tambahan sebesar itu, router tiruan menghasilkan angka yang sama persis dengan uji nyata: berhenti di 24, 14 kena minimum, 10 dihitung dari token, sekitar 0,57 kredit. Tanpa tambahan, semuanya selesai di 0,52. Catatan API menyebut tambahan ±90 token, jadi ini berbeda dari hari pengujiannya.
-- **Akibatnya:** satu langkah kecil di Haiku sekitar 0,06 kredit, enam kali minimumnya. Titik impas di tabel model tidak berlaku untuk model seperti ini, dan Router Pintar bisa salah memilih yang termurah bila hanya melihat tarif dan minimum.
-- **Kesalahan di skrip:** batasnya dihitung dari token yang dikirim dikali cadangan. Itu perkiraan, bukan batas.
+Pembagian minimum dan token per model diturunkan dari susunan permintaannya; jumlah totalnya (39 dan 11) tercetak di hasil. Uji ini memakai jawaban tanpa streaming dan akun tanpa diskon tier. Streaming dan diskon baru diuji dengan router tiruan.
 
-Yang diubah di `core`: `Forecast` memperkirakan dari token yang benar-benar dihitung router per model, dan `requestCeiling` memberi batas satu permintaan dari ukuran konteks model. **Batas kredit di Tahap 1 harus memakai keduanya**: berhenti berdasarkan pemakaian nyata, dan hanya menjanjikan angka yang memuat satu permintaan terburuk. Perhitungan biaya setelah jawaban datang tidak terpengaruh.
+Yang dibuktikan adalah perhitungan **setelah** jawaban datang. Perkiraan **sebelum** dikirim adalah masalah lain, seperti di bawah.
+
+### Haiku 4.5 ditagih jauh di atas yang dikirim
+
+| Permintaan | Token dikirim | Token dihitung router |
+|---|---|---|
+| Kecil, 4 kali | sekitar 40 | 20.704 sampai 20.710 |
+| Besar, yang pertama atau kedua | sekitar 8.600 | sekitar 107.200 |
+| Besar, satunya lagi | sekitar 8.600 | sekitar 64.000 (dihitung balik dari kreditnya) |
+
+Dua permintaan besar itu isinya sama persis. GPT-5.6 Luna dan DeepSeek V4.1 Flash tidak begini: selisihnya paling banyak 20 token.
+
+Enam permintaan Haiku memakai 0,381 kredit. Satu permintaan kecil sekitar 0,031 kredit, tiga kali minimumnya. Catatan API mencatat tambahan sekitar 90 token untuk model Claude, jadi keadaannya berubah atau berbeda tiap permintaan.
+
+**Belum bisa dijelaskan:**
+
+- Dari mana 20,7 ribu token di permintaan kecil. Mungkin instruksi yang disisipkan router atau penyedianya.
+- Kenapa permintaan besar bertambah lebih banyak lagi. Angkanya pas dengan 20,7 ribu ditambah isi permintaan yang dihitung 5 kali dan 10 kali (5,00 dan 10,01). Itu hanya pola dari dua permintaan, bukan sebab yang terbukti.
+- Apakah model Claude lain juga begini. **Tidak satu pun diuji.**
+
+Dugaan awal, 39 ribu token tetap di setiap permintaan, ternyata salah. Rata-ratanya kebetulan cocok dengan hasil bagian pertama.
+
+Cara memeriksanya: lihat baris Haiku di log portal, atau tanyakan ke pengelola router kenapa `inputTokens` jauh di atas isi permintaan.
+
+### Artinya untuk Tahap 1
+
+1. **Batas kredit** berhenti berdasarkan pemakaian nyata setelah setiap jawaban. Angka yang dijanjikan ke pengguna harus memuat satu permintaan terburuk (`requestCeiling`, dari ukuran konteks model). Perkiraan dikali cadangan tidak cukup: skrip pertama menjanjikan paling banyak 0,564 kredit dan memakai 0,571.
+2. **Router Pintar** harus membandingkan biaya nyata per model dari log, bukan hanya tarif dan minimum. Menurut tarif, Haiku setara dengan Luna untuk langkah kecil; nyatanya tiga kali lebih mahal, dan lebih buruk lagi untuk konteks besar.
+3. **`Forecast` belum cukup untuk konteks besar.** Tambahannya dianggap tetap per permintaan, sedangkan di Haiku ikut membesar bersama isinya. Perlu belajar dari beberapa ukuran, atau menandai model yang hitungannya tidak wajar.
+4. **Peringatan ke pengguna** saat token yang dihitung router jauh di atas yang dikirim. Tanpa itu, saldo habis tanpa sebab yang terlihat.
+5. **Titik impas** di tabel model tidak berlaku untuk model seperti ini.
 
 ## Yang perlu dikoreksi di rancangan
 
@@ -71,10 +103,8 @@ Disarankan naik ke 1.11.0 di awal Tahap 1: `npm audit` menemukan tiga celah yang
 
 ## Yang masih dugaan
 
-- **Sisa uji biaya nyata.** 24 dari 50 sudah cocok; 26 lagi lewat `node cek-biaya.mjs --lanjut 24`.
-- **Sebab Haiku mahal.** Lihat "Uji biaya nyata"; dipastikan oleh rincian token di uji lanjutan.
+- **Sebab tagihan Haiku 4.5, dan keadaan model Claude lain.** Lihat "Uji biaya nyata".
 - **Bentuk galat saat saldo habis.** Belum ada contoh nyata; dikenali dari status 402 dan kata-katanya.
 - **Satuan `x-ratelimit-reset`.** Detik tersisa, detik epoch, dan milidetik epoch ketiganya dibaca.
 - **Arti `stockStatus`.** Hanya disimpan untuk ditampilkan, tidak dipakai menyembunyikan model.
-- **Nama model di log router.** Dianggap sama dengan nama yang diminta.
 - **macOS dan Windows.** macOS diuji oleh CI setelah kode dikirim. Windows belum diuji.

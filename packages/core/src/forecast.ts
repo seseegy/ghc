@@ -2,10 +2,12 @@
  * Perkiraan biaya *sebelum* permintaan dikirim, dasar batas kredit.
  *
  * Yang ditagih adalah token menurut router, dan itu bisa jauh di atas yang dikirim: router atau penyedianya dapat
- * menyisipkan instruksi sendiri. Pada uji nyata 22 Desember 2026, tambahannya di Claude Haiku 4.5 diperkirakan 39 ribu
- * token per permintaan (docs/temuan.md). Karena itu:
+ * menyisipkan instruksi sendiri. Pada uji nyata 22 Desember 2026, permintaan 40 token ke Claude Haiku 4.5 dihitung 20,7
+ * ribu, dan permintaan 8,6 ribu token dihitung sampai 107 ribu (docs/temuan.md). Karena itu:
  *   - perkiraan memakai tambahan yang pernah terlihat untuk model itu;
  *   - batas yang dijanjikan ke pengguna hanya boleh memakai [requestCeiling], bukan perkiraan dikali cadangan.
+ *
+ * Belum cukup untuk konteks besar: tambahannya dianggap tetap, padahal di Haiku ikut membesar bersama isinya.
  */
 
 import type { ModelInfo } from "./models.ts";

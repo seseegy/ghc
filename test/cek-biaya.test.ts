@@ -71,7 +71,8 @@ test("dihentikan di tengah: hasil sebagian tetap lengkap dan beragam", async () 
 	assert.equal(new Set(mock.calls.map((c) => c.path)).size, 3);
 });
 
-// Keadaan di uji nyata 22 Desember 2026: skrip lama berhenti di 24 dan melewati batas yang dijanjikannya.
+// Seperti uji nyata 22 Desember 2026, saat skrip lama berhenti di 24 dan melewati batas yang dijanjikannya. Besar
+// tambahannya di sini tetap; di router sungguhan berubah-ubah (docs/temuan.md).
 test("router menghitung jauh lebih banyak token: rencana menyesuaikan dan tetap sampai 50", async () => {
 	const { code, text, mock } = await go({ hiddenInput: { "claude-haiku-4.5": 39_000 }, reply: perWord });
 	assert.equal(code, 0, text);

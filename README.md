@@ -2,7 +2,7 @@
 
 Coding agent di terminal untuk [GripHub Router](https://griphubrouter.web.id). Perintahnya `griphub`.
 
-**Status: Tahap 0 (fondasi).** Belum ada tampilan chat, belum ada di npm. Rancangan lengkapnya di [projectghc.md](projectghc.md).
+**Status: Tahap 0 (fondasi) selesai.** Belum ada tampilan chat, belum ada di npm. Rancangan lengkapnya di [projectghc.md](projectghc.md).
 
 ## Yang sudah bisa dipakai
 
@@ -23,6 +23,8 @@ npm run griphub -- policy check "rm -rf build"
 Di dalam repo, tulis `npm run griphub --` di depannya. Kode keluar `policy check`: 0 diizinkan, 3 ditanyakan atau ditolak, 2 salah pakai.
 
 ## Cek biaya dengan permintaan nyata
+
+Sudah dijalankan pada 22 Desember 2026: 50 dari 50 cocok ([hasilnya](docs/temuan.md#uji-biaya-nyata)). Bisa diulang kapan saja, misalnya setelah tarif berubah.
 
 Mencocokkan perkiraan biaya dengan log router pada 50 permintaan kecil. Berkasnya berdiri sendiri, jadi tidak perlu `npm ci`:
 
