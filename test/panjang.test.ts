@@ -26,6 +26,7 @@ describe("kerja panjang", { concurrency: 3 }, () => {
 				await u.see(/Sudah kujalankan\.[\s\S]*✓ Selesai/);
 				// Kolom tulis tetap bisa dipakai, dan barisnya menghitung waktu.
 				await u.see(/◐ Pekerjaan latar · Tes lama +\d/);
+				u.bench.put("boleh-selesai", "");
 				await u.see(/✗ Pekerjaan latar · Tes lama +kode 3 · \d dtk[\s\S]*Tesnya gagal dengan kode 3\.[\s\S]*✓ Selesai/);
 				const last = conversation(u.bench.mock.calls.at(-1)!.body);
 				assert.match(JSON.stringify(u.bench.mock.calls.at(-1)!.body), /<job-output>\\nHASIL-AKHIR\\n<\/job-output>/);
@@ -35,7 +36,7 @@ describe("kerja panjang", { concurrency: 3 }, () => {
 				u.raw("1");
 				await u.see("HASIL-AKHIR");
 			},
-			(b) => b.put("lama.cjs", "setTimeout(() => { console.log('HASIL-AKHIR'); process.exitCode = 3; }, 1500);\n"),
+			(b) => b.put("lama.cjs", "const { existsSync } = require('node:fs');\nconst t = setInterval(() => { if (!existsSync('boleh-selesai')) return; clearInterval(t); console.log('HASIL-AKHIR'); process.exitCode = 3; }, 50);\n"),
 		));
 
 	test("kabar yang datang saat agent sibuk disisipkan ke giliran itu, tanpa giliran baru", () =>
