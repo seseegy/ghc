@@ -19,7 +19,7 @@ const GOOD: Script[] = [
 	[/Tes di proyek ini gagal/, [write("page.js", "export const page = (items, n, size) => ({ items: items.slice((n - 1) * size, n * size), pages: Math.ceil(items.length / size) });\n"), done]],
 	[/parseDuration/, [write("time.js", "export function parseDuration(t) {\n  const m = /^(?:(\\d+)d)?(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$/.exec(t);\n  if (!t || !m) throw new RangeError(t);\n  return [86400, 3600, 60, 1].reduce((n, u, i) => n + u * Number(m[i + 1] ?? 0), 0);\n}\n"), done]],
 	[/csv\.js/, [write("csv.js", "export function parse(t) {\n  const rows = [[]];\n  let cell = '', q = false;\n  const s = t.replace(/\\r\\n/g, '\\n').replace(/\\n$/, '');\n  for (let i = 0; i < s.length; i++) {\n    const c = s[i];\n    if (q) { if (c !== '\"') cell += c; else if (s[i + 1] === '\"') { cell += c; i++; } else q = false; }\n    else if (c === '\"') q = true;\n    else if (c === ',' || c === '\\n') { rows.at(-1).push(cell); cell = ''; if (c === '\\n') rows.push([]); }\n    else cell += c;\n  }\n  rows.at(-1).push(cell);\n  return rows;\n}\n"), done]],
-	[/report\.js/, [write("report.js", "export function summarize(label, days, sales) {\n  let total = 0, best = null;\n  for (const s of sales) {\n    if (s.day >= days) continue;\n    total += s.amount;\n    if (!best || s.amount > best.amount) best = s;\n  }\n  return { label, total, best: best ? best.name : null };\n}\nexport const daily = (s) => summarize('daily', 1, s);\nexport const weekly = (s) => summarize('weekly', 7, s);\nexport const monthly = (s) => summarize('monthly', 30, s);\n"), done]],
+	[/report\.js/, [{ tools: [{ name: "bash", arguments: { command: "node -e \"import('./report.js')\"" } }] }, write("report.js", "export function summarize(label, days, sales) {\n  let total = 0, best = null;\n  for (const s of sales) {\n    if (s.day >= days) continue;\n    total += s.amount;\n    if (!best || s.amount > best.amount) best = s;\n  }\n  return { label, total, best: best ? best.name : null };\n}\nexport const daily = (s) => summarize('daily', 1, s);\nexport const weekly = (s) => summarize('weekly', 7, s);\nexport const monthly = (s) => summarize('monthly', 30, s);\n"), done]],
 	[/cache\.js/, [write("cache.js", "export function createCache(load) {\n  const v = new Map();\n  return { get(k) {\n    if (!v.has(k)) { const p = Promise.resolve(load(k)); v.set(k, p); p.catch(() => v.delete(k)); }\n    return v.get(k);\n  } };\n}\n"), done]],
 ];
 
@@ -63,6 +63,7 @@ describe("banding.mjs", { concurrency: 3 }, () => {
 		assert.match(r.text, /Model tetap: {3}6 dari 6 lulus/);
 		assert.match(r.text, /Kesimpulan: Router Pintar \d+% lebih murah, dengan tingkat berhasil/);
 		assert.equal(r.code, 0);
+		assert.match(r.text, /Rapikan kode kembar\n {2}pintar {2}lulus [\d,]+ \(3x, \d+ dtk, 1 ditolak\)[^\n]*\n[^\n]*1 ditolak\)\n {2}ditolak: node -e/);
 		assert.ok(Math.abs(total(r.text) - r.spent) < 0.001, `${r.spent}`);
 		assert.equal(readdirSync(tmpdir()).filter((f) => f.startsWith("griphub-banding-")).length <= 2, true);
 	});
@@ -70,6 +71,7 @@ describe("banding.mjs", { concurrency: 3 }, () => {
 	test("yang tidak dikerjakan dinilai gagal, bukan lulus, dan selisih yang tidak ada disebut sama", async () => {
 		const r = await compare({ reply: scripted([[/./, [done]]]) }, ["--ya"]);
 		assert.match(r.text, /Router Pintar sama biayanya/);
+		assert.doesNotMatch(r.text, /ditolak/);
 		assert.equal(r.code, 1);
 		assert.match(r.text, /Router Pintar: 0 dari 6 lulus/, r.text);
 		assert.match(r.text, /Model tetap: {3}0 dari 6 lulus/);

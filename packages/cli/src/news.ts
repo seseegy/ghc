@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.2.0-uji.2": {
+		id: ["griphub -p memberi tahu agent sejak awal perintah apa yang boleh, supaya kredit tidak habis untuk percobaan yang ditolak"],
+		en: ["griphub -p tells the agent up front which commands are allowed, so no credits go to refused attempts"],
+	},
 	"0.2.0-uji.1": {
 		id: [
 			"Tes proyek jalan sendiri setelah agent mengubah kode, dan yang gagal diperbaiki",

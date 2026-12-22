@@ -87,6 +87,36 @@ Cara memeriksanya: lihat baris Haiku di log portal, atau tanyakan ke pengelola r
 4. **Peringatan ke pengguna** saat token yang dihitung router jauh di atas yang dikirim. Tanpa itu, saldo habis tanpa sebab yang terlihat.
 5. **Titik impas** di tabel model tidak berlaku untuk model seperti ini.
 
+## Uji pembanding nyata
+
+Dijalankan di VPS pengguna pada 23 Desember 2026 (WIB) dengan `banding.mjs` dan versi 0.2.0-uji.1. Enam tugas kecil, masing-masing sekali dengan Router Pintar dan sekali dengan `gpt-6-sol`. **Router Pintar 24% lebih murah, dan keduanya lulus 6 dari 6.** Uji ini memakai 1,33 kredit.
+
+| Tugas | Router Pintar | Kredit | `gpt-6-sol` | Lebih murah |
+|---|---|---|---|---|
+| Cari letak kode | `deepseek-v4.1-flash` | 0,03 | 0,02 | model tetap |
+| Perbaiki halaman | `gpt-6.1-terra` | 0,09 | 0,0964 | Router Pintar |
+| Tambah fungsi | `gpt-6.1-terra` | 0,11 | 0,1413 | Router Pintar |
+| Baca CSV | `gpt-6.1-terra` | 0,09 | 0,2334 | Router Pintar |
+| Rapikan kode kembar | `gpt-6.1-sol` | 0,1463 | 0,1283 | model tetap |
+| Cari penyebab balapan | `gpt-6.3-astra` | 0,1069 | 0,1344 | Router Pintar |
+| **Jumlah** | | **0,5732** | **0,7538** | |
+
+Batas bukti ini:
+
+- **Setiap tugas hanya sekali per pihak.** Jumlah permintaan model berubah di setiap percobaan, jadi 24% bukan angka tetap.
+- **Sebagian besar hematnya dari satu tugas.** Tanpa Baca CSV selisihnya 0,4832 banding 0,5204, sekitar 7%.
+- **Router Pintar lebih mahal di dua tugas.** Di pertanyaan ringan, model yang lebih murah memakai tiga permintaan sedangkan model tetap dua, dan semuanya kena minimum.
+- Pembandingnya satu model, dan tugasnya kecil. Pekerjaan panjang belum dibandingkan.
+
+### Perintah yang ditolak
+
+Delapan dari 12 percobaan selesai dengan catatan ada tindakan yang ditolak: empat tugas yang proyeknya tidak punya tes, di kedua pihak. Hasil waktu itu tidak mencatat perintahnya, jadi sebabnya dicari dengan router tiruan. Ada dua:
+
+1. **Penolakan yang keliru.** `node --test 2>&1 | tail` ditolak walaupun `node --test` diizinkan. Menggabung galat ke keluaran, atau membuangnya ke `/dev/null`, tidak mengubah perintahnya. Sekarang keduanya mengikuti izin perintah aslinya. Yang menulis ke tempat lain tetap ditolak.
+2. **Agent tidak diberi tahu batasnya.** Ia baru tahu setelah mencoba, misalnya `node -e` untuk memeriksa hasilnya sendiri, dan setiap percobaan yang ditolak ikut dibayar. Sekarang perintah yang boleh disebut sejak awal, dan disebut lagi saat ada yang ditolak.
+
+`node -e`, menjalankan skrip, menghapus, dan memasang tetap ditolak di mode skrip. Berapa kredit yang terhemat belum diketahui: itu bergantung pada model asli. Mulai 0.2.0-uji.2, `banding.mjs` menuliskan perintah yang ditolak.
+
 ## Yang perlu dikoreksi di rancangan
 
 1. **pi mencoba ulang model yang kehabisan kapasitas.** Rancangan 7.6 minta pindah model. pi memperlakukan semua 429 sama: empat permintaan ke model yang sama selama 14 detik. Batas laju juga menunggu jeda pi sendiri, bukan header router. Perlu ditangani di Tahap 1.

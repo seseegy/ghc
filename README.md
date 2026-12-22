@@ -2,7 +2,7 @@
 
 Coding agent di terminal untuk [GripHub Router](https://griphubrouter.web.id). Perintahnya `griphub`.
 
-**Status: Tahap 2 (fitur pembeda), versi uji.** Semua fitur utamanya sudah ada dan lulus tes dengan router tiruan; pemakaian dengan model nyata baru dimulai. Belum ada di npm. Rancangannya di [projectghc.md](projectghc.md), daftar yang sudah terbukti dan yang kurang di rencana kerja [Tahap 1](docs/rencana-tahap-1.md#daftar-periksa-p1) dan [Tahap 2](docs/rencana-tahap-2.md#daftar-periksa-p2).
+**Status: Tahap 2 (fitur pembeda), versi uji.** Semua fitur utamanya sudah ada dan lulus tes dengan router tiruan; dengan model nyata baru enam tugas kecil yang diuji. Belum ada di npm. Rancangannya di [projectghc.md](projectghc.md), daftar yang sudah terbukti dan yang kurang di rencana kerja [Tahap 1](docs/rencana-tahap-1.md#daftar-periksa-p1) dan [Tahap 2](docs/rencana-tahap-2.md#daftar-periksa-p2).
 
 ## Pasang
 

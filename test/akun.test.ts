@@ -136,7 +136,11 @@ describe("setelah pembaruan", () => {
 			await u.see("✓ Selesai");
 			assert.doesNotMatch(await u.all(), /Yang baru di/, "hilang begitu chat dimulai");
 			await u.kill();
-			const again = u.again({ version: "0.2.0-uji.1" });
+			const next = u.again({ version: "0.2.0-uji.2" });
+			await next.see(/Yang baru di 0\.2\.0-uji\.2[\s\S]*sejak awal/);
+			assert.doesNotMatch(await next.all(), /Tes proyek jalan sendiri/, "yang sudah pernah dilihat tidak diulang");
+			await next.kill();
+			const again = u.again({ version: "0.2.0-uji.2" });
 			try {
 				await again.see("Chat terakhir:");
 				await again.see(/^│ ›/m);

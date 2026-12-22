@@ -15,12 +15,13 @@ import {
 	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
+import { reasons, ruleText } from "../policy-check.ts";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
 import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
-import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
+import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, scriptLimits, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
 import { type AgentView, type Subagent, Subagents } from "./subagents.ts";
 import { contextView } from "./context.ts";
 import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
@@ -168,7 +169,6 @@ export interface EngineHost {
 	/** Kalimat untuk pengguna. */
 	errorText(e: RouterError, model: string): string;
 	limitText(c: Exclude<BudgetCheck, { state: "ok" }>): string;
-	denyText(v: Verdict): string;
 	noModelText(rejected: Partial<Record<Rejection, number>>): string;
 }
 
@@ -552,7 +552,7 @@ export class Engine {
 			noThemes: true,
 			noSkills: true,
 			additionalSkillPaths: [join(this.s.paths.agent, "skills"), join(homedir(), ".agents", "skills"), ...(this.o.skillDirs ?? [])].filter((d) => existsSync(d)),
-			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true, guide: GUIDE }),
+			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true, allowed: this.allowedAlways(), guide: GUIDE }),
 			appendSystemPrompt: [this.inPrompt].filter(Boolean),
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.extension(api) } as any],
 		});
@@ -640,7 +640,7 @@ export class Engine {
 			noPromptTemplates: true,
 			noThemes: true,
 			noSkills: true,
-			systemPrompt: AGENT_PROMPT(a.view.profile),
+			systemPrompt: AGENT_PROMPT(a.view.profile, this.o.script ? scriptLimits(this.allowedAlways()) : ""),
 			appendSystemPrompt: [],
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.guardTools(api, actor) } as any],
 		});
@@ -897,6 +897,11 @@ export class Engine {
 		return this.gateTool(who, call, tool, input, signal);
 	}
 
+	/** Perintah yang tidak perlu ditanyakan, seperti tertulis; yang dari folder lain dilewati supaya tidak menyesatkan. */
+	private allowedAlways(): string[] {
+		return [...new Set(this.rules.filter((r) => r.effect === "allow" && !r.at && !r.env.length).map(ruleText))].slice(0, 20);
+	}
+
 	private async gateTool(who: Actor, call: string, tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined, background = false): Promise<{ block: true; reason: string; terminate?: boolean } | undefined> {
 		const run = this.run;
 		const agent = who.agent;
@@ -914,7 +919,7 @@ export class Engine {
 		if (verdict.decision === "deny") {
 			this.denied.push(verdict);
 			if (!agent) this.host.event({ type: "decision", id, verdict, answer: "auto-denied" });
-			return { block: true, reason: this._mode === "plan" ? "Refused: plan mode only allows reading. Put this in the plan instead." : this.host.denyText(verdict) };
+			return { block: true, reason: this._mode === "plan" ? "Refused: plan mode only allows reading. Put this in the plan instead." : deniedNote(reasons(verdict.concerns, "en"), this.o.script === true, this.allowedAlways()) };
 		}
 		// Di luar sandbox selalu ditanyakan, juga untuk perintah yang biasanya jalan sendiri atau sudah disetujui selamanya.
 		const outside = tool === "bash" && input.unsandboxed === true && this.box !== null && this.settings.sandbox && this._mode !== "bypass" && this.profileOf(String(input.command ?? "")) !== "none";

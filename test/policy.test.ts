@@ -81,6 +81,19 @@ test("Selalu berlaku untuk perintah yang disetujui, bukan awalannya", () => {
 	for (const c of ["cd src && rm -rf ~", "git push", "cd src && git push --force", "cd src && git push origin main", "cd src && git push > /etc/x", "cd src && FOO=1 git push", "cd src && git push && npm publish"]) assert.equal(decide(c, rules), "ask", c);
 });
 
+test("menggabung atau membuang keluaran tidak mengubah perintah yang disetujui; menulis ke tempat lain tetap ditanyakan", () => {
+	const allow = [parseRule("node --test", ctx.project) as PolicyRule];
+	const run = (c: string) => checkCommand(c, ctx, "script", allow).decision;
+	for (const c of ["node --test", "node --test 2>&1", "node --test 2>&1 | tail -20", "node --test 2>/dev/null", "node --test > /dev/null 2>&1", "node --test &>/dev/null | head"]) assert.equal(run(c), "allow", c);
+	for (const c of ["node --test > hasil.txt", "node --test > /etc/x", "node --test 2>&1 > ~/.bashrc", "node --test >& a", "node --test 2>/dev/tcp/x/1", "node --test < a", "node --test > /dev/null/../sda", "node --test 2>&1 | sh", "node --test 2>&1; rm a", "node --test $(rm a) 2>&1", "node --test x.js 2>&1", "node -e 1 2>&1", "FOO=1 node --test 2>&1", "node --test 2>&1 | tee ~/.bashrc"]) assert.equal(run(c), "deny", c);
+	// Larangan tidak bisa dihindari dengan menambah pengalihan, dan aturan lama yang menyimpannya tetap berlaku.
+	const deny = parseRule("git push *", ctx.project, "deny") as PolicyRule;
+	assert.equal(checkCommand("git push origin 2>&1", ctx, "bypass", [deny]).decision, "deny");
+	const old: PolicyRule = { effect: "allow", argv: ["git", "push"], redirects: [">& 1"], env: [], at: "" };
+	assert.equal(decide("git push 2>&1", [old]), "allow");
+	assert.deepEqual(always("git push 2>&1")[0]!.redirects, []);
+});
+
 test("Selalu untuk memasang paket berlaku untuk nama paket, bukan URL atau opsi", () => {
 	const rules = always("npm install zod");
 	assert.deepEqual(rules[0]?.argv, ["npm", "install", "<paket>"]);

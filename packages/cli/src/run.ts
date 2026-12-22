@@ -180,7 +180,6 @@ export async function run(o: RunOptions): Promise<number> {
 			event: onEvent,
 			errorText: (e, m) => errorText(e, m, s.lang),
 			limitText: (c) => limitText(c, s.lang),
-			denyText: (v) => t.blocked(reasons(v.concerns, "en"), v.always.map(ruleText).join(", ")),
 			noModelText: (r) => noModelText(r, s.lang),
 		},
 	});

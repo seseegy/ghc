@@ -79,8 +79,15 @@ export function suggestRule(unit: Unit, project: string): PolicyRule | null {
 	const adds = /^(?:npm (?:install|i|add)|(?:pnpm|yarn|bun|cargo|uv|poetry|composer) (?:add|require)|(?:pip|pip3) install)$/.test(`${name} ${sub}`);
 	if (adds && argv.length === 3 && PACKAGE_NAME.test(pkg!)) argv = [name!, sub!, PACKAGE];
 	const definition = definitionOf(argv, project);
-	return { effect: "allow", argv, redirects: unit.redirects, env: unit.env, at: unit.at, ...(definition && { definition }) };
+	return { effect: "allow", argv, redirects: real(unit.redirects), env: unit.env, at: unit.at, ...(definition && { definition }) };
 }
+
+/**
+ * Pengalihan yang hanya menggabung keluaran dan galat, atau membuangnya: `2>&1`, `2>/dev/null`. Perintahnya tetap sama dan
+ * tidak ada berkas yang ditulis, jadi tidak ikut dibandingkan. Yang menulis ke tempat lain tetap harus sama persis.
+ */
+const HARMLESS = /^(?:>& [12]|(?:>|>>|>\||&>|&>>) \/dev\/null)$/;
+const real = (redirects: string[]) => redirects.filter((r) => !HARMLESS.test(r));
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
@@ -100,7 +107,7 @@ export function ruleMatches(rule: PolicyRule, unit: Unit, project: string): bool
 		ruleProblem(rule.argv) === null &&
 		argvMatches(rule.argv, unit.argv) &&
 		rule.at === unit.at &&
-		sameList(rule.redirects, unit.redirects) &&
+		sameList(real(rule.redirects), real(unit.redirects)) &&
 		sameList(rule.env, unit.env) &&
 		rule.definition === definitionOf(unit.argv, project)
 	);

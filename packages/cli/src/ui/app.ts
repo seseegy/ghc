@@ -338,7 +338,6 @@ export class App {
 				errorText: (e, m) => errorText(e, m, this.lang),
 				limitText: (c) => limitText(c, this.lang),
 				// Dibaca model, jadi selalu dalam bahasa Inggris.
-				denyText: (v) => TEXT.en.blocked(reasons(v.concerns, "en"), ""),
 				noModelText: (r) => noModelText(r, this.lang),
 			},
 		});
@@ -356,13 +355,14 @@ export class App {
 		this.render();
 	}
 
-	/** Sekali setelah versi berubah. Pemasangan pertama tidak perlu tahu apa yang baru. */
 	/** Tampil bersama isi pembuka, jadi ikut hilang begitu chat dimulai. */
 	private news: ((width: number, s: Style) => string[]) | null = null;
+	/** Sekali setelah versi berubah, dengan catatan semua versi yang terlewat. Pemasangan pertama tidak perlu tahu. */
 	private async whatsNew(first: boolean): Promise<void> {
 		const before = await this.s.notices.opened(this.version);
-		const news = NEWS[this.version]?.[this.lang];
-		if (first || !news || before === this.version || (before && newer(before, this.version))) return;
+		const missed = Object.keys(NEWS).filter((v) => !newer(v, this.version) && (!before || newer(v, before))).sort((a, b) => (newer(a, b) ? -1 : 1));
+		const news = missed.flatMap((v) => NEWS[v]![this.lang]);
+		if (first || !news.length || before === this.version || (before && newer(before, this.version))) return;
 		this.news = (width, s) => ["", s.bold(this.t.news.title(this.version)), ...news.flatMap((l) => wrapTextWithAnsi(l, width - 2).map((x, i) => `${i ? " " : s.accent(s.sym.dot)} ${x}`)), ...wrapTextWithAnsi(s.dim(this.t.news.more), width)];
 		this.render();
 	}

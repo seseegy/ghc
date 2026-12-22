@@ -71,6 +71,18 @@ describe("griphub -p --json", { concurrency: 4 }, () => {
 		});
 	});
 
+	test("agent tahu sejak awal apa yang boleh, dan penolakan menyebutnya lagi", () =>
+		withBench([[/cek/, [{ tools: [bash("node --test 2>&1 | tail -5"), bash("node -e 1")] }, { text: "Sudah." }]]], async (b) => {
+			b.put("a.test.js", "require('node:test')('a', () => {});\n");
+			const { all } = await json(b, ["-p", "cek", "--allow", "node --test"]);
+			assert.deepEqual(all.filter((e) => e.type === "tool.completed").map((e) => [e.command, e.status]).sort(), [["node --test 2>&1 | tail -5", "completed"], ["node -e 1", "denied"]].sort());
+			const { system } = conversation(b.mock.calls[0]!.body);
+			assert.match(system, /exactly these commands: `node --test`\. You may add 2>&1/);
+			assert.match(conversation(b.mock.calls.at(-1)!.body).results.join("\n"), /Nobody can approve it in this run, and another form[\s\S]*allowed exactly as written: `node --test`/);
+			await json(b, ["-p", "cek"]);
+			assert.match(conversation(b.mock.calls.at(-1)!.body).system, /work without approval\. Any other command/);
+		}));
+
 	test("1 dan 5: galat router, saldo habis, dan batas kredit", async () => {
 		await withBench({ reply: () => ({ error: { status: 400, body: { error: "Invalid request", code: "invalid_request" } } }) }, async (b) => {
 			const { end } = await json(b, ["-p", "halo"]);

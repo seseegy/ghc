@@ -145,6 +145,8 @@ async function attempt(cmd, root, task, model, limit) {
 		error: end.error,
 		credits: typeof end.credits === "number" && end.credits_source !== "unknown" ? end.credits : null,
 		requests: end.requests ?? 0,
+		// Perintah yang ditulis model untuk proyek contoh, jadi aman disalin.
+		denied: events.filter((e) => e.type === "tool.completed" && e.status === "denied").map((e) => String(e.command ?? e.path ?? e.tool).replace(/[\x00-\x1f\x7f-\x9f]+/g, " ").slice(0, 70)),
 		seconds: Math.round((Date.now() - began) / 1000),
 		models: used.length ? used : [model],
 	};
@@ -175,10 +177,11 @@ function report(rows, fixed, version, spent, stop) {
 	say(`${version}, Node ${process.versions.node}`);
 	say(`Router Pintar dibanding ${fixed}`);
 	for (const r of rows) {
-		const cell = (x) => (x ? `${x.pass ? "lulus" : "gagal"} ${x.credits === null ? "?" : num(x.credits)} (${x.requests}x, ${x.seconds} dtk${x.status === "completed" ? "" : `, ${x.status}`})` : "tidak dijalankan");
+		const cell = (x) => (x ? `${x.pass ? "lulus" : "gagal"} ${x.credits === null ? "?" : num(x.credits)} (${x.requests}x, ${x.seconds} dtk${x.denied.length ? `, ${x.denied.length} ditolak` : ""}${["completed", "completed_with_denials"].includes(x.status) ? "" : `, ${x.status}`})` : "tidak dijalankan");
 		say(`${r.task.name}`);
 		say(`  pintar  ${cell(r.auto)} ${r.auto ? r.auto.models.join(" > ") : ""}`);
 		say(`  tetap   ${cell(r.fixed)}`);
+		for (const c of new Set([...(r.auto?.denied ?? []), ...(r.fixed?.denied ?? [])])) say(`  ditolak: ${c}`);
 	}
 	const sum = (k) => both.reduce((n, r) => n + (r[k].credits ?? 0), 0);
 	const passed = (k) => both.filter((r) => r[k].pass).length;

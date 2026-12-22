@@ -15,12 +15,12 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 | **M5** Kerja panjang | Ingatan, pekerjaan latar, `/context`, template, ekspor | selesai |
 | **M6** Akun dan bantuan | Perkiraan biaya per model, urutan tercepat, ganti kunci | selesai |
 | **M7** Sandbox | Perintah agent dikurung di Linux dan macOS | selesai |
-| **M8** Uji dan pasang | Versi sendiri untuk VPS, dan pembanding Router Pintar | siap dicoba di VPS |
+| **M8** Uji dan pasang | Versi sendiri untuk VPS, dan pembanding Router Pintar | selesai, satu kali uji |
 
 - **Cakupan:** 37 fitur P2 dari rancangan bagian 4, masing-masing tepat sekali di [daftar periksa](#daftar-periksa-p2), ditambah 6 hal P2 di bagian lain.
 - **Tidak masuk:** pasang dari portal (butuh perubahan portal) dan mode pembaca layar (rancangan menaruhnya di Tahap 4).
-- **Risiko terbesar:** semuanya diuji dengan router tiruan. Model asli bisa kurang patuh, dan pencarian web di router asli belum pernah dicoba dari sini.
-- **Yang butuh kamu:** hanya M8, memakai saldomu sendiri. Merge ke `main` dan npm tetap menunggu persetujuanmu.
+- **Risiko terbesar:** model asli baru diuji dengan enam tugas kecil. Pencarian web di router asli dan pekerjaan panjang belum pernah dicoba.
+- **Yang butuh kamu:** merge ke `main` dan npm tetap menunggu persetujuanmu.
 
 ---
 
@@ -135,10 +135,10 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 Pasang: `curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda/pasang.sh | sh`. Pembanding: `banding.mjs`, dijelaskan di [README](../README.md).
 
 1. Semua tes Tahap 1 dan 2 lulus. Tampilan baru direkam di 40, 60, 80, dan 120 kolom, lalu dilihat satu per satu.
-2. Versi `0.2.0-uji.1` dengan perintah pasang sendiri dari cabang ini. Data Tahap 1 tetap terbaca.
+2. Versi `0.2.0-uji.2` dengan perintah pasang sendiri dari cabang ini. Data Tahap 1 tetap terbaca.
 3. Skrip pembanding: tugas kecil yang sama dengan Router Pintar dan dengan satu model tetap. Kunci memakai login yang tersimpan atau kolom tersembunyi. Perkiraan biaya tampil dulu, dan skrip berhenti menurut pemakaian nyata.
 
-**Selesai bila** Router Pintar lebih murah dengan tingkat berhasil setara. Itu baru terbukti setelah skripnya kamu jalankan.
+**Selesai bila** Router Pintar lebih murah dengan tingkat berhasil setara. **Terpenuhi dalam satu kali uji** di VPS pada 23 Desember 2026: 24% lebih murah, keduanya 6 dari 6 lulus. Setiap tugas baru sekali per pihak dan sebagian besar hematnya dari satu tugas; rinciannya di [temuan](temuan.md#uji-pembanding-nyata).
 
 | Yang diperiksa | Hasil |
 |---|---|
@@ -146,7 +146,7 @@ Pasang: `curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembed
 | Chat, setelan, dan catatan biaya dari Tahap 1 | Terbaca di versi ini, dan chat yang dilanjutkan di sini masih terbuka di Tahap 1 |
 | `banding.mjs` dengan router tiruan | `banding.test.ts`: keenam tugas bisa diselesaikan, yang tidak dikerjakan dinilai gagal, berhenti di batas |
 | Tampilan 40, 60, 80, dan 120 kolom | Dilihat satu per satu. Kartu setelan melebihi layar ponsel, dan sudah diperbaiki |
-| Router dan model asli | **Belum pernah dicoba.** Menunggu kamu menjalankannya di VPS |
+| Router dan model asli | Mengerjakan enam tugas kecil sudah terbukti. Pencarian web, ganti kunci, dan pekerjaan panjang belum |
 
 ---
 
