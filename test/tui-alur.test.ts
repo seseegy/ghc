@@ -311,7 +311,7 @@ describe("alur chat", { concurrency: 4 }, () => {
 			await u.see("Done here.");
 			await u.see(/ok Done/);
 			assert.doesNotMatch(await u.all(), /[^\x00-\x7f]/);
-			assert.doesNotMatch(await u.written(), /\x1b\[(?:3[0-8]|4[0-8]|9\d|10\d)[;m]/);
+			assert.doesNotMatch(await u.written(), /\x1b\[(?:[\d;]*;)?(?:3[0-8]|4[0-8]|9\d|10\d)(?:;[\d;]*)?m/);
 		}));
 
 	test("keluar dengan sinyal: terminal dikembalikan, chat tersimpan", () =>

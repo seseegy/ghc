@@ -80,6 +80,8 @@ export interface MockOptions {
 	logDelayMs?: number;
 	/** Bagian /api/user-usage yang gagal, untuk menguji cadangan /v1/credits. */
 	portalDown?: boolean;
+	/** Sekian kali pertama setelah ada tagihan, /api/user-usage masih menyebut saldo lama. */
+	staleBalance?: number;
 	/** /v1/credits gagal di sisi server. */
 	creditsDown?: boolean;
 	/** Isi /api/public/messages. */
@@ -108,6 +110,8 @@ export class MockRouter {
 	readonly opts: MockOptions;
 	origin = "";
 	spent = 0;
+	private shownSpent = 0;
+	private staleReads = 0;
 	private readonly server = createServer((req, res) => void this.handle(req, res).catch(() => res.destroy()));
 	private nextId = 5_000_001;
 	private window = { start: 0, used: 0 };
@@ -206,7 +210,11 @@ export class MockRouter {
 		const rows = this.log.filter((r) => Date.parse(r.timestamp) >= from && r.creditsCharged !== null);
 		const byModel = new Map<string, number>();
 		for (const r of rows) byModel.set(r.model, (byModel.get(r.model) ?? 0) + r.creditsCharged);
-		const left = this.granted - this.spent;
+		if (this.spent !== this.shownSpent && this.staleReads++ >= (this.opts.staleBalance ?? 0)) {
+			this.shownSpent = this.spent;
+			this.staleReads = 0;
+		}
+		const left = this.granted - this.shownSpent;
 		return {
 			signedIn: true,
 			// Identitas karangan: tes memastikan tidak satu pun ikut tersimpan.

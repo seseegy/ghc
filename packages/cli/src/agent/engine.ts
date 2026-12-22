@@ -879,11 +879,21 @@ export class Engine {
 	}
 
 	/** Mencocokkan permintaan dengan log router. Perkiraan di riwayat tetap ada; angka nyata menjadi catatan terpisah. */
+	private hurried = false;
+	private leave: () => void = () => {};
+	private readonly hurry = new Promise<void>((r) => (this.leave = r));
+
+	/** Pengguna ingin berhenti sekarang: biayanya dicocokkan sekali saja, sisanya tetap perkiraan. */
+	hurryUp(): void {
+		this.hurried = true;
+		this.leave();
+	}
+
 	private async settle(session: AgentSession): Promise<void> {
 		const actual = new Map<Pending, number>();
 		for (const wait of this.o.settleDelays ?? [0, 700, 2_000, 5_000]) {
-			if (!this.pending.length) break;
-			if (wait) await new Promise((r) => setTimeout(r, wait));
+			if (!this.pending.length || (wait > 1_000 && this.hurried)) break;
+			if (wait) await Promise.race([new Promise((r) => setTimeout(r, wait)), this.hurry]);
 			try {
 				await this.s.account.refreshRequests();
 			} catch {

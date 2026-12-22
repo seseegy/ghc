@@ -121,9 +121,11 @@ export async function budget(app: App, c: Exclude<BudgetCheck, { state: "ok" }>,
 export function topup(app: App): void {
 	const t = app.t.topup;
 	const opened = canOpenBrowser() && openBrowser(TOPUP_URL);
-	app.lines((width, s) => {
-		const qr = opened ? null : qrLines(s);
-		return [...wrap(opened ? t.opened : t.link, width), s.underline(TOPUP_URL), ...(qr && width >= 34 ? ["", ...qr] : []), "", ...wrap(s.dim(t.after), width)];
+	app.showPanel("topup", (width, s, room) => {
+		const lines = (qr: string[] | null) => [...wrap(opened ? t.opened : qr ? t.link : t.linkOnly, width), s.underline(TOPUP_URL), ...(qr ? ["", ...qr] : []), "", ...wrap(s.dim(t.after), width)];
+		// Kode yang terpotong tidak bisa dipindai, jadi hanya tampil bila muat utuh.
+		const full = opened || width < 34 ? null : qrLines(s);
+		return full && lines(full).length <= room ? lines(full) : lines(null);
 	});
 }
 
@@ -446,7 +448,7 @@ export async function settings(app: App): Promise<void> {
 			await app.saveSetting({ [k]: v.v } as Partial<Settings>);
 			if (k === "language") app.setLanguage();
 			if (k === "mode") app.setMode(v.v as Mode);
-			if (k === "replyLanguage") app.note(t.nextChat);
+			if (k === "replyLanguage") app.say(t.nextChat, 6_000);
 			app.restyle();
 		}
 	}

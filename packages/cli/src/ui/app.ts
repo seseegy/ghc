@@ -1,15 +1,20 @@
 /**
- * Layar chat. Semuanya ditulis di layar biasa terminal, jadi bisa digulir dan disalin seperti keluaran lain, dan mouse
- * tidak pernah diambil alih.
+ * Layar chat, memakai seluruh terminal: riwayat bisa digulir di atas, kolom tulis dan status tetap di bawah. Saat keluar,
+ * isi chat ditulis ke layar biasa.
  *
- * Susunannya: riwayat → langkah → baris kerja → antrean → kolom tulis atau satu kartu → status.
+ * Mouse sengaja tidak diambil alih. Di Termux, program yang memintanya membuat ketukan tidak lagi membuka keyboard, dan
+ * di komputer pilihan teks terminal berhenti bekerja. Akibatnya usapan jari dan roda mouse datang sebagai ↑ dan ↓, jadi
+ * kedua tombol itu menggulir chat, dan pesan sebelumnya diambil dengan Ctrl+P. Pengecualiannya tmux dengan `mouse on`:
+ * di sana mouse sudah diambil tmux, dan rodanya hanya diteruskan ke program yang memintanya.
+ *
+ * Susunannya: riwayat → langkah → baris kerja → antrean → panel info → kolom tulis atau satu kartu → status.
  */
 
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { type Component, Container, isKeyRelease, matchesKey, ProcessTerminal, setKeybindings, KeybindingsManager, type Terminal, truncateToWidth, TUI_KEYBINDINGS, TuiMainScreen, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { type Component, Container, isKeyRelease, matchesKey, ProcessTerminal, ScrollView, setKeybindings, KeybindingsManager, type Terminal, truncateToWidth, TUI_KEYBINDINGS, TuiAltScreen, visibleWidth, VStack, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
 	AUTO_MODEL, balanceLevel, type BudgetCheck, git, type Mode, plainText, readProjectSettings, RouterFailure, saveSettings, type Settings, type Thinking, trustContent, trustState, wibDay, withProject,
 } from "@griphub-code/core";
@@ -31,6 +36,7 @@ import * as cards from "./cards.ts";
 import { Completion, PromptEditor } from "./editor.ts";
 import { History, recentChats } from "./history.ts";
 import { onboard } from "./onboarding.ts";
+import { Panel, type PanelLines } from "./panel.ts";
 import { statusLines } from "./status.ts";
 import { appearanceFromEnv, colorDepth, isLight, makeStyle, type Style, unicodeTerminal } from "./style.ts";
 
@@ -50,6 +56,14 @@ type AskSpec = ConstructorParameters<typeof Ask>[0];
 const MODES: Mode[] = ["plan", "ask_all", "ask_risky"];
 /** Setelah diam selama ini, terminal yang tidak melaporkan fokus dianggap ditinggal. */
 const AWAY_MS = 15_000;
+/** Dua panah sedekat ini berasal dari usapan atau roda mouse, bukan dari jari yang menekan tombol. */
+const SWIPE_MS = 15;
+
+function tmuxMouse(): boolean {
+	if (!process.env.TMUX) return false;
+	const r = spawnSync("tmux", ["display-message", "-p", "#{mouse}"], { encoding: "utf8", timeout: 1_000 });
+	return r.status === 0 && r.stdout.trim() === "1";
+}
 
 /** Bagian bawah layar: selalu digambar ulang, dan tingginya tetap selama agent bekerja. */
 class Bottom implements Component {
@@ -66,7 +80,7 @@ class Bottom implements Component {
 export class App {
 	readonly s: Services;
 	readonly project: string;
-	readonly tui: TuiMainScreen;
+	readonly tui: TuiAltScreen;
 	readonly version: string;
 	settings: Settings;
 	lang: Lang;
@@ -81,6 +95,8 @@ export class App {
 	private readonly terminal: Terminal;
 	private appearance: "dark" | "light";
 	private open = false;
+	/** Info yang sedang dibuka, misalnya bantuan. Tidak tersimpan di chat. */
+	private panel: Panel | null = null;
 	private active: (Component & { focused: boolean }) | null = null;
 	private queue: Promise<unknown> = Promise.resolve();
 	private readonly ready: Promise<boolean>;
@@ -102,10 +118,14 @@ export class App {
 	private asking = false;
 	private stopping = false;
 	private retry: Extract<Extract<EngineEvent, { type: "gateway" }>["event"], { type: "retry" }> | null = null;
+	private balanceTurn = 0;
 	private spent = { credits: 0, estimated: false };
 	private branch: string | null = null;
 	private focused: boolean | null = null;
 	private lastKey = Date.now();
+	private arrowAt = 0;
+	/** Ada isi baru di bawah selagi pengguna membaca yang lama. */
+	private unseen = false;
 	private quitAt = 0;
 	private escAt = 0;
 	private timer: NodeJS.Timeout | null = null;
@@ -132,8 +152,19 @@ export class App {
 		this.style = this.makeStyle();
 		this.terminal = o.terminal ?? new ProcessTerminal();
 		// Di Termux dan sebagian terminal, `Ctrl+J` dan `Shift+Enter` sama-sama baris baru; sisanya bawaan pi-tui.
-		setKeybindings(new KeybindingsManager(TUI_KEYBINDINGS, {}));
-		this.tui = new TuiMainScreen(this.terminal, true, this.s.paths.logs);
+		// Pencarian milik pi-tui belum diterjemahkan, jadi tidak dibuka.
+		setKeybindings(new KeybindingsManager(TUI_KEYBINDINGS, { "tui.altScreen.search": [] }));
+		// pi-tui memakan laporan fokus sebelum sampai ke [listen], jadi diambil lebih dulu.
+		const start = this.terminal.start.bind(this.terminal);
+		this.terminal.start = (onInput, onResize) => start((data) => (data === "\x1b[I" || data === "\x1b[O" ? void (this.focused = data === "\x1b[I") : onInput(data)), onResize);
+		this.tui = new TuiAltScreen(this.terminal, true, this.s.paths.logs, {
+			mouse: tmuxMouse(),
+			wheelScrollLines: 2,
+			copySelection: async (text) => {
+				this.terminal.write(`\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`);
+				return this.t.ui.copied;
+			},
+		});
 		this.history = new History(this.s.paths.cache, this.project);
 		this.view = { style: () => this.style, t: () => this.t, lang: () => this.lang, open: () => this.open, project: this.project };
 		this.editor = new PromptEditor(this.tui, { style: () => this.style, t: () => this.t, placeholder: () => (this.busy ? this.t.ui.placeholderBusy : this.t.ui.placeholder), tone: () => (this.mode === "bypass" ? "bad" : this.shellAbort || this.editor?.getText().startsWith("!") ? "warn" : "accent") });
@@ -142,8 +173,14 @@ export class App {
 		this.editor.onSubmit = (text) => void this.submit(text, "steer").catch((e) => this.bug(e));
 		this.editor.intercept = (data) => this.key(data);
 		this.ready = new Promise((r) => (this.setReady = r));
-		this.tui.addChild(this.transcript);
-		this.tui.addChild(new Bottom((w) => this.bottom(w)));
+		this.editor.captures = () => this.panel?.scrollable === true;
+		this.tui.setLayoutRoot(
+			new VStack([
+				{ component: new ScrollView(this.transcript, { follow: "end", primary: true, scrollbar: "hidden" }), basis: "auto", grow: 1, shrink: 1, minSize: 1 },
+				// Tingginya sudah dibatasi di [bottom].
+				{ component: new Bottom((w) => this.bottom(w)), basis: "auto", shrink: 0 },
+			]),
+		);
 	}
 
 	get t(): Text {
@@ -342,6 +379,7 @@ export class App {
 
 	private add<T extends Block>(b: T): T {
 		this.transcript.addChild(b);
+		this.unseen ||= !this.tui.isFollowingOutput;
 		this.render();
 		return b;
 	}
@@ -350,8 +388,15 @@ export class App {
 		this.add(new NoteBlock(this.view, text, tone));
 	}
 
-	lines(make: (width: number, s: Style) => string[]): void {
-		this.add(new LinesBlock(this.view, make));
+	showPanel(name: string, make: PanelLines): void {
+		this.panel = new Panel(name, make);
+		this.render();
+	}
+
+	private closePanel(): void {
+		if (!this.panel) return;
+		this.panel = null;
+		this.render();
 	}
 
 	/** Pesan singkat di atas kolom tulis yang hilang sendiri. */
@@ -385,8 +430,7 @@ export class App {
 				else out.push(s.dim(t.ui.examples), ...t.ui.exampleList.map((e) => truncateToWidth(`  ${e}`, width, s.sym.more)));
 			}
 			return out;
-			// Setelah ada isi chat, kepala layar dibekukan: mengubah baris yang sudah tergulir memaksa layar digambar ulang.
-		}, () => this.transcript.children.length < 6 && !this.busy && this.spent.credits === 0);
+		});
 		block.gap = false;
 		// Selalu di atas; catatan dari proses masuk tetap di bawahnya.
 		this.transcript.children.unshift(block);
@@ -428,6 +472,7 @@ export class App {
 		}
 		for (const b of this.tools.values()) b.stop();
 		this.refreshSpent();
+		this.tui.scrollToBottom();
 		this.tui.requestRender(true);
 	}
 
@@ -506,7 +551,7 @@ export class App {
 			case "settled":
 				this.turns.get(e.at)?.set(e.summary);
 				this.refreshSpent();
-				if (e.summary.requests) void this.s.account.refresh(0).catch(() => {}).then(() => this.render());
+				if (e.summary.requests) void this.refreshBalance(e.summary.credits);
 				break;
 			case "notice":
 				if (e.code === "overcounted") this.note(this.t.ui.overcounted(e.model, plain(e.billed, this.lang), plain(e.sent, this.lang)), "warn");
@@ -518,6 +563,22 @@ export class App {
 				break;
 		}
 		this.render();
+	}
+
+	/**
+	 * Saldo setelah satu giliran. Log permintaan bisa lebih dulu berubah daripada saldonya di router, jadi dibaca lagi
+	 * sampai turun. Kalau tidak pernah turun, yang tampil tetap angka dari router.
+	 */
+	private async refreshBalance(spent: number): Promise<void> {
+		const before = this.s.account.snapshot().account?.balance;
+		const turn = ++this.balanceTurn;
+		for (const wait of process.env.GRIPHUB_TEST_PACE ? [0, 100, 200, 400] : [0, 2_000, 5_000, 12_000]) {
+			if (wait) await new Promise((r) => setTimeout(r, wait).unref());
+			if (this.closing || turn !== this.balanceTurn) return;
+			const a = await this.s.account.refresh(0).catch(() => null);
+			this.render();
+			if (a && (before === undefined || spent <= 0 || a.balance < before)) return;
+		}
 	}
 
 	private onSession(ev: Extract<EngineEvent, { type: "session" }>["event"]): void {
@@ -553,6 +614,7 @@ export class App {
 					}
 					b.set(text);
 				}
+				this.unseen ||= !this.tui.isFollowingOutput;
 				const last = m.content.at(-1);
 				if (ev.type === "message_update" && last) {
 					this.phase = last.type === "thinking" ? "thinking" : last.type === "text" ? "writing" : "tools";
@@ -729,10 +791,6 @@ export class App {
 	// --- masukan -------------------------------------------------------------------------------------------------------
 
 	private listen(data: string): { consume?: boolean } | undefined {
-		if (data === "\x1b[I" || data === "\x1b[O") {
-			this.focused = data === "\x1b[I";
-			return { consume: true };
-		}
 		if (!isKeyRelease(data)) this.lastKey = Date.now();
 		if (matchesKey(data, "ctrl+o")) {
 			// Juga saat kartu terbuka: isi yang dilipat sering dibutuhkan untuk menjawabnya.
@@ -749,6 +807,7 @@ export class App {
 		if (matchesKey(data, "ctrl+c")) {
 			if (this.busy) void this.stop();
 			else if (!empty) this.editor.setText("");
+			else if (this.panel) this.closePanel();
 			else if (Date.now() - this.quitAt < 2_000) void this.quit();
 			else {
 				this.quitAt = Date.now();
@@ -759,6 +818,36 @@ export class App {
 		if (matchesKey(data, "ctrl+d") && empty) {
 			void this.quit();
 			return true;
+		}
+		if (this.panel && !menu) {
+			// Yang paling atas ditutup dulu, juga saat agent bekerja; Ctrl+C tetap menghentikan agent.
+			if (matchesKey(data, "escape")) {
+				this.escAt = 0;
+				this.closePanel();
+				return true;
+			}
+			const page = matchesKey(data, "pageUp") ? -1 : matchesKey(data, "pageDown") ? 1 : 0;
+			if (this.panel.scrollable && page) {
+				this.panel.page(page);
+				this.render();
+				return true;
+			}
+		}
+		if (!menu) {
+			const by = matchesKey(data, "up") ? -1 : matchesKey(data, "down") ? 1 : 0;
+			if (by && this.scrollLine(by)) return true;
+			if (empty && matchesKey(data, "home")) {
+				this.tui.scrollToTop();
+				return true;
+			}
+			if (empty && matchesKey(data, "end")) {
+				this.tui.scrollToBottom();
+				return true;
+			}
+			if (matchesKey(data, "ctrl+p") || matchesKey(data, "ctrl+n")) {
+				this.editor.recall(matchesKey(data, "ctrl+p") ? -1 : 1);
+				return true;
+			}
 		}
 		if (matchesKey(data, "escape") && !menu) {
 			if (this.busy) void this.stop();
@@ -796,6 +885,23 @@ export class App {
 		return false;
 	}
 
+	/** Satu panah. Mengembalikan false bila itu untuk kursor di pesan yang lebih dari satu baris. */
+	private scrollLine(by: -1 | 1): boolean {
+		const now = performance.now();
+		const swipe = now - this.arrowAt < SWIPE_MS;
+		this.arrowAt = now;
+		if (this.editor.tall && !swipe) return false;
+		if (this.panel?.scrollable) this.panel.scroll(by);
+		else {
+			const before = this.tui.viewportTop;
+			this.tui.scrollBy(by);
+			// Chat yang masih muat di layar: ↑ biasanya dimaksudkan untuk pesan sebelumnya.
+			if (!swipe && by < 0 && before === 0 && this.tui.isFollowingOutput && this.history.items.length) this.say(this.t.ui.recallHint, 2_500);
+		}
+		this.render();
+		return true;
+	}
+
 	setMode(mode: Mode): void {
 		if (this.engine?.isOpen) this.engine.setMode(mode);
 		else this.early = mode;
@@ -815,6 +921,9 @@ export class App {
 	/** Perintah `/` dan tombolnya memakai jalan yang sama. */
 	command(name: string, args: string): true {
 		const c = findCommand(name)!;
+		const same = c.panel && this.panel?.name === c.name;
+		this.closePanel();
+		if (same) return true;
 		void (async () => {
 			if (c.needs !== "nothing" && !(await this.ready)) return;
 			if (c.needs === "idle" && this.busy) return this.say(this.t.ui.waitFirst);
@@ -850,6 +959,8 @@ export class App {
 		}
 		this.history.add(text);
 		this.editor.addToHistory(text);
+		this.closePanel();
+		this.tui.scrollToBottom();
 		if (text.startsWith("!")) return this.shell(text.replace(/^!!?\s*/, ""), text.startsWith("!!"));
 		if (!key) {
 			this.editor.setText(raw);
@@ -949,6 +1060,7 @@ export class App {
 	}
 
 	async openChat(chat: OpenChat): Promise<void> {
+		this.closePanel();
 		await this.engine.open(chat);
 		this.steps = [];
 		this.queued = [];
@@ -977,7 +1089,8 @@ export class App {
 		const t = this.t;
 		const pad = width >= 60 ? "  " : width >= 40 ? " " : "";
 		const room = width - pad.length;
-		const out: string[] = [""];
+		if (this.tui.isFollowingOutput) this.unseen = false;
+		const out: string[] = [this.toEnd(width)];
 		const now = Date.now();
 		const busy = this.busySince !== null;
 		const done = this.steps.filter((x) => x.state === "done").length;
@@ -993,9 +1106,23 @@ export class App {
 		else if (flash) out.push(...wrapTextWithAnsi(s.dim(flash), Math.max(8, room)).slice(0, 3).map((l) => pad + l));
 		for (const q of this.queued.slice(0, 3)) out.push(pad + truncateToWidth(s.dim(`${q.how === "queue" ? t.ui.queuedNext : t.ui.queuedNow} ${q.text.replace(/\s+/g, " ")}`), room, s.sym.more));
 		if (this.queued.length > 3) out.push(pad + s.dim(t.chat.moreLines(this.queued.length - 3)));
-		out.push(...(this.active ?? this.editor).render(width));
-		out.push(...this.status(width));
-		return out;
+		const { rows } = this.terminal;
+		const input = [...(this.active ?? this.editor).render(width), ...this.status(width)];
+		// Selama ada kartu, panel menunggu di belakangnya. Saat agent bekerja, beberapa baris jawabannya tetap terlihat.
+		if (this.panel && !this.active) {
+			out.push(...this.panel.render(width, Math.max(4, rows - out.length - input.length - (busy && rows >= 20 ? 6 : 1)), s, t));
+		}
+		out.push(...input);
+		// Layar yang sangat pendek (HP melintang dengan keyboard): kolom tulis dan status didahulukan.
+		return out.length < rows ? out : out.slice(-Math.max(1, rows - 1));
+	}
+
+	/** Baris di antara chat dan kolom tulis: kosong, atau jalan kembali ke yang terbaru selagi membaca yang lama. */
+	private toEnd(width: number): string {
+		if (this.tui.isFollowingOutput) return "";
+		const s = this.style;
+		const label = ` ${s.sym.down} ${this.unseen ? this.t.ui.newBelow : this.t.ui.toEnd} ${s.sym.dot} ${this.editor.empty && !this.active ? "End" : "Ctrl+End"} `;
+		return " ".repeat(Math.max(0, Math.floor((width - visibleWidth(label)) / 2))) + s.inverse(label);
 	}
 
 	private activity(width: number, now: number): string {
@@ -1012,7 +1139,8 @@ export class App {
 			text = `${label}${s.dim(` ${s.sym.dot} ${duration(now - this.busySince!, this.lang)}`)}`;
 		}
 		const left = `${spin} ${text}`;
-		return visibleWidth(left) + visibleWidth(t.escStop) + 2 <= width ? sides(left, s.dim(t.escStop), width, s.sym.more) : truncateToWidth(left, width, s.sym.more);
+		const how = this.panel ? t.ctrlCStop : t.escStop;
+		return visibleWidth(left) + visibleWidth(how) + 2 <= width ? sides(left, s.dim(how), width, s.sym.more) : truncateToWidth(left, width, s.sym.more);
 	}
 
 	private status(width: number): string[] {
@@ -1036,7 +1164,7 @@ export class App {
 				stale: a !== null && a !== undefined && now - a.fetchedAt > 10 * 60_000,
 				folder: this.shortFolder(),
 				branch: this.branch,
-				help: !this.busy && !this.active,
+				help: !this.busy && !this.active && !this.panel,
 			},
 			width,
 			this.style,

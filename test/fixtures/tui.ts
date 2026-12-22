@@ -7,7 +7,7 @@ import { Bench } from "./griphub.ts";
 import { MOCK_KEY, type MockOptions } from "./mock-router.ts";
 
 const path = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
-export const KEYS = { enter: "\r", esc: "\x1b", tab: "\t", shiftTab: "\x1b[Z", ctrlC: "\x03", ctrlD: "\x04", ctrlG: "\x07", ctrlJ: "\n", ctrlL: "\x0c", ctrlO: "\x0f", ctrlR: "\x12", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", backspace: "\x7f", pageDown: "\x1b[6~" } as const;
+export const KEYS = { enter: "\r", esc: "\x1b", tab: "\t", shiftTab: "\x1b[Z", ctrlC: "\x03", ctrlD: "\x04", ctrlG: "\x07", ctrlJ: "\n", ctrlL: "\x0c", ctrlO: "\x0f", ctrlR: "\x12", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", backspace: "\x7f", pageDown: "\x1b[6~", pageUp: "\x1b[5~", home: "\x1b[H", end: "\x1b[F", ctrlP: "\x10", ctrlN: "\x0e" } as const;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface TuiOptions {
@@ -131,7 +131,8 @@ export class Tui {
 	async say(text: string): Promise<void> {
 		await this.see(/^│ ›/m);
 		this.paste(text);
-		await this.see(text.slice(0, 30));
+		// Teks yang panjang terlipat di kotaknya, jadi spasi dan garis tepi di antaranya diabaikan.
+		await this.see(new RegExp([...text.slice(0, 30).replace(/\s/g, "")].map((c) => c.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")).join("[\\s│]*"), "u"));
 		this.key("enter");
 	}
 
@@ -146,8 +147,14 @@ export class Tui {
 	async kill(): Promise<void> {
 		if (this.child.exitCode === null) this.child.kill("SIGKILL");
 	}
+	/** Menutup layar tetapi menyimpan foldernya, untuk [again]. */
+	async stopKeeping(): Promise<void> {
+		await this.kill();
+		await this.exited;
+	}
 	async stop(): Promise<void> {
 		await this.kill();
+		await this.exited;
 		await this.bench.stop();
 	}
 }

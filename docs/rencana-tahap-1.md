@@ -33,7 +33,7 @@ Semua bagian memakai pilihan yang sama:
 | Permintaan ke router | Satu gerbang di `cli/src/agent/gateway.ts` | Batas kredit, coba ulang, pindah model, dan catatan biaya diperiksa di satu tempat, termasuk saat meringkas |
 | Tampilan | Dibuat sendiri di atas `pi-tui`; pi hanya dipakai sebagai mesin lewat SDK-nya | Menambal layar bawaan pi (rencana awal) akan menyisakan menu Inggris, tanda `$`, dan bagian yang rusak saat pi berubah |
 | Kartu | Satu komponen untuk semua kartu | Izin, model, undo, batas, dan setelan berperilaku sama |
-| Layar | Mengalir di riwayat terminal, bukan layar penuh | Bisa digulir dan disalin lewat SSH di HP; mouse tidak direbut |
+| Layar | Layar penuh sejak `0.1.0-uji.2`: chat digulir di atas, kolom tulis dan status tetap di bawah | Permintaan pengguna setelah mencoba di HP. Mouse tidak diminta, karena di Termux itu membuat ketukan tidak lagi membuka keyboard |
 
 ---
 
@@ -155,7 +155,7 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti. Kolom bukti menunjuk tes atau 
 | [x] | 4.4 | Gambar | M2 | `test/tui-lain.test.ts`. Tempel dari clipboard belum dicoba di desktop |
 | [x] | 4.4 | Pesan saat agent bekerja | M2 | `test/tui-alur.test.ts` |
 | [x] | 4.4 | Draf | M2 | `test/tui-alur.test.ts` |
-| [x] | 4.4 | Riwayat | M2 | `test/tui-alur.test.ts` |
+| [x] | 4.4 | Riwayat | M2 | `test/tui-alur.test.ts`, `test/tui-layar.test.ts` (`Ctrl+P`) |
 | [x] | 4.4 | Editor luar | M2 | `test/tui-lain.test.ts` |
 | [x] | 4.5 | Tool dasar | M2 | `test/tui.test.ts` no. 2, `test/skrip.test.ts` |
 | [x] | 4.5 | Baca paralel | M4 | `test/tui.test.ts` no. 2; dorongannya di `agent/prompt.ts`. Kepatuhan model nyata belum diukur |
@@ -188,7 +188,7 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti. Kolom bukti menunjuk tes atau 
 | [x] | 5.8 | Warna gelap, terang, 256, 16, dan `NO_COLOR` | M5 | Rekaman layar, `test/tui-alur.test.ts` |
 | [x] | 5.9 | Simbol pengganti tanpa Unicode | M1 | `test/tui-alur.test.ts` |
 | [x] | 5.12 | Tujuh teks error | M3 | `test/tui-alur.test.ts`. Teks kunci ditolak di `test/tui.test.ts` no. 1 |
-| [x] | 5.13 | Setelan tanpa animasi; mouse bisa dimatikan | M1 | `test/tui-lain.test.ts`. Mouse tidak pernah diambil alih |
+| [x] | 5.13 | Setelan tanpa animasi; mouse bisa dimatikan | M1 | `test/tui-lain.test.ts`. Mouse hanya dipakai di tmux dengan `mouse on` |
 | [x] | 6.1 | Sepuluh perintah terminal P1 | M1 | `test/tui-lain.test.ts`, `test/skrip.test.ts`, `cli/test/cli.test.ts` |
 | [x] | 6.2 | Perintah chat dan alias Indonesia | M2 | `test/tui-alur.test.ts`, `test/tui-lain.test.ts` |
 | [x] | 6.3 | Semua tombol, dan perintah `/` sebagai gantinya | M2 | `test/tui-alur.test.ts`, `test/tui-lain.test.ts` |
@@ -212,8 +212,11 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti. Kolom bukti menunjuk tes atau 
 | Undo untuk folder sangat besar atau folder home | Hanya berkas yang diubah lewat alat ubah dan tulis; perubahan dari perintah shell tidak ikut. Diberi tahu saat dibuka dan di kartu izin |
 | Batas kredit | Bisa terlewati oleh satu permintaan yang sudah terkirim. Angka terburuknya ditulis saat batas dipasang |
 | Tempel gambar dari clipboard | Hanya di desktop dengan `wl-clipboard`, `xclip`, atau macOS, dan belum dicoba di sana. Lewat SSH pakai `@gambar.png` |
+| `↑` untuk pesan sebelumnya | Diganti `Ctrl+P` dan `Ctrl+N`. Di layar penuh, usapan di Termux dan roda mouse datang sebagai `↑` dan `↓`, jadi keduanya dipakai menggulir chat |
+| Info perintah (`?`, `/balance`, `/cost`, `/doctor`, `/topup`) | Panel di atas kolom tulis, bukan bagian chat. Ditutup dengan perintah yang sama, `Esc`, atau saat pesan dikirim |
+| Usapan di Termux | Perilakunya dibaca dari kode sumber Termux dan ditiru di tes dan tmux; belum dicoba di HP sungguhan |
 | macOS | Tes otomatis berjalan di GitHub Actions; belum pernah dipakai orang di Mac sungguhan |
-| Model nyata | Semua bukti di atas memakai router tiruan. Perilaku model sungguhan baru terlihat di M7 |
+| Model nyata | Bukti di atas memakai router tiruan. Dari pemakaian pertama di VPS: masuk, saldo, pemilihan model otomatis, dan jawaban biasa jalan di router asli. Ubah berkas, kartu izin, undo, dan batas kredit belum |
 
 ---
 

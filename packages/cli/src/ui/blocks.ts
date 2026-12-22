@@ -159,17 +159,15 @@ export class NoteBlock extends Block {
 	}
 }
 
-/** Teks yang sudah disusun menurut lebar: saldo, biaya, bantuan. */
+/** Kepala layar: disusun ulang setiap kali, karena saldo dan pengumumannya bisa berubah. */
 export class LinesBlock extends Block {
 	private readonly make: (width: number, s: Style) => string[];
-	private readonly fresh: () => boolean;
-	constructor(v: View, make: (width: number, s: Style) => string[], fresh: () => boolean = () => false) {
+	constructor(v: View, make: (width: number, s: Style) => string[]) {
 		super(v);
 		this.make = make;
-		this.fresh = fresh;
 	}
 	protected override live(): boolean {
-		return this.fresh();
+		return true;
 	}
 	protected draw(width: number): string[] {
 		const p = pad(width);

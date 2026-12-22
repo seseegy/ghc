@@ -69,6 +69,11 @@ export class Card<T> implements Component, Focusable {
 
 	invalidate(): void {}
 
+	/** PgUp dan PgDn untuk isi kartu yang tidak muat; kalau muat, untuk chat di atasnya. */
+	get capturesViewportInput(): boolean {
+		return this.bodyTotal > this.bodyRoom;
+	}
+
 	private shown(): Option<T>[] {
 		if (!this.spec.search || !this.query) return this.spec.options;
 		const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
