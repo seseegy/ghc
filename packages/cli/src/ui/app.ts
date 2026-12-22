@@ -26,7 +26,7 @@ import { ago, credits, duration, plain } from "../format.ts";
 import { sessionRows } from "../info.ts";
 import { errorText, limitText, noModelText } from "../messages.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
-import type { Services } from "../services.ts";
+import { mcpFiles, type Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
 import { type Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, TestBlock, TextBlock, ThinkingBlock, ToolBlock, TurnBlock, UserBlock, type View } from "./blocks.ts";
@@ -111,7 +111,7 @@ export class App {
 	private steps: Step[] = [];
 	private queued: { text: string; how: "steer" | "queue" }[] = [];
 	private busySince: number | null = null;
-	private phase: "waiting" | "thinking" | "writing" | "tools" | "compacting" | "testing" = "waiting";
+	private phase: "waiting" | "thinking" | "writing" | "tools" | "compacting" | "testing" | "looking" = "waiting";
 	private waitingSince = 0;
 	/** Mode yang dipilih sebelum mesin agent siap. */
 	private early: Mode | null = null;
@@ -130,6 +130,8 @@ export class App {
 	private escAt = 0;
 	private timer: NodeJS.Timeout | null = null;
 	private shellAbort: AbortController | null = null;
+	/** Gambar sedang dibacakan model lain, sebelum pesannya dikirim. */
+	private reading: AbortController | null = null;
 
 	private head: Component | null = null;
 
@@ -285,12 +287,25 @@ export class App {
 			settings: this.settings,
 			mode: this.mode,
 			skillDirs: trusted ? (content?.skillDirs ?? []) : [],
+			mcpFiles: mcpFiles(this.s, trusted ? content : null),
 			...(process.env.GRIPHUB_TEST_PACE && { pace: Number(process.env.GRIPHUB_TEST_PACE), settleDelays: [0, 50, 200] }),
 			host: {
 				permission: (r, signal) => this.permission(r, signal),
 				budget: (c, cheaper) => this.budget(c, cheaper),
 				loop: (tool, input) => this.loop(tool, input),
 				plan: (plan, signal) => this.plan(plan, signal),
+				site: async (url, agent, signal) => {
+					const a = await this.question(this.t.ui.notify.permission, () => cards.site(this, url, agent, signal));
+					if (a === "stop") this.stopping = true;
+					return a;
+				},
+				mcp: async (r, signal) => {
+					const a = await this.question(this.t.ui.notify.permission, () => cards.mcpTool(this, r, signal));
+					if (a === "stop") this.stopping = true;
+					return a;
+				},
+				secret: (kinds, where) => this.question(this.t.ui.notify.permission, () => cards.secret(this, kinds, where)),
+				vision: (reader, cost, n) => this.question(this.t.ui.notify.permission, () => cards.vision(this, reader, cost, n)),
 				brake: (spent, average) => this.question(this.t.ui.notify.budget, () => cards.brake(this, spent, average)),
 				tests: (cmd) => this.question(this.t.ui.notify.question, () => cards.tests(this, cmd)),
 				event: (e) => this.onEvent(e),
@@ -308,10 +323,21 @@ export class App {
 		this.isReady = true;
 		this.setReady(true);
 		this.engine.housekeeping();
+		void this.startMcp();
 		void this.engine.risk.then((r) => r && this.note(this.t.ui.risk[r], "warn"));
 		if (this.o.open === "pick") await cards.resume(this);
 		if (this.o.prompt) await this.submit(this.o.prompt, "steer");
 		this.render();
+	}
+
+	/** Di latar: chat sudah bisa dipakai sebelum servernya siap. Hanya yang gagal yang disebutkan. */
+	private async startMcp(): Promise<void> {
+		const { mcp } = this.engine;
+		for (const p of mcp.problems) this.note(this.t.mcp.badFile(visible(p.file), visible(p.problem)), "warn");
+		// Yang gagal disebut begitu ketahuan, tanpa menunggu server lain yang lambat.
+		await mcp.start((s) => {
+			if (s.state === "failed" || s.state === "needs_login") this.note(this.t.mcp.down(s.entry.name, s.state === "needs_login" ? this.t.mcp.needsLogin : visible(s.problem)), "warn");
+		});
 	}
 
 	/** Penyegaran yang tidak ditunggu: layar sudah tampil dari simpanan. */
@@ -546,6 +572,7 @@ export class App {
 			case "steps":
 				this.steps = e.steps;
 				break;
+			case "mcp":
 			case "mode":
 			case "route":
 				break;
@@ -936,6 +963,7 @@ export class App {
 
 	private async stop(): Promise<void> {
 		this.shellAbort?.abort();
+		if (this.reading) return this.reading.abort();
 		if (!this.isReady) return;
 		this.stopping = true;
 		// Pesan yang belum dibaca agent kembali ke kolom tulis, bukan hilang.
@@ -1009,10 +1037,26 @@ export class App {
 		}
 		const a = await attach(this.pi, this.project, this.s.paths.dir, text);
 		for (const p of a.problems) this.note(this.t.attachProblem(visible(p.path), p.why), "warn");
-		if (a.images.length && !this.engine.isAuto && !this.engine.catalog().find((m) => m.id === this.engine.currentModel())?.vision) {
-			if (!joining) this.unsend(raw);
-			else this.editor.setText(raw);
-			return this.note(this.t.ui.noVision(this.engine.currentModel()), "warn");
+		if (a.files.length) a.text = await this.engine.screen(a.text, a.files.map((f) => visible(f.path)).join(", "));
+		if (a.images.length && !this.engine.isAuto && !this.engine.canSee()) {
+			this.phase = "looking";
+			let said: string | null = null;
+			let problem = "";
+			this.reading = new AbortController();
+			try {
+				said = await this.engine.describe(a.images, text, this.reading.signal);
+			} catch (e) {
+				problem = this.reading.signal.aborted ? "" : plainText((e as Error).message);
+			}
+			this.reading = null;
+			if (said === null) {
+				if (!joining) this.unsend(raw);
+				else this.editor.setText(raw);
+				return this.note(problem ? this.t.vision.failed(problem) : this.t.ui.noVision(this.engine.currentModel()), "warn");
+			}
+			a.text = `${a.text}\n\n${said}`;
+			a.images = [];
+			this.phase = "waiting";
 		}
 		if (this.echo && a.images.length) {
 			this.transcript.removeChild(this.echo);

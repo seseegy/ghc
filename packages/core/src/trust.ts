@@ -1,32 +1,38 @@
 /**
  * Kepercayaan folder. Skill dan setelan dari repo baru dipakai setelah pengguna setuju, dan persetujuannya terikat pada
- * isi: berkas yang berubah ditanyakan lagi. MCP, hook, dan ekstensi proyek tidak pernah dimuat di Tahap 1, dipercaya atau
- * tidak; keberadaannya hanya disebutkan.
+ * isi: berkas yang berubah ditanyakan lagi. Server MCP proyek baru dijalankan setelah itu. Hook dan ekstensi proyek tidak
+ * pernah dimuat, dipercaya atau tidak; keberadaannya hanya disebutkan.
  */
 
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { describeMcp, mcpVariables, PROJECT_MCP_FILES, readMcpFile } from "./mcp.ts";
 import { isObject, readStore, type StoreSpec, updateStore } from "./storage.ts";
 
-export type TrustKind = "skill" | "settings" | "unused";
+export type TrustKind = "skill" | "settings" | "mcp" | "unused";
 
 export interface TrustItem {
 	kind: TrustKind;
 	/** Relatif ke proyek. */
 	path: string;
+	/** Untuk server MCP: perintah atau alamatnya, dan variabel environment yang dimintanya. */
+	detail?: string;
+	variables?: string[];
 }
 
 export interface TrustContent {
 	items: TrustItem[];
 	/** Folder skill yang dimuat bila dipercaya. */
 	skillDirs: string[];
+	/** Berkas konfigurasi MCP yang dibaca bila dipercaya. */
+	mcpFiles: string[];
 	hash: string;
 }
 
 const SKILL_DIRS = [".agents/skills", ".griphub-code/skills"];
 /** Bisa menjalankan kode di alat lain; ghc menyebutkannya supaya jelas bahwa ini tidak dipakai. */
-const UNUSED = [".mcp.json", ".griphub-code/mcp.json", ".griphub-code/extensions", ".griphub-code/hooks", ".pi"];
+const UNUSED = [".griphub-code/extensions", ".griphub-code/hooks", ".pi"];
 const MAX_FILES = 500;
 
 function filesIn(dir: string): string[] {
@@ -59,6 +65,16 @@ export function trustContent(project: string): TrustContent | null {
 		items.push({ kind: "settings", path: ".griphub-code/settings.json" });
 		add(settings);
 	}
+	const mcpFiles: string[] = [];
+	for (const m of PROJECT_MCP_FILES) {
+		const file = join(project, m);
+		if (!existsSync(file)) continue;
+		const { entries } = readMcpFile(file, "project");
+		if (!entries.length) continue;
+		mcpFiles.push(file);
+		for (const e of entries) items.push({ kind: "mcp", path: `${m}: ${e.name}`, detail: describeMcp(e.raw), variables: mcpVariables(e.raw) });
+		add(file);
+	}
 	for (const d of SKILL_DIRS) {
 		const dir = join(project, d);
 		if (!existsSync(dir)) continue;
@@ -73,7 +89,7 @@ export function trustContent(project: string): TrustContent | null {
 		for (const f of files) add(f);
 	}
 	for (const u of UNUSED) if (existsSync(join(project, u))) items.push({ kind: "unused", path: u });
-	return items.some((i) => i.kind !== "unused") ? { items, skillDirs, hash: hash.digest("hex") } : null;
+	return items.some((i) => i.kind !== "unused") ? { items, skillDirs, mcpFiles, hash: hash.digest("hex") } : null;
 }
 
 function safeRead(file: string): Buffer | string {

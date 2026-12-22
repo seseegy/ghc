@@ -35,7 +35,7 @@ describe("subagent", { concurrency: 3 }, () => {
 				// Membaca saja: tanpa edit, tanpa write, dan tidak bisa membuat subagent lagi.
 				const subs = subCalls(u.bench);
 				assert.equal(subs.length, 4);
-				for (const c of subs) assert.deepEqual(toolNames(c.body).sort(), ["bash", "find", "grep", "read"]);
+				for (const c of subs) assert.deepEqual(toolNames(c.body).sort(), ["bash", "find", "grep", "read", "web_fetch", "web_search"]);
 				// Model yang dipakai lebih murah daripada model chat.
 				const price = (m: string) => CATALOG.find((r) => r.id === m)!.credits;
 				assert.ok(price(subs[0]!.model) <= price(u.bench.mock.calls[0]!.model));
@@ -157,7 +157,7 @@ describe("subagent", { concurrency: 3 }, () => {
 		withTui(
 			[
 				[/^cari/, [{ tools: [agent("Lama", "TUGAS-1"), agent("Macet", "TUGAS-2")] }, { text: "Beres." }]],
-				[/^TUGAS-1/, [{ tool: call("find", {}), delayMs: 1_500 }, { tool: call("find", { pattern: "a" }) }]],
+				[/^TUGAS-1/, [{ tool: call("find", {}), delayMs: 3_000 }, { tool: call("find", { pattern: "a" }) }]],
 				[/^The user asked you to stop here/, [{ text: "Ini yang sudah ditemukan." }]],
 				[/^TUGAS-2/, [{ text: "x", delayMs: 20_000 }]],
 			],

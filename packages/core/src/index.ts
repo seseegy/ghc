@@ -23,3 +23,5 @@ export * from "./commit.ts";
 export * from "./trust.ts";
 export * from "./untrusted.ts";
 export * from "./verify.ts";
+export * from "./web.ts";
+export * from "./mcp.ts";

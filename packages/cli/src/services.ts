@@ -2,7 +2,7 @@
 
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { AccountService, dataPaths, type Key, loadKey, ModelService, Notices, readSettings, redactKeys, RouterClient, type Settings, type StoreProblem } from "@griphub-code/core";
+import { AccountService, dataPaths, type Key, loadKey, ModelService, Notices, type TrustContent, userMcpFile, readSettings, redactKeys, RouterClient, type Settings, type StoreProblem } from "@griphub-code/core";
 import { type Lang, systemLang } from "./text.ts";
 
 /** Kunci dan akun layanan lain. pi akan menawarkan 200 lebih model lain bila melihatnya, jadi disembunyikan dari pi saja. */
@@ -78,3 +78,9 @@ export function openServices(asked?: Lang): Services {
 	};
 	return services;
 }
+
+/** Konfigurasi MCP yang boleh dibaca: milik pengguna, dan milik proyek yang sudah dipercaya. */
+export const mcpFiles = (s: Services, trusted: TrustContent | null): { file: string; origin: "user" | "project" }[] => [
+	{ file: userMcpFile(s.paths.dir), origin: "user" },
+	...(trusted?.mcpFiles ?? []).map((file) => ({ file, origin: "project" as const })),
+];

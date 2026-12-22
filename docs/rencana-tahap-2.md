@@ -11,7 +11,7 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 | **M1** Perubahan | Meninjau per berkas, commit dari chat, membatalkan undo | selesai |
 | **M2** Verifikasi | Hasil kerja dites dulu, kesalahan diperbaiki sendiri | selesai |
 | **M3** Subagent | Tugas dibagi ke agent kecil yang punya batas kredit | selesai |
-| **M4** Akses luar | Cari di web, baca halaman, MCP, gambar, pasang skill | dikerjakan |
+| **M4** Akses luar | Cari di web, baca halaman, MCP, gambar, pasang skill | selesai |
 | **M5** Kerja panjang | Ingatan, pekerjaan latar, `/context`, template, ekspor | belum |
 | **M6** Akun dan bantuan | Perkiraan biaya per model, urutan tercepat, ganti kunci | belum |
 | **M7** Sandbox | Perintah agent dikurung di Linux dan macOS | belum |
@@ -175,12 +175,12 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | [ ] | 4.9 | Sematkan dan ganti nama | M5 | |
 | [ ] | 4.9 | Ingatan | M5 | |
 | [ ] | 4.9 | Ekspor | M5 | |
-| [ ] | 4.10 | Penerjemah gambar | M4 | |
-| [ ] | 4.10 | Cari di web | M4 | |
-| [ ] | 4.10 | Baca halaman | M4 | |
-| [ ] | 4.11 | Pasang skill | M4 | |
+| [x] | 4.10 | Penerjemah gambar | M4 | `luar.test.ts` gambar untuk model yang tidak bisa melihat |
+| [x] | 4.10 | Cari di web | M4 | `luar.test.ts` mencari, lalu membaca hasilnya |
+| [x] | 4.10 | Baca halaman | M4 | `luar.test.ts` situs yang belum disebut, `web.test.ts` |
+| [x] | 4.11 | Pasang skill | M4 | `mcp.test.ts` pasang di satu commit |
 | [ ] | 4.11 | Template prompt | M5 | |
-| [ ] | 4.11 | MCP | M4 | |
+| [x] | 4.11 | MCP | M4 | `test/mcp.test.ts`, `core/test/mcp.test.ts` |
 | [ ] | 4.12 | Apa yang baru | M6 | |
 | [ ] | 4.12 | Bantuan | M6 | |
 
@@ -189,10 +189,10 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | | Rancangan | Hal | Bagian | Bukti |
 |---|---|---|---|---|
 | [ ] | 5.13 | Mode pembaca layar | - | Rancangan bagian 13 menaruhnya di Tahap 4 |
-| [ ] | 6.1 | `griphub mcp` dan `griphub skill` | M4 | |
-| [ ] | 8.5 | Data keluar lewat URL | M4 | |
-| [ ] | 8.5 | Jaringan internal | M4 | |
-| [ ] | 8.5 | Rahasia terkirim ke model | M4 | |
+| [x] | 6.1 | `griphub mcp` dan `griphub skill` | M4 | `mcp.test.ts` mode skrip, pasang di satu commit |
+| [x] | 8.5 | Data keluar lewat URL | M4 | `luar.test.ts` situs yang belum disebut |
+| [x] | 8.5 | Jaringan internal | M4 | `luar.test.ts` jaringan internal, `web.test.ts` |
+| [x] | 8.5 | Rahasia terkirim ke model | M4 | `luar.test.ts` kunci di isi berkas |
 | [ ] | 8.5 | Sandbox sistem | M7 | |
 
 ---

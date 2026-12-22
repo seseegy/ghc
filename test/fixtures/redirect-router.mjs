@@ -1,7 +1,11 @@
 // Dimuat lebih dulu di proses griphub yang diuji (node --import): membelokkan alamat router ke server tiruan di
 // MOCK_ORIGIN dan menolak alamat lain. Kode produk sendiri tidak punya cara mengganti alamat router.
 // MOCK_BLOCKED mencatat setiap alamat lain yang dicoba, lewat fetch maupun soket langsung.
+import dns from "node:dns/promises";
 import { appendFileSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import { syncBuiltinESMExports } from "node:module";
 import { Socket } from "node:net";
 
 const { MOCK_ORIGIN, MOCK_BLOCKED } = process.env;
@@ -32,3 +36,13 @@ const redirected = (input, init) => {
 };
 // pi memasang fetch miliknya sendiri saat mulai; yang itu pun harus lewat sini.
 Object.defineProperty(globalThis, "fetch", { configurable: true, get: () => redirected, set: (f) => void (real = f) });
+
+// Halaman web tiruan: `https://situs.example.com/a` dijawab router tiruan di `/web/situs.example.com/a`. Alamat yang akan
+// dipakai soketnya tetap dicatat, supaya tes bisa memastikan alamat internal tidak pernah dihubungi.
+dns.lookup = async (host) => {
+	if (/^(?:dalam|jahat)\./.test(host)) return [{ address: "10.0.0.7", family: 4 }];
+	if (/(?:^|\.)(?:com|org|dev|id)$/.test(host)) return [{ address: "93.184.216.34", family: 4 }];
+	throw Object.assign(new Error("ENOTFOUND"), { code: "ENOTFOUND" });
+};
+https.request = (url, o, cb) => http.request({ host: "127.0.0.1", port, path: `/web/${url.hostname}${url.pathname}${url.search}`, headers: o.headers, signal: o.signal }, cb);
+syncBuiltinESMExports();

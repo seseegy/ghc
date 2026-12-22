@@ -261,7 +261,7 @@ export class ToolBlock extends Block {
 		for (const c of this.calls) if (c.state === "running" || c.state === "asking") this.update(c.id, { state: "stopped" });
 	}
 	protected override live(): boolean {
-		return this.calls.some((c) => c.state === "running" && (c.name === "bash" || c.name === "subagent"));
+		return this.calls.some((c) => c.state === "running" && ["bash", "subagent", "web_search", "web_fetch"].includes(c.name));
 	}
 	/** Untuk baris kerja di bawah. */
 	get active(): Call | undefined {
@@ -285,10 +285,16 @@ export class ToolBlock extends Block {
 				return a.pattern ? t.find(visible(String(a.pattern))) : t.list(short(a.path ?? ".", this.v.project));
 			case "bash":
 				return t.bash(visible(String(a.command ?? "").trim()));
+			case "web_search":
+				return this.v.t().web.search(visible(String(a.query ?? "")));
+			case "web_fetch":
+				return this.v.t().web.fetch(visible(String(a.url ?? "").replace(/^https:\/\/(?:www\.)?/, "").replace(/\/$/, "")));
 			case "subagent":
 				return `${this.v.t().agents.name} · ${visible(String(a.title ?? c.details?.title ?? ""))}`;
-			default:
-				return t.other(visible(c.name));
+			default: {
+				const m = /^mcp__(.+?)__(.+)$/.exec(c.name);
+				return m ? `${visible(c.details?.server ?? m[1])} · ${visible(c.details?.tool ?? m[2])}` : t.other(visible(c.name));
+			}
 		}
 	}
 
@@ -309,6 +315,8 @@ export class ToolBlock extends Block {
 			return agentFacts(c.state === "running" && ["running", "closing"].includes(v.state) ? { ...v, ms: this.now() - c.started } : v, this.v.t(), lang, s);
 		}
 		if (c.state !== "done") return "";
+		if (c.name === "web_search") return s.dim(this.v.t().web.sources(c.details?.sources?.length ?? 0));
+		if (c.name === "web_fetch") return c.details?.moved ? s.dim(this.v.t().web.moved) : s.dim(this.v.t().web.chars(tokens(c.details?.chars ?? 0, lang)));
 		if (c.name === "grep") return s.dim(t.hits(c.details?.matches ?? 0));
 		if (c.name === "find") return s.dim(t.files(c.details?.files ?? 0));
 		if (c.name === "write") return s.ok(`+${String(c.args.content ?? "").replace(/\n$/, "").split("\n").length}`);

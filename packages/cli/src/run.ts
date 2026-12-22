@@ -11,7 +11,7 @@ import { loadPi } from "./agent/pi.ts";
 import { errorText, limitText, noModelText, testLine } from "./messages.ts";
 import { ruleText, visible } from "./policy-check.ts";
 import { reasons } from "./policy-check.ts";
-import type { Services } from "./services.ts";
+import { mcpFiles, type Services } from "./services.ts";
 import { TEXT } from "./text.ts";
 
 export interface RunOptions {
@@ -160,6 +160,7 @@ export async function run(o: RunOptions): Promise<number> {
 		script: true,
 		extraRules: rules,
 		skillDirs: trusted ? (content?.skillDirs ?? []) : [],
+		mcpFiles: mcpFiles(s, trusted ? content : null),
 		...(o.maxTurns !== undefined && { maxTurns: o.maxTurns }),
 		...(o.settleDelays && { settleDelays: o.settleDelays }),
 		...(process.env.GRIPHUB_TEST_PACE && { pace: Number(process.env.GRIPHUB_TEST_PACE) }),
@@ -171,6 +172,10 @@ export async function run(o: RunOptions): Promise<number> {
 			plan: async () => ({ action: "run" }),
 			tests: async () => "skip",
 			brake: async () => "continue",
+			site: async () => "deny",
+			secret: async () => "mask",
+			mcp: async () => "deny",
+			vision: async () => false,
 			event: onEvent,
 			errorText: (e, m) => errorText(e, m, s.lang),
 			limitText: (c) => limitText(c, s.lang),
@@ -194,7 +199,11 @@ export async function run(o: RunOptions): Promise<number> {
 		if (engine.budget.limit("daily") > 0) await engine.refreshToday(0);
 		const a = await attach(pi, project, s.paths.dir, o.prompt);
 		for (const p of a.problems) say(t.attachProblem(visible(p.path), p.why));
+		// Tool MCP harus sudah ada sebelum permintaan pertama; server yang lambat dilewati, dan itu disebutkan.
+		if (engine.mcp.servers.size) await Promise.race([engine.mcp.start(), new Promise((r) => setTimeout(r, 15_000).unref())]);
+		for (const m of engine.mcp.servers.values()) if (m.state !== "ready" && m.state !== "off") say(t.mcp.down(m.entry.name, m.state === "needs_login" ? t.mcp.needsLogin : m.problem || t.mcp.slow));
 		if (signal) return close("interrupted", {}, signal);
+		if (a.files.length) a.text = await engine.screen(a.text, a.files.map((f) => f.path).join(", "));
 		await engine.send(a.text, a.images, "steer", o.prompt);
 		const sum = box.settled ?? box.summary;
 		const cost = { credits: Number((sum?.credits ?? 0).toFixed(6)), credits_source: sum?.settled ? "router" : sum?.unpriced ? "unknown" : "estimate", requests: sum?.requests ?? 0, ...(sum?.agents && { agent_credits: Number(sum.agents.toFixed(6)) }), session: engine.session.sessionId };

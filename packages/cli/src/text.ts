@@ -25,6 +25,8 @@ const id = {
   griphub models [--json]     daftar model
   griphub doctor              pemeriksaan
   griphub update              pasang versi terbaru
+  griphub mcp                 server MCP: list, add, remove
+  griphub skill               skill dari GitHub: list, add, update, remove
   griphub policy check "<perintah>" [--mode <mode>] [--cwd <folder>] [--json]
                               periksa apakah perintah diizinkan, ditanyakan, atau ditolak
 
@@ -60,7 +62,7 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 	noPrompt: 'Tulis pesannya, misalnya: griphub -p "Halo"',
 	unknownModel: (m: string) => `Model "${m}" tidak ada di GripHub.`,
 	routerFailed: (m: string) => `Router tidak bisa dibaca: ${m}`,
-	untrusted: (files: string[]) => `Folder ini berisi setelan atau skill yang belum dipercaya: ${files.join(", ")}. Buka \`griphub\` di sini untuk memeriksanya, atau tambahkan --trust.`,
+	untrusted: (files: string[]) => `Folder ini berisi setelan, skill, atau server MCP yang belum dipercaya: ${files.join(", ")}. Buka \`griphub\` di sini untuk memeriksanya, atau tambahkan --trust.`,
 	attachProblem: (path: string, why: "missing" | "secret" | "big" | "image" | "binary") =>
 		({
 			missing: `${path} tidak ditemukan, jadi tidak dilampirkan.`,
@@ -232,7 +234,7 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		waitingYou: "Menunggu jawabanmu",
 		waitingModel: (m: string) => `Menunggu jawaban ${m}`,
 		retry: (why: string, wait: string, n: number, of: number) => `Router ${why}. Dicoba lagi dalam ${wait} (${n}/${of})`,
-		phase: { waiting: "Bekerja", thinking: "Berpikir", writing: "Menulis", tools: "Bekerja", compacting: "Meringkas chat", testing: "Menjalankan tes" },
+		phase: { waiting: "Bekerja", thinking: "Berpikir", writing: "Menulis", tools: "Bekerja", compacting: "Meringkas chat", testing: "Menjalankan tes", looking: "Membacakan gambar" },
 		escStop: "Esc untuk berhenti",
 		ctrlCStop: "Ctrl+C untuk berhenti",
 		runPlan: "Jalankan rencana ini.",
@@ -282,12 +284,13 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 	trust: {
 		title: "Percaya folder ini?",
 		changed: "Isinya berubah. Masih percaya folder ini?",
-		body: "Folder ini membawa setelan atau skill yang ikut mengarahkan agent. Percayai hanya bila kamu tahu asalnya.",
+		body: "Folder ini membawa setelan, skill, atau server MCP yang ikut mengarahkan agent. Percayai hanya bila kamu tahu asalnya.",
 		no: "Jangan dipakai",
 		noDetail: "agent tetap bisa bekerja di sini",
 		yes: "Percaya",
 		yesDetail: "ditanyakan lagi bila isinya berubah",
-		kind: { skill: "skill untuk agent", settings: "setelan proyek", unused: "tidak dipakai GripHub Code" },
+		variables: (names: string) => `meminta variabel: ${names}`,
+		kind: { skill: "skill untuk agent", settings: "setelan proyek", mcp: "server MCP, program yang ikut dijalankan", unused: "tidak dipakai GripHub Code" },
 	},
 	budget: {
 		title: { warn: (s: string) => `Batas ${s} hampir tercapai`, over: (s: string) => `Permintaan berikutnya melewati batas ${s}`, stop: (s: string) => `Batas ${s} tercapai` },
@@ -563,6 +566,7 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		redo: "batalkan undo terakhir",
 		test: "Jalankan tes proyek, atau tulis tes: /test <berkas>",
 		agents: "Subagent: lihat dan hentikan",
+		mcp: "Server MCP: keadaan dan tool-nya",
 		diff: "tinjau perubahan di chat ini",
 		commit: "pilih berkas, tinjau pesannya, lalu commit",
 		compact: "ringkas chat sekarang",
@@ -637,6 +641,8 @@ const en: Text = {
   griphub models [--json]     list models
   griphub doctor              checks
   griphub update              install the latest version
+  griphub mcp                 MCP servers: list, add, remove
+  griphub skill               skills from GitHub: list, add, update, remove
   griphub policy check "<command>" [--mode <mode>] [--cwd <folder>] [--json]
                               show whether a command is allowed, asked about, or denied
 
@@ -672,7 +678,7 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 	noPrompt: 'Write the message, for example: griphub -p "Hello"',
 	unknownModel: (m) => `GripHub has no model "${m}".`,
 	routerFailed: (m) => `Could not read the router: ${m}`,
-	untrusted: (files) => `This folder has settings or skills that are not trusted yet: ${files.join(", ")}. Open \`griphub\` here to review them, or add --trust.`,
+	untrusted: (files) => `This folder has settings, skills or MCP servers that are not trusted yet: ${files.join(", ")}. Open \`griphub\` here to review them, or add --trust.`,
 	attachProblem: (path, why) =>
 		({
 			missing: `${path} was not found, so it is not attached.`,
@@ -842,7 +848,7 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		waitingYou: "Waiting for your answer",
 		waitingModel: (m) => `Waiting for ${m}`,
 		retry: (why, wait, n, of) => `The router ${why}. Trying again in ${wait} (${n}/${of})`,
-		phase: { waiting: "Working", thinking: "Thinking", writing: "Writing", tools: "Working", compacting: "Summarizing the chat", testing: "Running tests" },
+		phase: { waiting: "Working", thinking: "Thinking", writing: "Writing", tools: "Working", compacting: "Summarizing the chat", testing: "Running tests", looking: "Reading the image" },
 		escStop: "Esc to stop",
 		ctrlCStop: "Ctrl+C to stop",
 		runPlan: "Carry out this plan.",
@@ -892,12 +898,13 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 	trust: {
 		title: "Trust this folder?",
 		changed: "Its content changed. Still trust this folder?",
-		body: "This folder brings settings or skills that steer the agent. Only trust it if you know where it came from.",
+		body: "This folder brings settings, skills or MCP servers that steer the agent. Only trust it if you know where it came from.",
 		no: "Do not use them",
 		noDetail: "the agent can still work here",
 		yes: "Trust",
 		yesDetail: "asked again when they change",
-		kind: { skill: "skill for the agent", settings: "project settings", unused: "not used by GripHub Code" },
+		variables: (names) => `asks for variables: ${names}`,
+		kind: { skill: "skill for the agent", settings: "project settings", mcp: "MCP server, a program that gets started", unused: "not used by GripHub Code" },
 	},
 	budget: {
 		title: { warn: (s) => `The ${s} limit is almost reached`, over: (s) => `The next request passes the ${s} limit`, stop: (s) => `The ${s} limit is reached` },
@@ -1162,6 +1169,7 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		redo: "cancel the last undo",
 		test: "Run the project's tests, or write tests: /test <file>",
 		agents: "Subagents: view and stop",
+		mcp: "MCP servers: state and tools",
 		diff: "review the changes in this chat",
 		commit: "choose files, review the message, then commit",
 		compact: "summarize the chat now",

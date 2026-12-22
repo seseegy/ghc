@@ -94,7 +94,7 @@ describe("bagian layar lain", { concurrency: 4 }, () => {
 			await u.say(`/model ${blind}`);
 			await u.see(`Model sekarang: ${blind}`);
 			await u.say("apa isi @layar.png");
-			await u.see(`${blind} tidak bisa melihat gambar`);
+			await u.answer(`${blind} tidak bisa melihat gambar`, "2");
 			await u.see(/│ › apa isi @layar\.png/);
 		}, (b) => {
 			writeFileSync(join(b.project, "layar.png"), PNG);

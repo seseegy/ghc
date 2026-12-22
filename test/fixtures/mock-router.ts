@@ -56,6 +56,8 @@ export interface MockReply {
 	/** Putuskan koneksi di tengah aliran. */
 	cut?: boolean;
 	delayMs?: number;
+	/** Hasil pencarian web bawaan; hanya untuk /v1/responses. */
+	search?: { url: string; title: string }[];
 }
 
 export interface MockCall {
@@ -84,6 +86,8 @@ export interface MockOptions {
 	staleBalance?: number;
 	/** /v1/credits gagal di sisi server. */
 	creditsDown?: boolean;
+	/** Halaman web tiruan, menurut `situs/path`. */
+	pages?: Record<string, { status?: number; type?: string; to?: string; body?: string }>;
 	/** Isi /api/public/messages. */
 	messages?: unknown[];
 }
@@ -107,6 +111,8 @@ export class MockRouter {
 	readonly log: any[] = [];
 	/** Semua alamat yang diminta, untuk memeriksa apa saja yang dihubungi. */
 	readonly paths: string[] = [];
+	/** Halaman web yang diminta. */
+	readonly web: string[] = [];
 	readonly opts: MockOptions;
 	origin = "";
 	spent = 0;
@@ -153,6 +159,13 @@ export class MockRouter {
 		const url = new URL(req.url ?? "/", "http://mock");
 		const path = url.pathname;
 		this.paths.push(`${req.method} ${path}`);
+		if (path.startsWith("/web/")) {
+			const at = path.slice(5) + url.search;
+			this.web.push(at);
+			const p = this.opts.pages?.[at] ?? { status: 404 };
+			res.writeHead(p.status ?? (p.to ? 302 : 200), { "content-type": p.type ?? "text/html; charset=utf-8", ...(p.to && { location: p.to }) });
+			return void res.end(p.body ?? "");
+		}
 		const chunks: Buffer[] = [];
 		for await (const c of req) chunks.push(c as Buffer);
 		const publicPath = path.startsWith("/api/public/");
@@ -422,8 +435,10 @@ function wholeMessage(model: string, text: string, _r: MockReply, u: MockUsage) 
 
 const responsesUsage = (u: MockUsage) => ({ input_tokens: u.input, input_tokens_details: { cached_tokens: u.cacheRead ?? 0 }, output_tokens: u.output, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: u.input + u.output });
 function outputItems(text: string, r: MockReply) {
+	const annotations = (r.search ?? []).map((x) => ({ type: "url_citation", start_index: 0, end_index: 1, ...x }));
 	return [
-		...(text ? [{ id: "msg_1", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: [] }] }] : []),
+		...(r.search ? [{ id: "ws_1", type: "web_search_call", status: "completed", action: { type: "search", query: "q" } }] : []),
+		...(text ? [{ id: "msg_1", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations }] }] : []),
 		...toolsOf(r).map((t) => ({ id: `fc_${++toolCount}`, type: "function_call", call_id: `call_${toolCount}`, name: t.name, arguments: JSON.stringify(t.arguments), status: "completed" })),
 	];
 }

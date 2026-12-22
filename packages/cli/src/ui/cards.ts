@@ -4,9 +4,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
-	AUTO_MODEL, type BudgetCheck, type CatalogEntry, DEFAULTS, type Mode, plainText, type PolicyRule, type Scope, setTrust, type Settings, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
+	AUTO_MODEL, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, setTrust, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
-import type { BudgetAnswer, LoopAnswer, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
+import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
 import type { TestAnswer } from "../agent/verify.ts";
 import { agentFacts } from "./blocks.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
@@ -84,7 +84,7 @@ export async function trust(app: App, content: TrustContent, changed: boolean): 
 	const yes = await app.card<boolean>({
 		title: changed ? t.changed : t.title,
 		tone: "warn",
-		body: (width, s) => [...wrap(t.body, width), "", ...content.items.map((i) => `  ${visible(i.path)}  ${s.dim(t.kind[i.kind])}`)],
+		body: (width, s) => [...wrap(t.body, width), "", ...content.items.flatMap((i) => [`  ${visible(i.path)}  ${s.dim(t.kind[i.kind])}`, ...(i.detail ? wrap(`$ ${visible(i.detail)}`, width - 4).map((l) => `    ${l}`) : []), ...(i.variables?.length ? wrap(s.dim(t.variables(i.variables.map(visible).join(", "))), width - 4).map((l) => `    ${l}`) : [])])],
 		options: [
 			{ label: t.no, detail: t.noDetail, value: false },
 			{ label: t.yes, detail: t.yesDetail, value: true },
@@ -93,6 +93,118 @@ export async function trust(app: App, content: TrustContent, changed: boolean): 
 	if (yes === null) return false;
 	await setTrust(app.s.paths.trust, app.project, content, yes);
 	return yes;
+}
+
+export async function site(app: App, url: string, agent: string | null, signal: AbortSignal | undefined): Promise<"allow" | "deny" | "stop"> {
+	const t = app.t.web;
+	const a = await app.card<"allow" | "deny">(
+		{
+			title: `${agent === null ? "" : `${app.t.agents.name} "${visible(agent)}" · `}${t.askTitle(visible(siteOf(url)))}`,
+			careful: true,
+			armMs: 300,
+			// Alamatnya utuh: yang dikirim ke situs itu adalah semua yang tertulis di sini.
+			body: (width, s) => [...wrap(s.accent(visible(url)), width), "", ...wrap(t.askBody, width)],
+			options: [
+				{ label: t.allow, value: "allow" },
+				{ label: t.deny, value: "deny" },
+			],
+		},
+		signal,
+	);
+	return a ?? "stop";
+}
+
+/** Izin untuk satu tool MCP. Isinya utuh: nama tool tidak menjamin apa yang dilakukannya. */
+export async function mcpTool(app: App, r: McpRequest, signal: AbortSignal | undefined): Promise<"once" | "always" | "deny" | "stop"> {
+	const t = app.t.mcp;
+	const a = await app.card<"once" | "always" | "deny">(
+		{
+			title: t.askTitle(visible(r.server), visible(r.tool)),
+			tone: "warn",
+			careful: true,
+			armMs: 300,
+			hint: app.t.perm.hint,
+			body: (width, s) => [
+				...Object.entries(r.input).flatMap(([k, v]) => wrap(`${s.accent(visible(k))} ${typeof v === "string" ? v.split("\n").map(visible).join("\n") : visible(JSON.stringify(v))}`, width)),
+				...(r.description ? ["", ...wrap(s.dim(t.says(visible(r.description))), width)] : []),
+			],
+			options: [
+				{ label: app.t.perm.once, value: "once" },
+				...(r.always ? [{ label: t.always, value: "always" as const }] : []),
+				{ label: t.deny, value: "deny" },
+			],
+		},
+		signal,
+	);
+	return a ?? "stop";
+}
+
+/** `/mcp`: keadaan setiap server, dan menyambungkan ulang atau mematikannya. */
+export async function mcp(app: App): Promise<void> {
+	const t = app.t.mcp;
+	const { mcp: m } = app.engine;
+	for (;;) {
+		const all = [...m.servers.values()];
+		if (!all.length) return app.note(t.none, "info");
+		const s = await app.card({ title: t.title, options: all.map((x) => ({ label: x.entry.name, 
+			// Dibaca setiap kali digambar: server bisa selesai menyambung selagi daftarnya terbuka.
+			get detail() {
+				return x.state === "ready" ? t.tools(x.tools.length) : t.state[x.state];
+			},
+			value: x,
+		})) });
+		if (!s) return;
+		const act = await app.card<"again" | "off" | "back">({
+			title: s.entry.name,
+			body: (width, st) => [
+				...wrap(st.dim(visible(describeMcp(s.entry.raw))), width),
+				...wrap(st.dim(s.entry.origin === "project" ? t.fromProject : t.fromUser), width),
+				...(s.problem ? ["", ...wrap(st.warn(`! ${visible(s.problem)}`), width)] : s.state === "needs_login" ? ["", ...wrap(st.warn(`! ${t.needsLogin}`), width)] : []),
+				...(s.tools.length ? ["", ...s.tools.flatMap((x) => wrap(`${visible(x.remote.name)}  ${st.dim(visible(plainText(x.remote.description ?? "").split("\n")[0]!.slice(0, 120)))}`, width))] : []),
+			],
+			options: [
+				{ label: s.state === "off" ? t.connect : t.again, value: "again" },
+				...(s.state === "off" ? [] : [{ label: t.turnOff, value: "off" as const }]),
+				{ label: app.t.agents.back, value: "back" },
+			],
+		});
+		if (act === "again") {
+			app.say(t.state.connecting, 30_000);
+			await m.connect(s);
+			app.say(s.state === "ready" ? t.tools(s.tools.length) : t.state[s.state]);
+		} else if (act === "off") await m.turnOff(s);
+		else if (act === null) return;
+	}
+}
+
+export async function secret(app: App, kinds: SecretKind[], where: string): Promise<"mask" | "send"> {
+	const t = app.t.secrets;
+	const a = await app.card<"mask" | "send">({
+		title: t.title,
+		tone: "warn",
+		armMs: 300,
+		body: (width) => wrap(t.body(visible(where), kinds.map((k) => app.t.secret[k]).join(", ")), width),
+		options: [
+			{ label: t.mask, detail: t.maskDetail, value: "mask" },
+			{ label: t.send, value: "send" },
+		],
+	});
+	return a ?? "mask";
+}
+
+export async function vision(app: App, reader: string, cost: number | null, images: number): Promise<boolean> {
+	const t = app.t.vision;
+	const a = await app.card<boolean>({
+		title: t.title(app.engine.currentModel()),
+		careful: true,
+		armMs: 300,
+		body: (width) => wrap(t.body(reader, images, cost === null ? null : credits(cost, app.lang)), width),
+		options: [
+			{ label: t.yes, value: true },
+			{ label: t.no, value: false },
+		],
+	});
+	return a === true;
 }
 
 /** Izin pertama untuk perintah tes proyek. Isinya ditampilkan, karena namanya saja tidak mengatakan apa yang jalan. */

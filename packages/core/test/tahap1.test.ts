@@ -224,11 +224,11 @@ test("kepercayaan folder terikat pada isinya", async () => {
 	const file = join(temp(), "trust.json");
 	assert.equal(trustContent(dir), null);
 	writeFileSync(join(dir, ".mcp.json"), "{}");
-	assert.equal(trustContent(dir), null, "MCP saja tidak dipakai, jadi tidak ditanyakan");
+	assert.equal(trustContent(dir), null, "tanpa server tidak ada yang perlu ditanyakan");
 	mkdirSync(join(dir, ".agents/skills/uji"), { recursive: true });
 	writeFileSync(join(dir, ".agents/skills/uji/SKILL.md"), "---\nname: uji\n---\n");
 	const c = trustContent(dir)!;
-	assert.deepEqual(c.items.map((i) => i.kind), ["skill", "unused"]);
+	assert.deepEqual(c.items.map((i) => i.kind), ["skill"]);
 	assert.equal(trustState(file, dir, c), "unknown");
 	await setTrust(file, dir, c, true);
 	assert.equal(trustState(file, dir, trustContent(dir)), "trusted");

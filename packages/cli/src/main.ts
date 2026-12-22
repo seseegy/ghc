@@ -63,7 +63,17 @@ async function stdinText(): Promise<string> {
 /** Kata yang tampak seperti perintah terminal; salah ketik tidak boleh terkirim ke model sebagai pesan berbayar. */
 const COMMAND_LIKE = /^[a-z][\w-]*$/i;
 
+/** Punya opsi sendiri, jadi tidak lewat [parse]. Kata lain sesudahnya berarti ini pesan biasa. */
+const EXTRAS: Record<string, string[]> = { mcp: ["list", "add", "remove"], skill: ["list", "add", "remove", "update"] };
+
 async function dispatch(argv: string[]): Promise<number> {
+	const extra = argv[0] !== undefined && Object.hasOwn(EXTRAS, argv[0]) && (argv.length === 1 || EXTRAS[argv[0]]!.includes(argv[1]!) || argv[1] === "--help") ? argv[0] : null;
+	if (extra) {
+		const { openServices } = await import("./services.ts");
+		const c = await import("./extras.ts");
+		const sv = openServices(usualLang());
+		return extra === "mcp" ? c.mcpCommand(sv, argv.slice(1)) : c.skillCommand(sv, argv.slice(1));
+	}
 	const p = parse(argv);
 	const asked = p.values.get("--lang");
 	const early: Lang = asked === "id" || asked === "en" ? asked : usualLang();

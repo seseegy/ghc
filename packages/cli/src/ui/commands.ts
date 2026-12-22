@@ -67,6 +67,7 @@ export const COMMANDS: Command[] = [
 	{ name: "commit", aliases: [], needs: "idle", run: (app) => changes.commit(app) },
 	{ name: "test", aliases: ["tes"], needs: "idle", run: (app, args) => changes.test(app, args) },
 	{ name: "agents", aliases: ["agen"], needs: "ready", run: (app) => cards.agents(app) },
+	{ name: "mcp", aliases: [], needs: "ready", run: (app) => cards.mcp(app) },
 	{ name: "compact", aliases: ["ringkas"], needs: "idle", run: (app) => app.engine.compact().catch((e) => app.s.log("compact", e)) },
 	{ name: "new", aliases: ["baru", "clear"], needs: "idle", run: (app) => app.openChat({ kind: "new" }) },
 	{ name: "resume", aliases: ["lanjut"], needs: "idle", run: (app) => cards.resume(app) },

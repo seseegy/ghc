@@ -38,6 +38,23 @@ Diperiksa sebelum setiap permintaan, dengan pemakaian yang dihitung router. Perm
 
 Skill dan setelan dari repo baru dipakai setelah foldernya dipercaya, dan ditanyakan lagi bila isinya berubah. `AGENTS.md` dan `CLAUDE.md` selalu dibaca tanpa ditanya: isinya bisa mengarahkan agent, tetapi tidak bisa mengubah izin. MCP, hook, dan ekstensi proyek tidak pernah dijalankan.
 
+## Web
+
+- `web_fetch` hanya membuka https di port biasa. Alamat internal (loopback, jaringan pribadi, link-local, metadata cloud) ditolak dalam semua ejaannya, dan diperiksa pada alamat IP yang benar-benar dihubungi, juga di setiap pengalihan. Nama yang berganti alamat di tengah jalan tidak membantu penyerang, karena koneksinya memakai alamat yang sudah diperiksa.
+- Situs yang tidak kamu tulis dan tidak muncul di hasil pencarian ditanyakan dulu, sekali per situs di chat itu. Pengalihan ke situs lain ditanyakan lagi. Alamat yang memuat rahasia ditolak.
+- Isi halaman dibingkai sebagai data. Bingkai itu mengurangi, bukan menghilangkan, risiko model mengikuti instruksi di dalamnya; pertanyaan izin tetap berlaku untuk tindakan berisiko.
+
+## Rahasia di isi berkas
+
+Hasil tool yang tampak memuat kunci, token, atau kunci privat ditahan sebelum dikirim ke model. Kamu memilih disamarkan atau dikirim; mode skrip selalu menyamarkan. Pengenalannya berdasarkan bentuk, jadi rahasia yang berbentuk seperti teks biasa tidak akan ketahuan.
+
+## Server MCP dan skill
+
+- Server MCP adalah program yang berjalan dengan hak penuh pengguna. Yang dibawa repo (`.mcp.json`) baru dijalankan setelah folder dipercaya, dan kartu kepercayaannya menampilkan perintah serta variabel yang diminta. Isi berubah berarti ditanyakan lagi.
+- Server hanya menerima variabel lingkungan dari daftar pendek dan yang ditulis di konfigurasinya. Kunci GripHub tidak pernah diteruskan, walau diminta.
+- Setiap tool MCP ditanyakan. "Selalu" terikat pada server, konfigurasinya, dan penjelasan tool itu; bila salah satunya berubah, izinnya gugur. Panggilan yang gagal tidak diulang sendiri.
+- Skill dari GitHub dikunci ke satu commit. Isinya ditampilkan sebelum dipasang, dan pembaruan menampilkan bedanya. Skill berisi tautan berkas ditolak.
+
 ## Pemasang
 
 `pasang.sh` memeriksa sha256 paketnya, dan `npm ci` memeriksa setiap paket pendukung terhadap lockfile. Skrip pemasangan milik paket tidak dijalankan. Skrip dan paketnya datang dari cabang GitHub yang sama, jadi yang dipercaya adalah repo ini.

@@ -3,13 +3,14 @@
  * [EngineHost], yaitu siapa yang menjawab pertanyaan izin dan batas.
  */
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join, relative, resolve } from "node:path";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
-	analyze, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
+	analyze, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
 	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
@@ -17,9 +18,11 @@ import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
 import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
-import { AGENT_PROMPT, COMMIT_PROMPT, COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
+import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
 import { type AgentView, type Subagent, Subagents } from "./subagents.ts";
 import { agentTools, runShell, type Step, subagentTool } from "./tools.ts";
+import { McpManager } from "./mcp.ts";
+import { searchers, Web } from "./web.ts";
 import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcome, Verifier, weakenedPrompt } from "./verify.ts";
 
 type Pi = typeof import("@earendil-works/pi-coding-agent");
@@ -54,6 +57,15 @@ export interface PermissionRequest {
 	agent?: string;
 	/** Tidak ada titik simpan, jadi perubahannya tidak bisa diurungkan. */
 	noUndo?: string;
+}
+
+export interface McpRequest {
+	server: string;
+	tool: string;
+	description: string;
+	input: Record<string, unknown>;
+	/** "Selalu" tidak ditawarkan di mode yang menanyakan semuanya. */
+	always: boolean;
 }
 
 export type PermissionAnswer = { choice: "once" | "always" } | { choice: "deny"; note?: string } | { choice: "stop" };
@@ -108,6 +120,7 @@ export type EngineEvent =
 	| { type: "notice"; code: "no_checkpoint"; why: string }
 	| { type: "notice"; code: "compaction_stopped" }
 	| { type: "agent"; agent: AgentView }
+	| { type: "mcp" }
 	| { type: "opened" };
 
 export interface EngineHost {
@@ -115,6 +128,14 @@ export interface EngineHost {
 	budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null): Promise<BudgetAnswer>;
 	loop(tool: string, input: Record<string, unknown>): Promise<LoopAnswer>;
 	plan(plan: string, signal: AbortSignal | undefined): Promise<PlanAnswer>;
+	/** Agent ingin membuka situs yang belum pernah disebut. */
+	site(url: string, agent: string | null, signal: AbortSignal | undefined): Promise<"allow" | "deny" | "stop">;
+	/** Memanggil tool milik server MCP. */
+	mcp(r: McpRequest, signal: AbortSignal | undefined): Promise<"once" | "always" | "deny" | "stop">;
+	/** Isi yang akan dikirim ke model tampak memuat rahasia. */
+	secret(kinds: SecretKind[], where: string): Promise<"mask" | "send">;
+	/** Model ini tidak bisa melihat; model lain bisa membacakan gambarnya. */
+	vision(reader: string, credits: number | null, images: number): Promise<boolean>;
 	/** Giliran ini jauh lebih mahal daripada biasanya. */
 	brake(spent: number, average: number): Promise<"continue" | "stop">;
 	/** Izin pertama untuk menjalankan tes proyek. */
@@ -136,6 +157,8 @@ export interface EngineOptions {
 	script?: boolean;
 	/** Folder skill proyek yang sudah dipercaya. */
 	skillDirs?: string[];
+	/** Berkas konfigurasi MCP; yang dari proyek hanya bila foldernya dipercaya. */
+	mcpFiles?: { file: string; origin: "user" | "project" }[];
 	/** Aturan tambahan untuk proses ini saja (`--allow`). */
 	extraRules?: PolicyRule[];
 	maxToolCalls?: number;
@@ -230,6 +253,14 @@ export class Engine {
 	} | null = null;
 	readonly verifier: Verifier;
 	readonly agents: Subagents;
+	readonly web: Web;
+	readonly mcp: McpManager;
+	private api: ExtensionAPI | null = null;
+	private registered = new Map<string, string>();
+	/** Rahasia yang sudah diputuskan pengguna: kirim atau samarkan. Hanya sidiknya yang disimpan. */
+	private readonly secrets = new Map<string, boolean>();
+	/** Izin membacakan gambar di chat ini. */
+	private eyes: boolean | null = null;
 	/** Biaya giliran yang sudah selesai di chat ini. */
 	private turnCosts: number[] = [];
 	private gateway!: Gateway;
@@ -261,6 +292,30 @@ export class Engine {
 		this.rules = [...(readStore(permissionStore(this.saved))[o.project] ?? []), ...(o.extraRules ?? [])];
 		this.guard = new RunGuard(o.maxToolCalls);
 		this.risk = folderRisk(o.project);
+		this.web = new Web({
+			known: () => [this.s.key()].filter((k): k is string => !!k),
+			search: async (body, usage, signal) => {
+				const book = this.s.account.snapshot().book;
+				const all = searchers(this.catalog(), this.settings.blockedModels, (id) => this.ledger.credits(book, id, 8_000));
+				const model = all.map((m) => this.runtime.getPhysicalModel(PROVIDER, m.id)).find((m) => m !== undefined);
+				if (!model) throw new Error("no available model can search the web right now");
+				return (await this.gateway.json({ model, tag: { kind: "search" }, signal, body, usage })).reply;
+			},
+		});
+		this.mcp = new McpManager(
+			{
+				env: () => this.shellEnv(),
+				project: o.project,
+				outputDir: () => outputDir(),
+				saveOutput,
+				changed: () => {
+					this.offerMcp();
+					this.host.event({ type: "mcp" });
+				},
+				log: (where, what) => this.s.log(where, what),
+			},
+			o.mcpFiles ?? [],
+		);
 		this.agents = new Subagents({
 			open: (a) => this.openAgent(a),
 			closed: (a) => {
@@ -387,14 +442,14 @@ export class Engine {
 		const old = sm.getBranch() as any[];
 		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
-		const customTools = [...this.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal))];
+		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal))];
 		const { session } = await pi.createAgentSession({
 			cwd: this.project,
 			agentDir: this.s.paths.agent,
 			modelRuntime: this.runtime,
 			...(model && { model }),
 			...(!fromChat && { thinkingLevel: this.settings.thinking }),
-			tools: customTools.map((t) => t.name),
+			tools: [...customTools.map((t) => t.name), "mcp__*"],
 			customTools,
 			resourceLoader,
 			sessionManager: sm,
@@ -403,12 +458,16 @@ export class Engine {
 		this._session = session;
 		session.subscribe((event) => this.onSession(event));
 		await session.bindExtensions({ mode: this.o.script ? "print" : "tui", onError: (e: any) => this.s.log("extension", e?.error ?? e) } as any);
+		this.registered.clear();
+		this.offerMcp();
 		this.router = START;
 		this.route = null;
 		this.compaction = new CompactionGuard();
 		this.budget.startSession(sessionCredits(sm.getEntries() as any[]));
 		this.turnCosts = [];
 		this.agents.all.clear();
+		this.web.reset();
+		this.eyes = null;
 		this.host.event({ type: "steps", steps: this.lastSteps() });
 		this.host.event({ type: "opened" });
 	}
@@ -463,8 +522,8 @@ export class Engine {
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.guardTools(api, actor) } as any],
 		});
 		await resourceLoader.reload();
-		const names = new Set(["read", "grep", "find", "bash", ...(read ? [] : ["edit", "write"])]);
-		const customTools = this.tools().filter((t) => names.has(t.name));
+		const names = new Set(["read", "grep", "find", "bash", "web_search", "web_fetch", ...(read ? [] : ["edit", "write"])]);
+		const customTools = [...this.tools(), ...this.web.tools()].filter((t) => names.has(t.name));
 		const { session } = await pi.createAgentSession({
 			cwd: this.project, agentDir: this.s.paths.agent, modelRuntime: this.runtime, model, thinkingLevel: read ? "low" : this.session.thinkingLevel,
 			tools: customTools.map((t) => t.name), customTools, resourceLoader, sessionManager: pi.SessionManager.inMemory(this.project), settingsManager,
@@ -485,6 +544,7 @@ export class Engine {
 
 	async dispose(): Promise<void> {
 		await this.close();
+		await Promise.race([this.mcp.close(), new Promise((r) => setTimeout(r, 2_500).unref())]);
 		await this.ledger.save().catch(() => {});
 		this.checkpoints?.dispose();
 		await this.runtime?.dispose().catch(() => {});
@@ -575,7 +635,24 @@ export class Engine {
 		pi.on("tool_result", (event) => this.afterTool(event, who));
 	}
 
+	/** Menyamakan tool MCP di chat ini dengan yang sedang tersedia. */
+	private offerMcp(): void {
+		if (!this.api || !this._session) return;
+		const tools = this.mcp.tools();
+		for (const t of tools) {
+			const shape = JSON.stringify([t.description, t.parameters]);
+			if (this.registered.get(t.name) === shape) continue;
+			this.registered.set(t.name, shape);
+			this.api.registerTool(t);
+		}
+		const now = this.api.getActiveTools();
+		const names = new Set(tools.map((t) => t.name));
+		const want = [...now.filter((n) => !n.startsWith("mcp__")), ...names];
+		if (want.length !== now.length || want.some((n) => !now.includes(n))) this.api.setActiveTools(want);
+	}
+
 	private extension(pi: ExtensionAPI): void {
+		this.api = pi;
 		pi.on("cache_warming_decision", () => ({ action: "stop" as const }));
 		pi.on("before_agent_start", () => {
 			const content = this.planNote;
@@ -666,6 +743,8 @@ export class Engine {
 		}
 		if (tool === "todo" || tool === "find") return undefined;
 		if (tool === "subagent") return this._mode === "plan" && input.profile === "full" ? { block: true, reason: "Plan mode only allows subagents with the read profile." } : undefined;
+		if (tool === "web_search" || tool === "web_fetch") return this.gateWeb(who, call, tool, input, signal);
+		if (tool.startsWith("mcp__")) return this.gateMcp(call, tool, input, signal);
 		if (tool === "present_plan") return this._mode === "plan" ? undefined : { block: true, reason: "Plan mode is off. Continue with the work directly." };
 		const ctx = { project: this.project, home: homedir(), dataDir: this.s.paths.dir };
 		// Tool pencarian ghc melewati berkas rahasia sendiri, jadi yang dinilai hanya letaknya.
@@ -695,6 +774,112 @@ export class Engine {
 		}
 		this.verdicts.set(`${agent?.view.id ?? ""}|${call}`, { redact: verdict.redact && tool === "bash", writes: verdict.writes, outside: tool === "bash" ? outsideSource(String(input.command ?? ""), ctx) : null });
 		return undefined;
+	}
+
+	/** Mencari selalu boleh; membuka situs yang belum pernah disebut ditanyakan sekali per chat. */
+	private async gateWeb(who: Actor, call: string, tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined): Promise<{ block: true; reason: string; terminate?: boolean } | undefined> {
+		const no = this.web.refuse(tool, input);
+		if (no) return { block: true, reason: no };
+		if (tool === "web_fetch") {
+			const url = String(input.url);
+			const texts = this.prompts().map((p) => p.text);
+			if (this._mode !== "bypass" && this.web.unknownSite(url, texts)) {
+				const id = who.agent?.view.id ?? call;
+				const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id, verdict: { decision: "ask", mode: this._mode, concerns: [], always: [], writes: false, redact: false }, answer: who.agent && answer === "denied" ? "allowed" : answer });
+				if (!this.o.script) shown("asked");
+				const a = await this.ask(async () => (signal?.aborted ? "stop" : this.web.unknownSite(url, texts) ? this.host.site(url, who.agent?.view.title ?? null, signal) : "allow"));
+				if (a !== "allow") {
+					shown(this.o.script ? "auto-denied" : "denied");
+					if (a === "stop") {
+						if (this.run) this.run.stop = "user";
+						queueMicrotask(() => void this.session.abort());
+						return { block: true, reason: "The user stopped the work here.", terminate: true };
+					}
+					return { block: true, reason: this.o.script ? "Refused: nobody can approve this site. Only sites from the request or from search results can be read." : "The user did not allow this site. Do not try to reach the same content another way." };
+				}
+				this.web.sites.add(siteOf(url));
+				shown("allowed");
+			}
+		}
+		this.verdicts.set(`${who.agent?.view.id ?? ""}|${call}`, { redact: false, writes: false, outside: null });
+		return undefined;
+	}
+
+	/** Apa yang dilakukan tool MCP hanya diketahui servernya, jadi setiap tool ditanyakan sendiri. */
+	private async gateMcp(call: string, id: string, input: Record<string, unknown>, signal: AbortSignal | undefined): Promise<{ block: true; reason: string; terminate?: boolean } | undefined> {
+		const hit = this.mcp.find(id);
+		if (!hit) return { block: true, reason: "This MCP tool is no longer available." };
+		const { server, tool } = hit;
+		// Keterangan "hanya membaca" datang dari servernya sendiri: cukup untuk boleh ditanyakan, tidak untuk melewatinya.
+		const claimsRead = tool.remote.annotations?.readOnlyHint === true;
+		if (this._mode === "plan" && !claimsRead) return { block: true, reason: "Refused: plan mode only allows reading. Put this in the plan instead." };
+		const saved = () => this._mode !== "ask_all" && mcpAllowed(this.mcpStore, this.project).has(tool.key);
+		if (this._mode !== "bypass" && !saved()) {
+			const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id: call, verdict: { decision: "ask", mode: this._mode, concerns: [], always: [], writes: !claimsRead, redact: false }, answer });
+			if (this.o.script) {
+				shown("auto-denied");
+				this.denied.push({ decision: "deny", mode: this._mode, concerns: [], always: [], writes: true, redact: false });
+				return { block: true, reason: "Refused: nobody can approve this MCP tool in a script run." };
+			}
+			shown("asked");
+			const a = await this.ask(async () => (signal?.aborted ? "stop" : saved() ? "once" : this.host.mcp({ server: server.entry.name, tool: tool.remote.name, description: plainText(tool.remote.description ?? "").slice(0, 600), input, always: this._mode !== "ask_all" }, signal)));
+			if (a === "always") await allowMcpTool(this.mcpStore, this.project, tool.key);
+			if (a === "deny" || a === "stop") {
+				shown("denied");
+				if (a === "stop") {
+					if (this.run) this.run.stop = "user";
+					queueMicrotask(() => void this.session.abort());
+					return { block: true, reason: "The user stopped the work here.", terminate: true };
+				}
+				return { block: true, reason: "The user denied this. Do not try another way to do the same thing; ask or continue with something else." };
+			}
+			shown("allowed");
+		}
+		if (!claimsRead) {
+			await this.secure("mcp", {});
+			if (this.run) this.run.changed = true;
+		}
+		this.verdicts.set(`|${call}`, { redact: false, writes: !claimsRead, outside: null });
+		return undefined;
+	}
+
+	get mcpStore(): string {
+		return join(this.s.paths.dir, "mcp-allowed.json");
+	}
+
+	/** Rahasia di dalam [text] ditanyakan sekali per rahasia, lalu disamarkan atau dikirim. */
+	async screen(text: string, where: string): Promise<string> {
+		const hits = findSecrets(text).filter((h) => h.strong);
+		if (!hits.length) return text;
+		const mark = (h: (typeof hits)[number]) => createHash("sha256").update(text.slice(h.start, h.end)).digest("hex");
+		await this.ask(async () => {
+			const fresh = hits.filter((h) => !this.secrets.has(mark(h)));
+			if (!fresh.length) return;
+			const send = !this.o.script && (await this.host.secret([...new Set(fresh.map((h) => h.kind))], where)) === "send";
+			for (const h of fresh) this.secrets.set(mark(h), send);
+		});
+		const hide = hits.filter((h) => !this.secrets.get(mark(h)));
+		return hide.length ? maskSecrets(text, (k) => `hidden: ${k.replace("_", " ")}`, hide).text : text;
+	}
+
+	// --- gambar untuk model yang tidak bisa melihat -------------------------------------------------------------------
+
+	/** Model yang akan menerima isi berikutnya bisa melihat gambar. */
+	canSee(who?: Subagent | null): boolean {
+		const id = who?.view.model || this.currentModel();
+		return id === AUTO_MODEL || this.catalog().find((m) => m.id === id)?.vision === true;
+	}
+
+	/** Teks pengganti gambar, atau null bila pengguna tidak mengizinkannya. */
+	async describe(images: { type: "image"; data: string; mimeType: string }[], hint: string, signal?: AbortSignal): Promise<string | null> {
+		const reader = this.cheapest(images.length * 1_500 + 500, true);
+		if (this.eyes === null) {
+			const cost = this.ledger.credits(this.s.account.snapshot().book, reader, images.length * 1_500 + 500);
+			this.eyes = await this.ask(async () => this.eyes ?? (await this.host.vision(reader, cost, images.length)));
+		}
+		if (!this.eyes) return null;
+		const r = await this.side({ purpose: "vision", system: VISION_PROMPT, text: `${images.length} image(s).${hint ? ` The user is asking: ${shorten(hint, 500)}` : ""}`, images, model: reader, ...(signal && { signal }) });
+		return `<image-description by="${r.model.replace(/[^\w.:-]/g, "")}" images="${images.length}">\n${plainText(r.text).replaceAll("</image-description", "<\\/image-description")}\n</image-description>`;
 	}
 
 	private async askPermission(id: string, r: PermissionRequest, signal: AbortSignal | undefined): Promise<{ block: true; reason: string; terminate?: boolean } | null> {
@@ -745,7 +930,7 @@ export class Engine {
 		}
 	}
 
-	private afterTool(event: any, who: Actor): { content?: any; isError?: boolean } | undefined {
+	private async afterTool(event: any, who: Actor): Promise<{ content?: any; isError?: boolean } | undefined> {
 		const key = `${who.agent?.view.id ?? ""}|${event.toolCallId}`;
 		const v = this.verdicts.get(key);
 		this.verdicts.delete(key);
@@ -759,6 +944,21 @@ export class Engine {
 			changed = true;
 			return { ...c, text };
 		});
+		if (["read", "grep", "bash"].includes(event.toolName) || event.toolName.startsWith("mcp__")) {
+			for (const [i, c] of content.entries()) {
+				if (c.type !== "text") continue;
+				const text = await this.screen(c.text, event.toolName === "bash" ? "$ " + shorten(String(event.input.command ?? ""), 80) : String(event.input.path ?? event.toolName));
+				if (text === c.text) continue;
+				content[i] = { ...c, text };
+				changed = true;
+			}
+		}
+		if (content.some((c: any) => c.type === "image") && !this.canSee(who.agent)) {
+			const images = content.filter((c: any) => c.type === "image");
+			const said = this.o.script ? null : await this.describe(images, "").catch((e) => (this.s.log("vision", e), null));
+			content = [...content.filter((c: any) => c.type !== "image"), { type: "text", text: said ?? "[The image is not shown: this model cannot see images.]" }];
+			changed = true;
+		}
 		if (v && event.isError && event.toolName === "edit") {
 			const hint = this.editHint(event);
 			if (hint) {
@@ -1296,6 +1496,7 @@ export class Engine {
 		this.guard = new RunGuard(this.o.maxToolCalls);
 		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images: images.length, version: 0, baseline: null, agentRan: null, braked: false, tests: null, testing: null, interject: [] };
 		this.verifier.fresh();
+		this.web.searches = 0;
 		const run = this.run;
 		const session = this.session;
 		try {
