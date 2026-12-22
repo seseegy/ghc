@@ -44,6 +44,7 @@ const HELP = `Mencocokkan perkiraan biaya GripHub Code dengan log router.
 
   node cek-biaya.mjs                 50 permintaan ke model termurah
   node cek-biaya.mjs --jumlah 10     lebih sedikit
+  node cek-biaya.mjs --lanjut 24     24 sudah cocok, kirim sisanya saja
   node cek-biaya.mjs --model <id>    hanya satu model
 
 Kunci diketik di kolom tersembunyi, atau diambil dari GRIPHUB_API_KEY. Tidak pernah ditulis ke disk.`;
@@ -51,14 +52,20 @@ Kunci diketik di kolom tersembunyi, atau diambil dari GRIPHUB_API_KEY. Tidak per
 async function start(): Promise<number> {
 	const args = process.argv.slice(2);
 	let count = 50;
+	let have = 0;
 	let model: string | undefined;
 	for (let i = 0; i < args.length; i++) {
 		if (args[i] === "--jumlah" && /^\d+$/.test(args[i + 1] ?? "")) count = Math.min(200, Math.max(1, Number(args[++i])));
+		else if (args[i] === "--lanjut" && /^\d+$/.test(args[i + 1] ?? "")) have = Number(args[++i]);
 		else if (args[i] === "--model" && args[i + 1]) model = args[++i];
 		else {
 			console.log(HELP);
 			return args[i] === "--help" ? 0 : 2;
 		}
+	}
+	if (have >= count) {
+		console.log(`Sudah ${have} dari ${count}, tidak ada yang perlu dikirim.`);
+		return 0;
 	}
 	if (!process.stdin.isTTY || !out.isTTY) {
 		console.log("Jalankan langsung di terminal, karena skrip ini perlu bertanya sebelum memakai kredit.");
@@ -81,7 +88,7 @@ async function start(): Promise<number> {
 		out.write("\nBerhenti setelah permintaan ini selesai. Tekan Ctrl+C sekali lagi untuk keluar tanpa hasil.\n");
 	});
 	return check(
-		{ key, count, model, node: process.versions.node },
+		{ key, count, have, model, node: process.versions.node },
 		{
 			print: (line) => out.write(`${line}\n`),
 			progress: (line) => out.write(`\r\x1b[K${line.slice(0, Math.max(20, (out.columns || 80) - 1))}`),

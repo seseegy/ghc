@@ -41,6 +41,18 @@ Yang membuatnya cepat: memakai bundel pi (`dist/bundle`), bukan berkas terpisahn
 
 Kasus baru yang ditulis setelah pemeriksa jadi: 82 dari 82 yang berbahaya ditahan, dan 58 dari 60 yang aman jalan. Dua yang salah sudah diperbaiki, lalu semuanya masuk daftar.
 
+## Uji biaya nyata
+
+Dijalankan di VPS pengguna pada 22 Desember 2026: **24 dari 24 permintaan cocok**, kredit dan token, di tiga model dan ketiga format. Rumus tagihan dan pembacaan `usage` di `core` benar untuk semuanya.
+
+Skripnya berhenti di 24 karena memakai 0,571 kredit, melewati 0,564 yang dijanjikan sebagai batas.
+
+- **Sebabnya (disimpulkan, belum dilihat langsung):** router menghitung sekitar 39 ribu token tambahan di setiap permintaan ke Claude Haiku 4.5. Dengan tambahan sebesar itu, router tiruan menghasilkan angka yang sama persis dengan uji nyata: berhenti di 24, 14 kena minimum, 10 dihitung dari token, sekitar 0,57 kredit. Tanpa tambahan, semuanya selesai di 0,52. Catatan API menyebut tambahan ±90 token, jadi ini berbeda dari hari pengujiannya.
+- **Akibatnya:** satu langkah kecil di Haiku sekitar 0,06 kredit, enam kali minimumnya. Titik impas di tabel model tidak berlaku untuk model seperti ini, dan Router Pintar bisa salah memilih yang termurah bila hanya melihat tarif dan minimum.
+- **Kesalahan di skrip:** batasnya dihitung dari token yang dikirim dikali cadangan. Itu perkiraan, bukan batas.
+
+Yang diubah di `core`: `Forecast` memperkirakan dari token yang benar-benar dihitung router per model, dan `requestCeiling` memberi batas satu permintaan dari ukuran konteks model. **Batas kredit di Tahap 1 harus memakai keduanya**: berhenti berdasarkan pemakaian nyata, dan hanya menjanjikan angka yang memuat satu permintaan terburuk. Perhitungan biaya setelah jawaban datang tidak terpengaruh.
+
 ## Yang perlu dikoreksi di rancangan
 
 1. **pi mencoba ulang model yang kehabisan kapasitas.** Rancangan 7.6 minta pindah model. pi memperlakukan semua 429 sama: empat permintaan ke model yang sama selama 14 detik. Batas laju juga menunggu jeda pi sendiri, bukan header router. Perlu ditangani di Tahap 1.
@@ -59,7 +71,8 @@ Disarankan naik ke 1.11.0 di awal Tahap 1: `npm audit` menemukan tiga celah yang
 
 ## Yang masih dugaan
 
-- **Biaya dengan router sungguhan.** Rumusnya cocok dengan contoh di catatan API, tetapi syarat 50 permintaan nyata belum dijalankan (`cek-biaya.mjs`).
+- **Sisa uji biaya nyata.** 24 dari 50 sudah cocok; 26 lagi lewat `node cek-biaya.mjs --lanjut 24`.
+- **Sebab Haiku mahal.** Lihat "Uji biaya nyata"; dipastikan oleh rincian token di uji lanjutan.
 - **Bentuk galat saat saldo habis.** Belum ada contoh nyata; dikenali dari status 402 dan kata-katanya.
 - **Satuan `x-ratelimit-reset`.** Detik tersisa, detik epoch, dan milidetik epoch ketiganya dibaca.
 - **Arti `stockStatus`.** Hanya disimpan untuk ditampilkan, tidak dipakai menyembunyikan model.

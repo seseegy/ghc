@@ -31,7 +31,9 @@ curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/tahap-0-fondasi/cek-bi
 node cek-biaya.mjs
 ```
 
-Skrip menanyakan API key di kolom tersembunyi, menunjukkan perkiraan biaya, lalu menunggu persetujuan. Kunci tidak pernah ditulis ke disk. `Ctrl+C` menghentikan kapan saja dan hasil yang sudah ada tetap ditampilkan. Pilihan lain: `--jumlah 10`, `--model <id>`.
+Skrip menanyakan API key di kolom tersembunyi, menunjukkan perkiraan biaya, lalu menunggu persetujuan. Kunci tidak pernah ditulis ke disk. `Ctrl+C` menghentikan kapan saja dan hasil yang sudah ada tetap ditampilkan. Pilihan lain: `--jumlah 10`, `--lanjut 24` (24 sudah cocok, kirim sisanya saja), `--model <id>`.
+
+Skrip berhenti berdasarkan pemakaian nyata, dan angka "Paling buruk" memuat satu permintaan sepenuh konteks model. Tidak ada cara memastikan lebih rendah dari itu sebelum router menghitung.
 
 ## Isi repo
 

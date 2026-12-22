@@ -63,6 +63,8 @@ export interface MockOptions {
 	reply?: (call: MockCall, n: number) => MockReply;
 	/** Menagih berbeda dari rumus, untuk memastikan selisih terdeteksi. */
 	surcharge?: number;
+	/** Token masuk tambahan per model yang tidak dikirim klien, seperti instruksi yang disisipkan router. */
+	hiddenInput?: Record<string, number>;
 	/** Baris log baru muncul setelah sekian milidetik. */
 	logDelayMs?: number;
 	/** Bagian /api/user-usage yang gagal, untuk menguji cadangan /v1/credits. */
@@ -286,7 +288,8 @@ export class MockRouter {
 		const reply = this.opts.reply?.(call, this.calls.length) ?? {};
 		if (reply.delayMs) await sleep(reply.delayMs);
 		const text = reply.text ?? (reply.tool ? "" : "Halo.");
-		const usage: MockUsage = reply.usage ?? { input: Math.ceil(raw.length / 4) + (path === "/v1/messages" ? 90 : 0), output: Math.ceil(text.length / 4) + 5 };
+		const usage: MockUsage = reply.usage ? { ...reply.usage } : { input: Math.ceil(raw.length / 4) + (path === "/v1/messages" ? 90 : 0), output: Math.ceil(text.length / 4) + 5 };
+		usage.input += this.opts.hiddenInput?.[row.id] ?? 0;
 		if (reply.error) {
 			this.record(path, row.id, { input: 0, output: 0 }, false, 0, null);
 			return this.json(res, reply.error.status, reply.error.body, { ...headers, ...reply.error.headers });

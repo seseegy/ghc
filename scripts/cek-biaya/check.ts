@@ -7,6 +7,7 @@
 
 import { classifyError, classifyThrown, retryDelay, RouterFailure } from "../../packages/core/src/errors.ts";
 import { parseRequests, parseUserUsage, type RequestRow } from "../../packages/core/src/account.ts";
+import { Forecast, requestCeiling } from "../../packages/core/src/forecast.ts";
 import { ROUTER_ORIGIN, RouterClient } from "../../packages/core/src/client.ts";
 import { type Endpoint, type ModelInfo, parseHealth, parseModels } from "../../packages/core/src/models.ts";
 import { breakEvenTokens, EMPTY_BOOK, estimate, formatCredits, lookup, type PriceBook, RUPIAH_PER_CREDIT, totalTokens, type Usage, usageOf } from "../../packages/core/src/pricing.ts";
@@ -26,6 +27,8 @@ export interface Io {
 export interface CheckOptions {
 	key: string;
 	count: number;
+	/** Jumlah yang sudah cocok di uji sebelumnya; hanya sisanya yang dikirim. */
+	have?: number;
 	/** Hanya memakai model ini. */
 	model?: string | undefined;
 	node: string;
@@ -51,8 +54,12 @@ interface Done {
 const MAX_OUTPUT = 48;
 const SMALL = 30;
 const LARGEST = 60_000;
-/** Cadangan saat menghitung batas atas: teks isian bisa terhitung lebih banyak daripada jumlah katanya. */
-const MARGIN = 1.6;
+/** Kelonggaran di atas perkiraan sebelum skrip berhenti. */
+const SLACK = 1.2;
+/** Model yang ternyata semahal ini dibanding rencananya diganti yang termurah. */
+const SURPRISE = 1.5;
+/** Susunan uji sebelumnya, untuk mengenalinya di log. */
+const FULL_RUN = 50;
 const EPSILON = 2e-6;
 const PATH = { messages: "/v1/messages", responses: "/v1/responses", chat: "/v1/chat/completions" } as const;
 const WORDS = "the cat sat on a mat and then it ran to the old red barn by the lake while we had tea".split(" ");
@@ -74,7 +81,8 @@ function bodyFor(p: Plan, prompt: string): object {
 	return { model, max_tokens: MAX_OUTPUT, stream: false, messages: [{ role: "user", content: prompt }] };
 }
 
-const worst = (book: PriceBook, p: Plan) => estimate(book, p.model.id, { input: Math.ceil(p.tokens * MARGIN) + 200, output: MAX_OUTPUT * 4, cacheRead: 0, cacheWrite: 0 })?.credits ?? Number.POSITIVE_INFINITY;
+/** Perkiraan token yang dikirim: isian ditambah kalimat perintahnya. */
+const sentBy = (p: Plan) => p.tokens + 10;
 
 /** Model termurah untuk satu format, dilihat dari biaya permintaan kecil lalu tarifnya. */
 function cheapest(models: ModelInfo[], book: PriceBook, api: Api, down: (id: string) => boolean): ModelInfo | undefined {
@@ -101,6 +109,36 @@ function planFor(models: ModelInfo[], book: PriceBook, count: number): Plan[] {
 	return plans.slice(0, count);
 }
 
+/**
+ * Sisa uji: hanya model yang terbukti murah. Ukurannya dibuat beragam tetapi tetap di bawah titik impas, jadi biayanya
+ * sama dengan permintaan terkecil, ditambah satu di atas titik impas.
+ */
+function planRest(models: ModelInfo[], book: PriceBook, forecast: Forecast, count: number): Plan[] {
+	const sizes = [0, 0.05, 0.15, 0.3, 0.45];
+	return Array.from({ length: count }, (_, i): Plan => {
+		const model = models[i % models.length]!;
+		const even = Math.min(LARGEST, breakEvenTokens(book, model.id) ?? 0);
+		const big = i === models.length && even > 0;
+		const tokens = big ? Math.ceil(even * 1.25) + 300 : Math.max(SMALL, Math.floor(even * sizes[Math.floor(i / models.length) % sizes.length]!));
+		// Bila model ini membawa tambahan token, ukuran sedang bisa melewati titik impas; kembali ke yang terkecil.
+		const fits = big || (forecast.extraTokens(model.id) ?? 0) + tokens * 1.5 < even;
+		return { model, api: model.endpoint as Api, tokens: fits ? tokens : SMALL, big };
+	});
+}
+
+/** Permintaan dari uji sebelumnya, dikenali dari urutan modelnya di log. */
+function previousRun(rows: RequestRow[], plans: Plan[]): { plan: Plan; row: RequestRow }[] {
+	const known = new Set(plans.map((p) => fold(p.model.id)));
+	const seen = rows.filter((r) => r.ok && r.credits !== null && known.has(fold(r.model))).sort((a, b) => a.id - b.id);
+	for (let start = seen.length - plans.length; start >= 0; start--) {
+		const run = seen.slice(start, start + plans.length);
+		if (run.every((r, i) => fold(r.model) === fold(plans[i]!.model.id) && (i === 0 || r.at - run[i - 1]!.at < 130_000))) return run.map((row, i) => ({ plan: plans[i]!, row }));
+	}
+	return [];
+}
+
+const rowUsage = (r: RequestRow): Usage => ({ input: r.inputTokens, output: r.outputTokens, cacheRead: 0, cacheWrite: 0 });
+
 const fold = (s: string) => s.toLowerCase().replace(/[.\-_]/g, "");
 const inputOf = (u: Usage) => totalTokens(u) - u.output;
 
@@ -125,13 +163,13 @@ export async function check(o: CheckOptions, io: Io): Promise<number> {
 	let usage: any;
 	let models: ModelInfo[];
 	let down: (id: string) => boolean = () => false;
-	let baseline: number;
+	let log: RequestRow[];
 	try {
-		const [u, m, h, log] = await Promise.all([
+		const [u, m, h, l] = await Promise.all([
 			client.get("/api/user-usage"),
 			client.get("/v1/models"),
 			client.get("/api/portal/model-status?window=24h").catch(() => null),
-			client.get("/api/user-usage/requests?limit=1"),
+			client.get("/api/user-usage/requests?limit=200"),
 		]);
 		usage = u;
 		models = parseModels(m);
@@ -139,12 +177,13 @@ export async function check(o: CheckOptions, io: Io): Promise<number> {
 			const health = parseHealth(h, "24h");
 			down = (id) => lookup(health, id)?.state === "down";
 		}
-		baseline = parseRequests(log)[0]?.id ?? 0;
+		log = parseRequests(l);
 	} catch (e) {
 		const info = classifyThrown(e);
 		io.print(info.kind === "invalid_key" ? "Kunci ditolak router. Periksa kuncinya, lalu jalankan lagi." : `Router tidak bisa dibaca: ${info.message}`);
 		return 1;
 	}
+	const baseline = log.reduce((max, r) => Math.max(max, r.id), 0);
 	const { account, rates } = parseUserUsage(usage, now());
 	const book: PriceBook = { ...EMPTY_BOOK, rates, discount: account.discount, ratesAt: now() };
 
@@ -155,20 +194,41 @@ export async function check(o: CheckOptions, io: Io): Promise<number> {
 		io.print(o.model ? `Model ${o.model} tidak ada atau belum punya tarif.` : "Router tidak mengirim tarif model, jadi tidak ada yang bisa dicocokkan.");
 		return 1;
 	}
+	const forecast = new Forecast();
+	const guess = (p: Plan) => forecast.credits(book, p.model.id, sentBy(p), 20, now()) ?? Number.POSITIVE_INFINITY;
+	const smallest = (model: ModelInfo): Plan => ({ model, api: model.endpoint as Api, tokens: SMALL, big: false });
+	const byCost = (a: ModelInfo, b: ModelInfo) => guess(smallest(a)) - guess(smallest(b));
 	// Yang termurah menjadi model utama.
-	chosen.sort((a, b) => worst(book, { model: a, api: a.endpoint as Api, tokens: SMALL, big: false }) - worst(book, { model: b, api: b.endpoint as Api, tokens: SMALL, big: false }));
-	const plans = planFor(chosen, book, o.count);
-	const cap = plans.reduce((s, p) => s + worst(book, p), 0);
-	const likely = plans.reduce((s, p) => s + estimate(book, p.model.id, { input: p.tokens, output: 20, cacheRead: 0, cacheWrite: 0 })!.credits, 0);
+	chosen.sort(byCost);
+	const have = Math.min(o.have ?? 0, o.count - 1);
+	const before = have ? previousRun(log, planFor(chosen, book, FULL_RUN).slice(0, have)) : [];
+	for (const { plan, row } of before) forecast.observe(plan.model.id, sentBy(plan), rowUsage(row));
+	let pool = chosen;
+	let plans: Plan[];
+	if (have) {
+		chosen.sort(byCost);
+		// Tanpa catatan uji sebelumnya, hanya yang tarif dan minimumnya paling murah yang dipakai.
+		pool = chosen.filter((m, i) => i === 0 || (forecast.extraTokens(m.id) !== undefined && guess(smallest(m)) <= guess(smallest(chosen[0]!)) * SURPRISE));
+		plans = planRest(pool, book, forecast, o.count - have);
+	} else plans = planFor(chosen, book, o.count);
 
-	io.print(`${plans.length} permintaan kecil ke: ${chosen.map((m) => m.id).join(", ")}`);
-	io.print(`Perkiraan biaya: ${n(likely)} kredit (sekitar Rp ${n(Math.ceil(likely * RUPIAH_PER_CREDIT))}). Paling banyak ${n(cap)} kredit; skrip berhenti sebelum melewatinya.`);
+	const planned = new Map(plans.map((p) => [p, guess(p)]));
+	const likely = [...planned.values()].reduce((a, b) => a + b, 0);
+	const budget = likely * SLACK;
+	// Sebelum setiap permintaan dipastikan pemakaian nyata masih di bawah [budget], jadi hanya permintaan terakhir yang
+	// bisa melewatinya, dan paling jauh sebesar batas konteks modelnya.
+	const cap = budget + Math.max(...pool.map((m) => requestCeiling(book, m, now())));
+
+	io.print(`${plans.length} permintaan kecil ke: ${pool.map((m) => m.id).join(", ")}`);
+	io.print(`Perkiraan biaya: ${n(likely)} kredit (sekitar Rp ${n(Math.ceil(likely * RUPIAH_PER_CREDIT))}). Skrip berhenti kalau pemakaian nyata mendekati ${n(budget)} kredit.`);
+	if (Number.isFinite(cap)) io.print(`Paling buruk ${n(cap)} kredit, hanya kalau router menghitung satu permintaan sepenuh batas konteks model.`);
+	else io.print("Router tidak menyebut batas konteks model, jadi biaya satu permintaan tidak bisa dibatasi.");
 	if (account.suspended) {
 		io.print("Akun sedang ditangguhkan, jadi pemeriksaan tidak bisa dijalankan.");
 		return 1;
 	}
 	if (account.balance < likely) {
-		io.print(`Saldomu kurang dari ${n(likely)} kredit. Coba jumlah yang lebih kecil, misalnya: --jumlah ${Math.max(1, Math.floor((o.count * account.balance) / likely / 2))}`);
+		io.print(`Saldomu kurang dari ${n(likely)} kredit. Coba jumlah yang lebih kecil, misalnya: --jumlah ${Math.max(1, Math.floor((plans.length * account.balance) / likely / 2))}`);
 		return 1;
 	}
 	io.print("Tekan Ctrl+C kapan saja untuk berhenti; hasil yang sudah ada tetap ditampilkan.");
@@ -193,21 +253,22 @@ export async function check(o: CheckOptions, io: Io): Promise<number> {
 			break;
 		}
 		let plan = queue.shift()!;
-		if ((streak.get(plan.model.id) ?? 0) >= 2) {
-			const other = chosen.find((m) => (streak.get(m.id) ?? 0) < 2);
-			if (!other) {
-				stop = "semua model gagal";
-				break;
-			}
-			plan = { model: other, api: other.endpoint as Api, tokens: SMALL, big: false };
+		const usable = pool.filter((m) => (streak.get(m.id) ?? 0) < 2).sort(byCost);
+		if (!usable.length) {
+			stop = "semua model gagal";
+			break;
 		}
-		if (spent + worst(book, plan) > cap + EPSILON) {
+		// Rencana mengikuti pemakaian nyata: model yang gagal, atau yang ternyata jauh lebih mahal, diganti yang termurah.
+		const cheap = smallest(usable[0]!);
+		if (!usable.includes(plan.model) || (guess(plan) > (planned.get(plan) ?? guess(plan)) * SURPRISE && guess(cheap) < guess(plan))) plan = cheap;
+		if (spent + guess(plan) > budget + EPSILON) plan = cheap;
+		if (spent + guess(plan) > budget + EPSILON) {
 			stop = "batas biaya tercapai";
 			break;
 		}
 		io.progress(`  ${done.length + 1}/${plans.length}  ${plan.model.id}  terpakai ~${n(spent)} kredit`);
 		// Permintaan besar yang sama dikirim dua kali: yang kedua sebagian datang dari cache.
-		const prompt = `${plan.big ? filler(plan.tokens, 7) : filler(8, i)}\n\nReply with the single word OK.`;
+		const prompt = `${plan.big ? filler(plan.tokens, 7) : filler(plan.tokens, i)}\n\nReply with the single word OK.`;
 		let failed: ReturnType<typeof classifyThrown> | null = null;
 		for (let attempt = 1; ; attempt++) {
 			failed = null;
@@ -226,6 +287,7 @@ export async function check(o: CheckOptions, io: Io): Promise<number> {
 				const e = estimate(book, plan.model.id, u, { now: now() })!;
 				done.push({ plan, usage: u, at: now(), credits: e.credits, floored: e.floored });
 				spent += e.credits;
+				forecast.observe(plan.model.id, sentBy(plan), u);
 				streak.set(plan.model.id, 0);
 				break;
 			} catch (e) {
@@ -242,7 +304,8 @@ export async function check(o: CheckOptions, io: Io): Promise<number> {
 			streak.set(plan.model.id, (streak.get(plan.model.id) ?? 0) + 1);
 			if (failed.kind === "credits_exhausted") stop = "saldo habis";
 			else if (failed.kind === "invalid_key") stop = "kunci ditolak";
-			else queue.push({ model: chosen[0]!, api: chosen[0]!.endpoint as Api, tokens: SMALL, big: false });
+			else if (failed.kind === "network") stop = "koneksi terputus, tagihan permintaan terakhir belum pasti";
+			else queue.push(smallest(usable[0]!));
 			if ([...failures.values()].reduce((a, b) => a + b, 0) >= 10) stop ||= "terlalu banyak yang gagal";
 		}
 	}
@@ -261,12 +324,12 @@ export async function check(o: CheckOptions, io: Io): Promise<number> {
 		}
 	}
 	io.progress("");
-	report(done, { asked: plans.length, stop, failures, logProblem, node: o.node, discount: book.discount > 0 }, io);
+	report(done, { asked: plans.length, have, before, stop, failures, logProblem, node: o.node, discount: book.discount > 0 }, io);
 	const ok = done.length > 0 && done.every((d) => d.row && Math.abs(d.row.credits! - d.credits) <= EPSILON);
 	return ok ? 0 : 1;
 }
 
-function report(done: Done[], r: { asked: number; stop: string; failures: Map<string, number>; logProblem: string; node: string; discount: boolean }, io: Io): void {
+function report(done: Done[], r: { asked: number; have: number; before: { plan: Plan; row: RequestRow }[]; stop: string; failures: Map<string, number>; logProblem: string; node: string; discount: boolean }, io: Io): void {
 	const n = (v: number) => formatCredits(v, "id");
 	const exact = (v: number) => v.toLocaleString("id", { maximumFractionDigits: 6 });
 	const found = done.filter((d) => d.row);
@@ -276,6 +339,7 @@ function report(done: Done[], r: { asked: number; stop: string; failures: Map<st
 	io.print("");
 	io.print("=== Hasil cek biaya GripHub Code ===");
 	io.print(`Biaya cocok: ${same.length} dari ${done.length} permintaan`);
+	if (r.have) io.print(`Bersama uji sebelumnya: ${r.have} + ${same.length} = ${r.have + same.length} cocok`);
 	if (done.length < r.asked || r.stop) io.print(`Selesai ${done.length} dari ${r.asked}${r.stop ? ` (${r.stop})` : ""}`);
 	if (!done.length) {
 		for (const [what, count] of r.failures) io.print(`Gagal: ${what} (${count}x)`);
@@ -287,6 +351,17 @@ function report(done: Done[], r: { asked: number; stop: string; failures: Map<st
 	io.print(`Kena minimum ${done.filter((d) => d.floored).length}, dihitung dari token ${done.filter((d) => !d.floored).length}, memakai cache ${done.filter((d) => d.usage.cacheRead > 0).length}${r.discount ? ", dengan diskon tier" : ""}`);
 	io.print(`Kredit: perkiraan ${n(done.reduce((s, d) => s + d.credits, 0))}, menurut log ${n(found.reduce((s, d) => s + d.row!.credits!, 0))}`);
 	if (found.length < done.length) io.print(`Belum ada di log: ${done.length - found.length}${r.logProblem ? ` (${r.logProblem})` : ""}`);
+	const detail = (what: string, items: { plan: Plan; input: number; credits: number }[]) => {
+		for (const id of new Set(items.map((x) => x.plan.model.id))) {
+			const mine = items.filter((x) => x.plan.model.id === id);
+			const extra = mine.map((x) => x.input - sentBy(x.plan)).sort((a, b) => a - b);
+			const small = mine.filter((x) => x.plan.tokens === SMALL).map((x) => x.input).sort((a, b) => a - b);
+			io.print(`${what} ${id}: ${mine.length} permintaan, ${n(mine.reduce((s, x) => s + x.credits, 0))} kredit; selisih token dihitung dan dikirim ${n(extra[0]!)} sampai ${n(extra.at(-1)!)}${small.length ? `; permintaan ~${SMALL + 10} token dihitung ${n(small[0]!)} sampai ${n(small.at(-1)!)}` : ""}`);
+		}
+	};
+	detail("Token", done.map((d) => ({ plan: d.plan, input: inputOf(d.usage), credits: d.credits })));
+	if (r.have && r.before.length) detail("Token uji sebelumnya", r.before.map((b) => ({ plan: b.plan, input: b.row.inputTokens, credits: b.row.credits! })));
+	else if (r.have) io.print("Uji sebelumnya tidak ditemukan di log");
 	const wrong = found.filter((d) => !same.includes(d) || !tokens.includes(d));
 	for (const d of wrong.slice(0, 8)) {
 		const row = d.row!;

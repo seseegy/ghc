@@ -108,7 +108,10 @@ export function breakEvenTokens(book: PriceBook, model: string, now?: number): n
 	return unit > 0 ? (floor / unit) * 1_000_000 : null;
 }
 
-/** Biaya satu giliran: jumlah permintaan × maks(minimum, tarif × rata-rata konteks). Dasar pilihan Router Pintar. */
+/**
+ * Biaya satu giliran: jumlah permintaan × maks(minimum, tarif × rata-rata konteks). Dasar pilihan Router Pintar.
+ * [avgTokens] harus dari hitungan router untuk model itu, bukan hitungan lokal: lihat forecast.ts.
+ */
 export function turnCost(book: PriceBook, model: string, requests: number, avgTokens: number, now?: number): number | null {
 	const one = estimate(book, model, { input: avgTokens, output: 0, cacheRead: 0, cacheWrite: 0 }, { ...(now !== undefined && { now }) });
 	return one ? one.credits * requests : null;
