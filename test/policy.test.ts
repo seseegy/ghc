@@ -52,7 +52,7 @@ test("skrip acak: setiap perintah yang dijalankan bash ada di perkiraan pengurai
 });
 
 test("letak rahasia di macOS dikenali lewat /private, tempat /etc dan /var sebenarnya berada", () => {
-	const places = { home: ctx.home, project: ctx.project };
+	const places = { home: "/rumah/a", project: "/rumah/a/proyek" };
 	for (const p of ["/etc/shadow", "/private/etc/shadow", "/private/etc/master.passwd", "/private/etc/sudoers.d/x", "/private/etc/ssh/ssh_host_ed25519_key", "/private/var/db/dslocal/nodes/Default/users/a.plist", "/Library/Keychains/System.keychain"]) assert.equal(isSecretPath(p, places), true, p);
 	for (const p of ["/private/etc/hosts", "/private/tmp/shadow", "/private/var/log/system.log", "/privat/etc/shadow"]) assert.equal(isSecretPath(p, places), false, p);
 	for (const d of ["/etc", "/private", "/private/etc", "/private/var", "/private/var/db", "/Library"]) assert.equal(holdsSecretPlaces(d, places), true, d);
