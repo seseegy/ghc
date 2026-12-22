@@ -30,7 +30,7 @@ import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcom
 type Pi = typeof import("@earendil-works/pi-coding-agent");
 
 /** Jenis catatan ghc di riwayat chat. pi mengabaikannya saat menyusun konteks. */
-export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps", tests: "griphub.tests" } as const;
+export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps", tests: "griphub.tests", thought: "griphub.thought" } as const;
 
 export interface CostEntry {
 	v: 1;
@@ -129,6 +129,8 @@ export type EngineEvent =
 	| { type: "queue" }
 	| { type: "agent"; agent: AgentView }
 	| { type: "mcp" }
+	/** Lama berpikir di satu jawaban model, dikenali dari waktu pesannya. */
+	| { type: "thought"; message: number; ms: number }
 	| { type: "opened" };
 
 export interface EngineHost {
@@ -1969,7 +1971,28 @@ export class Engine {
 		await this.session.compact();
 	}
 
+	/** Jawaban yang sedang datang: lama berpikir sejauh ini, dan sejak kapan ia berpikir lagi. */
+	private thought = { ms: 0, since: null as number | null, now: performance.now.bind(performance) };
+
+	/** Dari potongan pikiran pertama sampai isi lain mulai datang. Beberapa bagian dijumlahkan. */
+	private measureThinking(event: AgentSessionEvent): void {
+		if (event.type !== "message_start" && event.type !== "message_update" && event.type !== "message_end") return;
+		const m: any = event.message;
+		if (m.role !== "assistant") return;
+		const w = this.thought;
+		if (event.type === "message_start") Object.assign(w, { ms: 0, since: null });
+		const kind = event.type === "message_update" ? event.assistantMessageEvent.type : "";
+		if (kind === "thinking_start" || kind === "thinking_delta") w.since ??= w.now();
+		else if (w.since !== null) {
+			w.ms += w.now() - w.since;
+			w.since = null;
+			this.host.event({ type: "thought", message: m.timestamp, ms: Math.round(w.ms) });
+		}
+		if (event.type === "message_end" && w.ms > 0 && m.content.some((c: any) => c.type === "thinking" && c.thinking?.trim())) this.session.sessionManager.appendCustomEntry(ENTRY.thought, { v: 1, message: m.timestamp, ms: Math.round(w.ms) });
+	}
+
 	private onSession(event: AgentSessionEvent): void {
+		this.measureThinking(event);
 		// Yang diketik sebelum model mulai menjawab menyusul sekarang.
 		if (event.type === "agent_start" && this.run?.interject.length) for (const m of this.run.interject.splice(0)) void this.hand(m).catch((e) => this.s.log("steer", e));
 		if (event.type === "queue_update") this.trimWaiting();

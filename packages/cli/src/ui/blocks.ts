@@ -18,6 +18,8 @@ export interface View {
 	/** Ctrl+O: detail dibuka di semua blok. */
 	open: () => boolean;
 	project: string;
+	/** Tinggi layar. */
+	rows: () => number;
 }
 
 export abstract class Block implements Component {
@@ -65,7 +67,7 @@ export function markdownTheme(s: Style): MarkdownTheme {
 		heading: (x) => s.bold(s.accent(x)),
 		link: s.underline,
 		linkUrl: s.dim,
-		code: s.accent2,
+		code: s.name,
 		codeBlock: (x) => x,
 		codeBlockBorder: s.dim,
 		quote: (x) => s.dim(x),
@@ -123,30 +125,88 @@ export class TextBlock extends Block {
 			this.look = s;
 		}
 		const p = pad(width);
-		return this.md.render(Math.max(8, width - p.length)).map((l) => (l.trim() ? p + l : ""));
+		// Satu kolom di kanan dibiarkan kosong: huruf miring di kolom terakhir tidak tergambar di sebagian terminal HP.
+		return this.md.render(Math.max(8, width - p.length - 1)).map((l) => (l.trim() ? p + l : ""));
 	}
 }
 
-/** Pikiran model: satu baris, isinya hanya bila detail dibuka. */
-/** Isi pikiran model. Saat dilipat, satu baris menandai bahwa ada yang bisa dibuka. */
+/** Lama berpikir di satu giliran, dijumlahkan dari setiap jawaban model di dalamnya. */
+export class Thought {
+	private readonly parts = new Map<number, number>();
+	/** Blok yang sedang diisi, dan sejak kapan. */
+	live: { block: ThinkingBlock; since: number } | null = null;
+
+	add(message: number, ms: number): void {
+		this.parts.set(message, ms);
+	}
+	of(message: number): number {
+		return this.parts.get(message) ?? 0;
+	}
+	get total(): number {
+		return [...this.parts.values()].reduce((a, b) => a + b, 0);
+	}
+}
+
+/**
+ * Isi pikiran model. Selama mengalir: waktu berjalan dan beberapa baris terakhir, dengan tinggi tetap. Setelah selesai
+ * dilipat menjadi satu baris per giliran berisi lamanya; bagian lain di giliran yang sama ikut terhitung di sana.
+ *
+ * Tidak memakai huruf miring: di sebagian terminal HP huruf miring di kolom terakhir tidak tergambar.
+ */
 export class ThinkingBlock extends Block {
+	readonly thought: Thought;
+	private readonly message: number;
+	private readonly first: boolean;
 	private text = "";
-	/** Hanya yang pertama di satu giliran yang ditandai; jawaban dengan banyak langkah bisa berpikir berkali-kali. */
-	private readonly marked: boolean;
-	constructor(v: View, marked: boolean) {
+	constructor(v: View, thought: Thought, message: number, first: boolean) {
 		super(v);
-		this.marked = marked;
+		this.thought = thought;
+		this.message = message;
+		this.first = first;
 	}
 	set(text: string): void {
 		this.text = plainText(text).trim();
 		this.touch();
 	}
+	private get running(): boolean {
+		return this.thought.live?.block === this;
+	}
+	/** Bagian lain di giliran ini menambah lamanya, jadi yang pertama digambar ulang selama ada yang berjalan. */
+	protected override live(): boolean {
+		return this.running || this.first;
+	}
+
+	private title(ms: number, open: boolean, width: number, s: Style): string {
+		const t = this.v.t().chat;
+		const mark = this.running ? s.accent(s.animate ? s.sym.spinner[Math.floor(Date.now() / 100) % s.sym.spinner.length]! : s.sym.run) : s.accent(s.sym.think);
+		// Selesai dalam sekejap tetap punya angka; chat lama belum mencatat lamanya.
+		const time = this.running ? duration(ms, this.v.lang()) : ms > 0 ? (ms < 10_000 ? seconds : duration)(ms, this.v.lang()) : "";
+		const head = `${mark} ${s.bold(s.accent(t.thinking))}${time ? ` ${s.accent2(time)}` : ""}`;
+		if (!this.first) return truncateToWidth(head, width, "");
+		const key = `${head}${s.dim(` ${s.sym.dot} `)}${s.name("Ctrl+O")}`;
+		const full = `${key} ${s.dim(open ? t.toFold : t.toView)}`;
+		return [full, key, head].find((l) => visibleWidth(l) <= width) ?? truncateToWidth(head, width, "");
+	}
+
 	protected draw(width: number): string[] {
 		if (!this.text) return [];
 		const s = this.v.style();
 		const p = pad(width);
-		if (!this.v.open()) return this.marked ? [p + truncateToWidth(s.dim(`${this.v.t().chat.thinking} ${s.sym.dot} ${this.v.t().chat.thinkingOpen}`), width - p.length, s.sym.more)] : [];
-		return this.text.split("\n").flatMap((l) => wrapTextWithAnsi(s.dim(s.italic(l)), Math.max(8, width - p.length))).map((l) => p + l);
+		const inner = width - p.length;
+		const open = this.v.open();
+		const own = this.thought.of(this.message);
+		const bar = (l: string, paint: (x: string) => string = s.dim) => `${p}${s.accent(s.sym.line)} ${paint(l)}`;
+		const wrapped = (text: string) => text.split("\n").flatMap((l) => wrapTextWithAnsi(l, Math.max(8, inner - 3)));
+		if (this.running) {
+			const head = p + this.title(own + Date.now() - this.thought.live!.since, open, inner, s);
+			if (open) return [head, ...wrapped(this.text).map((l) => bar(l))];
+			const rows = this.v.rows() >= 20 ? 3 : this.v.rows() >= 14 ? 2 : 1;
+			// Paragraf dilipat dari awalnya, supaya baris yang sudah tampil tidak bergeser saat teksnya bertambah.
+			const tail = wrapped(this.text.split("\n").filter((l) => l.trim()).slice(-rows).join("\n")).slice(-rows);
+			return [head, ...Array.from({ length: rows }, (_, i) => bar(tail[i] ?? "", i === tail.length - 1 ? (x) => x : s.dim))];
+		}
+		if (open) return [p + this.title(own, true, inner, s), ...wrapped(this.text).map((l) => bar(l))];
+		return this.first ? [p + this.title(this.thought.total, false, inner, s)] : [];
 	}
 }
 
@@ -207,7 +267,7 @@ interface Call {
 export function agentFacts(v: AgentView, t: Text, lang: Lang, s: Style): string {
 	const state = v.state === "done" || v.state === "running" ? "" : t.agents.state[v.state];
 	const paint = v.state === "failed" ? s.bad : v.state === "waiting" || v.state === "stopped" ? s.dim : s.warn;
-	return [state && paint(state), v.ms >= 1_000 && s.dim(duration(v.ms, lang)), v.credits > 0 && s.dim(t.chat.cost(`${v.estimated ? "~" : ""}${credits(v.credits, lang)}`))].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
+	return [state && paint(state), v.ms >= 1_000 && s.accent2(duration(v.ms, lang)), v.credits > 0 && s.dim(t.chat.cost(`${v.estimated ? "~" : ""}${credits(v.credits, lang)}`))].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
 }
 
 const short = (path: string, project: string) => {
@@ -235,36 +295,36 @@ export function diffLines(diff: string, width: number, s: Style): { lines: strin
 }
 
 /** `Membaca src/a.ts`, `$ npm test`, dan seterusnya. Dipakai di layar dan di ekspor. */
-export function toolTitle(c: { name: string; args: any; details?: any }, text: Text, project: string): string {
+export function toolTitle(c: { name: string; args: any; details?: any }, text: Text, project: string, n: (x: string) => string = (x) => x): string {
 	const t = text.tool;
 	const a = c.args;
 	const p = short(a.path ?? "", project);
 	switch (c.name) {
 		case "read":
-			return t.read(p + (a.offset ? `:${a.offset}${a.limit ? `-${Number(a.offset) + Number(a.limit) - 1}` : ""}` : ""));
+			return t.read(n(p + (a.offset ? `:${a.offset}${a.limit ? `-${Number(a.offset) + Number(a.limit) - 1}` : ""}` : "")));
 		case "edit":
-			return t.edit(p);
+			return t.edit(n(p));
 		case "write":
-			return t.write(p);
+			return t.write(n(p));
 		case "grep":
-			return t.grep(visible(String(a.pattern ?? "")));
+			return t.grep(n(visible(String(a.pattern ?? ""))));
 		case "find":
-			return a.pattern ? t.find(visible(String(a.pattern))) : t.list(short(a.path ?? ".", project));
+			return a.pattern ? t.find(n(visible(String(a.pattern)))) : t.list(n(short(a.path ?? ".", project)));
 		case "bash":
-			return t.bash(visible(String(a.command ?? "").trim()));
+			return t.bash(n(visible(String(a.command ?? "").trim())));
 		case "web_search":
-			return text.web.search(visible(String(a.query ?? "")));
+			return text.web.search(n(visible(String(a.query ?? ""))));
 		case "web_fetch":
-			return text.web.fetch(visible(String(a.url ?? "").replace(/^https:\/\/(?:www\.)?/, "").replace(/\/$/, "")));
+			return text.web.fetch(n(visible(String(a.url ?? "").replace(/^https:\/\/(?:www\.)?/, "").replace(/\/$/, ""))));
 		case "job":
-			return a.action === "start" || !a.action ? text.jobs.starting(visible(String(a.command ?? a.title ?? "").trim())) : a.action === "stop" ? text.jobs.stopping(String(a.id ?? "")) : text.jobs.reading(String(a.id ?? ""));
+			return a.action === "start" || !a.action ? text.jobs.starting(n(visible(String(a.command ?? a.title ?? "").trim()))) : a.action === "stop" ? text.jobs.stopping(String(a.id ?? "")) : text.jobs.reading(String(a.id ?? ""));
 		case "remember":
-			return `${text.memory.name} · ${visible(String(a.fact ?? ""))}`;
+			return `${text.memory.name} · ${n(visible(String(a.fact ?? "")))}`;
 		case "subagent":
-			return `${text.agents.name} · ${visible(String(a.title ?? c.details?.title ?? ""))}`;
+			return `${text.agents.name} · ${n(visible(String(a.title ?? c.details?.title ?? "")))}`;
 		default: {
 			const m = /^mcp__(.+?)__(.+)$/.exec(c.name);
-			return m ? `${visible(c.details?.server ?? m[1])} · ${visible(c.details?.tool ?? m[2])}` : t.other(visible(c.name));
+			return m ? `${visible(c.details?.server ?? m[1])} · ${n(visible(c.details?.tool ?? m[2]))}` : t.other(n(visible(c.name)));
 		}
 	}
 }
@@ -319,9 +379,9 @@ export class ToolBlock extends Block {
 		if (c.state === "stopped") return s.dim(t.stopped);
 		if (c.name === "bash") {
 			const ms = (c.ended ?? this.now()) - c.started;
-			if (c.state === "running") return ms >= 1_000 ? s.dim(duration(ms, lang)) : "";
+			if (c.state === "running") return ms >= 1_000 ? s.accent2(duration(ms, lang)) : "";
 			const code = c.details?.ended === "timeout" ? t.timeout : c.details?.code ? t.code(c.details.code) : "";
-			return [code && s.bad(code), ms >= 100 ? s.dim(seconds(c.details?.ms ?? ms, lang)) : ""].filter(Boolean).join(` ${s.dim(s.sym.dot)} `);
+			return [code && s.bad(code), ms >= 100 ? s.accent2(seconds(c.details?.ms ?? ms, lang)) : ""].filter(Boolean).join(` ${s.dim(s.sym.dot)} `);
 		}
 		if (c.name === "subagent" && c.details?.state) {
 			const v: AgentView = c.details;
@@ -364,7 +424,7 @@ export class ToolBlock extends Block {
 		else if (c.state === "failed" && output) under.push(...clip(output, open ? 200 : 8, inner, s, t, "end"));
 		else if (open && output && c.name !== "edit") under.push(...clip(output, 60, inner, s, t));
 		// Perintah panjang ditampilkan utuh saat detail dibuka.
-		const title = toolTitle(c, this.v.t(), this.v.project);
+		const title = toolTitle(c, this.v.t(), this.v.project, s.name);
 		const head = open && visibleWidth(title) > inner - visibleWidth(right) - 2 ? wrapTextWithAnsi(title, inner).map((l, i) => (i ? indent : `${p}${mark} `) + l) : [`${p}${mark} ${sides(title, right, inner, s.sym.more)}`];
 		return [...head, ...under.map((l) => indent + l)];
 	}
@@ -380,7 +440,7 @@ export class ToolBlock extends Block {
 			const where = folders.length === 1 && folders[0] === "." ? paths.join(", ") : folders.join(", ");
 			const inner = width - p.length - visibleWidth(mark) - 1;
 			const title = this.v.t().tool.reads(paths.length);
-			return [`${p}${mark} ${sides(title, s.dim(truncateToWidth(where, Math.max(0, inner - visibleWidth(title) - 4), s.sym.more)), inner, s.sym.more)}`];
+			return [`${p}${mark} ${sides(title, s.name(truncateToWidth(where, Math.max(0, inner - visibleWidth(title) - 4), s.sym.more)), inner, s.sym.more)}`];
 		}
 		return this.calls.flatMap((c) => this.one(c, width, s));
 	}
@@ -420,9 +480,9 @@ export class ShellBlock extends Block {
 		const p = pad(width);
 		const lang = this.v.lang();
 		const mark = !this.done ? s.accent2(s.sym.run) : this.done.code === 0 ? s.ok(s.sym.ok) : s.bad(s.sym.fail);
-		const right = !this.done ? s.dim(duration(Date.now() - this.started, lang)) : [this.done.code ? s.bad(t.tool.code(this.done.code)) : "", this.silent ? s.dim(t.chat.notShared) : ""].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
+		const right = !this.done ? s.accent2(duration(Date.now() - this.started, lang)) : [this.done.code ? s.bad(t.tool.code(this.done.code)) : "", this.silent ? s.dim(t.chat.notShared) : ""].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
 		const indent = p + " ".repeat(visibleWidth(mark) + 1);
-		return [`${p}${mark} ${sides(`${s.accent("$")} ${visible(this.command)}`, right, width - indent.length, s.sym.more)}`, ...(this.output.trim() ? clip(this.output, this.v.open() ? 400 : 20, width - indent.length, s, t, "end").map((l) => indent + l) : [])];
+		return [`${p}${mark} ${sides(`${s.dim("$")} ${s.name(visible(this.command))}`, right, width - indent.length, s.sym.more)}`, ...(this.output.trim() ? clip(this.output, this.v.open() ? 400 : 20, width - indent.length, s, t, "end").map((l) => indent + l) : [])];
 	}
 }
 
@@ -439,7 +499,7 @@ export class JobBlock extends Block {
 		const { state, code, ms, title } = this.job;
 		const p = pad(width);
 		const mark = state === "done" ? s.ok(s.sym.ok) : state === "stopped" ? s.dim(s.sym.stop) : s.bad(s.sym.fail);
-		const right = [state === "failed" ? s.bad(code === null ? t.jobs.state.failed : t.tool.code(code)) : state === "done" ? "" : s.dim(t.jobs.state[state]), s.dim(duration(ms, this.v.lang()))].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
+		const right = [state === "failed" ? s.bad(code === null ? t.jobs.state.failed : t.tool.code(code)) : state === "done" ? "" : s.dim(t.jobs.state[state]), s.accent2(duration(ms, this.v.lang()))].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
 		const left = `${t.jobs.name} ${s.dim(s.sym.dot)} ${visible(title)}`;
 		const indent = p.length + visibleWidth(mark) + 1;
 		const room = width - indent;
@@ -514,14 +574,14 @@ export class TurnBlock extends Block {
 		const u = this.sum;
 		const p = pad(width);
 		const limited = u.error?.code?.startsWith("limit_") === true;
-		const state = u.error && !limited ? s.bad(`${s.sym.fail} ${t.failed}`) : u.aborted || limited ? s.dim(`${s.sym.stop} ${t.stopped}`) : `${s.ok(s.sym.ok)} ${t.done}`;
+		const state = u.error && !limited ? s.bad(`${s.sym.fail} ${t.failed}`) : u.aborted || limited ? s.dim(`${s.sym.stop} ${t.stopped}`) : s.ok(`${s.sym.ok} ${t.done}`);
 		const cost = u.unpriced && !u.settled ? t.costUnknown : t.cost(`${u.settled ? "" : "~"}${credits(u.credits - u.agents, lang)}`) + (u.agents ? ` (+${credits(u.agents, lang)} ${this.v.t().agents.short})` : "");
-		const model = u.models.length ? `${u.auto ? `${s.accent(s.sym.auto)} ` : ""}${s.dim(u.models.join(` ${s.sym.arrow} `))}` : "";
+		const model = u.models.length ? `${u.auto ? `${s.accent(s.sym.auto)} ` : ""}${s.accent(u.models.join(` ${s.sym.arrow} `))}` : "";
 		const dot = s.dim(` ${s.sym.dot} `);
 		// Pekerjaan yang tidak diuji tidak boleh terlihat sama dengan yang lulus.
 		const tested = !u.tests || u.error || u.aborted ? "" : u.tests.status === "failed" || u.tests.status === "timeout" ? s.bad(this.v.t().tests.stillFailing) : u.tests.status === "passed" ? "" : s.dim(this.v.t().tests.untested);
-		const left = `${state}${dot}${s.dim((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${tested ? dot + tested : ""}`;
-		const facts = [model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", u.requests || u.credits ? s.dim(cost) : ""].filter(Boolean);
+		const left = `${state}${dot}${s.accent2((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${tested ? dot + tested : ""}`;
+		const facts = [model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", u.requests || u.credits ? cost : ""].filter(Boolean);
 		const one = `${left}${facts.length ? `   ${facts.join(dot)}` : ""}`;
 		const lines = visibleWidth(one) + p.length <= width ? [one] : [left, ...wrapFacts(facts, dot, width - p.length)];
 		if (this.v.open() && u.requests) lines.push(s.dim(t.requests(u.requests, u.floored)));

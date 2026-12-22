@@ -37,7 +37,7 @@ function requested(app: App, r: PermissionRequest, width: number, s: Style): str
 	const show = (text: unknown, mark: string, paint: (x: string) => string) =>
 		plainText(String(text ?? "")).split("\n").flatMap((l) => wrap(paint(`${mark} ${visible(l)}`), width));
 	const i: any = r.input;
-	if (r.tool === "bash") return String(i.command ?? "").split("\n").flatMap((l, n) => wrap(`${s.accent(n ? " " : "$")} ${visible(l)}`, width));
+	if (r.tool === "bash") return String(i.command ?? "").split("\n").flatMap((l, n) => wrap(`${s.dim(n ? " " : "$")} ${s.name(visible(l))}`, width));
 	const path = `${s.bold(visible(String(i.path ?? app.project)))}`;
 	if (r.tool === "edit") {
 		const edits: any[] = Array.isArray(i.edits) ? i.edits : [{ oldText: i.oldText, newText: i.newText }];

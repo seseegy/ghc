@@ -148,7 +148,8 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 	},
 	chat: {
 		thinking: "Berpikir",
-		thinkingOpen: "Ctrl+O untuk lihat",
+		toView: "untuk lihat",
+		toFold: "untuk lipat",
 		moreLines: (n: number) => `${n} baris lagi`,
 		notShared: "tidak dibaca agent",
 		failed: "Gagal",
@@ -774,7 +775,8 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 	},
 	chat: {
 		thinking: "Thinking",
-		thinkingOpen: "Ctrl+O to view",
+		toView: "to view",
+		toFold: "to fold",
 		moreLines: (n) => `${n} more lines`,
 		notShared: "not read by the agent",
 		failed: "Failed",

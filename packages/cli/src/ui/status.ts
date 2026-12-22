@@ -27,16 +27,16 @@ export interface StatusInfo {
 
 export function statusLines(i: StatusInfo, width: number, s: Style, t: Text, lang: Lang): string[] {
 	const n = (v: number) => credits(v, lang);
-	const paintMode = i.mode === "bypass" ? s.bad : i.mode === "plan" ? s.accent2 : (x: string) => x;
+	const paintMode = i.mode === "bypass" ? s.bad : i.mode === "plan" ? s.accent : (x: string) => x;
 	const mode = paintMode(i.mode === "bypass" ? `! ${t.mode[i.mode]}` : t.mode[i.mode]);
-	const model = `${i.auto ? `${s.accent(s.sym.auto)} ` : ""}${i.model}`;
-	const paintBalance = i.level === "empty" ? s.bad : i.level === "low" ? s.warn : s.dim;
+	const model = s.accent(`${i.auto ? `${s.sym.auto} ` : ""}${i.model}`);
+	const paintBalance = i.level === "empty" ? s.bad : i.level === "low" ? s.warn : (x: string) => x;
 	const amount = i.balance === null ? "?" : `${i.stale ? "~" : ""}${n(i.balance)}`;
 	// Selain warna, saldo yang menipis juga diberi tanda.
 	const flag = i.level === "ok" ? "" : "!";
-	const balance = paintBalance(`${t.status.balance} ${amount}${flag}`);
+	const balance = i.level === "ok" ? `${s.dim(t.status.balance)} ${amount}` : paintBalance(`${t.status.balance} ${amount}${flag}`);
 	const spent = i.session > 0 || i.limit > 0 ? `${t.status.session} ${i.estimated ? "~" : ""}${n(i.session)}${i.limit > 0 ? `/${n(i.limit)}` : ""}` : "";
-	const paintSpent = i.limit > 0 && i.session >= i.limit * 0.9 ? s.warn : s.dim;
+	const paintSpent = i.limit > 0 && i.session >= i.limit * 0.9 ? s.warn : (x: string) => x;
 	const dot = s.dim(` ${s.sym.dot} `);
 	const fits = (parts: string[], room = width) => {
 		const line = parts.filter(Boolean).join(dot);
@@ -44,12 +44,12 @@ export function statusLines(i: StatusInfo, width: number, s: Style, t: Text, lan
 	};
 	if (width < 40) return [truncateToWidth(`${mode}${dot}${paintBalance(`${amount}${flag}`)}`, width, "")];
 	const context = i.context === null ? "" : s.dim(`${i.context}%`);
-	if (width < 60) return [fits([mode, s.dim(model)]) ?? `  ${truncateToWidth(mode, width - 2, "")}`, fits([context, spent && paintSpent(`${s.sym.minus}${i.estimated ? "~" : ""}${n(i.session)}`), balance]) ?? `  ${balance}`];
-	const help = i.help ? s.dim(t.status.help) : "";
+	if (width < 60) return [fits([mode, model]) ?? `  ${truncateToWidth(mode, width - 2, "")}`, fits([context, spent && paintSpent(`${s.sym.minus}${i.estimated ? "~" : ""}${n(i.session)}`), balance]) ?? `  ${balance}`];
+	const help = i.help ? t.status.help.replace("?", s.name("?")).replace(/ .*/, (x) => s.dim(x)) : "";
 	const withHelp = (line: string) => (help && visibleWidth(line) + visibleWidth(help) + 4 <= width ? line + " ".repeat(width - visibleWidth(line) - visibleWidth(help) - 2) + help : line);
 	const long = i.context === null ? "" : s.dim(`${t.status.context} ${i.context}%`);
 	const cost = spent ? paintSpent(spent) : "";
-	const where = s.dim(i.folder);
+	const where = s.name(i.folder);
 	const branch = i.branch ? s.dim(`(${i.branch})`) : "";
 	const tries: string[][] =
 		width >= 120

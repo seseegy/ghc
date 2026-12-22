@@ -1,18 +1,30 @@
 /**
  * Warna dan simbol. Makna tidak pernah hanya lewat warna: selalu ada simbol atau kata di sebelahnya.
  *
+ * Satu warna satu arti:
+ *   accent   ungu     model dan pikirannya, juga merek dan pilihan aktif
+ *   accent2  biru     waktu, dan yang sedang berjalan
+ *   name     toska    yang bisa dibuka atau diketik: berkas, perintah, kode, tombol
+ *   ok       hijau    selesai, baris ditambah
+ *   warn     oranye   butuh perhatian
+ *   bad      merah    gagal, baris dihapus, saldo habis
+ *   dim      redup    keterangan
+ * Angka kredit dan saldo memakai warna teks biasa, supaya menonjol di antara yang redup.
+ *
  * Urutan pemilihan (rancangan 5.8): `NO_COLOR` → setelan pengguna → truecolor → 256 warna → 16 warna.
  */
 
 export type Depth = 0 | 16 | 256 | 24;
-export type Role = "accent" | "accent2" | "ok" | "warn" | "bad" | "dim";
+export type Role = "accent" | "accent2" | "name" | "ok" | "warn" | "bad" | "dim";
 type Paint = (s: string) => string;
 
-const DARK = { accent: "#9E8CFC", accent2: "#7B93FF", ok: "#3DD68C", warn: "#FF8B3E", bad: "#FF6369", dim: "#9E9EA6", surface: "#17171A", border: "#4A4A52" };
-const LIGHT = { accent: "#6E56CF", accent2: "#3E63DD", ok: "#18794E", warn: "#C2410C", bad: "#CE2C31", dim: "#5F5F67", surface: "#F5F5F7", border: "#B4B4BC" };
+const DARK = { accent: "#9E8CFC", accent2: "#7B93FF", name: "#5CC8D7", ok: "#3DD68C", warn: "#FF8B3E", bad: "#FF6369", dim: "#9E9EA6", surface: "#17171A", border: "#4A4A52" };
+const LIGHT = { accent: "#6E56CF", accent2: "#3E63DD", name: "#0E7490", ok: "#18794E", warn: "#C2410C", bad: "#CE2C31", dim: "#5F5F67", surface: "#F5F5F7", border: "#B4B4BC" };
+/** Di 256 warna, biru dan ungu dibulatkan ke warna yang hampir sama, jadi birunya dipilih sendiri. */
+const BLUE_256 = { dark: 75, light: 26 };
 /** Palet 16 warna milik terminal; latar permukaan tidak dicat karena tidak ada warna yang pasti terbaca. */
-const BASIC_DARK: Record<Role, number> = { accent: 95, accent2: 94, ok: 32, warn: 33, bad: 91, dim: 90 };
-const BASIC_LIGHT: Record<Role, number> = { accent: 35, accent2: 34, ok: 32, warn: 33, bad: 31, dim: 90 };
+const BASIC_DARK: Record<Role, number> = { accent: 95, accent2: 94, name: 96, ok: 32, warn: 33, bad: 91, dim: 90 };
+const BASIC_LIGHT: Record<Role, number> = { accent: 35, accent2: 34, name: 36, ok: 32, warn: 33, bad: 31, dim: 90 };
 
 export function colorDepth(env: NodeJS.ProcessEnv = process.env): Depth {
 	if (env.NO_COLOR) return 0;
@@ -54,6 +66,7 @@ export interface Symbols {
 	stop: string;
 	ask: string;
 	auto: string;
+	think: string;
 	prompt: string;
 	dot: string;
 	up: string;
@@ -68,11 +81,11 @@ export interface Symbols {
 }
 
 export const UNICODE: Symbols = {
-	ok: "✓", fail: "✗", run: "◐", wait: "○", stop: "■", ask: "?", auto: "✦", prompt: "›", dot: "·", up: "↑", down: "↓", more: "…", line: "│", pick: "›",
+	ok: "✓", fail: "✗", run: "◐", wait: "○", stop: "■", ask: "?", auto: "✦", think: "◆", prompt: "›", dot: "·", up: "↑", down: "↓", more: "…", line: "│", pick: "›",
 	box: ["╭", "╮", "╰", "╯", "─", "│"], spinner: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], arrow: "→", minus: "−",
 };
 export const ASCII: Symbols = {
-	ok: "ok", fail: "x", run: "...", wait: "-", stop: "stop", ask: "?", auto: "auto", prompt: ">", dot: "|", up: "^", down: "v", more: "...", line: "|", pick: ">",
+	ok: "ok", fail: "x", run: "...", wait: "-", stop: "stop", ask: "?", auto: "auto", think: "*", prompt: ">", dot: "|", up: "^", down: "v", more: "...", line: "|", pick: ">",
 	box: ["+", "+", "+", "+", "-", "|"], spinner: ["|", "/", "-", "\\"], arrow: "->", minus: "-",
 };
 
@@ -112,7 +125,8 @@ export function makeStyle(o: StyleOptions): Style {
 		depth,
 		appearance: o.appearance,
 		accent: fg(p.accent, basic.accent),
-		accent2: fg(p.accent2, basic.accent2),
+		accent2: depth === 256 ? wrap(`38;5;${BLUE_256[o.appearance]}`, "39") : fg(p.accent2, basic.accent2),
+		name: fg(p.name, basic.name),
 		ok: fg(p.ok, basic.ok),
 		warn: fg(p.warn, basic.warn),
 		bad: fg(p.bad, basic.bad),

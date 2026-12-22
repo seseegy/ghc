@@ -29,7 +29,7 @@ import { reasons, ruleText, visible } from "../policy-check.ts";
 import { mcpFiles, type Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
-import { type Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, ToolBlock, TurnBlock, UserBlock, type View } from "./blocks.ts";
+import { type Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, TurnBlock, UserBlock, type View } from "./blocks.ts";
 import { Ask, Card, type CardSpec } from "./card.ts";
 import { COMMANDS, findCommand } from "./commands.ts";
 import * as cards from "./cards.ts";
@@ -66,6 +66,25 @@ function tmuxMouse(): boolean {
 	return r.status === 0 && r.stdout.trim() === "1";
 }
 
+/** Riwayat chat. [atEnd] benar bila baris terakhirnya terlihat, walau pengguna sampai di sana karena isinya memendek. */
+class ChatScroll extends ScrollView {
+	private height = 0;
+	private wasAtEnd = true;
+	/** [atEnd] berubah. */
+	onEdge: () => void = () => {};
+	get atEnd(): boolean {
+		return this.isFollowingEnd || this.scrollTop + this.viewportHeight >= this.height;
+	}
+	override updateLayout(height: number, viewport: number, requestRender: () => void): void {
+		super.updateLayout(height, viewport, requestRender);
+		this.height = height;
+		// Bagian bawah digambar sebelum letak yang baru diketahui, jadi penandanya digambar sekali lagi.
+		if (this.atEnd === this.wasAtEnd) return;
+		this.wasAtEnd = this.atEnd;
+		this.onEdge();
+	}
+}
+
 /** Bagian bawah layar: selalu digambar ulang, dan tingginya tetap selama agent bekerja. */
 class Bottom implements Component {
 	private readonly draw: (width: number) => string[];
@@ -93,6 +112,7 @@ export class App {
 	private readonly o: AppOptions;
 	private readonly view: View;
 	private readonly transcript = new Container();
+	private readonly scroll: ChatScroll;
 	private readonly terminal: Terminal;
 	private appearance: "dark" | "light";
 	private open = false;
@@ -170,17 +190,19 @@ export class App {
 			},
 		});
 		this.history = new History(this.s.paths.cache, this.project);
-		this.view = { style: () => this.style, t: () => this.t, lang: () => this.lang, open: () => this.open, project: this.project };
+		this.view = { style: () => this.style, t: () => this.t, lang: () => this.lang, open: () => this.open, project: this.project, rows: () => this.terminal.rows };
 		this.editor = new PromptEditor(this.tui, { style: () => this.style, t: () => this.t, placeholder: () => (this.busy ? this.t.ui.placeholderBusy : this.t.ui.placeholder), tone: () => (this.mode === "bypass" ? "bad" : this.shellAbort || this.editor?.getText().startsWith("!") ? "warn" : "accent") });
 		this.editor.setAutocompleteProvider(new Completion(this.project, () => this.slashItems()));
 		for (const h of this.history.items) this.editor.addToHistory(h);
 		this.editor.onSubmit = (text) => void this.submit(text, "steer").catch((e) => this.bug(e));
 		this.editor.intercept = (data) => this.key(data);
 		this.ready = new Promise((r) => (this.setReady = r));
+		this.scroll = new ChatScroll(this.transcript, { follow: "end", primary: true, scrollbar: "hidden" });
+		this.scroll.onEdge = () => this.render();
 		this.editor.captures = () => this.panel?.scrollable === true;
 		this.tui.setLayoutRoot(
 			new VStack([
-				{ component: new ScrollView(this.transcript, { follow: "end", primary: true, scrollbar: "hidden" }), basis: "auto", grow: 1, shrink: 1, minSize: 1 },
+				{ component: this.scroll, basis: "auto", grow: 1, shrink: 1, minSize: 1 },
 				// Tingginya sudah dibatasi di [bottom].
 				{ component: new Bottom((w) => this.bottom(w)), basis: "auto", shrink: 0 },
 			]),
@@ -410,14 +432,24 @@ export class App {
 
 	private add<T extends Block>(b: T): T {
 		this.transcript.addChild(b);
-		this.unseen ||= !this.tui.isFollowingOutput;
+		this.unseen ||= !this.scroll.atEnd;
 		this.render();
 		return b;
 	}
 
-	private addThinking(): ThinkingBlock {
+	private addThinking(message: number): ThinkingBlock {
 		const last = this.transcript.children.findLast((b) => b instanceof UserBlock || b instanceof ThinkingBlock);
-		return this.add(new ThinkingBlock(this.view, !(last instanceof ThinkingBlock)));
+		const same = last instanceof ThinkingBlock ? last.thought : null;
+		return this.add(new ThinkingBlock(this.view, same ?? new Thought(), message, !same));
+	}
+
+	/** Blok pikiran yang masih mengalir, bila ada. */
+	private flowing: ThinkingBlock | null = null;
+	private flow(b: ThinkingBlock | null): void {
+		if (b === this.flowing) return;
+		if (this.flowing) this.flowing.thought.live = null;
+		this.flowing = b;
+		if (b) b.thought.live = { block: b, since: Date.now() };
 	}
 
 	note(text: string, tone: NoteTone = "info"): void {
@@ -455,7 +487,7 @@ export class App {
 			const a = this.s.account.snapshot().account;
 			const out = [
 				sides(`${s.bold(s.accent("GripHub Code"))} ${s.dim(this.version)}`, a ? s.dim(t.ui.balanceShort(credits(a.balance, this.lang))) : "", width, s.sym.more),
-				truncateToWidth(`${this.shortFolder()}${this.branch ? s.dim(`  (${this.branch})`) : ""}`, width, s.sym.more),
+				truncateToWidth(`${s.name(this.shortFolder())}${this.branch ? s.dim(`  (${this.branch})`) : ""}`, width, s.sym.more),
 			];
 			const [first, ...rest] = this.s.notices.open();
 			if (first) out.push("", ...wrapTextWithAnsi(`${s.warn("!")} ${this.lang === "id" ? first.textId : first.textEn}${rest.length ? ` ${t.ui.moreNotices(rest.length)}` : ""}`, width).slice(0, 3), s.dim(t.ui.dismissHint));
@@ -481,6 +513,7 @@ export class App {
 		const keep = this.isReady ? (this.head ? [this.head] : []) : [...this.transcript.children];
 		this.transcript.clear();
 		for (const b of keep) this.transcript.addChild(b);
+		this.flow(null);
 		this.parts.clear();
 		this.tools.clear();
 		this.turns.clear();
@@ -488,6 +521,7 @@ export class App {
 		if (this.isReady) this.echo = null;
 		const entries = this.engine.session.sessionManager.getBranch() as any[];
 		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction" || (e.type === "custom_message" && e.customType === "griphub.job") || (e.type === "custom" && e.customType === ENTRY.tests));
+		const thoughts = new Map<number, number>(entries.filter((e) => e.type === "custom" && e.customType === ENTRY.thought).map((e) => [e.data.message, e.data.ms]));
 		const from = Math.max(0, messages.length - 300);
 		if (from) this.note(this.t.ui.earlier(from));
 		for (const e of messages.slice(from)) {
@@ -508,8 +542,11 @@ export class App {
 			else if (m.role === "assistant") {
 				for (const c of m.content) {
 					if (c.type === "text" && c.text.trim()) this.add(new TextBlock(this.view)).set(c.text);
-					else if (c.type === "thinking" && c.thinking?.trim()) this.addThinking().set(c.thinking);
-					else if (c.type === "toolCall") this.toolStart(c.id, c.name, c.arguments);
+					else if (c.type === "thinking" && c.thinking?.trim()) {
+						const b = this.addThinking(m.timestamp);
+						b.set(c.thinking);
+						b.thought.add(m.timestamp, thoughts.get(m.timestamp) ?? 0);
+					} else if (c.type === "toolCall") this.toolStart(c.id, c.name, c.arguments);
 				}
 				if (m.stopReason === "error" && m.errorMessage) this.note(plainText(m.errorMessage), "bad");
 			} else if (m.role === "toolResult") this.toolEnd(m.toolCallId, m, m.isError, true);
@@ -629,6 +666,9 @@ export class App {
 				else if (e.code === "no_checkpoint") this.note(this.t.ui.noCheckpoint, "warn");
 				else this.note(this.t.ui.compactionStopped, "warn");
 				break;
+			case "thought":
+				this.flowing?.thought.add(e.message, e.ms);
+				break;
 			case "opened":
 				this.rebuild();
 				break;
@@ -678,15 +718,18 @@ export class App {
 					if (!text.trim()) continue;
 					let b = this.parts.get(i);
 					if (!b) {
-						b = c.type === "text" ? this.add(new TextBlock(this.view)) : this.addThinking();
+						b = c.type === "text" ? this.add(new TextBlock(this.view)) : this.addThinking(m.timestamp);
 						this.parts.set(i, b);
 					}
 					b.set(text);
 				}
-				this.unseen ||= !this.tui.isFollowingOutput;
+				this.unseen ||= !this.scroll.atEnd;
 				const last = m.content.at(-1);
+				const now = ev.type === "message_update" && last?.type === "thinking" ? this.parts.get(m.content.length - 1) : null;
+				this.flow(now instanceof ThinkingBlock ? now : null);
 				if (ev.type === "message_update" && last) {
-					this.phase = last.type === "thinking" ? "thinking" : last.type === "text" ? "writing" : "tools";
+					// Pikiran yang isinya terlihat sudah punya waktunya sendiri di chat.
+					this.phase = last.type === "thinking" ? (now ? "waiting" : "thinking") : last.type === "text" ? "writing" : "tools";
 					this.retry = null;
 				}
 				break;
@@ -735,6 +778,7 @@ export class App {
 
 	private onTurn(at: number, sum: TurnSummary): void {
 		this.setBusy(false);
+		this.flow(null);
 		for (const b of this.tools.values()) b.stop();
 		this.tools.clear();
 		if (sum.unsent) {
@@ -875,11 +919,29 @@ export class App {
 		if (!isKeyRelease(data)) this.lastKey = Date.now();
 		if (matchesKey(data, "ctrl+o")) {
 			// Juga saat kartu terbuka: isi yang dilipat sering dibutuhkan untuk menjawabnya.
-			this.open = !this.open;
+			this.toggleDetails();
 			this.say(this.open ? this.t.ui.detailsOpen : this.t.ui.detailsClosed, 1_500);
 			return { consume: true };
 		}
 		return undefined;
+	}
+
+	/** Membuka atau melipat detail tanpa menggeser yang sedang dibaca. */
+	private toggleDetails(): void {
+		const { columns } = this.terminal;
+		const blocks = this.transcript.children;
+		const height = (n: number) => blocks.slice(0, n).reduce((h, b) => h + b.render(columns).length, 0);
+		let at = -1;
+		let inside = 0;
+		if (!this.scroll.atEnd) {
+			const top = this.scroll.scrollTop;
+			at = blocks.findIndex((_, i) => height(i + 1) > top);
+			inside = top - height(at);
+		}
+		this.open = !this.open;
+		if (at < 0) return;
+		this.tui.renderNow();
+		this.scroll.scrollTo(height(at) + Math.min(inside, Math.max(0, blocks[at]!.render(columns).length - 1)));
 	}
 
 	private key(data: string): boolean {
@@ -1218,7 +1280,7 @@ export class App {
 		const t = this.t;
 		const pad = width >= 60 ? "  " : width >= 40 ? " " : "";
 		const room = width - pad.length;
-		if (this.tui.isFollowingOutput) this.unseen = false;
+		if (this.scroll.atEnd) this.unseen = false;
 		const out: string[] = [this.toEnd(width)];
 		const now = Date.now();
 		const busy = this.busySince !== null;
@@ -1231,10 +1293,10 @@ export class App {
 			} else out.push(pad + truncateToWidth(`${s.accent(t.ui.step(Math.min(done + (at ? 1 : 0), this.steps.length), this.steps.length))}${at ? ` ${s.dim(s.sym.dot)} ${at.text}` : ""}`, room, s.sym.more));
 		}
 		const flash = this.flash && this.flash.until > now ? this.flash.text : null;
-		if (busy) out.push(pad + (flash ? truncateToWidth(s.warn(flash), room, s.sym.more) : this.activity(room, now)));
+		if (busy) out.push(pad + (flash ? truncateToWidth(flash, room, s.sym.more) : this.activity(room, now)));
 		else if (flash) out.push(...wrapTextWithAnsi(s.dim(flash), Math.max(8, room)).slice(0, 3).map((l) => pad + l));
 		const jobs = this.isReady ? this.engine.jobs.active : [];
-		for (const j of jobs) out.push(pad + sides(`${s.accent2(s.sym.run)} ${t.jobs.name} ${s.dim(s.sym.dot)} ${visible(j.title)}`, s.dim(duration(now - j.started, this.lang)), room, s.sym.more));
+		for (const j of jobs) out.push(pad + sides(`${s.accent2(s.sym.run)} ${t.jobs.name} ${s.dim(s.sym.dot)} ${visible(j.title)}`, s.accent2(duration(now - j.started, this.lang)), room, s.sym.more));
 		for (const q of this.queued.slice(0, 3)) out.push(pad + truncateToWidth(s.dim(`${q.how === "queue" ? t.ui.queuedNext : t.ui.queuedNow} ${q.text.replace(/\s+/g, " ")}`), room, s.sym.more));
 		if (this.queued.length > 3) out.push(pad + s.dim(t.chat.moreLines(this.queued.length - 3)));
 		const { rows } = this.terminal;
@@ -1250,7 +1312,7 @@ export class App {
 
 	/** Baris di antara chat dan kolom tulis: kosong, atau jalan kembali ke yang terbaru selagi membaca yang lama. */
 	private toEnd(width: number): string {
-		if (this.tui.isFollowingOutput) return "";
+		if (this.scroll.atEnd) return "";
 		const s = this.style;
 		const label = ` ${s.sym.down} ${this.unseen ? this.t.ui.newBelow : this.t.ui.toEnd} ${s.sym.dot} ${this.editor.empty && !this.active ? "End" : "Ctrl+End"} `;
 		return " ".repeat(Math.max(0, Math.floor((width - visibleWidth(label)) / 2))) + s.inverse(label);
@@ -1267,7 +1329,7 @@ export class App {
 		else {
 			const waited = now - this.waitingSince;
 			const label = this.taskLabel ? this.taskLabel : this.phase === "waiting" && waited > 10_000 ? t.waitingModel(this.engine?.isOpen ? this.engine.currentModel() : "") : t.phase[this.phase];
-			text = `${label}${s.dim(` ${s.sym.dot} ${duration(now - this.busySince!, this.lang)}`)}`;
+			text = `${label}${s.dim(` ${s.sym.dot} `)}${s.accent2(duration(now - this.busySince!, this.lang))}`;
 		}
 		const left = `${spin} ${text}`;
 		const how = this.panel ? t.ctrlCStop : t.escStop;
