@@ -11,7 +11,7 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import {
 	analyze, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
 	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
-	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
+	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
@@ -19,11 +19,12 @@ import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type Stream
 import { PROVIDER, toPi } from "./models.ts";
 import { COMMIT_PROMPT, COMPACT_NOTE, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
 import { agentTools, runShell, type Step } from "./tools.ts";
+import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcome, Verifier, weakenedPrompt } from "./verify.ts";
 
 type Pi = typeof import("@earendil-works/pi-coding-agent");
 
 /** Jenis catatan ghc di riwayat chat. pi mengabaikannya saat menyusun konteks. */
-export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps" } as const;
+export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps", tests: "griphub.tests" } as const;
 
 export interface CostEntry {
 	v: 1;
@@ -76,6 +77,8 @@ export interface TurnSummary {
 	/** Belum ada jawaban sama sekali: pesannya dikembalikan ke kolom tulis. */
 	unsent: boolean;
 	changed: boolean;
+	/** Hasil verifikasi; null bila tidak ada kode yang berubah atau verifikasinya dimatikan. */
+	tests: TestOutcome | null;
 }
 
 export type EngineEvent =
@@ -86,6 +89,9 @@ export type EngineEvent =
 	| { type: "steps"; steps: Step[] }
 	| { type: "mode"; mode: Mode }
 	| { type: "cost" }
+	| { type: "tests"; state: "running"; command: string; round: number }
+	| { type: "tests"; state: "output"; tail: string }
+	| { type: "tests"; state: "done"; outcome: TestOutcome; more: boolean }
 	| { type: "settled"; at: number; summary: TurnSummary }
 	| { type: "turn"; at: number; summary: TurnSummary }
 	| { type: "notice"; code: "overcounted"; model: string; sent: number; billed: number }
@@ -98,6 +104,8 @@ export interface EngineHost {
 	budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null): Promise<BudgetAnswer>;
 	loop(tool: string, input: Record<string, unknown>): Promise<LoopAnswer>;
 	plan(plan: string, signal: AbortSignal | undefined): Promise<PlanAnswer>;
+	/** Izin pertama untuk menjalankan tes proyek. */
+	tests(cmd: TestCommand): Promise<TestAnswer>;
 	event(e: EngineEvent): void;
 	/** Kalimat untuk pengguna. */
 	errorText(e: RouterError, model: string): string;
@@ -194,7 +202,18 @@ export class Engine {
 		changed: boolean;
 		stop: "limit" | "loop" | "user" | null;
 		images: number;
+		/** Naik setiap kali agent mengubah sesuatu; hasil tes hanya berlaku untuk versi yang diuji. */
+		version: number;
+		/** Perintah tes sebelum giliran ini mengubah apa pun. */
+		baseline: TestCommand | null;
+		/** Perintah tes yang dijalankan agent sendiri dan lulus. */
+		agentRan: { command: string; ms: number; output: string; version: number } | null;
+		tests: TestOutcome | null;
+		testing: AbortController | null;
+		/** Pesan pengguna yang datang saat tes berjalan. */
+		interject: { text: string; images: { type: "image"; data: string; mimeType: string }[] }[];
 	} | null = null;
+	readonly verifier: Verifier;
 	private gateway!: Gateway;
 	/** Perkiraan biaya permintaan yang sedang berjalan, supaya yang bersamaan tidak melewati batas bersama-sama. */
 	private inflight = 0;
@@ -224,6 +243,19 @@ export class Engine {
 		this.rules = [...(readStore(permissionStore(this.saved))[o.project] ?? []), ...(o.extraRules ?? [])];
 		this.guard = new RunGuard(o.maxToolCalls);
 		this.risk = folderRisk(o.project);
+		this.verifier = new Verifier({
+			project: o.project,
+			store: this.testStore,
+			setting: () => this.settings.testCommand,
+			shell: (command, signal, onData) => runShell(this.pi.createLocalBashOperations(), { command, cwd: this.project, env: { ...this.shellEnv(), CI: "1" }, timeout: COMMAND_TIMEOUT_S, signal, onData }),
+			policy: (command) => {
+				const v = checkTool("bash", { command }, this.places(), this._mode === "script" ? "script" : "ask_risky", this.rules);
+				return v.forbidden ? "never" : this._mode === "bypass" ? "bypass" : v.decision === "allow" ? "allow" : "ask";
+			},
+			ask: o.script ? null : (cmd) => this.ask(() => this.host.tests(cmd)),
+			started: (command, round) => this.host.event({ type: "tests", state: "running", command, round }),
+			output: (tail) => this.host.event({ type: "tests", state: "output", tail }),
+		});
 	}
 
 	// --- membuka --------------------------------------------------------------------------------------------------------
@@ -404,6 +436,10 @@ export class Engine {
 		return Object.fromEntries(Object.entries({ ...process.env, ...this.s.hidden }).filter(([k]) => !/^(?:PI_|GRIPHUB_)/.test(k)));
 	}
 
+	get testStore(): string {
+		return join(this.s.paths.dir, "tests.json");
+	}
+
 	private places() {
 		return { project: this.project, home: homedir(), dataDir: this.s.paths.dir };
 	}
@@ -553,7 +589,7 @@ export class Engine {
 			this.host.event({ type: "decision", id, verdict, answer: "auto-denied" });
 			return { block: true, reason: this._mode === "plan" ? "Refused: plan mode only allows reading. Put this in the plan instead." : this.host.denyText(verdict) };
 		}
-		if (verdict.decision === "ask") {
+		if (verdict.decision === "ask" && !(tool === "bash" && this._mode !== "ask_all" && !verdict.redact && (await this.verifier.approved(String(input.command ?? ""))))) {
 			this.host.event({ type: "decision", id, verdict, answer: "asked" });
 			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords() }, signal);
 			if (denied) return denied;
@@ -640,6 +676,10 @@ export class Engine {
 		}
 		// Panggilan yang ditolak penjaga tidak punya catatan di sini dan tidak dihitung sebagai hasil.
 		if (v) {
+			const command = event.toolName === "bash" ? String(event.input.command ?? "") : null;
+			if (this.run?.baseline && command !== null && sameCommand(command, this.run.baseline)) {
+				if (!event.isError && event.details?.code === 0) this.run.agentRan = { command, ms: event.details.ms ?? 0, output: event.content.map((c: any) => c.text ?? "").join("\n"), version: this.run.version };
+			} else if (this.run && v.writes && !(event.isError && command === null)) this.run.version++;
 			const wrote = !event.isError && (event.toolName === "edit" || event.toolName === "write" || (event.toolName === "bash" && v.writes && !/^(?:npm|pnpm|yarn|bun|npx|make|cargo|go|pytest|python3?|node|flutter|dart)\b/.test(String(event.input.command ?? ""))));
 			const times = this.guard.after(event.toolName, event.input, content, wrote);
 			if (times === 3) {
@@ -1096,6 +1136,7 @@ export class Engine {
 			...(run.error && !aborted && { error: run.error }),
 			unsent: !answered && !aborted && run.error !== null,
 			changed: run.changed,
+			tests: run.tests,
 		};
 	}
 
@@ -1118,22 +1159,102 @@ export class Engine {
 	async send(text: string, images: { type: "image"; data: string; mimeType: string }[] = [], how: "steer" | "queue" = "steer", label = text): Promise<void> {
 		if (this.run) {
 			this.guard.forgive();
+			if (this.run.testing) {
+				// Agent sedang diam menunggu tes: pesannya langsung dikerjakan, dan tesnya diulang sesudahnya.
+				this.run.interject.push({ text, images });
+				this.run.testing.abort();
+				return;
+			}
 			await this.session.prompt(text, { images, streamingBehavior: how === "queue" ? "followUp" : "steer", expandPromptTemplates: true });
 			return;
 		}
 		this.guard = new RunGuard(this.o.maxToolCalls);
-		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images: images.length };
+		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images: images.length, version: 0, baseline: null, agentRan: null, tests: null, testing: null, interject: [] };
+		this.verifier.fresh();
 		const run = this.run;
 		const session = this.session;
 		try {
 			if (this.budget.limit("daily") > 0) await Promise.race([this.refreshToday(), new Promise((r) => setTimeout(r, 3_000))]);
 			void this.s.models.refreshHealth().catch(() => {});
+			if (this.settings.verify) run.baseline = await this.verifier.detect().catch(() => null);
 			await session.prompt(text, { images, expandPromptTemplates: true });
+			await this.verify(run, session);
 		} catch (e) {
 			this.s.log("prompt", e);
 			run.error ??= { kind: "bad_request", recovery: "stop", message: String((e as Error).message), text: String((e as Error).message) };
 		}
 		await this.finish(run, session);
+	}
+
+	/** Jawaban terakhir giliran ini selesai wajar, jadi masih ada yang bisa diuji atau diperbaiki. */
+	private finished(run: NonNullable<Engine["run"]>, session: AgentSession): boolean {
+		const final: any = session.messages.findLast((m: any) => m.role === "assistant");
+		return run.stop === null && run.error === null && this.stopped === null && final?.stopReason === "stop" && final.timestamp >= run.at;
+	}
+
+	/** Tes setelah perubahan, lalu putaran perbaikan. Berhenti bila lulus, tidak ada kemajuan, atau putarannya habis. */
+	private async verify(run: NonNullable<Engine["run"]>, session: AgentSession): Promise<void> {
+		const rounds = this.settings.verifyRounds;
+		let failed = "";
+		let asked = false;
+		for (let round = 0; this.settings.verify && this._mode !== "plan" && this.finished(run, session) && run.changed; ) {
+			const cp = await this.points();
+			const seen = run.record ? await this.verifier.changes(cp, run.record.before).catch((e) => (this.s.log("verify", e), null)) : null;
+			// Setelah gagal, perbaikannya bisa saja mengembalikan isi semula; itu tetap harus diuji.
+			if (round === 0 && seen && !seen.code) return;
+			const version = run.version;
+			const abort = new AbortController();
+			run.testing = abort;
+			const r = await this.verifier
+				.check({ round, rounds, baseline: run.baseline, tests: seen?.tests ?? null, agentRan: run.agentRan && run.agentRan.version === run.version ? run.agentRan : null, signal: abort.signal })
+				.finally(() => (run.testing = null));
+			const next = run.interject.shift();
+			if (next) {
+				this.host.event({ type: "tests", state: "done", outcome: { ...r.outcome, status: "stopped" }, more: true });
+				await session.prompt(next.text, { images: next.images, expandPromptTemplates: true });
+				for (const more of run.interject.splice(0)) await session.prompt(more.text, { images: more.images, expandPromptTemplates: true });
+				[round, failed, asked] = [0, "", false];
+				continue;
+			}
+			const o = r.outcome;
+			run.tests = o;
+			if (round === 0 && (o.status === "passed" || o.status === "failed")) {
+				const model = last(run.models);
+				if (model) this.ledger.checked(model, o.status === "passed");
+			}
+			const broken = o.status === "failed" || o.status === "timeout";
+			// Tes yang dilemahkan saat memperbaiki diminta kembali, sekali. Yang sejak awal berubah cukup ditunjukkan.
+			const loosened = round > 0 && !asked && o.status === "passed" && o.shift?.state === "weakened";
+			const more = this.finished(run, session) && round < rounds && ((broken && r.key !== failed) || loosened);
+			this.host.event({ type: "tests", state: "done", outcome: o, more });
+			if (o.status !== "none" && o.status !== "declined" && o.status !== "not_run") session.sessionManager.appendCustomEntry(ENTRY.tests, { ...o, tail: cleanPass(o) ? "" : o.tail });
+			if (!more) return;
+			if (broken) {
+				failed = r.key;
+				// Gagal dua kali berturut-turut dengan model yang sama: naik satu kelas.
+				if (round > 0 && this.isAuto && this.router.last) {
+					this.router = { ...this.router, floor: Math.min(this.settings.smartMax, Math.max(this.router.floor, this.router.last.band + 1)) as 0 | 1 | 2, calm: 0 };
+					this.route = null;
+				}
+			} else asked = true;
+			round++;
+			await session.sendCustomMessage({ customType: "griphub.tests", content: broken ? failurePrompt(o, r.evidence) : weakenedPrompt(o), display: false, details: undefined }, { triggerTurn: true });
+			// Agent memilih tidak mengubah apa pun: menjalankan tes yang sama lagi tidak memberi tahu apa-apa.
+			if (run.version === version) return;
+		}
+	}
+
+	/** `/test`: menjalankan tes sekarang, atas permintaan pengguna. Hasil gagal masuk konteks supaya bisa langsung dibahas. */
+	async test(signal: AbortSignal): Promise<TestOutcome> {
+		this.verifier.fresh();
+		const r = await this.verifier.check({ round: 0, rounds: 0, baseline: null, tests: null, agentRan: null, signal });
+		const o = r.outcome;
+		this.host.event({ type: "tests", state: "done", outcome: o, more: false });
+		if (o.command && !["none", "declined", "not_run", "stopped"].includes(o.status)) {
+			this.session.sessionManager.appendCustomEntry(ENTRY.tests, { ...o, tail: cleanPass(o) ? "" : o.tail });
+			await this.session.sendCustomMessage({ customType: "griphub.tests", content: cleanPass(o) ? `The user ran the project's tests (${o.command}): they pass.` : `The user ran the project's tests (${o.command}). Result: ${o.status}.\n\n<test-output>\n${r.evidence}\n</test-output>`, display: false, details: undefined });
+		}
+		return o;
 	}
 
 	async refreshToday(maxAgeMs = 60_000): Promise<void> {
@@ -1148,7 +1269,7 @@ export class Engine {
 		const failed = !aborted && (run.error !== null || (final?.stopReason === "error" && final.timestamp >= run.at));
 		if (failed && !run.error) run.error = { kind: "server", recovery: "stop", message: String(final?.errorMessage ?? ""), text: String(final?.errorMessage ?? "") };
 		if (!failed) run.error = null;
-		if (this.router.last) this.router = { ...this.router, last: { ...this.router.last, failed: failed || final?.stopReason === "length" } };
+		if (this.router.last) this.router = { ...this.router, last: { ...this.router.last, failed: failed || final?.stopReason === "length" || run.tests?.status === "failed" } };
 		for (const m of run.models) this.ledger.turn(m, run.requests.filter((r) => r.model === m).length);
 		if (run.record) {
 			try {
@@ -1172,6 +1293,8 @@ export class Engine {
 	}
 
 	async abort(): Promise<void> {
+		// Menghentikan tes tidak membatalkan pekerjaan yang sudah selesai.
+		if (this.run?.testing) return this.run.testing.abort();
 		if (this.run) this.run.stop ??= "user";
 		await this.session.abort();
 	}

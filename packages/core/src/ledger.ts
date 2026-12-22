@@ -13,6 +13,8 @@ export interface ModelUse {
 	samples: Sample[];
 	/** Permintaan per giliran di beberapa giliran terakhir. */
 	turns: number[];
+	/** Hasil tes setelah model ini mengubah kode: 1 lulus, 0 gagal. */
+	checks?: number[];
 }
 
 type LedgerFile = Record<string, ModelUse>;
@@ -25,7 +27,7 @@ export const tokensOf = (chars: number): number => Math.ceil(chars / 3.8);
 export class Ledger {
 	private readonly spec: StoreSpec<LedgerFile>;
 	private data: LedgerFile;
-	private fresh: { model: string; sample?: Sample; turn?: number }[] = [];
+	private fresh: { model: string; sample?: Sample; turn?: number; check?: boolean }[] = [];
 
 	constructor(file: string) {
 		this.spec = {
@@ -41,7 +43,8 @@ export class Ledger {
 		const out = { ...data };
 		for (const r of rows) {
 			const m = out[r.model] ?? { samples: [], turns: [] };
-			out[r.model] = { samples: r.sample ? [...m.samples, r.sample].slice(-KEEP) : m.samples, turns: r.turn ? [...m.turns, r.turn].slice(-KEEP) : m.turns };
+			const checks = r.check === undefined ? m.checks : [...(m.checks ?? []), r.check ? 1 : 0].slice(-KEEP);
+			out[r.model] = { samples: r.sample ? [...m.samples, r.sample].slice(-KEEP) : m.samples, turns: r.turn ? [...m.turns, r.turn].slice(-KEEP) : m.turns, ...(checks && { checks }) };
 		}
 		return out;
 	}
@@ -52,6 +55,20 @@ export class Ledger {
 
 	turn(model: string, requests: number): void {
 		if (requests > 0) this.push({ model, turn: requests });
+	}
+
+	/** Hasil tes pertama setelah satu giliran yang mengubah kode. */
+	checked(model: string, passed: boolean): void {
+		this.push({ model, check: passed });
+	}
+
+	/**
+	 * Peluang berhasil menurut tes, ditarik ke 1 selama contohnya sedikit. Dipakai Router Pintar: model murah yang sering
+	 * gagal sebenarnya mahal, karena pekerjaannya diulang.
+	 */
+	success(model: string): number {
+		const c = this.data[model]?.checks ?? [];
+		return Math.max(0.3, (c.reduce((a, b) => a + b, 0) + 4) / (c.length + 4));
 	}
 
 	private push(row: Ledger["fresh"][number]): void {

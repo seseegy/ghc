@@ -14,7 +14,7 @@ import {
 	AUTO_MODEL, balanceLevel, type BudgetCheck, git, type Mode, plainText, readProjectSettings, RouterFailure, saveSettings, type Settings, type Thinking, trustContent, trustState, wibDay, withProject,
 } from "@griphub-code/core";
 import { attach } from "../attach.ts";
-import { type BudgetAnswer, Engine, type EngineEvent, type LoopAnswer, type OpenChat, outputDir, type PermissionAnswer, type PermissionRequest, type PlanAnswer, sessionDir, type TurnSummary, userText } from "../agent/engine.ts";
+import { type BudgetAnswer, Engine, type EngineEvent, ENTRY, type LoopAnswer, type OpenChat, outputDir, type PermissionAnswer, type PermissionRequest, type PlanAnswer, sessionDir, type TurnSummary, userText } from "../agent/engine.ts";
 import { loadPi, type Pi } from "../agent/pi.ts";
 import { parseSteps, type Step } from "../agent/tools.ts";
 import { ago, credits, duration, plain } from "../format.ts";
@@ -24,7 +24,7 @@ import { reasons, ruleText, visible } from "../policy-check.ts";
 import type { Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
-import { type Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, TextBlock, ThinkingBlock, ToolBlock, TurnBlock, UserBlock, type View } from "./blocks.ts";
+import { type Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, TestBlock, TextBlock, ThinkingBlock, ToolBlock, TurnBlock, UserBlock, type View } from "./blocks.ts";
 import { Ask, Card, type CardSpec } from "./card.ts";
 import { COMMANDS, findCommand, LATER } from "./commands.ts";
 import * as cards from "./cards.ts";
@@ -95,7 +95,7 @@ export class App {
 	private steps: Step[] = [];
 	private queued: { text: string; how: "steer" | "queue" }[] = [];
 	private busySince: number | null = null;
-	private phase: "waiting" | "thinking" | "writing" | "tools" | "compacting" = "waiting";
+	private phase: "waiting" | "thinking" | "writing" | "tools" | "compacting" | "testing" = "waiting";
 	private waitingSince = 0;
 	/** Mode yang dipilih sebelum mesin agent siap. */
 	private early: Mode | null = null;
@@ -118,6 +118,7 @@ export class App {
 	private parts = new Map<number, TextBlock | ThinkingBlock>();
 	private readonly tools = new Map<string, ToolBlock>();
 	private readonly turns = new Map<number, TurnBlock>();
+	private testing: TestBlock | null = null;
 	private planShown = false;
 	private readonly drafts = new Map<string, string>();
 
@@ -253,6 +254,7 @@ export class App {
 				budget: (c, cheaper) => this.budget(c, cheaper),
 				loop: (tool, input) => this.loop(tool, input),
 				plan: (plan, signal) => this.plan(plan, signal),
+				tests: (cmd) => this.question(this.t.ui.notify.question, () => cards.tests(this, cmd)),
 				event: (e) => this.onEvent(e),
 				errorText: (e, m) => errorText(e, m, this.lang),
 				limitText: (c) => limitText(c, this.lang),
@@ -406,12 +408,16 @@ export class App {
 		// Pesan yang dikirim sebelum mesin siap sudah tampil; ia belum ada di riwayat.
 		if (this.isReady) this.echo = null;
 		const entries = this.engine.session.sessionManager.getBranch() as any[];
-		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction");
+		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction" || (e.type === "custom" && e.customType === ENTRY.tests));
 		const from = Math.max(0, messages.length - 300);
 		if (from) this.note(this.t.ui.earlier(from));
 		for (const e of messages.slice(from)) {
 			if (e.type === "compaction") {
 				this.note(this.t.ui.compacted);
+				continue;
+			}
+			if (e.type === "custom") {
+				this.add(new TestBlock(this.view, e.data.command ?? "", { outcome: e.data, more: false }));
 				continue;
 			}
 			const m = e.message;
@@ -499,6 +505,20 @@ export class App {
 				break;
 			case "cost":
 				this.refreshSpent();
+				break;
+			case "tests":
+				if (e.state === "running") {
+					this.phase = "testing";
+					this.testing = this.add(new TestBlock(this.view, e.command));
+				} else if (e.state === "output") this.testing?.output(e.tail);
+				else {
+					const { command, status } = e.outcome;
+					if (this.testing) this.testing.finish(e.outcome, e.more);
+					else if (command && status !== "declined" && status !== "not_run") this.add(new TestBlock(this.view, command, { outcome: e.outcome, more: e.more }));
+					this.testing = null;
+					this.phase = "waiting";
+					this.waitingSince = Date.now();
+				}
 				break;
 			case "turn":
 				this.onTurn(e.at, e.summary);

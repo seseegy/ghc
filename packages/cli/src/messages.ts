@@ -3,6 +3,8 @@
 import type { BudgetCheck, Rejection, RouterError } from "@griphub-code/core";
 import { credits } from "./format.ts";
 import { type Lang, TEXT } from "./text.ts";
+import { visible } from "./policy-check.ts";
+import { cleanPass, type TestOutcome } from "./agent/verify.ts";
 
 export function errorText(e: RouterError, model: string, lang: Lang): string {
 	const t = TEXT[lang].error;
@@ -48,4 +50,32 @@ export function noModelText(rejected: Partial<Record<Rejection, number>>, lang: 
 		.slice(0, 3)
 		.map(([k, n]) => `${n} ${t.rejected[k]}`);
 	return t.noModelFits(why.join(", "));
+}
+
+/** `Tes lulus · npm test · 48 tes`. Tidak pernah menyebut lulus untuk yang tidak dijalankan. */
+export function testLine(o: TestOutcome, lang: Lang): string {
+	const t = TEXT[lang].tests;
+	const n = o.counts;
+	const flawed = o.status === "passed" && !cleanPass(o);
+	return [
+		flawed ? (o.redefined ? t.redefined : t.weakened) : t.status[o.status],
+		o.command && visible(o.command),
+		n && n.total > 0 && (n.failed ? t.failedOf(n.failed, n.total) : t.count(n.total - n.skipped, n.skipped)),
+		o.byAgent && t.byAgent,
+	].filter(Boolean).join(" · ");
+}
+
+/** Yang perlu diketahui tentang tesnya sendiri; kosong bila tidak ada yang berubah. */
+export function testNotes(o: TestOutcome, lang: Lang): string[] {
+	const t = TEXT[lang].tests;
+	const s = o.shift;
+	const out: string[] = [];
+	const names = (files: string[]) => files.slice(0, 4).map(visible).join(", ") + (files.length > 4 ? ` +${files.length - 4}` : "");
+	if (o.redefined && o.status !== "passed") out.push(t.redefined);
+	if (s?.state === "weakened") {
+		const lost = [s.tests && t.lostTests(s.tests), s.checks && t.lostChecks(s.checks), s.skips && t.newSkips(s.skips)].filter(Boolean).join(", ");
+		out.push(s.files.length ? `${lost}: ${names(s.files)}` : lost);
+	} else if (s?.state === "changed") out.push(t.changed(names(s.files)));
+	else if (!s && o.status === "passed" && !o.byAgent) out.push(t.unknownShift);
+	return out;
 }

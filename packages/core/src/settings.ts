@@ -35,6 +35,12 @@ export interface Settings {
 	/** Simbol Unicode; `auto` mengikuti terminal. */
 	symbols: "auto" | "unicode" | "ascii";
 	notify: "unfocused" | "always" | "off";
+	/** Jalankan tes proyek setelah agent mengubah kode. */
+	verify: boolean;
+	/** Putaran perbaikan saat tesnya gagal; 0 = hanya melaporkan. */
+	verifyRounds: number;
+	/** Perintah tes. Dipakai dari setelan proyek; kosong = dicari sendiri. */
+	testCommand: string;
 }
 
 export const DEFAULTS: Settings = {
@@ -52,6 +58,9 @@ export const DEFAULTS: Settings = {
 	animation: true,
 	symbols: "auto",
 	notify: "unfocused",
+	verify: true,
+	verifyRounds: 3,
+	testCommand: "",
 };
 
 const oneOf =
@@ -77,9 +86,12 @@ export const VALID: { [K in keyof Settings]: (v: unknown) => boolean } = {
 	animation: (v) => typeof v === "boolean",
 	symbols: oneOf("auto", "unicode", "ascii"),
 	notify: oneOf("unfocused", "always", "off"),
+	verify: (v) => typeof v === "boolean",
+	verifyRounds: (v) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 20,
+	testCommand: (v) => typeof v === "string" && v.length <= 500 && !/[\x00-\x1f\x7f]/.test(v),
 };
 
-const PROJECT_KEYS = ["model", "thinking", "compaction", "replyLanguage", "sessionLimit"] as const;
+const PROJECT_KEYS = ["model", "thinking", "compaction", "replyLanguage", "sessionLimit", "testCommand"] as const;
 export type ProjectSettings = Partial<Pick<Settings, (typeof PROJECT_KEYS)[number]>>;
 
 function pick(raw: unknown, keys: readonly (keyof Settings)[]): Partial<Settings> {

@@ -4,9 +4,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
-	AUTO_MODEL, type BudgetCheck, type CatalogEntry, DEFAULTS, type Mode, plainText, type PolicyRule, type Scope, setTrust, type Settings, type Thinking, thinkingLevels, type TrustContent, VALID,
+	AUTO_MODEL, type BudgetCheck, type CatalogEntry, DEFAULTS, type Mode, plainText, type PolicyRule, type Scope, setTrust, type Settings, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
 import type { BudgetAnswer, LoopAnswer, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
+import type { TestAnswer } from "../agent/verify.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
 import { allModels, canOpenBrowser, healthWord, openBrowser, orderModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
@@ -90,6 +91,28 @@ export async function trust(app: App, content: TrustContent, changed: boolean): 
 	if (yes === null) return false;
 	await setTrust(app.s.paths.trust, app.project, content, yes);
 	return yes;
+}
+
+/** Izin pertama untuk perintah tes proyek. Isinya ditampilkan, karena namanya saja tidak mengatakan apa yang jalan. */
+export async function tests(app: App, cmd: TestCommand): Promise<TestAnswer> {
+	const t = app.t.tests;
+	const a = await app.card<TestAnswer>({
+		title: t.askTitle,
+		careful: true,
+		armMs: 300,
+		body: (width, s) => [
+			...wrap(`${s.accent("$")} ${visible(cmd.command)}`, width),
+			...(cmd.runs !== cmd.command ? cmd.runs.split("\n").flatMap((l) => wrap(s.dim(`  ${visible(l)}`), width)) : []),
+			"",
+			...wrap(t.askBody(visible(cmd.from)), width),
+		],
+		options: [
+			{ label: t.always, value: "always" },
+			{ label: t.once, value: "once" },
+			{ label: t.never, value: "never" },
+		],
+	});
+	return a ?? "skip";
 }
 
 // --- batas dan saldo -------------------------------------------------------------------------------------------------
@@ -420,14 +443,16 @@ export async function settings(app: App): Promise<void> {
 		const t = app.t.settings;
 		const words = (k: Key, v: unknown): string => {
 			if (k === "dailyLimit" || k === "sessionLimit") return Number(v) > 0 ? app.t.ui.balanceShort(plain(Number(v), app.lang)).replace(/^\S+ /, "") : app.t.limits.none;
+			if (k === "verifyRounds") return t.rounds(Number(v));
+			if (k === "testCommand") return String(v);
 			if (k === "model") return v === AUTO_MODEL ? app.t.models.auto : String(v);
 			if (k === "thinking") return app.t.thinking.level[v as Thinking];
 			if (k === "mode") return app.t.mode[v as Mode];
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
-		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify"];
-		const k = await app.card<Key>({ title: t.title, start: at, options: keys.map((x) => ({ label: t.names[x], detail: words(x, app.s.settings[x]), value: x })) });
+		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds"];
+		const k = await app.card<Key>({ title: t.title, start: at, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: words(x, app.s.settings[x]), value: x })) });
 		if (!k) return;
 		at = keys.indexOf(k);
 		if (k === "model") await model(app);
@@ -440,8 +465,8 @@ export async function settings(app: App): Promise<void> {
 			const v = await app.ask({ title: t.names[k], body: (w) => wrap(t.sessionDefault, w), placeholder: "20", check: (x) => (parseLimit(x) ? null : app.t.limits.usage) });
 			if (v) await app.saveSetting({ sessionLimit: parseLimit(v)!.value });
 		} else {
-			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "animation" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
-			const v = await app.card<{ v: unknown }>({ title: t.names[k], options: choices.map((c) => ({ label: words(k, c), value: { v: c }, current: app.s.settings[k] === c, ...(DEFAULTS[k] === c && { detail: t.default }) })) });
+			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "verifyRounds" ? [0, 1, 2, 3, 5, 10, 20] : k === "animation" || k === "verify" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
+			const v = await app.card<{ v: unknown }>({ title: t.names[k as keyof typeof t.names], options: choices.map((c) => ({ label: words(k, c), value: { v: c }, current: app.s.settings[k] === c, ...(DEFAULTS[k] === c && { detail: t.default }) })) });
 			if (!v || !VALID[k](v.v)) continue;
 			await app.saveSetting({ [k]: v.v } as Partial<Settings>);
 			if (k === "language") app.setLanguage();

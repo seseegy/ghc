@@ -141,7 +141,8 @@ export function select(models: CatalogEntry[], need: Need, level: Level, book: P
 	}
 	// Yang sedang lambat hanya dipakai bila tidak ada yang sehat.
 	if (pool.some((x) => !x.slow)) pool = pool.filter((x) => !x.slow);
-	const best = pool.sort((a, b) => a.cost - b.cost || a.m.credits! - b.m.credits! || a.m.id.localeCompare(b.m.id))[0]!;
+	const real = (x: (typeof pool)[number]) => x.cost / ledger.success(x.m.id);
+	const best = pool.sort((a, b) => real(a) - real(b) || a.m.credits! - b.m.credits! || a.m.id.localeCompare(b.m.id))[0]!;
 	return { ok: true, choice: { model: best.m, level, band: best.band, estimate: best.cost, reasons } };
 }
 

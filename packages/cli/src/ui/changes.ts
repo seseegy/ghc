@@ -1,8 +1,9 @@
 /** `/diff`, `/commit`, dan `/redo`: meninjau, menyimpan, dan mengembalikan perubahan agent. */
 
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { type Change, type CommitResult, commitDiff, findSecrets, isSecretPath, plainText, type RepoState, repoState, type ReviewItem, type SecretKind } from "@griphub-code/core";
+import { type Change, type CommitResult, commitDiff, findSecrets, isSecretPath, plainText, type RepoState, repoState, type ReviewItem, saveTestApproval, type SecretKind, testApproval } from "@griphub-code/core";
 import { homedir } from "node:os";
 import { visible } from "../policy-check.ts";
 import type { App } from "./app.ts";
@@ -218,4 +219,28 @@ async function secretsIn(repo: RepoState, paths: string[]): Promise<{ path: stri
 		if (kinds.length) out.push({ path, kinds });
 	}
 	return out;
+}
+
+// --- tes -------------------------------------------------------------------------------------------------------------
+
+/** `/test` menjalankan tes sekarang; `/test <berkas>` meminta agent menulisnya. */
+export async function test(app: App, args: string): Promise<void> {
+	const t = app.t.tests;
+	if (args) {
+		const file = args.replace(/^@/, "");
+		if (!existsSync(join(app.project, file))) return app.say(t.noFile(visible(file)), 6_000);
+		return app.submit(t.writePrompt(file), "steer");
+	}
+	const cmd = await app.engine.verifier.detect();
+	if (!cmd) return app.note(t.none, "info");
+	const store = app.engine.testStore;
+	if (testApproval(store, app.project, cmd) === "refused") {
+		const yes = await app.card<boolean>({ title: t.off, options: [{ label: t.offYes, value: true }, { label: t.offNo, value: false }] });
+		if (!yes) return;
+		await saveTestApproval(store, app.project, cmd, true);
+	}
+	const o = await app.task(t.running, (signal) => app.engine.test(signal));
+	if (o.status !== "failed") return;
+	const fix = await app.card<boolean>({ title: t.fixTitle, options: [{ label: t.fix, value: true }, { label: t.close, value: false }] });
+	if (fix) await app.submit(t.fixPrompt, "steer");
 }

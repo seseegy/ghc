@@ -336,6 +336,11 @@ export class Checkpoints {
 		return out;
 	}
 
+	/** Seperti [review], tanpa menghitung diff. */
+	states(turns: Turn[]): Promise<{ path: string; was: FileState; now: FileState }[]> {
+		return this.serial(async () => (await this.compare(turns)).map((c) => ({ path: this.shown(c.file), was: c.was, now: c.now })));
+	}
+
 	/** Perubahan bersih dari semua [turns], untuk ditinjau. */
 	review(turns: Turn[]): Promise<ReviewItem[]> {
 		return this.serial(async () => {
@@ -359,6 +364,15 @@ export class Checkpoints {
 				});
 			}
 			return out.sort((x, y) => x.path.localeCompare(y.path));
+		});
+	}
+
+	/** Isi satu berkas di titik simpan; null bila tidak ada, biner, atau lebih dari 2 MB. */
+	text(state: FileState): Promise<string | null> {
+		return this.serial(async () => {
+			if (!state) return null;
+			const body = await this.run(["cat-file", "blob", state.blob], this.project);
+			return body.length > 2 * 1024 * 1024 || body.subarray(0, 8_000).includes(0) ? null : body.toString("utf8");
 		});
 	}
 

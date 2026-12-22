@@ -1,9 +1,11 @@
 /** Isi chat: pesan, satu baris per kegiatan, dan baris akhir giliran. Setiap blok menyimpan hasil gambarnya per lebar. */
 
 import { type Component, Markdown, type MarkdownTheme, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { plainText } from "@griphub-code/core";
+import { failureExcerpt, plainText } from "@griphub-code/core";
 import type { TurnSummary } from "../agent/engine.ts";
 import { credits, duration, seconds, tokens } from "../format.ts";
+import { cleanPass, type TestOutcome } from "../agent/verify.ts";
+import { testLine, testNotes } from "../messages.ts";
 import { visible } from "../policy-check.ts";
 import type { Lang, Text } from "../text.ts";
 import type { Style } from "./style.ts";
@@ -390,6 +392,53 @@ export class ShellBlock extends Block {
 	}
 }
 
+/** Tes proyek: berjalan, lalu hasilnya. Kegagalan terbuka, keberhasilan satu baris. */
+export class TestBlock extends Block {
+	private readonly command: string;
+	private readonly started = Date.now();
+	private tail = "";
+	private done: { outcome: TestOutcome; more: boolean } | null;
+	constructor(v: View, command: string, done: TestBlock["done"] = null) {
+		super(v);
+		this.command = command;
+		this.done = done;
+	}
+	output(tail: string): void {
+		this.tail = tail;
+		this.touch();
+	}
+	finish(outcome: TestOutcome, more: boolean): void {
+		this.done = { outcome, more };
+		this.touch();
+	}
+	get running(): boolean {
+		return !this.done;
+	}
+	protected override live(): boolean {
+		return !this.done;
+	}
+	protected draw(width: number): string[] {
+		const s = this.v.style();
+		const t = this.v.t();
+		const lang = this.v.lang();
+		const p = pad(width);
+		const o = this.done?.outcome;
+		const mark = !o ? s.accent2(s.sym.run) : cleanPass(o) ? s.ok(s.sym.ok) : o.status === "failed" || o.status === "timeout" ? s.bad(s.sym.fail) : o.status === "stopped" ? s.dim(s.sym.stop) : s.warn("!");
+		const indent = p + " ".repeat(visibleWidth(mark) + 1);
+		const inner = Math.max(8, width - indent.length);
+		const ms = o ? o.ms : Date.now() - this.started;
+		const right = ms >= 100 ? s.dim(o ? seconds(ms, lang) : duration(ms, lang)) : "";
+		const title = o ? testLine(o, lang) : `${t.tests.running} · ${visible(this.command)}`;
+		const room = inner - visibleWidth(right) - 2;
+		const rows = visibleWidth(title) > room ? wrapTextWithAnsi(title, inner) : [sides(title, right, inner, s.sym.more)];
+		const under: string[] = o ? testNotes(o, lang).flatMap((l) => wrapTextWithAnsi(s.warn(l), inner)) : [];
+		const text = o ? o.tail : this.tail;
+		if (text.trim() && (this.v.open() || (o && ["failed", "timeout", "missing", "empty"].includes(o.status)))) under.push(...(this.v.open() || !o ? clip(text, 200, inner, s, t, "end") : failureExcerpt(text).map((l) => s.dim(`${s.sym.line} `) + s.dim(truncateToWidth(l.replaceAll("\t", "  "), inner - 2, s.sym.more)))));
+		if (this.done?.more && o && o.status !== "stopped") under.push(s.dim(t.tests.repairing(o.round + 1, o.rounds)));
+		return [...rows.map((l, i) => (i ? indent : `${p}${mark} `) + l), ...under.map((l) => indent + l)];
+	}
+}
+
 /** `✓ Selesai · 1 mnt 15 dtk   ✦ gpt-6.1-terra · 24k token · ~0,42 kredit` */
 export class TurnBlock extends Block {
 	private sum: TurnSummary;
@@ -412,7 +461,9 @@ export class TurnBlock extends Block {
 		const cost = u.unpriced && !u.settled ? t.costUnknown : t.cost(`${u.settled ? "" : "~"}${credits(u.credits, lang)}`);
 		const model = u.models.length ? `${u.auto ? `${s.accent(s.sym.auto)} ` : ""}${s.dim(u.models.join(` ${s.sym.arrow} `))}` : "";
 		const dot = s.dim(` ${s.sym.dot} `);
-		const left = `${state}${dot}${s.dim((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}`;
+		// Pekerjaan yang tidak diuji tidak boleh terlihat sama dengan yang lulus.
+		const tested = !u.tests || u.error || u.aborted ? "" : u.tests.status === "failed" || u.tests.status === "timeout" ? s.bad(this.v.t().tests.stillFailing) : u.tests.status === "passed" ? "" : s.dim(this.v.t().tests.untested);
+		const left = `${state}${dot}${s.dim((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${tested ? dot + tested : ""}`;
 		const facts = [model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", u.requests || u.credits ? s.dim(cost) : ""].filter(Boolean);
 		const one = `${left}${facts.length ? `   ${facts.join(dot)}` : ""}`;
 		const lines = visibleWidth(one) + p.length <= width ? [one] : [left, ...wrapFacts(facts, dot, width - p.length)];

@@ -22,3 +22,4 @@ export * from "./nearest.ts";
 export * from "./commit.ts";
 export * from "./trust.ts";
 export * from "./untrusted.ts";
+export * from "./verify.ts";

@@ -9,8 +9,8 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 | Bagian | Yang bisa kamu lakukan setelahnya | Keadaan |
 |---|---|---|
 | **M1** Perubahan | Meninjau per berkas, commit dari chat, membatalkan undo | selesai |
-| **M2** Verifikasi | Hasil kerja dites dulu, kesalahan diperbaiki sendiri | dikerjakan |
-| **M3** Subagent | Tugas dibagi ke agent kecil yang punya batas kredit | belum |
+| **M2** Verifikasi | Hasil kerja dites dulu, kesalahan diperbaiki sendiri | selesai |
+| **M3** Subagent | Tugas dibagi ke agent kecil yang punya batas kredit | dikerjakan |
 | **M4** Akses luar | Cari di web, baca halaman, MCP, gambar, pasang skill | belum |
 | **M5** Kerja panjang | Ingatan, pekerjaan latar, `/context`, template, ekspor | belum |
 | **M6** Akun dan bantuan | Perkiraan biaya per model, urutan tercepat, ganti kunci | belum |
@@ -161,11 +161,11 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | [x] | 4.6 | `/redo` | M1 | `test/perubahan`: undo lalu redo; `core/test/perubahan`: byte demi byte |
 | [x] | 4.6 | `/diff` | M1 | `test/perubahan`: tinjau per berkas; `core/test/perubahan`: tinjauan |
 | [x] | 4.6 | `/commit` | M1 | `test/perubahan`: tiga tes commit; `core/test/perubahan`: commit |
-| [ ] | 4.7 | Deteksi perintah tes | M2 | |
-| [ ] | 4.7 | Izin pertama | M2 | |
-| [ ] | 4.7 | Putaran perbaikan | M2 | |
-| [ ] | 4.7 | Deteksi tes yang dilemahkan | M2 | |
-| [ ] | 4.7 | Laporan jujur | M2 | |
+| [x] | 4.7 | Deteksi perintah tes | M2 | `core/test/verify`: urutan rancangan, alat sungguhan |
+| [x] | 4.7 | Izin pertama | M2 | `core/test/verify`: persetujuan gugur; `test/verifikasi`: sekali per folder |
+| [x] | 4.7 | Putaran perbaikan | M2 | `test/verifikasi`: gagal lalu diperbaiki, tidak ada kemajuan |
+| [x] | 4.7 | Deteksi tes yang dilemahkan | M2 | `core/test/verify`, `test/verifikasi`: tes yang dikosongkan, perintah diganti |
+| [x] | 4.7 | Laporan jujur | M2 | `test/verifikasi`: ditolak, dokumen saja, tanpa tes, mode skrip |
 | [ ] | 4.8 | Profil **Baca saja** | M3 | |
 | [ ] | 4.8 | Profil **Akses penuh** | M3 | |
 | [ ] | 4.8 | Batas | M3 | |

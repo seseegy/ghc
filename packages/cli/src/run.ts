@@ -6,8 +6,9 @@ import {
 } from "@griphub-code/core";
 import { attach } from "./attach.ts";
 import { type BudgetAnswer, Engine, type EngineEvent, type TurnSummary } from "./agent/engine.ts";
+import { cleanPass } from "./agent/verify.ts";
 import { loadPi } from "./agent/pi.ts";
-import { errorText, limitText, noModelText } from "./messages.ts";
+import { errorText, limitText, noModelText, testLine } from "./messages.ts";
 import { ruleText, visible } from "./policy-check.ts";
 import { reasons } from "./policy-check.ts";
 import type { Services } from "./services.ts";
@@ -119,7 +120,11 @@ export async function run(o: RunOptions): Promise<number> {
 		if (e.type === "turn") box.summary = e.summary;
 		else if (e.type === "settled") box.settled = e.summary;
 		else if (e.type === "decision" && e.answer === "auto-denied") deniedBy.set(e.id, e.verdict);
-		else if (e.type === "route") emit({ type: "model.selected", model: e.model, class: ["light", "medium", "heavy"][e.level], reasons: e.reasons });
+		else if (e.type === "tests" && e.state === "done") {
+			const { status, command, ms, counts, shift, round, byAgent } = e.outcome;
+			if (command) say(`${cleanPass(e.outcome) ? t.sym.ok : status === "passed" ? "!" : ["failed", "timeout"].includes(status) ? t.sym.fail : "?"} ${testLine(e.outcome, s.lang)}`);
+			emit({ type: "verify.completed", status, command, ms, ...(counts && { tests: counts.total, failed: counts.failed, skipped: counts.skipped }), test_files: shift?.state ?? "unknown", ...(shift?.files.length && { changed_tests: shift.files }), round, by_agent: byAgent });
+		} else if (e.type === "route") emit({ type: "model.selected", model: e.model, class: ["light", "medium", "heavy"][e.level], reasons: e.reasons });
 		else if (e.type === "gateway" && e.event.type !== "resumed") {
 			const g = e.event;
 			say(g.type === "switch" ? t.switched(g.from, g.to, t.why[g.error.kind]) : t.retrying(t.why[g.error.kind], Math.max(1, Math.round((g.until - Date.now()) / 1000)), g.attempt, g.of));
@@ -161,6 +166,7 @@ export async function run(o: RunOptions): Promise<number> {
 			budget: async (c): Promise<BudgetAnswer> => ({ action: c.state === "warn" ? "continue" : "stop" }),
 			loop: async () => ({ action: "stop" }),
 			plan: async () => ({ action: "run" }),
+			tests: async () => "skip",
 			event: onEvent,
 			errorText: (e, m) => errorText(e, m, s.lang),
 			limitText: (c) => limitText(c, s.lang),
@@ -204,6 +210,7 @@ export async function run(o: RunOptions): Promise<number> {
 			const kind = sum.error.kind;
 			return close(kind === "invalid_key" ? "invalid_key" : kind === "credits_exhausted" ? "credits_exhausted" : "failed", { ...cost, error: kind });
 		}
+		if (sum?.tests && ["failed", "timeout"].includes(sum.tests.status)) return close("failed", { ...cost, error: "tests_failed" });
 		if (engine.denied.length) {
 			say(t.denied(engine.denied.length));
 			return close("completed_with_denials", { ...cost, denied: engine.denied.length });
