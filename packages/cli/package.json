@@ -1,6 +1,6 @@
 {
   "name": "griphub-code",
-  "version": "0.0.0",
+  "version": "0.1.0-uji.1",
   "private": true,
   "type": "module",
   "description": "Coding agent di terminal untuk GripHub Router",
@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@earendil-works/pi-ai": "1.11.0",
-    "@earendil-works/pi-coding-agent": "1.11.0"
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@earendil-works/pi-tui": "1.11.0"
   },
   "devDependencies": {
     "@griphub-code/core": "0.0.0"

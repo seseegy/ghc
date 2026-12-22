@@ -26,7 +26,7 @@ export function conversation(body: any): { user: string; results: string[]; roun
 		} else {
 			calling = false;
 			const text = textOf(r.content);
-			if (r.role === "user" && !/^<|^\[(?:Plan|Mode)/.test(text.trim())) {
+			if (r.role === "user" && !/^(?:Plan mode is|The user undid)/.test(text.trim())) {
 				user = text;
 				results = [];
 				rounds = 0;

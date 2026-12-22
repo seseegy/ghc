@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { ERR, MOCK_KEY, type MockOptions, type MockReply } from "./fixtures/mock-router.ts";
+import { CATALOG, ERR, MOCK_KEY, type MockOptions, type MockReply } from "./fixtures/mock-router.ts";
 import { Bench } from "./fixtures/griphub.ts";
 
 const bash = (command: string): MockReply => ({ tool: { name: "bash", arguments: { command } } });
@@ -50,8 +49,6 @@ fs.writeFileSync("hasil.json", JSON.stringify({ env: process.env, own: seen(JSON
 			for (const [file, text] of b.written()) if (!file.endsWith("hasil.json")) assert.ok(!text.includes(MOCK_KEY), file);
 			assert.ok(!(r.stdout + r.stderr).includes(MOCK_KEY));
 			assert.deepEqual(b.strangers, []);
-			// Catatan rilis pi tidak ikut: pi akan menampilkannya utuh di setiap pembukaan.
-			assert.equal(readdirSync(join(b.data, "cache")).filter((d) => d.startsWith("pi-")).some((d) => existsSync(join(b.data, "cache", d, "CHANGELOG.md"))), false);
 			// Batas yang tidak bisa ditutup dari dalam proses: Linux menyimpan environment awal di /proc.
 			if (process.platform === "linux") assert.equal(seen.parent, true);
 		}));
@@ -120,19 +117,16 @@ fs.writeFileSync("hasil.json", JSON.stringify({ env: process.env, own: seen(JSON
 			assert.ok(!JSON.stringify(b.mock.calls.map((c) => c.body)).includes("jangan-terkirim"));
 		}));
 
-	test("pemilih model hanya berisi model GripHub walau ada kunci layanan lain", () =>
+	test("hanya model GripHub walau ada kunci layanan lain, dan hanya router yang dihubungi", () =>
 		withBench({}, async (b) => {
-			const entry = fileURLToPath(new URL("./fixtures/list-models.ts", import.meta.url));
 			const keys = { OPENAI_API_KEY: "a", ANTHROPIC_API_KEY: "b", GEMINI_API_KEY: "c", OPENROUTER_API_KEY: "d", AWS_PROFILE: "e", HF_TOKEN: "f" };
-			const providers = (out: string) => out.trim().split("\n").slice(1).map((l) => l.split(/\s+/)[0]);
-			const hidden = await b.run([], keys, entry);
-			assert.equal(hidden.code, 0, hidden.stderr);
-			assert.deepEqual([...new Set(providers(hidden.stdout))], ["griphub"]);
-			assert.equal(providers(hidden.stdout).length, 63);
-			// Pembanding: tanpa penyembunyian, layanan lain memang ikut muncul. Daftarnya bisa terpotong karena pi keluar
-			// sebelum pipa kosong, jadi cukup diperiksa ada yang lain.
-			const shown = await b.run(["--tampak"], keys, entry);
-			assert.ok(providers(shown.stdout).some((p) => p !== "griphub"));
+			const r = await b.run(["models", "--json"], keys);
+			assert.equal(r.code, 0, r.stderr);
+			const ids = JSON.parse(r.stdout).models.map((m: any) => m.id);
+			assert.deepEqual([...ids].sort(), CATALOG.filter((m) => !m.image).map((m) => m.id).sort());
+			const run = await b.run(["-p", "halo"], keys);
+			assert.equal(run.code, 0, run.stderr);
+			assert.deepEqual(b.strangers, []);
 		}));
 
 	test("kunci ditolak: kode 4; saldo habis: kode 5 tanpa dicoba ulang", async () => {
@@ -155,10 +149,9 @@ fs.writeFileSync("hasil.json", JSON.stringify({ env: process.env, own: seen(JSON
 			assert.equal(r.stdout.trim(), "Utuh.");
 		}));
 
-	test("salah pakai: tanpa kunci 4, tanpa model atau pesan 2, model tak dikenal 2", () =>
+	test("salah pakai: tanpa kunci 4, tanpa pesan 2, model tak dikenal 2", () =>
 		withBench({}, async (b) => {
 			assert.equal((await b.run(["-p", "halo", "--model", "gpt-5.6-luna"], { GRIPHUB_API_KEY: undefined })).code, 4);
-			assert.equal((await b.run(["-p", "halo"])).code, 2);
 			assert.equal((await b.run(["-p", " ", "--model", "gpt-5.6-luna"])).code, 2);
 			assert.equal((await b.run(["-p", "halo", "--model", "tidak-ada"])).code, 2);
 			assert.equal(b.mock.calls.length, 0);

@@ -1094,11 +1094,14 @@ export const shorten = (s: string, n: number) => (s.length > n ? `${s.slice(0, n
 
 const ATTACHED = /\n*<attached-file [^>]*>[\s\S]*?<\/attached-file>/g;
 
+/** `/skill:nama` yang sudah diganti pi dengan isi skill-nya. */
+const SKILL = /^<skill name="([^"]+)"[^>]*>[\s\S]*?<\/skill>\s*/;
+
 /** Pesan pengguna seperti diketik, tanpa isi berkas yang dilampirkan ghc. */
 export function userText(m: { content: unknown }): string {
 	const c = m.content;
 	const text = typeof c === "string" ? c : Array.isArray(c) ? c.filter((x: any) => x.type === "text").map((x: any) => x.text).join("\n") : "";
-	return text.replace(ATTACHED, "").trim();
+	return text.replace(SKILL, "/skill:$1 ").replace(ATTACHED, "").trim();
 }
 
 /** Perintah yang mengambil isi dari luar perangkat ini. */

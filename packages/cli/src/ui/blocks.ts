@@ -314,6 +314,8 @@ export class ToolBlock extends Block {
 		let right = this.right(c, s);
 		const under: string[] = [];
 		const open = this.v.open();
+		// Kode keluar sudah tampil di kanan; kalimatnya ditulis untuk model.
+		const output = c.name === "bash" ? c.output?.replace(/\n*Command (?:exited with code \d+|timed out after \d+ seconds and was stopped)\.$/, "") : c.output;
 		if (c.name === "edit" && c.state === "done" && c.details?.diff) {
 			const d = diffLines(c.details.diff, inner, s);
 			right = `${s.ok(`+${d.plus}`)} ${s.bad(`${s.sym.minus}${d.minus}`)}`;
@@ -323,8 +325,8 @@ export class ToolBlock extends Block {
 			if (changed.length > max) under.push(s.dim(t.chat.moreLines(changed.length - max)));
 		} else if (c.name === "write" && open && c.state === "done") under.push(...clip(String(c.args.content ?? ""), 60, inner, s, t));
 		else if (c.state === "denied" && c.why) under.push(...wrapTextWithAnsi(s.dim(c.why), inner));
-		else if (c.state === "failed" && c.output) under.push(...clip(c.output, open ? 200 : 8, inner, s, t, "end"));
-		else if (open && c.output && c.name !== "edit") under.push(...clip(c.output, 60, inner, s, t));
+		else if (c.state === "failed" && output) under.push(...clip(output, open ? 200 : 8, inner, s, t, "end"));
+		else if (open && output && c.name !== "edit") under.push(...clip(output, 60, inner, s, t));
 		// Perintah panjang ditampilkan utuh saat detail dibuka.
 		const title = this.title(c);
 		const head = open && visibleWidth(title) > inner - visibleWidth(right) - 2 ? wrapTextWithAnsi(title, inner).map((l, i) => (i ? indent : `${p}${mark} `) + l) : [`${p}${mark} ${sides(title, right, inner, s.sym.more)}`];

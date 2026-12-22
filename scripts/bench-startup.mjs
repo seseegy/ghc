@@ -22,23 +22,30 @@ const packaged = at("../packages/cli/dist/.bench-entry.mjs");
 const { writeFileSync, rmSync } = await import("node:fs");
 writeFileSync(packaged, 'import { enableCompileCache } from "node:module";\nenableCompileCache();\nconst { main } = await import("./griphub.js");\nawait main(process.argv.slice(2));\n');
 
-const env = { PATH: process.env.PATH, HOME: b.root, LANG: "C", TERM: "xterm-256color", GRIPHUB_CODE_HOME: b.data, GRIPHUB_API_KEY: MOCK_KEY, NODE_COMPILE_CACHE: `${b.root}/compile`, MOCK_ORIGIN: b.mock.origin };
+const env = { PATH: process.env.PATH, HOME: b.root, LANG: "id_ID.UTF-8", TERM: "xterm-256color", GRIPHUB_CODE_HOME: b.data, GRIPHUB_API_KEY: MOCK_KEY, NODE_COMPILE_CACHE: `${b.root}/compile`, MOCK_ORIGIN: b.mock.origin };
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 const hasScript = spawnSync("sh", ["-c", "command -v script"]).status === 0;
 
-async function measure(label, argv, { tty = false, extra = {}, minus = 0, expect = 0 } = {}) {
+async function measure(label, argv, { tty = false, extra = {}, expect = 0, until } = {}) {
 	const { spawn } = await import("node:child_process");
 	const times = [];
 	for (let i = 0; i <= rounds; i++) {
 		const [cmd, args] = !tty ? [process.execPath, argv] : process.platform === "darwin" ? ["script", ["-q", "/dev/null", process.execPath, ...argv]] : ["script", ["-qec", [process.execPath, ...argv].map(quote).join(" "), "/dev/null"]];
 		const began = performance.now();
-		const child = spawn(cmd, args, { cwd: b.project, env: { ...env, ...extra }, stdio: ["ignore", "pipe", "pipe"] });
+		const child = spawn(cmd, args, { cwd: b.project, env: { ...env, ...extra }, stdio: ["ignore", "pipe", "pipe"], detached: Boolean(until) });
 		let out = "";
-		child.stdout.on("data", (d) => (out += d));
+		let seen = 0;
+		child.stdout.on("data", (d) => {
+			out += d;
+			if (until && !seen && out.includes(until)) {
+				seen = performance.now();
+				process.kill(-child.pid, "SIGKILL");
+			}
+		});
 		child.stderr.on("data", (d) => (out += d));
 		const code = await new Promise((done) => child.on("close", done));
-		if (code !== expect) throw new Error(`${label}: exit ${code}\n${out.slice(-800)}`);
-		times.push(performance.now() - began - minus);
+		if (until ? !seen : code !== expect) throw new Error(`${label}: exit ${code}\n${out.slice(-800)}`);
+		times.push((seen || performance.now()) - began);
 	}
 	const [first, ...rest] = times;
 	rest.sort((x, y) => x - y);
@@ -54,9 +61,11 @@ try {
 	await measure("griphub --version, dari sumber", [SOURCE, "--version"]);
 	await measure("griphub policy check, paket", [packaged, "policy", "check", "git status && npm test"], { expect: 3 });
 	await measure("griphub -p sampai selesai, paket", [...mock, packaged, "-p", "halo", "--model", "gpt-5.6-luna", "--no-session"]);
-	// pi menutup sendiri setelah tampilan siap, 150 ms kemudian; jeda itu dikurangkan. Waktu menutup masih ikut terhitung.
-	if (hasScript) await measure("tampilan pi siap diketik, paket (batas atas)", [...mock, packaged], { tty: true, extra: { PI_STARTUP_BENCHMARK: "1" }, minus: 150 });
-	else console.log("Tampilan tidak diukur: perintah `script` tidak ada.");
+	if (hasScript) {
+		// Kolom tulis sudah menerima ketikan sejak pertama tampil; mesin agent dimuat di belakangnya.
+		await measure("layar siap diketik, paket", [...mock, packaged], { tty: true, until: "Tulis pesan" });
+		await measure("jawaban pertama setelah dibuka dengan pesan", [...mock, packaged, "halo dunia"], { tty: true, until: "Halo." });
+	} else console.log("Tampilan tidak diukur: perintah `script` tidak ada.");
 } finally {
 	rmSync(packaged, { force: true });
 	await b.stop();

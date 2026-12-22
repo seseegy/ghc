@@ -97,6 +97,8 @@ export class App {
 	private busySince: number | null = null;
 	private phase: "waiting" | "thinking" | "writing" | "tools" | "compacting" = "waiting";
 	private waitingSince = 0;
+	/** Mode yang dipilih sebelum mesin agent siap. */
+	private early: Mode | null = null;
 	private asking = false;
 	private stopping = false;
 	private retry: Extract<Extract<EngineEvent, { type: "gateway" }>["event"], { type: "retry" }> | null = null;
@@ -151,7 +153,7 @@ export class App {
 		return this.busySince !== null;
 	}
 	get mode(): Mode {
-		return this.engine?.mode ?? this.settings.mode;
+		return this.engine?.mode ?? this.early ?? this.settings.mode;
 	}
 
 	private makeStyle(): Style {
@@ -243,7 +245,7 @@ export class App {
 			project: this.project,
 			services: this.s,
 			settings: this.settings,
-			mode: this.settings.mode,
+			mode: this.mode,
 			skillDirs: trusted ? (content?.skillDirs ?? []) : [],
 			...(process.env.GRIPHUB_TEST_PACE && { pace: Number(process.env.GRIPHUB_TEST_PACE), settleDelays: [0, 50, 200] }),
 			host: {
@@ -261,6 +263,7 @@ export class App {
 		});
 		await this.engine.load(this.pi);
 		await this.engine.open(this.o.open === "last" ? { kind: "last" } : { kind: "new" });
+		if (this.early) this.engine.setMode(this.early);
 		if (this.settings.model !== AUTO_MODEL && this.engine.isAuto) this.note(this.t.unknownModel(this.settings.model), "warn");
 		this.isReady = true;
 		this.setReady(true);
@@ -400,7 +403,8 @@ export class App {
 		this.parts.clear();
 		this.tools.clear();
 		this.turns.clear();
-		this.echo = null;
+		// Pesan yang dikirim sebelum mesin siap sudah tampil; ia belum ada di riwayat.
+		if (this.isReady) this.echo = null;
 		const entries = this.engine.session.sessionManager.getBranch() as any[];
 		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction");
 		const from = Math.max(0, messages.length - 300);
@@ -569,7 +573,7 @@ export class App {
 				break;
 			case "compaction_end":
 				if (ev.result) this.note(this.t.ui.compacted, "ok");
-				else if (!ev.aborted && ev.reason === "manual") this.note(this.t.ui.compactFailed(plainText(ev.errorMessage ?? "")), "warn");
+				else if (!ev.aborted && ev.reason === "manual") this.note(/nothing to compact|already compacted/i.test(ev.errorMessage ?? "") ? this.t.ui.nothingToCompact : this.t.ui.compactFailed(plainText(ev.errorMessage ?? "").replace(/^Compaction failed: /, "")), "warn");
 				this.phase = "waiting";
 				this.waitingSince = Date.now();
 				if (ev.reason === "manual") this.setBusy(false);
@@ -793,8 +797,8 @@ export class App {
 	}
 
 	setMode(mode: Mode): void {
-		if (!this.isReady) this.settings.mode = mode === "plan" || mode === "bypass" || mode === "script" ? this.settings.mode : mode;
-		else this.engine.setMode(mode);
+		if (this.engine?.isOpen) this.engine.setMode(mode);
+		else this.early = mode;
 		this.say(this.t.ui.modeNow[mode as Exclude<Mode, "script">], 5_000);
 	}
 

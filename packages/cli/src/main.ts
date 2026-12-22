@@ -139,7 +139,7 @@ async function dispatch(argv: string[]): Promise<number> {
 				console.log(t.usage);
 				return 0;
 		}
-		if (COMMAND_LIKE.test(first)) return misuse(t.unknownCommand(first));
+		if (COMMAND_LIKE.test(first)) return misuse(`${t.unknownCommand(first)}\n${t.asMessage(first)}`);
 	}
 	const stray = PRINT_ONLY.find((f) => p.flags.has(f) || p.values.has(f) || p.many.has(f));
 	if (stray) return misuse(t.onlyWithPrint(stray));

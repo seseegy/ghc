@@ -135,7 +135,7 @@ export async function run(o: RunOptions): Promise<number> {
 				const v = deniedBy.get(ev.toolCallId);
 				const status = v ? "denied" : ev.isError ? "failed" : "completed";
 				if (c && !["todo", "present_plan"].includes(c.tool)) {
-					emit({ type: "tool.completed", ...c, status, ...(v && { reason: denial(v) }) });
+					emit({ type: "tool.completed", tool: c.tool, ...c.shown, status, ...(v && { reason: denial(v) }) });
 					if (!o.json) say(`${status === "completed" ? t.sym.ok : status === "denied" ? "?" : t.sym.fail} ${c.tool} ${visible(String(c.shown.command ?? c.shown.path ?? c.shown.pattern ?? "")).slice(0, 200)}${v ? ` (${t.deniedShort}: ${reasons(v.concerns, s.lang)})` : ""}`);
 				}
 			} else if (ev.type === "message_end" && (ev.message as any).role === "assistant") {

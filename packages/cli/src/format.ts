@@ -28,7 +28,7 @@ export function duration(ms: number, lang: Lang): string {
 }
 
 /** Satu desimal, untuk perintah: `12,3 dtk`. */
-export const seconds = (ms: number, lang: Lang): string => (ms >= 60_000 ? duration(ms, lang) : `${new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ms / 1000)}${lang === "id" ? " dtk" : "s"}`);
+export const seconds = (ms: number, lang: Lang): string => (ms >= 60_000 ? duration(ms, lang) : `${new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.max(0.1, ms / 1000))}${lang === "id" ? " dtk" : "s"}`);
 
 export function ago(at: number, lang: Lang, now = Date.now()): string {
 	const id = lang === "id";

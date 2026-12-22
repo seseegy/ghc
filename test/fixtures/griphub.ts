@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MOCK_KEY, type MockOptions, MockRouter } from "./mock-router.ts";
 
@@ -34,20 +34,28 @@ export class Bench {
 		return b;
 	}
 
+	/** Setelan pengguna, sebelum griphub dibuka. */
+	setting(data: Record<string, unknown>): void {
+		mkdirSync(this.data, { recursive: true, mode: 0o700 });
+		writeFileSync(join(this.data, "settings.json"), JSON.stringify({ version: 1, data }));
+	}
+
 	put(rel: string, text: string): void {
+		mkdirSync(dirname(join(this.project, rel)), { recursive: true });
 		writeFileSync(join(this.project, rel), text);
 	}
 
-	run(args: string[], env: NodeJS.ProcessEnv = {}, entry = BIN): Promise<Ran> {
+	run(args: string[], env: NodeJS.ProcessEnv = {}, entry = BIN, input?: string): Promise<Ran> {
 		const began = performance.now();
 		const child = spawn(process.execPath, ["--import", path("./redirect-router.mjs"), entry, ...args], {
 			cwd: this.project,
-			stdio: ["ignore", "pipe", "pipe"],
+			stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 			env: { PATH: process.env.PATH, HOME: this.root, LANG: "C", GRIPHUB_CODE_HOME: this.data, GRIPHUB_API_KEY: this.mock.opts.key ?? MOCK_KEY, MOCK_ORIGIN: this.mock.origin, MOCK_BLOCKED: join(this.root, "blocked"), ...env },
 		});
 		let [stdout, stderr] = ["", ""];
-		child.stdout.on("data", (d) => (stdout += d));
-		child.stderr.on("data", (d) => (stderr += d));
+		if (input !== undefined) child.stdin!.end(input);
+		child.stdout!.on("data", (d) => (stdout += d));
+		child.stderr!.on("data", (d) => (stderr += d));
 		return new Promise((done, fail) => {
 			child.on("error", fail);
 			child.on("close", (code) => done({ code, stdout, stderr, ms: performance.now() - began }));
