@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 
 /** Cabang tempat versi ini dipasang. */
-export const CHANNEL = "tahap-1-inti";
+export const CHANNEL = "tahap-2-pembeda";
 const RAW = `https://raw.githubusercontent.com/seseegy/ghc/${CHANNEL}`;
 export const INSTALL_URL = `${RAW}/pasang.sh`;
 

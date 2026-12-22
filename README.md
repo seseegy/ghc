@@ -2,20 +2,20 @@
 
 Coding agent di terminal untuk [GripHub Router](https://griphubrouter.web.id). Perintahnya `griphub`.
 
-**Status: Tahap 1 (inti yang bisa dipakai), versi uji.** Semua fitur utamanya sudah ada dan lulus tes dengan router tiruan; pemakaian dengan model nyata baru dimulai. Belum ada di npm. Rancangannya di [projectghc.md](projectghc.md), daftar yang sudah terbukti dan yang kurang di [rencana kerja](docs/rencana-tahap-1.md#daftar-periksa-p1).
+**Status: Tahap 2 (fitur pembeda), versi uji.** Semua fitur utamanya sudah ada dan lulus tes dengan router tiruan; pemakaian dengan model nyata baru dimulai. Belum ada di npm. Rancangannya di [projectghc.md](projectghc.md), daftar yang sudah terbukti dan yang kurang di rencana kerja [Tahap 1](docs/rencana-tahap-1.md#daftar-periksa-p1) dan [Tahap 2](docs/rencana-tahap-2.md#daftar-periksa-p2).
 
 ## Pasang
 
 Perlu Node.js 22.19 atau lebih baru dan git. Tidak perlu root.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-1-inti/pasang.sh | sh
+curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda/pasang.sh | sh
 ```
 
 Program ditaruh di `~/.local/share/griphub-code` dan perintahnya di `~/.local/bin/griphub`. `~/.griphub` (agent server milik app), `~/.pi`, dan berkas shell tidak disentuh. Mencopot:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-1-inti/pasang.sh | sh -s -- --copot
+curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda/pasang.sh | sh -s -- --copot
 ```
 
 Chat, setelan, dan kunci di `~/.griphub-code` tetap ada setelah dicopot. `griphub logout` menghapus kunci saja.
@@ -58,13 +58,24 @@ Sudah dijalankan pada 22 Desember 2026: 50 dari 50 cocok ([hasilnya](docs/temuan
 Mencocokkan perkiraan biaya dengan log router pada 50 permintaan kecil. Berkasnya berdiri sendiri, jadi tidak perlu `npm ci`:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/tahap-1-inti/cek-biaya.mjs
+curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda/cek-biaya.mjs
 node cek-biaya.mjs
 ```
 
 Skrip menanyakan API key di kolom tersembunyi, menunjukkan perkiraan biaya, lalu menunggu persetujuan. Kunci tidak pernah ditulis ke disk. `Ctrl+C` menghentikan kapan saja dan hasil yang sudah ada tetap ditampilkan. Pilihan lain: `--jumlah 10`, `--lanjut 24` (24 sudah cocok, kirim sisanya saja), `--model <id>`.
 
 Skrip berhenti berdasarkan pemakaian nyata, dan angka "Paling buruk" memuat satu permintaan sepenuh konteks model. Tidak ada cara memastikan lebih rendah dari itu sebelum router menghitung.
+
+## Bandingkan Router Pintar dengan satu model tetap
+
+Enam tugas coding kecil dikerjakan dua kali, dengan Router Pintar dan dengan satu model tetap, lalu hasilnya diperiksa dengan tes yang tidak ditunjukkan ke agent. Memakai `griphub` yang sudah login:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda/banding.mjs
+node banding.mjs
+```
+
+Perkiraan biaya tampil dulu dan skrip bertanya sebelum mulai. Bawaannya berhenti di 2 kredit menurut pemakaian nyata; ubah dengan `--batas 1`, atau kurangi tugasnya dengan `--tugas 3`. Semuanya di folder sementara, jadi proyekmu tidak disentuh.
 
 ## Isi repo
 
@@ -75,7 +86,7 @@ Skrip berhenti berdasarkan pemakaian nyata, dan angka "Paling buruk" memuat satu
 | `packages/link` | Kosong, untuk Tahap 3 |
 | `test` | Router tiruan, terminal tiruan, daftar kasus perintah, dan tes ujung ke ujung |
 | `rilis` | Paket yang dipasang `pasang.sh`, dibuat `npm run rilis` |
-| `docs` | [Rencana dan daftar periksa](docs/rencana-tahap-1.md), [temuan](docs/temuan.md), dan [batas keamanan](docs/keamanan.md) |
+| `docs` | Rencana dan daftar periksa [Tahap 1](docs/rencana-tahap-1.md) dan [Tahap 2](docs/rencana-tahap-2.md), [panduan](docs/panduan.md), [temuan](docs/temuan.md), dan [batas keamanan](docs/keamanan.md) |
 
 ## Mengerjakan
 

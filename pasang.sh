@@ -1,16 +1,16 @@
 #!/bin/sh
 # Pemasang GripHub Code, tanpa root:
-#   curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-1-inti/pasang.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda/pasang.sh | sh
 # Mencopot (chat, setelan, dan kunci di ~/.griphub-code tetap ada):
-#   curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-1-inti/pasang.sh | sh -s -- --copot
+#   curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda/pasang.sh | sh -s -- --copot
 #
 # Yang ditulis: ~/.local/share/griphub-code (program) dan ~/.local/bin/griphub (perintahnya).
 # Yang tidak disentuh: ~/.griphub, ~/.pi, dan berkas shell seperti ~/.bashrc.
 set -eu
 
-VERSI="0.1.0-uji.4"
-SHA256="6b47b52a61c8edd91caa7aec415f05061c3663cacd1df33289cb78f23fbb5548"
-SUMBER="${GRIPHUB_SUMBER:-https://raw.githubusercontent.com/seseegy/ghc/tahap-1-inti}"
+VERSI="0.2.0-uji.1"
+SHA256="e30a22c2f00c42d82660a00d9489282a87e0e984330052047f2df16157ff6e56"
+SUMBER="${GRIPHUB_SUMBER:-https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda}"
 
 gagal() {
 	printf '\n%s\n' "$1" >&2
