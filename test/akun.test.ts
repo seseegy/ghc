@@ -130,12 +130,15 @@ test("urutan model: rekomendasi, termurah per giliran, tercepat, terpopuler; yan
 
 describe("setelah pembaruan", () => {
 	test("yang baru tampil sekali, dan tidak pada pemasangan pertama", () =>
-		withTui([], { version: "0.2.0-uji.1" }, async (u) => {
+		withTui([[/halo/, [{ text: "Hai." }]]], { version: "0.2.0-uji.1" }, async (u) => {
 			await u.see(/Yang baru di 0\.2\.0-uji\.1[\s\S]*Tes proyek jalan sendiri/);
+			await u.say("halo");
+			await u.see("✓ Selesai");
+			assert.doesNotMatch(await u.all(), /Yang baru di/, "hilang begitu chat dimulai");
 			await u.kill();
 			const again = u.again({ version: "0.2.0-uji.1" });
 			try {
-				await again.see("saldo 100");
+				await again.see("Chat terakhir:");
 				await again.see(/^│ ›/m);
 				assert.doesNotMatch(await again.all(), /Yang baru di/);
 			} finally {

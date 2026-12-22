@@ -90,6 +90,6 @@ export class Bench {
 
 	async stop(): Promise<void> {
 		await this.mock.stop();
-		rmSync(this.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+		rmSync(this.root, { recursive: true, force: true, maxRetries: 12, retryDelay: 100 });
 	}
 }

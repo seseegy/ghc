@@ -31,6 +31,12 @@ import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcom
 
 type Pi = typeof import("@earendil-works/pi-coding-agent");
 
+/** Lama berpikir. [atMost]: hanya batas atasnya yang diketahui. */
+export interface ThoughtTime {
+	ms: number;
+	atMost?: true;
+}
+
 /** Jenis catatan ghc di riwayat chat. pi mengabaikannya saat menyusun konteks. */
 export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps", tests: "griphub.tests", thought: "griphub.thought" } as const;
 
@@ -136,7 +142,7 @@ export type EngineEvent =
 	| { type: "agent"; agent: AgentView }
 	| { type: "mcp" }
 	/** Lama berpikir di satu jawaban model, dikenali dari waktu pesannya. */
-	| { type: "thought"; message: number; ms: number }
+	| ({ type: "thought"; message: number } & ThoughtTime)
 	| { type: "opened" };
 
 export interface EngineHost {
@@ -470,7 +476,7 @@ export class Engine {
 		this.pi = pi;
 		this.runtime = await pi.ModelRuntime.create({ authPath: join(this.s.paths.agent, "auth.json"), modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
 		this.registerModels();
-		const gateway = new Gateway({
+		const gateway = (this.gateway = new Gateway({
 			key: () => this.s.key(),
 			account: this.s.account,
 			ledger: this.ledger,
@@ -489,8 +495,7 @@ export class Engine {
 				return e.kind === "context_too_long" ? `${text} (${e.message})` : text;
 			},
 			...(this.o.pace !== undefined && { pace: this.o.pace }),
-		});
-		this.gateway = gateway;
+		}));
 		const inner = this.runtime.streamSimple.bind(this.runtime) as unknown as StreamSimple;
 		const guarded = gateway.stream(inner);
 		// Pilihan "auto" diarahkan pi dulu ke model nyata, yang lalu masuk lagi lewat sini.
@@ -2056,8 +2061,8 @@ export class Engine {
 		await this.session.compact();
 	}
 
-	/** Jawaban yang sedang datang: lama berpikir sejauh ini, dan sejak kapan ia berpikir lagi. */
-	private thought = { ms: 0, since: null as number | null, now: performance.now.bind(performance) };
+	/** Jawaban yang sedang datang: lama berpikir sejauh ini, sejak kapan ia berpikir lagi, dan kapan terakhir selesai. */
+	private thought = { ms: 0, since: null as number | null, ended: null as number | null };
 
 	/** Dari potongan pikiran pertama sampai isi lain mulai datang. Beberapa bagian dijumlahkan. */
 	private measureThinking(event: AgentSessionEvent): void {
@@ -2065,15 +2070,26 @@ export class Engine {
 		const m: any = event.message;
 		if (m.role !== "assistant") return;
 		const w = this.thought;
-		if (event.type === "message_start") Object.assign(w, { ms: 0, since: null });
+		if (event.type === "message_start") Object.assign(w, { ms: 0, since: null, ended: null });
 		const kind = event.type === "message_update" ? event.assistantMessageEvent.type : "";
-		if (kind === "thinking_start" || kind === "thinking_delta") w.since ??= w.now();
+		if (kind === "thinking_start" || kind === "thinking_delta") w.since ??= performance.now();
 		else if (w.since !== null) {
-			w.ms += w.now() - w.since;
+			w.ended = performance.now();
+			w.ms += w.ended - w.since;
 			w.since = null;
-			this.host.event({ type: "thought", message: m.timestamp, ms: Math.round(w.ms) });
+			this.host.event({ type: "thought", message: m.timestamp, ...this.thoughtTime() });
 		}
-		if (event.type === "message_end" && w.ms > 0 && m.content.some((c: any) => c.type === "thinking" && c.thinking?.trim())) this.session.sessionManager.appendCustomEntry(ENTRY.thought, { v: 1, message: m.timestamp, ms: Math.round(w.ms) });
+	}
+
+	/**
+	 * Pikiran yang tiba sekaligus tidak bisa diukur dari alirannya: selisih antar-potongannya nyaris nol, padahal
+	 * modelnya berpikir selagi kita menunggu. Yang pasti hanya batas atasnya, yaitu sejak permintaan dikirim.
+	 */
+	private thoughtTime(): ThoughtTime {
+		const { ms, ended } = this.thought;
+		const sent = this.gateway.sentAt;
+		if (ms >= 50 || sent === null) return { ms: Math.max(1, Math.round(ms)) };
+		return { ms: Math.round((ended ?? performance.now()) - sent), atMost: true };
 	}
 
 	private onSession(event: AgentSessionEvent): void {
@@ -2083,7 +2099,15 @@ export class Engine {
 		if (event.type === "queue_update") this.trimWaiting();
 		if (event.type === "message_start" && (event.message as any).customType === "griphub.job") this.steered = this.steered.filter((n) => n.details !== (event.message as any).details);
 		this.host.event({ type: "session", event });
+		// Setelah isinya sampai ke layar, supaya lamanya punya tempat.
+		if (event.type !== "message_end") return;
+		const m: any = event.message;
+		if (m.role !== "assistant" || !m.content.some((c: any) => c.type === "thinking" && c.thinking?.trim())) return;
+		const time = this.thoughtTime();
+		this.session.sessionManager.appendCustomEntry(ENTRY.thought, { v: 1, message: m.timestamp, ...time });
+		this.host.event({ type: "thought", message: m.timestamp, ...time });
 	}
+
 }
 
 // --- pembantu ---------------------------------------------------------------------------------------------------------

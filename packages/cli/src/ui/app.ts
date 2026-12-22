@@ -19,7 +19,7 @@ import {
 	AUTO_MODEL, balanceLevel, type BudgetCheck, git, type Mode, plainText, readProjectSettings, RouterFailure, saveSettings, type Settings, type Thinking, trustContent, trustState, wibDay, withProject,
 } from "@griphub-code/core";
 import { attach } from "../attach.ts";
-import { type BudgetAnswer, Engine, type EngineEvent, ENTRY, type LoopAnswer, type OpenChat, outputDir, type PermissionAnswer, type PermissionRequest, type PlanAnswer, sessionDir, type TurnSummary, userText } from "../agent/engine.ts";
+import { type BudgetAnswer, Engine, type EngineEvent, ENTRY, type LoopAnswer, type OpenChat, outputDir, type PermissionAnswer, type PermissionRequest, type PlanAnswer, sessionDir, type ThoughtTime, type TurnSummary, userText } from "../agent/engine.ts";
 import { loadPi, type Pi } from "../agent/pi.ts";
 import { parseSteps, type Step } from "../agent/tools.ts";
 import { ago, credits, duration, plain } from "../format.ts";
@@ -357,12 +357,14 @@ export class App {
 	}
 
 	/** Sekali setelah versi berubah. Pemasangan pertama tidak perlu tahu apa yang baru. */
+	/** Tampil bersama isi pembuka, jadi ikut hilang begitu chat dimulai. */
+	private news: ((width: number, s: Style) => string[]) | null = null;
 	private async whatsNew(first: boolean): Promise<void> {
 		const before = await this.s.notices.opened(this.version);
 		const news = NEWS[this.version]?.[this.lang];
 		if (first || !news || before === this.version || (before && newer(before, this.version))) return;
-		const block = new LinesBlock(this.view, (width, s) => [s.bold(this.t.news.title(this.version)), ...news.flatMap((l) => wrapTextWithAnsi(l, width - 2).map((x, i) => `${i ? " " : s.accent(s.sym.dot)} ${x}`)), ...wrapTextWithAnsi(s.dim(this.t.news.more), width)]);
-		this.add(block);
+		this.news = (width, s) => ["", s.bold(this.t.news.title(this.version)), ...news.flatMap((l) => wrapTextWithAnsi(l, width - 2).map((x, i) => `${i ? " " : s.accent(s.sym.dot)} ${x}`)), ...wrapTextWithAnsi(s.dim(this.t.news.more), width)];
+		this.render();
 	}
 
 	/** Di latar: chat sudah bisa dipakai sebelum servernya siap. Hanya yang gagal yang disebutkan. */
@@ -449,10 +451,14 @@ export class App {
 		return b;
 	}
 
+	/** Jawaban model → tempat lama berpikirnya. */
+	private readonly thinking = new Map<number, Thought>();
 	private addThinking(message: number): ThinkingBlock {
 		const last = this.transcript.children.findLast((b) => b instanceof UserBlock || b instanceof ThinkingBlock);
 		const same = last instanceof ThinkingBlock ? last.thought : null;
-		return this.add(new ThinkingBlock(this.view, same ?? new Thought(), message, !same));
+		const thought = same ?? new Thought();
+		this.thinking.set(message, thought);
+		return this.add(new ThinkingBlock(this.view, thought, message, !same));
 	}
 
 	/** Blok pikiran yang masih mengalir, bila ada. */
@@ -492,9 +498,13 @@ export class App {
 	}
 
 	private recent: RecentChat[] = [];
-	private header(): void {
+	/** Chat terakhir dengan nama pemberian pengguna, bila ada. */
+	private recentNamed(dir: string): RecentChat[] {
 		const { names } = more.readMarks(this.s.paths.dir);
-		this.recent = recentChats(sessionDir(this.s.paths.agent, this.project), 3).map((c) => ({ ...c, title: names[basename(c.path)] ?? c.title }));
+		return recentChats(dir, 3).map((c) => ({ ...c, title: names[basename(c.path)] ?? c.title }));
+	}
+	private header(): void {
+		this.recent = this.recentNamed(sessionDir(this.s.paths.agent, this.project));
 		const block = new LinesBlock(this.view, (width, s) => {
 			const t = this.t;
 			const a = this.s.account.snapshot().account;
@@ -506,10 +516,13 @@ export class App {
 			if (first) out.push("", ...wrapTextWithAnsi(`${s.warn("!")} ${this.lang === "id" ? first.textId : first.textEn}${rest.length ? ` ${t.ui.moreNotices(rest.length)}` : ""}`, width).slice(0, 3), s.dim(t.ui.dismissHint));
 			const latest = this.s.notices.latest();
 			if (latest && newer(latest, this.version)) out.push(...wrapTextWithAnsi(s.dim(t.ui.newVersion), width));
-			if (this.o.open === "new" && !this.o.prompt) {
+			// Isi pembuka hanya untuk chat kosong: hilang begitu ada pesan atau `!perintah`, dan kembali di chat baru.
+			const begun = this.transcript.children.some((b) => b instanceof UserBlock || b instanceof ShellBlock);
+			if (!begun && (this.isReady || (this.o.open === "new" && !this.o.prompt))) {
 				out.push("");
 				if (this.recent.length) out.push(s.dim(t.ui.recent), ...this.recent.map((c) => `  ${sides(visible(c.title), s.dim(ago(c.at, this.lang)), width - 2, s.sym.more)}`), s.dim(t.ui.resumeWith));
 				else out.push(s.dim(t.ui.examples), ...t.ui.exampleList.map((e) => truncateToWidth(`  ${e}`, width, s.sym.more)));
+				if (this.news) out.push(...this.news(width, s));
 			}
 			return out;
 		});
@@ -528,13 +541,15 @@ export class App {
 		for (const b of keep) this.transcript.addChild(b);
 		this.flow(null);
 		this.parts.clear();
+		this.thinking.clear();
 		this.tools.clear();
 		this.turns.clear();
+		this.recent = this.recentNamed(this.engine.sessionDir);
 		// Pesan yang dikirim sebelum mesin siap sudah tampil; ia belum ada di riwayat.
 		if (this.isReady) this.echo = null;
 		const entries = this.engine.session.sessionManager.getBranch() as any[];
 		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction" || (e.type === "custom_message" && e.customType === "griphub.job") || (e.type === "custom" && e.customType === ENTRY.tests));
-		const thoughts = new Map<number, number>(entries.filter((e) => e.type === "custom" && e.customType === ENTRY.thought).map((e) => [e.data.message, e.data.ms]));
+		const thoughts = new Map<number, ThoughtTime>(entries.filter((e) => e.type === "custom" && e.customType === ENTRY.thought).map((e) => [e.data.message, e.data]));
 		const from = Math.max(0, messages.length - 300);
 		if (from) this.note(this.t.ui.earlier(from));
 		for (const e of messages.slice(from)) {
@@ -558,7 +573,8 @@ export class App {
 					else if (c.type === "thinking" && c.thinking?.trim()) {
 						const b = this.addThinking(m.timestamp);
 						b.set(c.thinking);
-						b.thought.add(m.timestamp, thoughts.get(m.timestamp) ?? 0);
+						// Chat dari versi yang belum mencatatnya: paling lama selama jawabannya datang.
+						b.thought.add(m.timestamp, thoughts.get(m.timestamp) ?? { ms: Math.max(0, Date.parse(e.timestamp) - m.timestamp), atMost: true });
 					} else if (c.type === "toolCall") this.toolStart(c.id, c.name, c.arguments);
 				}
 				if (m.stopReason === "error" && m.errorMessage) this.note(plainText(m.errorMessage), "bad");
@@ -681,7 +697,7 @@ export class App {
 				else this.note(this.t.ui.compactionStopped, "warn");
 				break;
 			case "thought":
-				this.flowing?.thought.add(e.message, e.ms);
+				this.thinking.get(e.message)?.add(e.message, { ms: e.ms, ...(e.atMost && { atMost: true as const }) });
 				break;
 			case "opened":
 				this.rebuild();
@@ -1284,7 +1300,7 @@ export class App {
 			await this.history.forget(typed);
 			await more.forgetMarks(this, path);
 			this.editor.resetHistory(this.history.items);
-			this.recent = this.recent.filter((c) => c.path !== path);
+			this.recent = this.recentNamed(this.engine.sessionDir);
 			this.tui.requestRender(true);
 			return true;
 		} catch (e) {

@@ -52,6 +52,8 @@ export interface MockReply {
 	tools?: MockTool[];
 	/** Jeda antara potongan jawaban. */
 	paceMs?: number;
+	/** Semua potongan dikirim sekaligus, seperti router yang menahan aliran. */
+	burst?: boolean;
 	usage?: MockUsage;
 	/** Galat sebelum aliran dimulai. */
 	error?: { status: number; body: unknown; headers?: Record<string, string> };
@@ -353,7 +355,7 @@ export class MockRouter {
 		}
 		res.writeHead(200, { "content-type": "text/event-stream", ...headers });
 		res.write(": keep-alive\n\n: keep-alive\n\n");
-		for (const [i, e] of events.entries()) {
+		for (const [i, e] of (reply.burst ? [events.join("")] : events).entries()) {
 			if (reply.cut && i === Math.floor(events.length / 2)) {
 				await sleep(20);
 				res.destroy();

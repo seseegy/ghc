@@ -1,6 +1,8 @@
 /** Tata letak layar penuh: kolom tulis di bawah, chat yang digulir, dan panel info yang bisa ditutup. */
 
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, test } from "node:test";
 import type { MockOptions } from "./fixtures/mock-router.ts";
 import { type Script, scripted } from "./fixtures/scenario.ts";
@@ -248,6 +250,51 @@ describe("panel info", { concurrency: 4 }, () => {
 		}));
 });
 
+describe("isi pembuka", { concurrency: 3 }, () => {
+	const OPENING = /Contoh:|Jelaskan struktur|Chat terakhir:|\/resume untuk melanjutkan/;
+
+	test("hilang begitu ada pesan, kembali di chat baru, dan tidak muncul di chat yang dilanjutkan", () =>
+		withTui([[/zebra/, [{ text: "Jawaban satu." }]]], { columns: 66, rows: 30 }, async (u) => {
+			await u.see("Tambahkan validasi di form pendaftaran");
+			// Melihat info belum memulai percakapan.
+			await u.say("/balance");
+			await u.see("Esc tutup");
+			assert.match(await u.screen(), /Contoh:/);
+			u.key("esc");
+			await u.say("soal zebra");
+			let now = await u.see(/Jawaban satu\.[\s\S]*✓ Selesai/);
+			assert.doesNotMatch(await u.all(), OPENING);
+			// Versi, folder, dan saldo tetap di atas, langsung diikuti percakapan.
+			assert.match(now, /^ *GripHub Code \S+ +saldo [\d,.]+ kredit\n *~\/proyek[^\n]*\n\s*\n› soal zebra/);
+			await u.say("/baru");
+			now = await u.see(/Chat terakhir:\s+soal zebra +baru saja\s+\/resume untuk melanjutkan salah satunya/);
+			assert.doesNotMatch(now, /Jawaban satu/);
+			await u.say("/resume");
+			await u.see("Lanjutkan chat");
+			u.key("enter");
+			await u.see("Jawaban satu.");
+			assert.doesNotMatch(await u.all(), OPENING);
+			await u.say("/baru");
+			await u.see("Chat terakhir:");
+			await u.stopKeeping();
+			const again = u.again({ open: "last", columns: 66, rows: 30 });
+			await again.see("Jawaban satu.");
+			assert.doesNotMatch(await again.all(), OPENING);
+			await again.kill();
+			await again.exited;
+		}));
+
+	test("hilang juga setelah !perintah, dan kembali di chat baru", () =>
+		withTui([], { columns: 66, rows: 30 }, async (u) => {
+			await u.see("Contoh:");
+			await u.say("!echo tujuh");
+			await u.see("tujuh");
+			await u.gone("Contoh:");
+			await u.say("/baru");
+			await u.see(/Contoh:|Chat terakhir:/);
+		}));
+});
+
 describe("proses berpikir", { concurrency: 4 }, () => {
 	const LINES = Array.from({ length: 30 }, (_, i) => `Langkah ${i + 1} dari pikiran.`).join("\n");
 	const HEAD = /Berpikir (?:\d+(?:,\d)? dtk) · Ctrl\+O untuk lihat/g;
@@ -310,6 +357,45 @@ describe("proses berpikir", { concurrency: 4 }, () => {
 			} finally {
 				await again.kill();
 			}
+		}));
+
+	test("pikiran yang tiba sekaligus: lamanya tetap terlihat, sebagai batas atas, dan tersimpan", () =>
+		withTui([[/singkat/, [{ thinking: "Sapaan saja.", text: "Hai juga.", burst: true, delayMs: 1_100 }]], [/kilat/, [{ thinking: "Mudah.", text: "Siap.", burst: true }]]], deep, async (u) => {
+			await u.say("singkat ya");
+			await u.see(/Hai juga\.[\s\S]*✓ Selesai/);
+			const line = /Berpikir (<\d+ dtk) · Ctrl\+O untuk lihat/;
+			const time = line.exec(await u.screen())?.[1];
+			assert.ok(time === "<2 dtk" || time === "<3 dtk", `${time}\n${await u.screen()}`);
+			const kept = u.bench.session().filter((e) => e.customType === "griphub.thought").map((e) => e.data);
+			assert.equal(kept.length, 1);
+			assert.ok(kept[0].atMost === true && kept[0].ms >= 1_000, JSON.stringify(kept));
+			await u.say("kilat ya");
+			await u.see(/Berpikir <1 dtk · Ctrl\+O untuk lihat\s+Siap\./);
+			await u.stopKeeping();
+			const again = u.again({ ...deep, open: "last" });
+			const now = await again.see("Siap.");
+			assert.equal(line.exec(now)?.[1], time);
+			assert.match(now, /Berpikir <1 dtk/);
+			await again.kill();
+			await again.exited;
+		}));
+
+	test("chat dari versi yang belum mencatat lamanya: yang tampil batas atasnya", () =>
+		withTui([[/hitung/, [{ thinking: LINES, paceMs: 10, text: "Tiga." }]]], deep, async (u) => {
+			await u.say("hitung ini");
+			await u.see(/Tiga\.[\s\S]*✓ Selesai/);
+			await u.see(HEAD);
+			await wait(300);
+			await u.stopKeeping();
+			const dir = join(u.bench.data, "agent", "sessions");
+			for (const f of readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".jsonl"))) {
+				// Rantai chat memakai parentId, jadi catatannya diganti jenis lain, bukan dibuang.
+				writeFileSync(join(dir, f), readFileSync(join(dir, f), "utf8").replaceAll('"griphub.thought"', '"lama"'));
+			}
+			const again = u.again({ ...deep, open: "last" });
+			assert.match(await again.see("Tiga."), /Berpikir <[1-4] dtk · Ctrl/);
+			await again.kill();
+			await again.exited;
 		}));
 
 	test("Esc di tengah pikiran: berhenti, dan lama berpikirnya tetap ada", () =>
