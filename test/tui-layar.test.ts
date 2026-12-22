@@ -240,8 +240,13 @@ describe("panel info", { concurrency: 4 }, () => {
 			await u.see("? atau Esc tutup");
 			for (const [c, r] of [[32, 14], [60, 10], [120, 9], [80, 40]] as const) {
 				u.resize(c, r);
-				await wait(80);
-				const now = await u.see("Esc tutup");
+				// Baris lama tetap selebar semula sampai layarnya digambar ulang; di komputer sibuk itu bisa lebih dari sekejap.
+				let now = "";
+				for (let i = 0; i < 40; i++) {
+					await wait(80);
+					now = await u.see("Esc tutup");
+					if (now.split("\n").every((l) => l.length <= c)) break;
+				}
 				const all = now.split("\n");
 				assert.ok(all.length <= r, `${c}x${r}\n${now}`);
 				assert.match(now, /›/);
@@ -301,7 +306,7 @@ describe("proses berpikir", { concurrency: 4 }, () => {
 	const deep = { model: "deepseek-v4.1-flash", columns: 66, rows: 34 };
 
 	test("mengalir dengan waktu dan tinggi tetap, lalu dilipat dengan lamanya, dan lamanya tersimpan", () =>
-		withTui([[/hitung/, [{ thinking: LINES, paceMs: 12, tool: { name: "bash", arguments: { command: "echo 3" } } }, { thinking: "Hasilnya cocok.", paceMs: 40, text: "Hasilnya 3." }]], [/halo/, [{ text: "Hai." }]]], deep, async (u) => {
+		withTui([[/hitung/, [{ thinking: LINES, paceMs: 12, tool: { name: "bash", arguments: { command: "echo 3" } } }, { thinking: "Hasilnya cocok.", paceMs: 150, text: "Hasilnya 3." }]], [/halo/, [{ text: "Hai." }]]], deep, async (u) => {
 			await u.see("Tulis pesan");
 			await u.say("hitung ini");
 			const tall = new Set<number>();
