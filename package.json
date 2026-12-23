@@ -6,6 +6,7 @@
   "description": "GripHub Code: coding agent di terminal untuk GripHub Router",
   "workspaces": [
     "packages/core",
+    "packages/link",
     "packages/cli"
   ],
   "engines": {

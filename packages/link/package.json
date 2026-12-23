@@ -1,0 +1,10 @@
+{
+  "name": "@griphub-code/link",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Menyambung ghc dengan agent GripHub di server dan app di HP: protokol, SSH, serah terima chat",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
