@@ -1,0 +1,61 @@
+"""Pembantu uji emulator di komputer: menjalankan perintah pemasangan kunci melawan sshd asli, dan menekan tombol HP lewat adb."""
+import base64, os, pathlib, socketserver, subprocess, sys, threading, time
+
+DIR = pathlib.Path(sys.argv[1]).resolve()
+PORT = 2299
+
+
+def adb(*a):
+    return subprocess.run(["adb", "shell", *a], capture_output=True, text=True).stdout
+
+
+def sshd():
+    (DIR / ".ssh").mkdir(parents=True, exist_ok=True)
+    (DIR / ".ssh/authorized_keys").write_text("ssh-ed25519 AAAAkuncilama milik-pengguna")
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(DIR / "ssh_host_ed25519_key")], check=True)
+    (DIR / "cfg").write_text(
+        f"Port {PORT}\nListenAddress 127.0.0.1\nHostKey {DIR}/ssh_host_ed25519_key\nPidFile none\n"
+        f"AuthorizedKeysFile {DIR}/.ssh/authorized_keys\nStrictModes no\nPasswordAuthentication no\n"
+        "KbdInteractiveAuthentication no\nUsePAM no\n"
+    )
+    return subprocess.Popen(["/usr/sbin/sshd", "-D", "-e", "-f", str(DIR / "cfg")])
+
+
+def pesawat():
+    adb("cmd", "connectivity", "airplane-mode", "enable")
+    time.sleep(5)
+    adb("cmd", "connectivity", "airplane-mode", "disable")
+
+
+class Jawab(socketserver.StreamRequestHandler):
+    def handle(self):
+        apa = self.rfile.readline().decode().strip()
+        print("diminta:", apa[:40], flush=True)
+        if apa.startswith("pasang "):
+            perintah = base64.b64decode(apa[7:]).decode().replace("/etc/ssh/", f"{DIR}/")
+            env = {**os.environ, "HOME": str(DIR), "SSH_CONNECTION": f"10.0.2.15 5000 10.0.2.2 {PORT}"}
+            r = subprocess.run(["bash", "-c", perintah], env=env, capture_output=True, text=True)
+            self.wfile.write((r.stdout + r.stderr).encode())
+        elif apa == "pesawat":
+            threading.Timer(0.5, pesawat).start()
+        elif apa == "layar mati":
+            adb("dumpsys", "battery", "unplug")
+            adb("input", "keyevent", "223")
+            time.sleep(2)
+            print(adb("dumpsys", "deviceidle", "force-idle"), flush=True)
+        elif apa == "layar nyala":
+            print("doze:", adb("dumpsys", "deviceidle", "get", "deep"), flush=True)
+            adb("dumpsys", "deviceidle", "unforce")
+            adb("dumpsys", "battery", "reset")
+            adb("input", "keyevent", "224")
+
+
+class Pintu(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+
+
+p = sshd()
+try:
+    Pintu(("127.0.0.1", 8099), Jawab).serve_forever()
+finally:
+    p.terminate()

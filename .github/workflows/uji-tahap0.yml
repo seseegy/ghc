@@ -1,0 +1,113 @@
+name: App uji Tahap 0
+
+# Cabang ini berdiri sendiri: tidak memuat kode griphub dan tidak digabung ke main.
+on:
+  push:
+    branches: [uji-tahap0-app]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uji-tahap0
+  cancel-in-progress: true
+
+env:
+  FLUTTER: 3.50.4
+  FLUTTER_SHA256: 42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - &ambil
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - &flutter
+        name: Pasang Flutter
+        run: |
+          curl -fsSL -o /tmp/f.tar.xz "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$FLUTTER-stable.tar.xz"
+          echo "$FLUTTER_SHA256  /tmp/f.tar.xz" | sha256sum -c
+          tar -xJf /tmp/f.tar.xz -C "$HOME"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          "$HOME/flutter/bin/flutter" config --no-analytics >/dev/null
+          "$HOME/flutter/bin/dart" --disable-analytics >/dev/null
+          # Dipakai apa adanya dari mesin GitHub. Tidak ada lisensi yang disetujui di sini.
+          ls "$ANDROID_HOME/licenses" "$ANDROID_HOME/ndk" "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: sudo mkdir -p /run/sshd && sudo apt-get install -y -qq openssh-server >/dev/null && flutter test --exclude-tags gambar --timeout 60s
+      - name: Bangun APK dengan kunci sekali pakai
+        run: |
+          mkdir -p ~/.android
+          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey \
+            -keyalg EC -groupname secp256r1 -validity 365 -dname "CN=GripHub Code uji Tahap 0 sekali pakai"
+          flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 </dev/null
+          rm ~/.android/debug.keystore
+      - name: Periksa isi APK
+        run: |
+          cd build/app/outputs/flutter-apk
+          B="$ANDROID_HOME/build-tools/36.0.0"
+          for a in app-arm64-v8a-release.apk app-x86_64-release.apk; do
+            ls -l $a; sha256sum $a
+            "$B/aapt2" dump badging $a | grep -E "^(package|minSdk|targetSdk|application-label:|native-code|uses-permission)"
+            "$B/apksigner" verify --print-certs $a | head -3
+          done
+          unzip -v app-arm64-v8a-release.apk | sort -k3 -n -r | head -12
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: apk
+          path: build/app/outputs/flutter-apk/app-*-release.apk
+          if-no-files-found: error
+
+  emulator:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 36, menit: 3, rilis: true }
+          - { api: 28, menit: 3, rilis: true }
+          - { api: 36, menit: 30, rilis: false }
+    steps:
+      - *ambil
+      - *flutter
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with: { name: apk, path: apk }
+      - name: Nyalakan emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          S="$ANDROID_HOME/cmdline-tools/latest/bin"
+          I="system-images;android-${{ matrix.api }};default;x86_64"
+          [ ${{ matrix.api }} = 36 ] && I="system-images;android-36;google_apis;x86_64"
+          # Tanpa masukan: kalau ada lisensi yang belum disetujui di mesin ini, langkah ini gagal, bukan menyetujuinya.
+          "$S/sdkmanager" emulator "$I" </dev/null | tail -3
+          echo no | "$S/avdmanager" create avd -n uji -k "$I" -d pixel_6 >/dev/null
+          nohup "$ANDROID_HOME/emulator/emulator" -avd uji -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 >/tmp/emulator.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 /tmp/emulator.log; exit 1; }
+          adb shell settings put global window_animation_scale 0
+          adb shell input keyevent 82
+      - name: APK rilis dibuka dan uji chat jalan
+        if: matrix.rilis
+        run: |
+          adb install -r apk/app-x86_64-release.apk
+          python3 ci/rilis.py
+          adb uninstall id.griphub.uji.tahap0
+      - name: Kunci di Keystore, mode pesawat, dan layar mati ${{ matrix.menit }} menit
+        run: |
+          sudo apt-get install -y -qq openssh-server >/dev/null; sudo mkdir -p /run/sshd
+          mkdir -p /tmp/server; python3 ci/pembantu.py /tmp/server >/tmp/pembantu.log 2>&1 &
+          flutter pub get --enforce-lockfile >/dev/null
+          flutter test integration_test/hp_test.dart -d emulator-5554 --dart-define=MENIT=${{ matrix.menit }} </dev/null || { cat /tmp/pembantu.log; adb logcat -d -t 200 | grep -iE "flutter|griphub|AndroidRuntime" | tail -60; exit 1; }
+          cat /tmp/pembantu.log
+      - if: always() && matrix.rilis
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: layar-api${{ matrix.api }}
+          path: layar-*.png
+          if-no-files-found: ignore
