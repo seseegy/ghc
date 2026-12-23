@@ -241,7 +241,7 @@ class Uji extends ChangeNotifier {
       for (final (nama, kunci) in [('Mengalir', 'alir'), ('Digulir', 'gulir')]) {
         final g = c[kunci] as Map;
         o.add('$nama: ${g['lulus'] == true ? 'LULUS' : 'BELUM LULUS'}, ${n(g['lewat16'], 2)}% dari ${g['gambar']} gambar lewat 16 ms '
-            '(${n(g['lewatLayar'], 2)}% lewat batas layar), tengah ${n(g['tengah'], 1)}, p99 ${n(g['p99'], 1)}, terlama ${n(g['terlama'], 1)}, utuh p99 ${n(g['utuhP99'], 1)} ms');
+            '(${n(g['lewatLayar'], 2)}% lewat batas layar), tengah ${n(g['tengah'], 1)}, p99 ${n(g['p99'], 1)} (menyusun ${n(g['susunP99'], 1)}, melukis ${n(g['lukisP99'], 1)}), terlama ${n(g['terlama'], 1)}, utuh p99 ${n(g['utuhP99'], 1)} ms');
       }
     } else {
       o.add('Chat 10.000 baris: belum diuji');

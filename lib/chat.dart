@@ -110,10 +110,12 @@ class HasilGambar {
   HasilGambar(List<FrameTiming> t, this.hz)
       : jumlah = t.length,
         _berat = [for (final f in t) max(f.buildDuration.inMicroseconds, f.rasterDuration.inMicroseconds) / 1000]..sort(),
+        _susun = [for (final f in t) f.buildDuration.inMicroseconds / 1000]..sort(),
+        _lukis = [for (final f in t) f.rasterDuration.inMicroseconds / 1000]..sort(),
         _utuh = [for (final f in t) f.totalSpan.inMicroseconds / 1000]..sort();
   final int jumlah;
   final double hz;
-  final List<double> _berat, _utuh;
+  final List<double> _berat, _susun, _lukis, _utuh;
 
   static double _di(List<double> s, double p) => s.isEmpty ? 0 : s[min(s.length - 1, (s.length * p).floor())];
   double lewat(double ms) => jumlah == 0 ? 0 : 100 * _berat.where((x) => x > ms).length / jumlah;
@@ -131,6 +133,8 @@ class HasilGambar {
         'tengah': tengah,
         'p99': p99,
         'terlama': terlama,
+        'susunP99': _di(_susun, .99),
+        'lukisP99': _di(_lukis, .99),
         'utuhP99': utuhP99,
         'lulus': lulus,
       };
