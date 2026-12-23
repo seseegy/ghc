@@ -39,10 +39,17 @@ describe("tata letak", { concurrency: 4 }, () => {
 			// Keyboard HP dibuka, ditutup, lalu layar diputar.
 			for (const [c, r] of [[66, 16], [66, 30], [120, 12], [40, 34], [32, 20]] as const) {
 				u.resize(c, r);
-				await wait(80);
-				const now = await u.see("✓ Selesai");
-				if (c >= 40) atBottom(now, r);
-				for (const l of now.split("\n")) assert.ok(l.length <= c, `${c}: ${l}`);
+				// Terminal berganti ukuran seketika, griphub menggambar ulang sesudahnya; yang diperiksa adalah hasil akhirnya.
+				for (const end = Date.now() + 10_000; ; await wait(25)) {
+					const now = await u.see("✓ Selesai");
+					try {
+						if (c >= 40) atBottom(now, r);
+						for (const l of now.split("\n")) assert.ok(l.length <= c, `${c}: ${l}`);
+						break;
+					} catch (e) {
+						if (Date.now() > end) throw e;
+					}
+				}
 			}
 		}));
 
