@@ -233,6 +233,7 @@ Seluruh mesin, inti, dan layar ditinjau lagi, lalu dicoba di 36, 46, 80, dan 100
 | Jawaban yang putus lalu diulang tidak dicatat | Biaya yang sempat ditagih hilang dari total chat |
 | Titik simpan dipadatkan di setiap pembukaan, memakai semua inti CPU | Berat tepat saat mulai mengetik, dan masih berjalan setelah griphub ditutup |
 | Pesan yang diketik tepat setelah `/new` terkirim ke chat lama, atau hilang (uji.5) | Layar menunggu jawaban yang tidak pernah datang |
+| Enter memakai menu `/` yang belum menyusul ketikan (uji.6) | `/agents` yang diketik cepat membuka `/help` |
 | Cari web tidak pindah model | Satu model yang penuh menggagalkan semua pencarian |
 | Galat 403 selalu "Kunci ditolak" | Kunci terbatas dari portal disangka rusak |
 | Kegagalan web menampilkan kalimat untuk model | Pengguna membaca bahasa Inggris yang bukan untuknya |
@@ -248,7 +249,7 @@ Seluruh mesin, inti, dan layar ditinjau lagi, lalu dicoba di 36, 46, 80, dan 100
 **Yang masih terbuka**
 
 - Bentuk asli galat 403 dan batas kunci dari router belum pernah dilihat; dikenali dari kata-katanya.
-- Sandbox dan layar di macOS menunggu CI: mesin macOS dari GitHub tidak didapat pada versi sebelumnya.
+- macOS: `0.2.0-uji.5` lulus semua tes di mesin macOS GitHub dengan Node 22.19. Mesinnya jarang didapat, jadi versi lain sering belum terbukti di sana.
 - Jarak ke tier berikutnya dan pemasangan dari portal tetap butuh perubahan di router atau portal.
 
 ## Yang bertentangan, dan pilihannya

@@ -1,6 +1,6 @@
 /** Kolom tulis: editor pi-tui di dalam kotak, dengan pelengkapan `/` dan `@`, dan tempelan panjang yang dilipat. */
 
-import { type AutocompleteItem, type AutocompleteProvider, CURSOR_MARKER, Editor, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { type AutocompleteItem, type AutocompleteProvider, CURSOR_MARKER, Editor, matchesKey, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { listFiles, searchPaths } from "@griphub-code/core";
 import type { Text } from "../text.ts";
 import { frame } from "./card.ts";
@@ -31,18 +31,25 @@ export class Completion implements AutocompleteProvider {
 		return this.files.list;
 	}
 
-	async getSuggestions(lines: string[], row: number, col: number, o: { signal: AbortSignal; force?: boolean }) {
-		const before = (lines[row] ?? "").slice(0, col);
-		if (row === 0 && /^\/[\w:-]*$/.test(before)) {
-			const q = before.slice(1).toLowerCase();
-			const items = this.slash()
+	/** Perintah yang cocok dengan [before] (`/` dan awal namanya). Yang pertama adalah yang dijalankan Enter. */
+	commands(before: string): AutocompleteItem[] {
+		const q = before.slice(1).toLowerCase();
+		return (
+			this.slash()
 				.flatMap((c) => [c.name, ...(c.aliases ?? [])].map((name) => ({ name, c, main: name === c.name })))
 				.filter((x) => (q ? x.name.startsWith(q) : x.main))
 				// Alias hanya muncul bila diketik; perintah yang sama tidak ditawarkan dua kali.
 				.filter((x, i, all) => all.findIndex((y) => y.c === x.c) === i)
 				// Yang diketik utuh didahulukan: `/mode` lalu Enter bukan `/model`.
 				.sort((a, b) => Number(b.name === q) - Number(a.name === q))
-				.map(({ name, c }): AutocompleteItem => ({ value: name, label: `/${name}`, description: c.description }));
+				.map(({ name, c }): AutocompleteItem => ({ value: name, label: `/${name}`, description: c.description }))
+		);
+	}
+
+	async getSuggestions(lines: string[], row: number, col: number, o: { signal: AbortSignal; force?: boolean }) {
+		const before = (lines[row] ?? "").slice(0, col);
+		if (row === 0 && COMMAND.test(before)) {
+			const items = this.commands(before);
 			return items.length ? { items, prefix: before } : null;
 		}
 		const at = /(?:^|[\s(])(@(?:"[^"]*|[^\s"]*))$/.exec(before)?.[1];
@@ -73,6 +80,7 @@ export class Completion implements AutocompleteProvider {
 	}
 }
 
+const COMMAND = /^\/[\w:-]*$/;
 const PASTE = /\[paste #\d+ (?:\+(\d+) lines|(\d+) chars)\]/g;
 
 export class PromptEditor extends Editor {
@@ -106,7 +114,29 @@ export class PromptEditor extends Editor {
 	tall = false;
 
 	override handleInput(data: string): void {
-		if (!this.intercept?.(data)) super.handleInput(data);
+		if (this.intercept?.(data)) return;
+		if (matchesKey(data, "enter")) this.catchUp();
+		super.handleInput(data);
+	}
+
+	private commandsFor: ((before: string) => AutocompleteItem[]) | undefined;
+	override setAutocompleteProvider(provider: AutocompleteProvider): void {
+		super.setAutocompleteProvider(provider);
+		if (provider instanceof Completion) this.commandsFor = (before) => provider.commands(before);
+	}
+
+	/**
+	 * Menu `/` dihitung menyusul ketikan. Bila Enter datang lebih dulu, menunya masih untuk ketikan yang lama dan pi-tui
+	 * akan menjalankan pilihannya, misalnya `/help` untuk `/agents`. Menu itu ditutup dan pilihannya dihitung ulang.
+	 */
+	private catchUp(): void {
+		// Bagian dalam pi-tui; dikunci oleh tes perintah yang diketik cepat.
+		const menu = this as unknown as { autocompletePrefix: string; cancelAutocomplete(): void };
+		const typed = this.getText();
+		if (!this.isShowingAutocomplete() || !COMMAND.test(typed) || menu.autocompletePrefix === typed) return;
+		menu.cancelAutocomplete();
+		const first = this.commandsFor?.(typed)[0];
+		if (first) this.setText(`/${first.value}`);
 	}
 
 	override get capturesViewportInput(): boolean {
