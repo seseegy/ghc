@@ -3,6 +3,16 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.3.0-uji.4": {
+		id: [
+			"Perintah yang diketik cepat lalu Enter selalu dijalankan sesuai ketikannya",
+			"Membuka subfolder proyek lewat symlink tidak lagi kehilangan letak subfoldernya saat chat dipindah",
+		],
+		en: [
+			"A command typed quickly and sent with Enter always runs as typed",
+			"Opening a project subfolder through a symlink no longer loses its place when a chat is moved",
+		],
+	},
 	"0.3.0-uji.3": {
 		id: ["Pesan yang diketik tepat setelah /new, /resume, atau /undo selalu masuk ke chat yang benar"],
 		en: ["A message typed right after /new, /resume or /undo always goes to the right chat"],
@@ -16,6 +26,10 @@ export const NEWS: Record<string, Record<Lang, string[]>> = {
 			"All fixes from 0.2.0-uji.4: undo, Smart Router, /copy, /init, /skills, and a meaningful context percentage",
 			"griphub attach: messages are no longer swallowed after the server agent restarts while waiting for permission",
 		],
+	},
+	"0.2.0-uji.6": {
+		id: ["Perintah yang diketik cepat lalu Enter selalu dijalankan sesuai ketikannya"],
+		en: ["A command typed quickly and sent with Enter always runs as typed"],
 	},
 	"0.2.0-uji.5": {
 		id: ["Pesan yang diketik tepat setelah /new, /resume, atau /undo selalu masuk ke chat yang benar"],

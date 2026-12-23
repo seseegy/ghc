@@ -2,7 +2,11 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { describe, test } from "node:test";
+import { TEXT } from "../packages/cli/src/text.ts";
+import { Completion, PromptEditor } from "../packages/cli/src/ui/editor.ts";
+import { makeStyle } from "../packages/cli/src/ui/style.ts";
 import type { Bench } from "./fixtures/griphub.ts";
 import { type MockCall, type MockReply } from "./fixtures/mock-router.ts";
 import { conversation, scripted } from "./fixtures/scenario.ts";
@@ -170,4 +174,27 @@ describe("penyempurnaan", { concurrency: 3 }, () => {
 			assert.doesNotMatch(user(u.bench.mock.calls.at(-1)!), /pertama/);
 			assert.equal(u.bench.mock.calls.length, 2);
 		}));
+
+	// Menu `/` menyusul ketikan. Dulu Enter memakai pilihan menu yang lama: `/agents` membuka `/help`.
+	test("perintah yang diketik cepat dijalankan sesuai ketikannya, bukan menu yang belum menyusul", async () => {
+		const tui = { requestRender() {}, terminal: { rows: 40, columns: 80 } } as any;
+		const env = { style: () => makeStyle({ depth: 0, appearance: "dark", unicode: true, animate: false }), t: () => TEXT.id, placeholder: () => "", tone: () => "accent" as const };
+		const names = ["help", "model", "mode", "agents", "new"].map((name) => ({ name, description: "" }));
+		const run = async (typed: string, menu = 1) => {
+			const e = new PromptEditor(tui, env);
+			e.setAutocompleteProvider(new Completion(tmpdir(), () => names));
+			let sent = "";
+			e.onSubmit = (text) => void (sent = text);
+			for (const [n, c] of [...typed].entries()) {
+				e.handleInput(c);
+				if (n < menu) for (let k = 0; k < 20 && !e.isShowingAutocomplete(); k++) await new Promise((r) => setTimeout(r, 1));
+			}
+			e.handleInput("\r");
+			return sent.trim();
+		};
+		assert.equal(await run("/agents"), "/agents");
+		assert.equal(await run("/mode"), "/mode");
+		assert.equal(await run("/ag"), "/agents", "yang belum utuh tetap dilengkapi");
+		assert.equal(await run("/salah"), "/salah", "yang tidak dikenal tidak diganti perintah lain");
+	});
 });

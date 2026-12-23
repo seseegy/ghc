@@ -8,7 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { basename, relative, sep } from "node:path";
+import { basename, relative } from "node:path";
 import { atomicWrite, isObject } from "@griphub-code/core";
 
 export interface ProjectId {
@@ -52,8 +52,9 @@ export function identify(dir: string, chatFolder?: string): ProjectId {
 		const remote = git(top, ["remote", "get-url", "origin"]);
 		const branch = git(top, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
 		const key = remote ? keyFromRemote(remote) : null;
-		const rel = relative(top, dir).split(sep).join("/");
-		return { key: key ?? `name:${basename(top)}`, rel: rel.startsWith("..") ? "" : rel, root: top, remote: remote ? withoutCredentials(remote) : null, branch };
+		// Dari git, bukan dihitung dari [dir]: git mengembalikan akar tanpa symlink, sedangkan [dir] bisa lewat symlink.
+		const rel = (git(dir, ["rev-parse", "--show-prefix"]) ?? "").replace(/\/$/, "");
+		return { key: key ?? `name:${basename(top)}`, rel, root: top, remote: remote ? withoutCredentials(remote) : null, branch };
 	}
 	return { key: `name:${basename(dir)}`, rel: "", root: dir, remote: null, branch: null };
 }

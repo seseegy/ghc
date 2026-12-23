@@ -34,7 +34,8 @@ const git = (cwd: string, ...args: string[]) => {
 };
 
 before(async () => {
-	root = realpathSync(mkdtempSync(join(tmpdir(), "ghc-sambung-")));
+	// Path soket unix paling panjang 104 huruf di macOS, dan folder sementaranya sendiri sudah separuhnya.
+	root = realpathSync(mkdtempSync(join(process.platform === "darwin" ? "/tmp" : tmpdir(), "ghc-sambung-")));
 	if (skip) return;
 	sshd = new Sshd(join(root, "server"));
 	await sshd.start().catch((e) => (skip = `sshd: ${e.message}`));

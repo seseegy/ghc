@@ -119,7 +119,7 @@ Varian: prompt terkirim tepat saat putus (ditandai, tidak diulang), host restart
 
 ## S8. Versi uji
 
-- Versi `0.3.0-uji.3`, `pasang.sh` dan `griphub update` menunjuk cabang `tahap-3-sambung`.
+- Versi `0.3.0-uji.4`, `pasang.sh` dan `griphub update` menunjuk cabang `tahap-3-sambung`.
 - Panduan singkat di `docs/panduan.md`: pair, attach, send, pull, dan apa yang belum terbukti.
 - Langkah di VPS dan HP kamu jalankan sendiri. `attach` tidak memakai kredit ghc; agent di server memakai kredit seperti biasa saat kamu mengirim pesan.
 
@@ -178,7 +178,7 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 | [~] | 14 G10, G11 | Push kalah balapan, repo dikosongkan | S6 | Ulang maks. 3 kali dibuat; balapan belum diuji. Repo kosong: ghc menolak mengirim, tidak menghapus apa pun |
 | [~] | 15 T22 | `sync.ts` app memproses repo isian ghc | S6 | Dibandingkan dengan kode `sync.ts` v1.0.167 (nama folder, `projects.json`, chat baru), belum dijalankan |
 | [x] | 13 | HP → laptop → HP tanpa hilang atau ganda, dengan putus | S7 | `test/sambung`, dengan host tiruan; belum dengan agent dan app asli |
-| [x] | | Versi `0.3.0-uji.3` dan pasang dari cabang | S8 | `pasang.sh` dari cabang `tahap-3-sambung` |
+| [x] | | Versi `0.3.0-uji.4` dan pasang dari cabang | S8 | `pasang.sh` dari cabang `tahap-3-sambung` |
 | [ ] | 11.6 #1-7 | Perubahan app dan host | S9 | Sumber ditemukan; dikerjakan di sesi terpisah |
 
 ---

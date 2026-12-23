@@ -1,6 +1,6 @@
 {
   "name": "griphub-code",
-  "version": "0.3.0-uji.3",
+  "version": "0.3.0-uji.4",
   "private": true,
   "type": "module",
   "description": "Coding agent di terminal untuk GripHub Router",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -46,6 +46,9 @@ test("proyek dari folder: remote, subfolder, tanpa remote, folder biasa", () => 
 	assert.equal(id.key, "git:github.com/acme/site");
 	assert.equal(id.rel, "web/src");
 	assert.equal(id.remote, "https://github.com/acme/site.git");
+	symlinkSync(repo, join(dir, "pintasan"));
+	assert.equal(identify(join(dir, "pintasan", "web", "src")).rel, "web/src", "lewat symlink");
+	assert.equal(identify(repo).rel, "");
 	assert.equal(identify(join(dir)).key.startsWith("name:"), true);
 	assert.equal(identify(join(dir, ".chats"), join(dir, ".chats")).key, "chat:");
 });
