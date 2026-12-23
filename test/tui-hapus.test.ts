@@ -184,6 +184,7 @@ describe("hapus chat", { concurrency: 4 }, () => {
 			assert.match(await u.see("Hapus chat ini?"), /tolong ubah[\s│]+Pesan terakhir: soal zebra/);
 			await yes(u);
 			await u.see("Chat dihapus.");
+			await u.see("Lanjutkan chat"); // daftarnya dibaca lagi dulu; Esc sebelum itu tidak menutup apa-apa
 			u.key("esc");
 			assert.equal(chats(u).length, 1);
 			assert.equal(readFileSync(join(u.bench.project, "catatan.txt"), "utf8"), "isi agent\n");
