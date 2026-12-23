@@ -283,7 +283,7 @@ class Uji extends ChangeNotifier {
     String n(Object? x, [int koma = 0]) => x == null ? '-' : (x as num).toStringAsFixed(koma).replaceAll('.', ',');
     int tengah(List<int> x) => (x..sort())[x.length ~/ 2];
     final hp = data['hp'] as Map? ?? {};
-    final o = <String>['Hasil uji GripHub Code, Tahap 0 (app uji 2)', 'HP: ${hp['nama'] ?? '-'}, Android ${hp['android'] ?? '-'}, layar ${n(hp['hz'])} Hz'];
+    final o = <String>['Hasil uji GripHub Code, Tahap 0 (app uji 3)', 'HP: ${hp['nama'] ?? '-'}, Android ${hp['android'] ?? '-'}, layar ${n(hp['hz'])} Hz'];
     if (data['buka'] case final List b when b.isNotEmpty) o.add('Buka app: ${n(tengah(b.cast<int>().toList()))} ms (nilai tengah dari ${b.length} kali)');
     if (data['chat'] case final Map c) {
       o.add('Chat 10.000 baris: siap dalam ${n(c['muat'])} ms, memori ${n(c['memori'])} MB');

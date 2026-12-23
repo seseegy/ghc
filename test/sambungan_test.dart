@@ -105,7 +105,7 @@ void main() {
     // Perintah asli yang akan ditempel pengguna, dengan HOME dan letak kunci server diganti.
     final perintah = perintahPasang(titik, DateTime.now()).replaceAll('/etc/ssh/', '${dir.path}/');
     for (var i = 0; i < 2; i++) {
-      final r = jalan('sh', ['-c', perintah], env: {'HOME': dir.path, 'SSH_CONNECTION': '10.0.0.9 5000 127.0.0.1 $portSshd'});
+      final r = jalan('sh', ['-c', perintah], env: {'HOME': dir.path, 'SSH_CONNECTION': '10.0.0.9 5000 203.0.113.1 $portSshd'});
       server = Server.dariTempelan('\$ (umask 077; ... \n${'${r.stdout}'.replaceAllMapped(RegExp('.{40}'), (m) => '${m[0]}\n')}\$ ')!;
     }
     File('${dir.path}/cfg').writeAsStringSync('Port $portSshd\nListenAddress 127.0.0.1\nHostKey ${dir.path}/ssh_host_ed25519_key\nPidFile none\n'
@@ -277,5 +277,38 @@ void main() {
     await tunggu(() => masuk.length > sebelum);
     s.berhenti();
     await Future<void>.delayed(const Duration(milliseconds: 200));
+  });
+
+  test('perintah server menghasilkan IP publik, juga di balik NAT', () {
+    // curl dan wget tiruan: tes tidak keluar ke internet.
+    String coba(String nama, {required String ssh, String curl = 'exit 7', String wget = 'exit 1', String shell = 'sh'}) {
+      final d = Directory('${dir.path}/ip-$nama-$shell')..createSync();
+      final bin = Directory('${d.path}/bin')..createSync();
+      for (final (n, isi) in [('curl', curl), ('wget', wget)]) {
+        File('${bin.path}/$n').writeAsStringSync('#!/bin/sh\necho "\$@" >> ${d.path}/dipanggil\n$isi\n');
+        jalan('chmod', ['+x', '${bin.path}/$n']);
+      }
+      final r = jalan(shell, ['-c', perintahPasang(titik, DateTime.now()).replaceAll('/etc/ssh/', '${dir.path}/')],
+          env: {'HOME': d.path, 'SSH_CONNECTION': ssh, 'PATH': '${bin.path}:${Platform.environment['PATH']}'});
+      final s = Server.dariTempelan('${r.stdout}')!;
+      expect(File('${d.path}/.ssh/authorized_keys').readAsLinesSync(), hasLength(1));
+      expect(s.sidik, hasLength(1));
+      final dipanggil = File('${d.path}/dipanggil');
+      return '${s.alamat}:${s.port} ${dipanggil.existsSync() ? dipanggil.readAsLinesSync().length : 0}';
+    }
+
+    for (final shell in ['sh', 'bash']) {
+      expect(coba('publik', ssh: '9.9.9.9 5000 203.0.113.7 22', shell: shell), '203.0.113.7:22 0', reason: 'alamat publik tidak ditanyakan ke luar');
+      expect(coba('nat', ssh: '9.9.9.9 5000 10.0.0.4 2222', curl: 'echo 203.0.113.7', shell: shell), '203.0.113.7:2222 1');
+      expect(coba('petakan', ssh: '9.9.9.9 5000 ::ffff:172.31.5.4 22', curl: 'echo 203.0.113.7', shell: shell), '203.0.113.7:22 1');
+      expect(coba('tailscale', ssh: '9.9.9.9 5000 100.101.2.3 22', wget: 'echo 203.0.113.8', shell: shell), '203.0.113.8:22 2');
+      expect(coba('kedua', ssh: '9.9.9.9 5000 192.168.1.4 22', curl: 'case "\$*" in *icanhaz*) echo 203.0.113.9;; *) exit 6;; esac', shell: shell), '203.0.113.9:22 3');
+      expect(coba('tmux', ssh: '', curl: 'echo 203.0.113.7', shell: shell), '203.0.113.7:22 1');
+      expect(coba('halaman', ssh: '9.9.9.9 5000 10.0.0.4 22', curl: 'echo "<html>masuk dulu | SELESAI</html>"', shell: shell), ':22 2');
+      expect(coba('buntu', ssh: '9.9.9.9 5000 10.0.0.4 22', shell: shell), ':22 4');
+    }
+    for (final (a, ya) in [('10.1.2.3', true), ('172.16.0.1', true), ('172.32.0.1', false), ('100.64.0.1', true), ('100.128.0.1', false), ('192.168.0.1', true), ('203.0.113.7', false), ('fd00::1', true), ('2001:db8::1', false), ('server.contoh.id', false)]) {
+      expect(alamatInternal(a), ya, reason: a);
+    }
   });
 }

@@ -51,7 +51,7 @@ class Jawab(socketserver.StreamRequestHandler):
         catat("diminta:", apa[:40])
         if apa.startswith("pasang ") and apa != "pasang charger":
             perintah = base64.b64decode(apa[7:]).decode().replace("/etc/ssh/", f"{DIR}/")
-            env = {**os.environ, "HOME": str(DIR), "SSH_CONNECTION": f"10.0.2.15 5000 10.0.2.2 {PORT}"}
+            env = {**os.environ, "HOME": str(DIR), "SSH_CONNECTION": f"10.0.2.15 5000 203.0.113.1 {PORT}"}
             r = subprocess.run(["bash", "-c", perintah], env=env, capture_output=True, text=True)
             self.wfile.write((r.stdout + r.stderr).encode())
         elif apa == "pasang charger":

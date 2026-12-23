@@ -124,6 +124,15 @@ void main() {
     await t.tap(find.text('Tempel hasil server'));
     await t.pumpAndSettle(const Duration(seconds: 5));
     expect(find.text('203.0.113.7'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, '203.0.113.7'), '10.0.0.4');
+    await t.pump();
+    expect(find.textContaining('alamat internal'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, '10.0.0.4'), '');
+    await t.pump();
+    expect(find.textContaining('tidak ketahuan'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Alamat, sama seperti di Termux'), '203.0.113.7');
+    await t.pump();
+    expect(find.textContaining('alamat internal'), findsNothing);
     for (final rahasia in ['203.0.113.7', 'agen', 'BBBB', 'AAAA']) {
       expect(u.hasil(), isNot(contains(rahasia)));
     }

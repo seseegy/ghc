@@ -79,7 +79,7 @@ class _BerandaState extends State<Beranda> {
 
   void _sambung() {
     final s = u.server;
-    if (s == null) return;
+    if (s == null || alamat.text.trim().isEmpty) return;
     FocusScope.of(context).unfocus();
     u.pakaiServer(Server(alamat: alamat.text.trim(), port: int.tryParse(port.text.trim()) ?? 22, akun: akun.text.trim(), sidik: s.sidik));
     u.sambungkan();
@@ -132,6 +132,14 @@ class _BerandaState extends State<Beranda> {
                     Expanded(child: TextField(controller: akun, autocorrect: false, decoration: const InputDecoration(labelText: 'Akun'))),
                     SizedBox(width: 96, child: TextField(controller: port, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Port'))),
                   ]),
+                  ValueListenableBuilder(
+                    valueListenable: alamat,
+                    builder: (_, a, _) => switch (a.text.trim()) {
+                      '' => const _Peringatan('IP publik server tidak ketahuan. Ketik alamat yang kamu pakai di Termux.'),
+                      final x when alamatInternal(x) => const _Peringatan('Ini alamat internal server, jadi HP mungkin tidak bisa mencapainya. Ganti dengan IP publik atau alamat yang kamu pakai di Termux.'),
+                      _ => const SizedBox.shrink(),
+                    },
+                  ),
                   FilledButton(onPressed: u.latarJalan ? null : _sambung, child: Text(tersambung ? 'Sambungkan ulang' : 'Sambungkan')),
                 ],
                 Text(status, style: TextStyle(color: tersambung ? const Color(0xFF4ADE9C) : (k == Keadaan.ditolak ? const Color(0xFFFF7A85) : null))),
@@ -175,6 +183,13 @@ class _BerandaState extends State<Beranda> {
     if (m['dihentikan'] == true) return 'dihentikan setelah $menit menit';
     return 'berjalan $menit menit, putus ${m['putus']} kali';
   }
+}
+
+class _Peringatan extends StatelessWidget {
+  const _Peringatan(this.isi);
+  final String isi;
+  @override
+  Widget build(BuildContext context) => Text(isi, style: const TextStyle(color: Color(0xFFFFB14A)));
 }
 
 class UjiChat extends StatefulWidget {

@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
@@ -64,14 +65,33 @@ String _tanggal(DateTime t) => '${t.year}${'${t.month}'.padLeft(2, '0')}${'${t.d
 String barisKunci(Uint8List titik, DateTime kini) =>
     'restrict,expiry-time="${_tanggal(kini.add(const Duration(days: 14)))}",command="$perintahUji" ${kunciPublik(titik)} $tandaKunci';
 
+/// Alamat yang hanya berlaku di dalam jaringan server: privat, CGNAT dan Tailscale, link-local, loopback.
+const _polaInternal = '""|10.*|127.*|169.254.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*|::1|[fF][cCdD]*:*|[fF][eE][89abAB]*:*';
+
 /// Satu perintah untuk server. Hanya menambah satu baris di akhir berkas; kunci lain tidak dibaca ulang atau diubah.
+///
+/// Di balik NAT server hanya mengenal IP internalnya. Kalau alamat dari SSH ternyata internal, IP publiknya ditanyakan ke
+/// layanan luar, paling lama 4 detik masing-masing. Kalau tetap tidak ketahuan, alamatnya kosong dan diketik di app.
 String perintahPasang(Uint8List titik, DateTime kini) {
   final baris = barisKunci(titik, kini);
   return "(umask 077; mkdir -p ~/.ssh; f=~/.ssh/authorized_keys; touch \"\$f\"; "
       "[ -z \"\$(tail -c1 \"\$f\")\" ] || echo >> \"\$f\"; "
       "grep -qF '${kunciPublik(titik)}' \"\$f\" || echo '$baris' >> \"\$f\"; "
-      "echo \"GRIPHUBUJI|\$(echo \"\$SSH_CONNECTION\" | awk '{print \$3\"|\"\$4}')|\$(whoami)|"
+      "a=\$(echo \"\$SSH_CONNECTION\" | awk '{print \$3}'); a=\${a#::ffff:}; "
+      "for u in https://api.ipify.org https://icanhazip.com; do "
+      "case \"\$a\" in $_polaInternal) a=\$(curl -4fsS -m 4 \$u 2>/dev/null || wget -4qO- -T 4 -t 1 \$u 2>/dev/null); "
+      "echo \"\$a\" | grep -qxE '[0-9]{1,3}([.][0-9]{1,3}){3}' || a= ;; esac; done; "
+      "echo \"GRIPHUBUJI|\$a|\$(echo \"\$SSH_CONNECTION\" | awk '{print \$4}')|\$(whoami)|"
       "\$(for k in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf \"\$k\"; done | awk '{printf \"%s,\",\$2}')|SELESAI\")";
+}
+
+/// Alamat yang tidak bisa dicapai HP dari luar jaringan server.
+bool alamatInternal(String alamat) {
+  final ip = InternetAddress.tryParse(alamat);
+  if (ip == null) return alamat == 'localhost' || alamat.endsWith('.local');
+  final b = ip.rawAddress;
+  if (ip.type == InternetAddressType.IPv6) return ip.isLoopback || ip.isLinkLocal || (b[0] & 0xfe) == 0xfc;
+  return b[0] == 10 || b[0] == 127 || (b[0] == 169 && b[1] == 254) || (b[0] == 192 && b[1] == 168) || (b[0] == 172 && b[1] >> 4 == 1) || (b[0] == 100 && b[1] >> 6 == 1);
 }
 
 const perintahCopot = "sed -i '/ $tandaKunci\$/d' ~/.ssh/authorized_keys";
