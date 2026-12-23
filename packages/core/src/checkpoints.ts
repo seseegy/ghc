@@ -147,7 +147,7 @@ export class Checkpoints {
 		// Indeks terakhir menyimpan ukuran dan waktu berkas, jadi yang tidak berubah tidak dibaca ulang.
 		if (!existsSync(index) && existsSync(shared)) copyFileSync(shared, index);
 		// Aturan abaikan berubah, atau berkas jadi terabaikan: indeks lama tidak boleh mempertahankannya diam-diam.
-		await this.run(["add", "-A", "--", "."], cwd, index);
+		const bare = await this.addAll(cwd, index, sub, point);
 		const ignored = splitZ(await this.run(["ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"], cwd, index));
 		const extra: string[] = [];
 		for (const entry of ignored) {
@@ -169,7 +169,7 @@ export class Checkpoints {
 		// Folder berat yang tidak diabaikan proyek (tanpa .gitignore) juga tidak disimpan.
 		const staged = splitZ(await this.run(["ls-files", "-s", "-z"], cwd, index));
 		const heavyDirs = new Set<string>();
-		const nested: string[] = [];
+		const nested: string[] = [...bare];
 		for (const row of staged) {
 			const at = row.indexOf("\t");
 			const path = row.slice(at + 1);
@@ -196,6 +196,29 @@ export class Checkpoints {
 		copyFileSync(index, keep);
 		renameSync(keep, shared);
 		for (const n of nested) if (existsSync(join(cwd, n))) await this.tree(join(sub, n), point);
+	}
+
+	/**
+	 * `git add -A`, tanpa menyerah pada satu isi yang tidak bisa dibaca git. Repo di dalam proyek yang belum punya commit
+	 * dikembalikan supaya disimpan sendiri; berkas yang tidak boleh dibaca dilewati dan disebutkan.
+	 */
+	private async addAll(cwd: string, index: string, sub: string, point: Point): Promise<string[]> {
+		const bare: string[] = [];
+		const env = { GIT_DIR: this.dir, GIT_WORK_TREE: cwd, GIT_INDEX_FILE: index };
+		for (;;) {
+			const args = ["add", "-A", "--", ".", ...bare.map((d) => `:(exclude,literal)${d}`)];
+			const r = await git(args, { cwd, env });
+			if (r.code === 0) return bare;
+			const more = [...r.err.matchAll(/^error: '(.+?)\/?' does not have a commit checked out$/gm)].map((m) => m[1]!).filter((d) => !bare.includes(d));
+			if (more.length) {
+				bare.push(...more);
+				continue;
+			}
+			if (!/Permission denied|unable to (?:index|read)|short read/i.test(r.err)) throw new CheckpointError(r.err || `git add exited with ${r.code}`);
+			await git(["add", "--ignore-errors", ...args.slice(1)], { cwd, env });
+			for (const m of r.err.matchAll(/open\("(.+?)"\): Permission denied/g)) point.skipped.push(join(sub, m[1]!));
+			return bare;
+		}
 	}
 
 	/** Menahan objek dari pembersihan dan mencatat kapan dibuat. */

@@ -10,6 +10,7 @@ export type ErrorKind =
 	| "model_capacity"
 	| "credits_exhausted"
 	| "invalid_key"
+	| "forbidden"
 	| "context_too_long"
 	| "content_policy"
 	| "bad_request"
@@ -48,6 +49,7 @@ const RECOVERY: Record<ErrorKind, Recovery> = {
 	model_capacity: "switch_model",
 	credits_exhausted: "stop",
 	invalid_key: "stop",
+	forbidden: "stop",
 	context_too_long: "stop",
 	content_policy: "stop",
 	bad_request: "stop",
@@ -116,7 +118,9 @@ export function parseRateHeaders(h: HeaderSource | undefined, now = Date.now()):
 
 const CAPACITY = /out of quota|out_of_quota|no (?:available )?capacity|capacity|overloaded|model .*(?:unavailable|exhausted)/i;
 // Belum ada contoh nyata dari router untuk saldo habis; status 402 dan kata-kata ini adalah dugaan (docs/temuan.md).
-const CREDITS = /insufficient (?:credit|balance|fund)|not enough credit|credits? (?:limit |balance )?(?:exhausted|exceeded|depleted)|out of credits?|no credits|saldo/i;
+const CREDITS = /insufficient (?:credit|balance|fund)|not enough credit|(?:credits?|spend(?:ing)?|budget|key) (?:credit )?(?:limit |balance |quota )?(?:exhausted|exceeded|depleted|reached)|out of credits?|no credits|saldo/i;
+/** Kunci sah, tetapi dibatasi: kunci dari portal bisa dibuat hanya untuk model tertentu. */
+const DENIED = /not (?:allowed|permitted|enabled|authori[sz]ed|available)|no access|(?:access|permission) denied|forbidden|suspend|restricted|disabled/i;
 const CONTEXT = /context[ _](?:length|window|too)|too many tokens|prompt is too long|maximum context/i;
 const POLICY = /content[ _]policy|safety system/i;
 
@@ -129,12 +133,16 @@ export function classifyError(status: number, body: string, headers?: HeaderSour
 	else if (CONTEXT.test(all) || status === 413) kind = "context_too_long";
 	else if (POLICY.test(all)) kind = "content_policy";
 	else if (status === 429 || status === 503 || status === 529) kind = CAPACITY.test(all) ? "model_capacity" : status === 429 ? "rate_limit" : "server";
-	else if (status === 403) kind = "invalid_key";
+	else if (status === 403) kind = DENIED.test(all) ? "forbidden" : "invalid_key";
 	else if (status === 404) kind = "not_found";
 	else if (status === 408 || status >= 500) kind = "server";
 	else kind = "bad_request";
-	const info: RouterError = { kind, recovery: RECOVERY[kind], status, message: redactKeys(message ?? `HTTP ${status}`) };
+	// Hanya modelnya yang dilarang: model lain masih boleh dipakai.
+	const other = kind === "forbidden" && /model/i.test(all) && !/suspend/i.test(all);
+	const info: RouterError = { kind, recovery: other ? "switch_model" : RECOVERY[kind], status, message: redactKeys(message ?? `HTTP ${status}`) };
 	if (code) info.code = code;
+	// Kunci dengan batasnya sendiri bisa habis selagi saldo akunnya masih ada.
+	if (kind === "credits_exhausted" && /\b(?:key|daily|spend(?:ing)?|budget)\b[^.]*\b(?:limit|quota)/i.test(all)) info.code = "key_limit";
 	if (kind === "rate_limit") info.waitMs = parseRateHeaders(headers, now).resetMs ?? 10_000;
 	return info;
 }

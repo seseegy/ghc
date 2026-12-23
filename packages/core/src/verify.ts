@@ -42,19 +42,22 @@ function npm(project: string): TestCommand | null {
 		return null;
 	}
 	const s = isObject(pkg?.scripts) ? (pkg.scripts as Record<string, unknown>) : {};
-	const main = s.test;
 	// Isi bawaan `npm init` selalu gagal dan tidak menguji apa pun.
-	if (typeof main !== "string" || !main.trim() || /no test specified/i.test(main)) return null;
+	const real = (k: string) => typeof s[k] === "string" && (s[k] as string).trim() !== "" && !/no test specified/i.test(s[k] as string);
+	const name = ["test", "test:unit", "test:ci"].find(real);
+	if (!name) return null;
 	const has = (f: string) => existsSync(join(project, f));
-	const tool = has("pnpm-lock.yaml") ? "pnpm test" : has("yarn.lock") ? "yarn test" : has("bun.lock") || has("bun.lockb") ? "bun run test" : "npm test";
-	const runs = [s.pretest, main, s.posttest].filter((x): x is string => typeof x === "string").join("\n");
+	const by = has("pnpm-lock.yaml") ? "pnpm" : has("yarn.lock") ? "yarn" : has("bun.lock") || has("bun.lockb") ? "bun" : "npm";
+	const tool = name === "test" ? (by === "bun" ? "bun run test" : `${by} test`) : `${by} run ${name}`;
+	const runs = [s[`pre${name}`], s[name], s[`post${name}`]].filter((x): x is string => typeof x === "string").join("\n");
 	return { command: tool, from: "package.json", runs, hash: hashOf(tool, runs) };
 }
 
 const plain = (command: string, from: string): TestCommand => ({ command, from, runs: command, hash: hashOf(command) });
 
 /**
- * Urutan rancangan 4.7: setelan proyek → package.json → pubspec.yaml → Gradle → Cargo → Go → pytest → Makefile.
+ * Urutan rancangan 4.7: setelan proyek → package.json → pubspec.yaml → Gradle → Cargo → Go → pytest → Makefile. Di antara
+ * pytest dan Makefile: Maven, .NET, PHP, Ruby, Elixir, Deno, dan Swift. Hanya bila berkas tesnya memang ada.
  * [setting] hanya boleh diisi dari folder yang sudah dipercaya.
  */
 export async function detectTests(project: string, setting?: string): Promise<TestCommand | null> {
@@ -75,9 +78,40 @@ export async function detectTests(project: string, setting?: string): Promise<Te
 		const venv = [".venv/bin/python", "venv/bin/python"].find(has);
 		return plain(venv ? `${venv} -m pytest` : has("uv.lock") ? "uv run pytest" : has("poetry.lock") ? "poetry run pytest" : "python3 -m pytest", pytest);
 	}
+	const more = await others(project, has, files);
+	if (more) return more;
 	const make = ["GNUmakefile", "makefile", "Makefile"].find(has);
 	const recipe = make && /^test\s*:(?!=).*(?:\n[\t ].*)*/m.exec(text(project, make) ?? "")?.[0];
 	return make && recipe ? { command: "make test", from: make, runs: recipe, hash: hashOf("make test", recipe) } : null;
+}
+
+async function others(project: string, has: (f: string) => boolean, files: () => Promise<string[]>): Promise<TestCommand | null> {
+	const any = async (re: RegExp) => (await files()).some((f) => re.test(f));
+	if (has("pom.xml") && (await any(/(?:^|\/)src\/test\//))) return plain(has("mvnw") ? "./mvnw test" : "mvn test", "pom.xml");
+	const net = (await files()).find((f) => /^[^/]+\.(?:slnx?|[cf]sproj)$/.test(f));
+	if (net && (await any(/tests?\.[cf]sproj$/i))) return plain("dotnet test", net);
+	if (has("composer.json")) {
+		let script: unknown;
+		try {
+			script = JSON.parse(text(project, "composer.json") ?? "")?.scripts?.test;
+		} catch {}
+		const runs = (Array.isArray(script) ? script : [script]).filter((x): x is string => typeof x === "string" && x.trim() !== "").join("\n");
+		if (runs) return { command: "composer test", from: "composer.json", runs, hash: hashOf("composer test", runs) };
+		const config = ["phpunit.xml", "phpunit.xml.dist"].find(has);
+		if (config) return plain(has("vendor/bin/pest") ? "vendor/bin/pest" : "vendor/bin/phpunit", config);
+	}
+	if (has("Gemfile")) {
+		if (await any(/^spec\/.*_spec\.rb$/)) return plain("bundle exec rspec", "Gemfile");
+		if (await any(/^test\/.*_test\.rb$/)) return plain(has("bin/rails") ? "bin/rails test" : "bundle exec rake test", has("bin/rails") ? "bin/rails" : "Gemfile");
+	}
+	if (has("mix.exs") && (await any(/^test\/.*_test\.exs$/))) return plain("mix test", "mix.exs");
+	const deno = ["deno.json", "deno.jsonc"].find(has);
+	if (deno) {
+		const task = /"test"\s*:\s*"((?:[^"\\]|\\.)+)"/.exec(text(project, deno) ?? "")?.[1];
+		if (task) return { command: "deno task test", from: deno, runs: task, hash: hashOf("deno task test", task) };
+		if (await any(/(?:^|[/_.])test\.[jt]sx?$/)) return plain("deno test", deno);
+	}
+	return has("Package.swift") && (await any(/^Tests\//)) ? plain("swift test", "Package.swift") : null;
 }
 
 function pytestSource(project: string): string | null {
@@ -153,9 +187,43 @@ export function countTests(output: string): TestCounts | null {
 		const [ok, bad, skip] = [lastOf(line, /\+(\d+)/g) || 0, lastOf(line, /-(\d+)/g) || 0, lastOf(line, /~(\d+)/g) || 0];
 		return { total: ok + bad + skip, failed: bad, skipped: skip };
 	}
+	const more = countOthers(out);
+	if (more) return more;
 	// go tanpa -v hanya menyebut paket; jumlahnya tidak diketahui kecuali memang tidak ada tesnya.
 	const go = out.split("\n").filter((l) => /^(?:ok|FAIL|\?)\s+\S+/.test(l));
 	if (go.length && go.every((l) => l.startsWith("?") || /\[no tests to run\]/.test(l))) return { total: 0, failed: 0, skipped: 0 };
+	return null;
+}
+
+/** Ringkasan alat lain, masing-masing dalam satu bentuk yang tetap. */
+function countOthers(out: string): TestCounts | null {
+	const last = (re: RegExp) => [...out.matchAll(re)].at(-1);
+	const n = (v: string | undefined) => Number(v ?? 0) || 0;
+	const of = (total: number, failed: number, skipped = 0): TestCounts => ({ total, failed, skipped });
+	let m: RegExpMatchArray | undefined;
+	// Maven: baris per kelas juga mirip, tetapi hanya jumlah akhirnya yang tanpa waktu.
+	const maven = [...out.matchAll(/Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)\s*$/gm)];
+	if (maven.length) return of(maven.reduce((a, x) => a + n(x[1]), 0), maven.reduce((a, x) => a + n(x[2]) + n(x[3]), 0), maven.reduce((a, x) => a + n(x[4]), 0));
+	const net = [...out.matchAll(/^\s*(?:Passed|Failed|Skipped)!\s+-\s+Failed:\s*(\d+), Passed:\s*(\d+), Skipped:\s*(\d+), Total:\s*(\d+)/gm)];
+	if (net.length) return of(net.reduce((a, x) => a + n(x[4]), 0), net.reduce((a, x) => a + n(x[1]), 0), net.reduce((a, x) => a + n(x[3]), 0));
+	if ((m = last(/^OK \((\d+) tests?, \d+ assertions?\)/gm))) return of(n(m[1]), 0);
+	if ((m = last(/^Tests: (\d+), Assertions: \d+(.*)$/gm))) return of(n(m[1]), n(/Failures: (\d+)/.exec(m[2]!)?.[1]) + n(/Errors: (\d+)/.exec(m[2]!)?.[1]), n(/Skipped: (\d+)/.exec(m[2]!)?.[1]) + n(/Incomplete: (\d+)/.exec(m[2]!)?.[1]));
+	if ((m = last(/^(\d+) examples?, (\d+) failures?(?:, (\d+) pending)?/gm))) return of(n(m[1]), n(m[2]), n(m[3]));
+	// minitest dan rake.
+	if ((m = last(/^(\d+) (?:runs|tests), \d+ assertions, (\d+) failures, (\d+) errors, (\d+) skips/gm))) return of(n(m[1]), n(m[2]) + n(m[3]), n(m[4]));
+	if ((m = last(/^(?:\d+ doctests?, )?(\d+) tests?, (\d+) failures?(?:, (?:\d+ excluded, )?(\d+) skipped)?/gm))) return of(n(m[1]), n(m[2]), n(m[3]));
+	if ((m = last(/^(?:ok|FAILED) \| (\d+) passed(?: \([^)]*\))? \| (\d+) failed(?: \([^)]*\))?(?: \| (\d+) ignored)?/gm))) return of(n(m[1]) + n(m[2]) + n(m[3]), n(m[2]), n(m[3]));
+	// bun: " 5 pass", " 1 fail", lalu "Ran 6 tests across 1 file".
+	if ((m = last(/^Ran (\d+) tests? across \d+ files?/gm))) return of(n(m[1]), n(last(/^\s*(\d+) fail$/gm)?.[1]), n(last(/^\s*(\d+) skip$/gm)?.[1]) + n(last(/^\s*(\d+) todo$/gm)?.[1]));
+	// unittest.
+	if ((m = last(/^Ran (\d+) tests? in [\d.]+s$/gm))) return of(n(m[1]), n(last(/^FAILED \(.*?failures=(\d+)/gm)?.[1]) + n(last(/^FAILED \(.*?errors=(\d+)/gm)?.[1]), n(last(/^(?:OK|FAILED) \(.*?skipped=(\d+)/gm)?.[1]));
+	if ((m = last(/^(\d+) tests completed(?:, (\d+) failed)?(?:, (\d+) skipped)?/gm))) return of(n(m[1]), n(m[2]), n(m[3]));
+	if ((m = last(/Executed (\d+) tests?, with (?:(\d+) tests? skipped and )?(\d+) failures?/g))) return of(n(m[1]), n(m[3]), n(m[2]));
+	// Playwright: "  4 passed (3.2s)", dengan "  1 failed" di atasnya.
+	if ((m = last(/^\s{2}(\d+) passed \([\d.]+m?s\)$/gm))) {
+		const [bad, skip] = [n(last(/^\s{2}(\d+) failed$/gm)?.[1]), n(last(/^\s{2}(\d+) skipped$/gm)?.[1])];
+		return of(n(m[1]) + bad + skip, bad, skip);
+	}
 	return null;
 }
 

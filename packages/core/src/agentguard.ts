@@ -16,6 +16,10 @@ export const LOOP_STOP = 5;
 
 const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v) ?? "").digest("hex").slice(0, 16);
 
+/** Lama dan jam berubah di setiap percobaan, walaupun hasilnya sama persis. */
+const VOLATILE = /\b\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\b|\bduration_ms:?\s*[\d.]+|\b\d+(?:[.,]\d+)?\s?(?:ms|µs|ns|s|secs?|seconds?|m|mins?|minutes?)\b/gi;
+const steady = (v: unknown) => JSON.stringify(v ?? null, (_, x) => (typeof x === "string" ? x.replace(VOLATILE, "#") : x));
+
 /** Satu per prompt pengguna. */
 export class RunGuard {
 	private calls = 0;
@@ -46,7 +50,7 @@ export class RunGuard {
 		// Berkas berubah: menjalankan perintah yang sama lagi masuk akal.
 		if (changed) this.seen.clear();
 		const key = this.key(tool, input);
-		const r = hash(result);
+		const r = hash(steady(result));
 		const was = this.seen.get(key);
 		const times = was?.result === r ? was.times + 1 : 1;
 		this.seen.set(key, { result: r, times });
