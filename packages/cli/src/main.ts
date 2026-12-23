@@ -75,6 +75,10 @@ async function dispatch(argv: string[]): Promise<number> {
 		if (extra === "key") return (await import("./terminal.ts")).keyCommand(sv, argv[1]);
 		return extra === "mcp" ? c.mcpCommand(sv, argv.slice(1)) : c.skillCommand(sv, argv.slice(1));
 	}
+	{
+		const link = await import("./link/command.ts");
+		if (link.isLinkCommand(argv)) return link.linkCommand(argv, usualLang());
+	}
 	const p = parse(argv);
 	const asked = p.values.get("--lang");
 	const early: Lang = asked === "id" || asked === "en" ? asked : usualLang();

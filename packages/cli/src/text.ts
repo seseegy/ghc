@@ -27,6 +27,9 @@ const id = {
   griphub models [--json]     daftar model
   griphub doctor              pemeriksaan
   griphub update              pasang versi terbaru
+  griphub pair                daftarkan mesin ini ke agent GripHub di server
+  griphub attach              lanjutkan chat yang terbuka di server
+  griphub pull, send          pindahkan chat dengan server atau HP (griphub pair --help)
   griphub mcp                 server MCP: list, add, remove
   griphub skill               skill dari GitHub: list, add, update, remove
   griphub policy check "<perintah>" [--mode <mode>] [--cwd <folder>] [--json]
@@ -709,6 +712,9 @@ const en: Text = {
   griphub models [--json]     list models
   griphub doctor              checks
   griphub update              install the latest version
+  griphub pair                register this machine with the GripHub agent on your server
+  griphub attach              continue the chat that is open on the server
+  griphub pull, send          move chats to and from the server or phone (griphub pair --help)
   griphub mcp                 MCP servers: list, add, remove
   griphub skill               skills from GitHub: list, add, update, remove
   griphub policy check "<command>" [--mode <mode>] [--cwd <folder>] [--json]
