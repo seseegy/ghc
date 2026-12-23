@@ -232,6 +232,7 @@ Seluruh mesin, inti, dan layar ditinjau lagi, lalu dicoba di 36, 46, 80, dan 100
 | Rem berputar-putar tertipu lama dan jam di keluaran | Tes yang gagal dengan sebab sama tidak pernah dihitung berulang |
 | Jawaban yang putus lalu diulang tidak dicatat | Biaya yang sempat ditagih hilang dari total chat |
 | Titik simpan dipadatkan di setiap pembukaan, memakai semua inti CPU | Berat tepat saat mulai mengetik, dan masih berjalan setelah griphub ditutup |
+| Pesan yang diketik tepat setelah `/new` terkirim ke chat lama, atau hilang (uji.5) | Layar menunggu jawaban yang tidak pernah datang |
 | Cari web tidak pindah model | Satu model yang penuh menggagalkan semua pencarian |
 | Galat 403 selalu "Kunci ditolak" | Kunci terbatas dari portal disangka rusak |
 | Kegagalan web menampilkan kalimat untuk model | Pengguna membaca bahasa Inggris yang bukan untuknya |

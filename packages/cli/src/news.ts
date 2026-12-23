@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.3.0-uji.3": {
+		id: ["Pesan yang diketik tepat setelah /new, /resume, atau /undo selalu masuk ke chat yang benar"],
+		en: ["A message typed right after /new, /resume or /undo always goes to the right chat"],
+	},
 	"0.3.0-uji.2": {
 		id: [
 			"Semua perbaikan 0.2.0-uji.4: undo, Router Pintar, /copy, /init, /skills, dan persen konteks yang berarti",
@@ -12,6 +16,10 @@ export const NEWS: Record<string, Record<Lang, string[]>> = {
 			"All fixes from 0.2.0-uji.4: undo, Smart Router, /copy, /init, /skills, and a meaningful context percentage",
 			"griphub attach: messages are no longer swallowed after the server agent restarts while waiting for permission",
 		],
+	},
+	"0.2.0-uji.5": {
+		id: ["Pesan yang diketik tepat setelah /new, /resume, atau /undo selalu masuk ke chat yang benar"],
+		en: ["A message typed right after /new, /resume or /undo always goes to the right chat"],
 	},
 	"0.2.0-uji.4": {
 		id: [

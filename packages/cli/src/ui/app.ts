@@ -551,8 +551,6 @@ export class App {
 		this.tools.clear();
 		this.turns.clear();
 		this.recent = this.recentNamed(this.engine.sessionDir);
-		// Pesan yang dikirim sebelum mesin siap sudah tampil; ia belum ada di riwayat.
-		if (this.isReady) this.echo = null;
 		const entries = this.engine.session.sessionManager.getBranch() as any[];
 		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction" || (e.type === "custom_message" && e.customType === "griphub.job") || (e.type === "custom" && e.customType === ENTRY.tests));
 		const thoughts = new Map<number, ThoughtTime>(entries.filter((e) => e.type === "custom" && e.customType === ENTRY.thought).map((e) => [e.data.message, e.data]));
@@ -589,6 +587,11 @@ export class App {
 		}
 		for (const b of this.tools.values()) b.stop();
 		this.foldSteps();
+		// Pesan yang diketik selagi chat dibuka belum ada di riwayatnya, jadi digambar lagi di bawahnya.
+		if (this.echo) {
+			this.transcript.removeChild(this.echo);
+			this.transcript.addChild(this.echo);
+		}
 		this.refreshSpent();
 		this.tui.scrollToBottom();
 		this.tui.requestRender(true);
@@ -1143,19 +1146,29 @@ export class App {
 		await this.engine.abort();
 	}
 
+	/** Perintah terakhir yang mengganti chat. Selama itu berjalan, chat lamanya sedang ditutup dan tidak boleh menerima pesan. */
+	private switching: Promise<void> = Promise.resolve();
+
 	/** Perintah `/` dan tombolnya memakai jalan yang sama. */
 	command(name: string, args: string): true {
 		const c = findCommand(name)!;
 		const same = c.panel && this.panel?.name === c.name;
 		this.closePanel();
 		if (same) return true;
-		void (async () => {
-			if (c.needs !== "nothing" && !(await this.ready)) return;
-			if (c.needs === "idle" && this.busy) return this.say(this.t.ui.waitFirst);
+		// Dinilai saat diketik, bukan setelah menunggu: pesan yang diketik sesudah `/new` tidak boleh membatalkannya.
+		const busy = this.busy;
+		const before = this.switching;
+		const run = (async () => {
+			if (c.needs !== "nothing") {
+				if (!(await this.ready)) return;
+				await before;
+			}
+			if (c.needs === "idle" && busy) return this.say(this.t.ui.waitFirst);
 			await c.run(this, args);
 		})()
 			.catch((e) => this.bug(e))
 			.finally(() => this.render());
+		if (c.switches && !busy) this.switching = run;
 		return true;
 	}
 
@@ -1201,6 +1214,7 @@ export class App {
 			this.setBusy(true);
 		}
 		if (!(await this.ready)) return;
+		await this.switching;
 		if (!this.s.models.snapshot().models.length) await this.s.models.refresh().then(() => this.engine.registerModels(), () => {});
 		if (!this.s.models.snapshot().models.length) {
 			this.unsend(raw);
@@ -1247,6 +1261,7 @@ export class App {
 		if (!command) return;
 		if (this.shellAbort) return this.say(this.t.ui.waitFirst);
 		if (!(await this.ready)) return;
+		await this.switching;
 		const block = this.add(new ShellBlock(this.view, command, silent));
 		const abort = new AbortController();
 		this.shellAbort = abort;
