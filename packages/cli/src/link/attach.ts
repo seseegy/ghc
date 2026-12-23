@@ -215,6 +215,12 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 	const prompt = () => rl.setPrompt(approval ? t.attach.approvalAsk : writing ? `${s.dim(t.attach.writing)} › ` : "› ");
 
 	const loadAll = async (heading: string | null) => {
+		// Semuanya dibaca lagi dari host. Kartu izin dari host yang sudah mati tidak bisa dijawab dan akan menelan pesan
+		// berikutnya; potongan jawaban yang terputus akan menempel di depan jawaban baru.
+		approval = null;
+		writing = false;
+		view.end();
+		prompt();
 		const st = await client.request("state");
 		current = st;
 		streaming = !!st.isStreaming;

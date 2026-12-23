@@ -11,7 +11,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { git, HEAVY, splitZ } from "./files.ts";
 import { atomicWrite } from "./storage.ts";
@@ -122,6 +122,7 @@ export class Checkpoints {
 			mkdirSync(this.dir, { recursive: true, mode: 0o700 });
 			const r = await git(["init", "-q", "--bare", this.dir], { cwd: this.project });
 			if (r.code !== 0) throw new CheckpointError(r.err || "git init failed");
+			writeFileSync(join(this.dir, "gc"), "");
 		}
 		mkdirSync(join(this.dir, "info"), { recursive: true });
 		// info/attributes mengalahkan .gitattributes proyek: tidak ada konversi atau filter yang boleh mengubah isi.
@@ -132,6 +133,8 @@ export class Checkpoints {
 		await this.run(["config", "core.autocrlf", "false"], this.project);
 		await this.run(["config", "core.untrackedCache", "true"], this.project);
 		await this.run(["config", "gc.auto", "0"], this.project);
+		// Berjalan di latar selagi pengguna mulai bekerja, jadi tidak boleh memakai semua inti.
+		await this.run(["config", "pack.threads", "1"], this.project);
 		this.ready = true;
 	}
 
@@ -147,7 +150,7 @@ export class Checkpoints {
 		// Indeks terakhir menyimpan ukuran dan waktu berkas, jadi yang tidak berubah tidak dibaca ulang.
 		if (!existsSync(index) && existsSync(shared)) copyFileSync(shared, index);
 		// Aturan abaikan berubah, atau berkas jadi terabaikan: indeks lama tidak boleh mempertahankannya diam-diam.
-		await this.run(["add", "-A", "--", "."], cwd, index);
+		const bare = await this.addAll(cwd, index, sub, point);
 		const ignored = splitZ(await this.run(["ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"], cwd, index));
 		const extra: string[] = [];
 		for (const entry of ignored) {
@@ -169,7 +172,7 @@ export class Checkpoints {
 		// Folder berat yang tidak diabaikan proyek (tanpa .gitignore) juga tidak disimpan.
 		const staged = splitZ(await this.run(["ls-files", "-s", "-z"], cwd, index));
 		const heavyDirs = new Set<string>();
-		const nested: string[] = [];
+		const nested: string[] = [...bare];
 		for (const row of staged) {
 			const at = row.indexOf("\t");
 			const path = row.slice(at + 1);
@@ -196,6 +199,29 @@ export class Checkpoints {
 		copyFileSync(index, keep);
 		renameSync(keep, shared);
 		for (const n of nested) if (existsSync(join(cwd, n))) await this.tree(join(sub, n), point);
+	}
+
+	/**
+	 * `git add -A`, tanpa menyerah pada satu isi yang tidak bisa dibaca git. Repo di dalam proyek yang belum punya commit
+	 * dikembalikan supaya disimpan sendiri; berkas yang tidak boleh dibaca dilewati dan disebutkan.
+	 */
+	private async addAll(cwd: string, index: string, sub: string, point: Point): Promise<string[]> {
+		const bare: string[] = [];
+		const env = { GIT_DIR: this.dir, GIT_WORK_TREE: cwd, GIT_INDEX_FILE: index };
+		for (;;) {
+			const args = ["add", "-A", "--", ".", ...bare.map((d) => `:(exclude,literal)${d}`)];
+			const r = await git(args, { cwd, env });
+			if (r.code === 0) return bare;
+			const more = [...r.err.matchAll(/^error: '(.+?)\/?' does not have a commit checked out$/gm)].map((m) => m[1]!).filter((d) => !bare.includes(d));
+			if (more.length) {
+				bare.push(...more);
+				continue;
+			}
+			if (!/Permission denied|unable to (?:index|read)|short read/i.test(r.err)) throw new CheckpointError(r.err || `git add exited with ${r.code}`);
+			await git(["add", "--ignore-errors", ...args.slice(1)], { cwd, env });
+			for (const m of r.err.matchAll(/open\("(.+?)"\): Permission denied/g)) point.skipped.push(join(sub, m[1]!));
+			return bare;
+		}
 	}
 
 	/** Menahan objek dari pembersihan dan mencatat kapan dibuat. */
@@ -432,7 +458,7 @@ export class Checkpoints {
 		});
 	}
 
-	/** Membuang titik simpan lama. Dipanggil sesekali di latar. */
+	/** Membuang titik simpan lama. Dipanggil setiap griphub dibuka; pemadatannya, yang berat, paling sering sekali sehari. */
 	prune(maxAgeMs = 30 * 24 * 3_600_000, now = Date.now()): Promise<void> {
 		return this.serial(async () => {
 			if (!existsSync(join(this.dir, "HEAD"))) return;
@@ -440,6 +466,10 @@ export class Checkpoints {
 			const refs = (await this.run(["for-each-ref", "--format=%(refname)", "refs/ghc/"], this.project)).toString().split("\n").filter(Boolean);
 			const old = refs.filter((r) => now - Number(r.split("/")[2]?.split("-")[0]) > maxAgeMs);
 			if (old.length) await this.run(["update-ref", "--stdin"], this.project, undefined, old.map((r) => `delete ${r}\n`).join(""));
+			const stamp = join(this.dir, "gc");
+			if (!old.length && existsSync(stamp) && now - statSync(stamp).mtimeMs < 24 * 3_600_000) return;
+			// Ditandai lebih dulu: terminal lain, atau pembukaan berikutnya bila ini terputus, tidak mengulang dari awal.
+			writeFileSync(stamp, "");
 			await this.run(["gc", "-q", `--prune=${Math.round(maxAgeMs / 86_400_000)}.days.ago`], this.project);
 		});
 	}

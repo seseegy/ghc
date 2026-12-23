@@ -3,6 +3,34 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.3.0-uji.2": {
+		id: [
+			"Semua perbaikan 0.2.0-uji.4: undo, Router Pintar, /copy, /init, /skills, dan persen konteks yang berarti",
+			"griphub attach: pesan tidak lagi tertelan setelah agent di server dinyalakan ulang saat menunggu izin",
+		],
+		en: [
+			"All fixes from 0.2.0-uji.4: undo, Smart Router, /copy, /init, /skills, and a meaningful context percentage",
+			"griphub attach: messages are no longer swallowed after the server agent restarts while waiting for permission",
+		],
+	},
+	"0.2.0-uji.4": {
+		id: [
+			"Undo berfungsi juga saat di dalam proyek ada repo git yang belum punya commit",
+			"Otomatis (Pintar) tidak lagi menganggap \"oke, refactor ...\" ringan, dan \"lanjut\" memakai kelas sebelumnya",
+			"/copy menyalin jawaban atau kodenya, /init menulis AGENTS.md, /skills menampilkan skill",
+			"Persen konteks dihitung ke titik ringkas otomatis, jadi angkanya berarti",
+			"Tes Maven, .NET, PHP, Ruby, Elixir, Deno, dan Swift dikenali sendiri",
+			"Kunci yang dibatasi per model atau per kredit dijelaskan dengan benar",
+		],
+		en: [
+			"Undo also works when the project holds a git repository without commits",
+			"Automatic (Smart) no longer treats \"ok, refactor ...\" as light, and \"continue\" keeps the last class",
+			"/copy copies the answer or its code, /init writes AGENTS.md, /skills lists skills",
+			"The context percentage counts toward automatic compaction, so it means something",
+			"Tests for Maven, .NET, PHP, Ruby, Elixir, Deno and Swift are found automatically",
+			"Keys limited to some models or credits are explained correctly",
+		],
+	},
 	"0.2.0-uji.3": {
 		id: [
 			"Setelah selesai, langkah agent dilipat menjadi satu ringkasan; Ctrl+O membukanya",

@@ -188,7 +188,8 @@ export const orderModels = (list: CatalogEntry[]): CatalogEntry[] =>
 // --- pemeriksaan -----------------------------------------------------------------------------------------------------
 
 export interface Check {
-	state: "ok" | "warn" | "bad";
+	/** `off`: tidak ada, dan tidak perlu diperbaiki. */
+	state: "ok" | "warn" | "bad" | "off";
 	name: string;
 	text: string;
 }
@@ -231,7 +232,9 @@ export async function doctor(sv: Services, version: string): Promise<Check[]> {
 		const v = has("tmux", ["-V"]);
 		add("ok", "tmux", `${v ?? ""} · ${t.tmux}`);
 	}
-	add("ok", t.clipboard, process.env.SSH_CONNECTION ? t.clipSsh : process.platform === "darwin" || has("wl-copy") || has("xclip", ["-version"]) || has("xsel") ? t.clipOk : t.clipNone);
+	const clip = process.platform === "darwin" || has("wl-copy") || has("xclip", ["-version"]) || has("xsel");
+	if (process.env.SSH_CONNECTION) add("off", t.clipboard, t.clipSsh);
+	else add(clip ? "ok" : "off", t.clipboard, clip ? t.clipOk : t.clipNone);
 	try {
 		const f = statfsSync(existsSync(sv.paths.dir) ? sv.paths.dir : process.cwd());
 		const free = f.bavail * f.bsize;
@@ -252,10 +255,10 @@ export async function doctor(sv: Services, version: string): Promise<Check[]> {
 export function doctorLines(checks: Check[], width: number, s: Style): string[] {
 	const names = Math.min(16, Math.max(...checks.map((c) => visibleWidth(c.name))));
 	return checks.flatMap((c) => {
-		const lead = `${c.state === "ok" ? s.ok(s.sym.ok) : c.state === "warn" ? s.warn("!") : s.bad(s.sym.fail)} ${padEnd(c.name, names)}  `;
+		const lead = `${c.state === "ok" ? s.ok(s.sym.ok) : c.state === "off" ? s.dim(s.sym.wait) : c.state === "warn" ? s.warn("!") : s.bad(s.sym.fail)} ${padEnd(c.name, names)}  `;
 		const indent = visibleWidth(lead);
 		// Yang bermasalah dibaca utuh; yang baik-baik saja cukup satu baris.
-		if (c.state === "ok") return [truncateToWidth(lead + s.dim(c.text), width, s.sym.more)];
+		if (c.state === "ok" || c.state === "off") return [truncateToWidth(lead + s.dim(c.text), width, s.sym.more)];
 		return wrapTextWithAnsi(c.text, Math.max(10, width - indent)).map((l, i) => (i ? " ".repeat(indent) : lead) + l);
 	});
 }
@@ -275,7 +278,7 @@ export async function report(sv: Services, version: string, extra: string[] = []
 		return y.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "***@***");
 	};
 	// Saldo bukan urusan pembaca laporan.
-	const lines = checks.filter((c) => c.name !== TEXT[sv.lang].doctor.balance).map((c) => `- ${c.state === "ok" ? "[ok]" : c.state === "warn" ? "[!]" : "[x]"} ${c.name}: ${c.text}`);
+	const lines = checks.filter((c) => c.name !== TEXT[sv.lang].doctor.balance).map((c) => `- ${c.state === "ok" ? "[ok]" : c.state === "off" ? "[-]" : c.state === "warn" ? "[!]" : "[x]"} ${c.name}: ${c.text}`);
 	return clean(["# GripHub Code", "", ...lines, ...(extra.length ? ["", ...extra] : []), "", "## Log", "", "```", log || "-", "```", ""].join("\n"));
 }
 

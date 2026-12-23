@@ -55,7 +55,7 @@ export async function permission(app: App, r: PermissionRequest, signal: AbortSi
 	const always = r.noUndo || r.unsandboxed ? [] : r.verdict.always;
 	const options: Option<"once" | "always" | "deny">[] = [
 		{ label: t.once, value: "once" },
-		...(always.length ? [{ label: t.always(always.map(ruleText).join(" · ")), value: "always" as const }] : []),
+		...(always.length ? [{ label: t.always(always.map((r) => ruleText(r, app.lang)).join(" · ")), value: "always" as const }] : []),
 		{ label: t.deny, value: "deny" },
 	];
 	const what = r.background ? app.t.jobs.ask : r.tool === "bash" ? t.command : r.tool === "edit" || r.tool === "write" ? t.change : t.read;
@@ -657,10 +657,10 @@ async function savedRules(app: App): Promise<void> {
 	const t = app.t.modes;
 	for (;;) {
 		const rules = app.engine.savedRules();
-		const rule = await app.card<PolicyRule>({ title: t.rulesTitle, search: true, hint: t.rulesHint, empty: t.noRules, options: rules.map((r) => ({ label: ruleText(r), value: r })) });
+		const rule = await app.card<PolicyRule>({ title: t.rulesTitle, search: true, hint: t.rulesHint, empty: t.noRules, options: rules.map((r) => ({ label: ruleText(r, app.lang), value: r })) });
 		if (!rule) return;
 		await app.engine.removeRule(rule);
-		app.say(t.ruleRemoved(ruleText(rule)), 5_000);
+		app.say(t.ruleRemoved(ruleText(rule, app.lang)), 5_000);
 	}
 }
 
@@ -783,7 +783,8 @@ export async function undo(app: App): Promise<void> {
 
 export async function history(app: App): Promise<void> {
 	const t = app.t.chats;
-	const pick = await app.card<string>({ title: t.historyTitle, search: true, empty: t.noHistory, options: [...app.history.items].reverse().map((x) => ({ label: x.replace(/\s+/g, " ").slice(0, 200), value: x })) });
+	const pick = await app.card<string>({ title: t.historyTitle, search: true, empty: t.noHistory, // Perintah tanpa isi, seperti /cost, lebih cepat diketik daripada dicari.
+		options: app.history.items.filter((x) => !/^\/[\w-]+\s*$/.test(x)).reverse().map((x) => ({ label: x.replace(/\s+/g, " ").slice(0, 200), value: x })) });
 	if (pick) app.editor.setText(pick);
 }
 

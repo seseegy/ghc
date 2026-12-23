@@ -13,7 +13,7 @@ import { estimate, type PriceBook } from "./pricing.ts";
 
 export type Level = 0 | 1 | 2;
 
-export type RouteReason = "coding" | "heavy_words" | "very_long" | "long" | "code" | "long_chat" | "image" | "raised" | "capped" | "below" | "cheapest";
+export type RouteReason = "coding" | "heavy_words" | "very_long" | "long" | "code" | "long_chat" | "image" | "continued" | "raised" | "capped" | "below" | "cheapest";
 
 export interface Signals {
 	text: string;
@@ -53,8 +53,16 @@ export function classify(s: Signals): { level: Level; reasons: RouteReason[] } {
 }
 
 /** Pesan pendek yang jelas hanya pertanyaan atau sapaan boleh memakai kelas ringan. */
-const LIGHT = /^(?:hai|halo|hi|hello|terima kasih|makasih|thanks|ok(?:e|ay)?|siap|lanjut|apa|siapa|kapan|di ?mana|berapa|what|who|when|where|how many|is|apakah)\b/i;
-export const isLight = (s: Signals): boolean => s.text.length < 160 && LIGHT.test(s.text.trim()) && !s.images && s.contextTokens < 60_000;
+const LIGHT = /^(?:hai|halo|hi|hello|terima kasih|makasih|thanks|ok(?:e|ay)?|siap|apa|siapa|kapan|di ?mana|berapa|what|who|when|where|how many|is|apakah)\b/i;
+/** Diawali sapaan atau kata tanya, tetapi meminta sesuatu dikerjakan: "oke, perbaiki login-nya". */
+const WORK =
+	/\b(?:perbaik\w*|betulkan|benerin|ubah\w*|ganti\w*|buat(?:kan|in)?|bikin\w*|tambah\w*|hapus\w*|tulis\w*|kerja\w*|jalankan|pasang\w*|pindah\w*|rapi\w*|sesuaikan|implementasi\w*|commit|fix\w*|add|change|create|write|build|implement\w*|update|remove|rename|move|install|run|make)\b/i;
+export const isLight = (s: Signals): boolean => s.text.length < 160 && LIGHT.test(s.text.trim()) && !HEAVY_WORDS.test(s.text) && !CODE.test(s.text) && !WORK.test(s.text) && !s.images && s.contextTokens < 60_000;
+
+const GO = "ok(?:e|ay)?|ya|iya|yes|yep|sip|siap|gas+|boleh|setuju|silakan|lanjut(?:kan|in)?|terus(?:kan|in)?|kerjakan|do it|go(?: ahead| on)?|continue|proceed|dong|aja|saja|please|semua(?:nya)?|all";
+const CONTINUES = new RegExp(`^(?:(?:${GO})[\\s,.!]*){1,6}$`, "i");
+/** Hanya menyetujui atau menyuruh meneruskan: tingkat kesulitannya sama dengan pekerjaan sebelumnya. */
+export const isContinuation = (text: string): boolean => CONTINUES.test(text.trim());
 
 export type Rejection = "blocked" | "failed" | "down" | "stock" | "price" | "tools" | "context" | "vision" | "unproven" | "image_model";
 
@@ -153,7 +161,7 @@ export interface RouterState {
 	floor: Level;
 	/** Giliran berturut-turut tanpa kegagalan. */
 	calm: number;
-	last?: { model: string; band: Level; text: string; failed?: boolean };
+	last?: { model: string; band: Level; text: string; failed?: boolean; /** Kelas yang diminta pesan itu. */ level?: Level };
 }
 
 export const START: RouterState = { floor: 0, calm: 0 };
@@ -166,7 +174,8 @@ const same = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, " ").trim
 /** Keadaan untuk pesan baru: gagal, diulang, atau dikoreksi menaikkan kelas; tiga giliran lancar menurunkannya. */
 export function nextState(s: RouterState, text: string): RouterState {
 	if (!s.last) return s;
-	if (s.last.failed || same(s.last.text, text) || REBUKE.test(text.trim())) return { ...s, floor: Math.min(2, Math.max(s.floor, s.last.band + 1)) as Level, calm: 0 };
+	// "lanjut" dua kali bukan tanda gagal.
+	if (s.last.failed || (same(s.last.text, text) && !isContinuation(text)) || REBUKE.test(text.trim())) return { ...s, floor: Math.min(2, Math.max(s.floor, s.last.band + 1)) as Level, calm: 0 };
 	const calm = s.calm + 1;
 	return calm >= CALM_TURNS && s.floor > 0 ? { ...s, floor: (s.floor - 1) as Level, calm: 0 } : { ...s, calm };
 }

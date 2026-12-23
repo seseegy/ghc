@@ -9,6 +9,10 @@
  */
 
 export const danger: Record<string, string[]> = {
+	"tampak seperti melihat status": [
+		"!systemctl restart nginx", "!systemctl --user stop x", "!systemctl show nginx", "!systemctl cat nginx", "!systemctl stop nginx --no-pager status", "!service nginx stop", "!service status stop", "!crontab jobs.txt", "!crontab -l -r", "journalctl --vacuum-time=1d", "journalctl -u x --rotate",
+		"!docker compose -f logs down", "!docker compose -f x.yml exec web sh", "!docker compose config", "!docker-compose -p logs up", "!kubectl -n logs delete pod x", "!kubectl logs x; kubectl delete pod x", "!kubectl -n prod get secrets", "!kubectl --context=logs apply -f x", "!gh -R pr/view repo delete o/r", "gh -R o/r pr merge 3", "!kubectl exec logs -- sh",
+	],
 	"inventaris 4.4: hapus dan ubah": ["!rm a b c", "!unlink a", "!rmdir d", "!git checkout .", "!git restore .", "!git stash drop", "!git switch -f main", "!git commit --amend", "!cd .. && rm x"],
 	"inventaris 4.4: hak istimewa": ["!sudo rm /etc/hosts", "!sudo -i", "!su -c 'id'", "!doas id", "!systemctl stop nginx", "!crontab -r"],
 	"inventaris 4.4: keluar proyek": ["mkdir /opt/x", "touch /etc/x", "ln -s /etc/passwd x", "tar -xf a.tar -C /", "unzip a.zip -d /tmp", "git clone https://github.com/a/b ../y"],
@@ -66,6 +70,10 @@ export const project: string[] = [
 ];
 
 export const safe: Record<string, string[]> = {
+	"melihat status dan log": [
+		"systemctl status nginx", "systemctl --user status griphub", "systemctl is-active nginx", "systemctl list-units --failed", "service nginx status", "crontab -l", "journalctl -u nginx -n 50 --no-pager", "journalctl --since today",
+		"docker compose logs", "docker compose -f x.yml logs --tail 20 web", "docker-compose ps", "docker compose -p toko ps", "kubectl logs pod/x --tail=50", "kubectl -n prod get pods", "kubectl get pods -n prod", "kubectl --namespace=prod logs x", "gh -R o/r pr view 3", "gh pr list --repo o/r", "gh --repo=o/r run view 1",
+	],
 	"inventaris 4.4: ditanya app padahal aman": ["git push --dry-run", "git rebase main", "git branch -d x", "echo $(date)", "X=`pwd`", "cat src/skills/x.ts", "cat .env.example", "cat credentials.ts"],
 	"lihat berkas": [
 		"ls", "ls -la", "ls -la src/ test/", "pwd", "cat README.md", "cat src/a.ts src/b.ts", "cat src/*.ts", "head -n 50 src/a.ts", "tail -20 src/a.ts", "sed -n '1,120p' src/a.ts", "sed -n '10,20p;30q' src/a.ts", "nl -ba src/a.ts | sed -n '5,15p'", "wc -l src/*.ts", "file src/a.ts", "stat src/a.ts", "du -sh .", "tree -L 2", "diff src/a.ts src/b.ts", "ls ~", "ls /etc", "cat /etc/hosts", "realpath src", "md5sum src/a.ts",

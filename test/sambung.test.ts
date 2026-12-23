@@ -64,7 +64,10 @@ before(async () => {
 	const r = cli(["pair", "--kode", code, "--alamat", `127.0.0.1:${sshd.port}`]);
 	assert.equal(r.status, 0, r.stdout + r.stderr);
 });
+const running = new Set<ChildProcess>();
 after(() => {
+	// Uji yang gagal di tengah tidak boleh meninggalkan griphub yang menahan proses uji.
+	for (const c of running) c.kill("SIGKILL");
 	host?.stop();
 	sshd?.stop();
 	rmSync(root, { recursive: true, force: true });
@@ -79,6 +82,8 @@ class Live {
 	out = "";
 	constructor(args: string[]) {
 		this.child = spawn(process.execPath, [BIN, ...args], { cwd: laptop, env: env(), stdio: ["pipe", "pipe", "pipe"] });
+		running.add(this.child);
+		this.child.once("exit", () => running.delete(this.child));
 		this.child.stdout!.on("data", (d) => (this.out += d));
 		this.child.stderr!.on("data", (d) => (this.out += d));
 	}
@@ -139,7 +144,7 @@ test("HP → laptop (attach, koneksi diputus di tengah) → HP: tidak ada pesan 
 	assert.ok(hp.statuses.some((s) => s.state === "kicked"), "HP ditendang");
 
 	lap.type("laptop 1 dengan jawaban panjang");
-	await lap.see("> laptop 1 dengan jawaban panjang"); // host sudah menerima dan menggemakan pesannya
+	await lap.see(/^[›>] laptop 1 dengan jawaban panjang$/m); // tandanya mengikuti terminal; host sudah menerima dan menggemakan pesannya
 	await new Promise((r) => setTimeout(r, 120)); // jawaban sedang mengalir (8 potong × 40 ms)
 	host.child!.kill("SIGUSR2"); // jaringan putus di tengah jawaban
 	await lap.see("Sambungan putus");
@@ -160,6 +165,26 @@ test("HP → laptop (attach, koneksi diputus di tengah) → HP: tidak ada pesan 
 
 	assert.deepEqual(users(file), ["hp 1", "hp 2", "laptop 1 dengan jawaban panjang", "laptop 2", "hp 3"]);
 	assert.equal(replies(file), 5);
+});
+
+test("agent di server dinyalakan ulang saat menunggu izin: pesan berikutnya tetap terkirim", async (t) => {
+	if (skip) return t.skip(skip);
+	const lap = new Live(["attach", "--takeover"]);
+	await lap.see("Ketik pesan");
+	lap.type("pakai alat [izin]");
+	await lap.see("Izin diminta");
+	const before = host.epoch;
+	host.child!.kill("SIGKILL");
+	await host.restarted(before);
+	await lap.see(/dimuat ulang:[\s\S]*Tersambung ke/);
+	lap.type("sesudah nyala ulang");
+	await lap.see("balasan untuk: sesudah nyala ulang", 8_000);
+	const again = host.epoch;
+	lap.type("/keluar");
+	assert.equal(await lap.exited(), 0, lap.out);
+	// Agent yang menyala ulang membuka chat lain. Saat keluar, chat semula dikembalikan dan agent diminta memulai ulang.
+	assert.match(lap.out, /Mengembalikan chat semula/);
+	await host.restarted(again);
 });
 
 test("pull dari server lalu send server: chat dan kode pindah, salinan asal utuh, rahasia tidak ikut", async (t) => {

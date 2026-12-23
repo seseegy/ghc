@@ -22,7 +22,7 @@ GripHub Code (perintah `griphub`) adalah agent coding di terminal yang memakai G
 
 ## Di dalam chat
 
-Menulis: `@berkas` melampirkan berkas atau gambar, `!perintah` menjalankan perintah sendiri dan hasilnya dibaca agent, `!!perintah` tanpa dibaca agent.
+Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar berkasnya, `!perintah` menjalankan perintah sendiri dan hasilnya dibaca agent, `!!perintah` tanpa dibaca agent.
 
 | Perintah | Guna |
 |---|---|
@@ -32,6 +32,9 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `!perintah` menjalankan perin
 | `/diff`, `/undo`, `/redo`, `/commit` | Tinjau, kembalikan, batalkan undo, dan simpan perubahan ke git |
 | `/test` | Jalankan tes proyek. `/test <berkas>` meminta agent menulis tes |
 | `/review`, `/explain`, `/fix` | Permintaan siap pakai untuk meninjau, menjelaskan, dan memperbaiki |
+| `/init` | Menulis atau memperbarui `AGENTS.md` dari isi proyek |
+| `/skills` | Skill yang terpasang dan cara memakainya |
+| `/copy` | Salin jawaban terakhir; `/copy code` hanya blok kode terakhirnya. Berfungsi juga lewat SSH bila terminalnya mengizinkan |
 | `/agents` | Subagent dan pekerjaan latar: buka untuk melihat langkah dan laporannya, juga setelah selesai, atau hentikan |
 | `/queue` | Pesan yang menunggu: ubah, hapus, kirim sekarang |
 | `/context`, `/compact` | Isi konteks dan biaya membawanya; ringkas sekarang |
@@ -47,8 +50,9 @@ Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sa
 
 - Setiap permintaan ditagih yang lebih besar antara tarif token dan minimum model, lalu dipotong diskon tier.
 - Angka dengan `~` masih perkiraan; tanpa `~` sudah dari log router.
-- Otomatis (Pintar) memilih model termurah yang sanggup untuk setiap pesan, menghitung juga model yang tesnya sering gagal, dan naik kelas bila gagal. Kelas tertingginya di `/settings`.
+- Otomatis (Pintar) memilih model termurah yang sanggup untuk setiap pesan, menghitung juga model yang tesnya sering gagal, dan naik kelas bila gagal. Kelas tertingginya di `/settings`. "lanjut" atau "gas" memakai kelas pekerjaan sebelumnya. Alasan pilihannya tampil di bawah baris Selesai setelah `Ctrl+O`.
 - `/limit 5` membatasi chat ini, `/limit harian 50` membatasi seluruh akun per hari WIB. Agent bertanya di 90% dan berhenti di batasnya. Satu permintaan yang sudah terkirim bisa melewati batas.
+- `konteks 40%` di baris bawah dihitung ke titik ringkas otomatis (bawaannya 120 ribu token), bukan ke jendela model. Di 100% chat diringkas sendiri.
 - Bila satu giliran melewati 5 kali rata-rata, agent berhenti dan bertanya.
 
 ## Izin
@@ -61,7 +65,7 @@ Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sa
 
 ## Verifikasi, subagent, dan pekerjaan latar
 
-- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri, atau diisi di `testCommand` pada `.griphub-code/settings.json`.
+- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, pnpm, yarn, bun, Dart, Flutter, Gradle, Maven, Cargo, Go, pytest, .NET, PHP, Ruby, Elixir, Deno, Swift, Makefile), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
 - Tes yang dilemahkan agent (dihapus, dilewati, atau pemeriksaannya berkurang) disebutkan.
 - Subagent mengerjakan tugas kecil di percakapan sendiri, paling banyak 3 bersamaan. Batas waktunya 30 menit dan 10 kredit, bisa diubah di `/settings`.
 - Pekerjaan latar untuk perintah panjang: paling banyak 3 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 5 kali berturut-turut tanpa pesanmu. Berhenti saat chat ditutup.
@@ -95,6 +99,8 @@ Yang tidak pernah ikut: kunci API, token, kunci SSH, setelan, berkas rahasia (`.
 ## Masalah yang sering ditanyakan
 
 - "Kunci tidak dikenal": `griphub login`, atau ambil kunci yang berlaku dari portal GripHub.
+- "Kunci ini tidak boleh memakai …": kuncinya dibatasi untuk model tertentu. Pada Otomatis (Pintar), model lain dipakai sendiri.
+- "Batas pemakaian kunci ini sudah tercapai": kunci punya batasnya sendiri, terpisah dari saldo akun. Naikkan di portal.
 - Tes gagal karena sandbox: matikan "Sandbox untuk perintah agent" di `/settings`, atau izinkan saat ditanya.
 - Agent terlalu sering bertanya: pilih "Selalu" untuk perintah yang kamu percaya.
 - Terminal tanpa Unicode atau warna: atur "Simbol" dan "Tema" di `/settings`.

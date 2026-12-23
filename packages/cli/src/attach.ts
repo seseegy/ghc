@@ -2,9 +2,9 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isSecretPath, plainText, realTarget } from "@griphub-code/core";
+import { isSecretPath, listFiles, plainText, realTarget } from "@griphub-code/core";
 import type { Pi } from "./agent/pi.ts";
 
 export interface Attached {
@@ -12,10 +12,11 @@ export interface Attached {
 	text: string;
 	images: { type: "image"; data: string; mimeType: string }[];
 	files: { path: string; lines: number }[];
-	problems: { path: string; why: "missing" | "secret" | "big" | "image" | "binary" }[];
+	problems: { path: string; why: "empty" | "missing" | "secret" | "big" | "image" | "binary" }[];
 }
 
 const MAX_TEXT = 60 * 1024;
+const MAX_NAMES = 300;
 const MAX_IMAGE = 20 * 1024 * 1024;
 const IMAGE = /\.(?:png|jpe?g|gif|webp)$/i;
 
@@ -55,6 +56,7 @@ export async function attach(pi: Pi, project: string, dataDir: string, text: str
 	const place = (p: string) => (p === "~" || p.startsWith("~/") ? home + p.slice(1) : isAbsolute(p) ? p : resolve(project, p));
 	const blocks: string[] = [];
 	const seen = new Set<string>();
+	let folder: Promise<string[]> | null = null;
 
 	const image = async (path: string, shown: string) => {
 		try {
@@ -84,7 +86,20 @@ export async function attach(pi: Pi, project: string, dataDir: string, text: str
 			if (/[./]/.test(m.path)) out.problems.push({ path: m.path, why: "missing" });
 			continue;
 		}
-		if (st.isDirectory()) continue;
+		if (st.isDirectory()) {
+			// Hanya nama berkasnya: isinya bisa berapa saja, dan agent memilih sendiri yang perlu dibaca.
+			folder ??= listFiles(project).then((r) => r.files, () => []);
+			const under = relative(project, file).split("\\").join("/");
+			const names = under.startsWith("..") ? [] : (await folder).filter((f) => !under || f.startsWith(`${under}/`));
+			if (!names.length) {
+				if (/[./]/.test(m.path)) out.problems.push({ path: m.path, why: "empty" });
+				continue;
+			}
+			const shown = names.slice(0, MAX_NAMES);
+			blocks.push(`<attached-file path="${m.path}" kind="folder">\n${plainText(shown.join("\n")).replaceAll("</attached-file", "<\\/attached-file")}${names.length > shown.length ? `\n[${names.length - shown.length} more files; use find with this path]` : ""}\n</attached-file>`);
+			out.files.push({ path: m.path, lines: shown.length });
+			continue;
+		}
 		if (IMAGE.test(file)) {
 			await image(m.path, m.path);
 			continue;

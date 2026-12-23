@@ -118,13 +118,15 @@ export function context(app: App): void {
 
 export function contextLines(v: ContextView, width: number, s: Style, t: Text, lang: "id" | "en", compaction: string): string[] {
 	const x = t.context;
-	const pct = v.window ? Math.min(100, (v.total / v.window) * 100) : null;
-	const out = wrap(`${s.bold(x.total(`${v.measured ? "" : "~"}${tokens(v.total, lang)}`, v.window ? tokens(v.window, lang) : null))}${s.dim(` ${s.sym.dot} ${v.model}`)}`, width);
+	const limit = v.compactAt ?? v.window;
+	const pct = limit ? Math.min(100, (v.total / limit) * 100) : null;
+	const out = wrap(`${s.bold(x.total(`${v.measured ? "" : "~"}${tokens(v.total, lang)}`, limit ? tokens(limit, lang) : null))}${s.dim(` ${s.sym.dot} ${v.model}`)}`, width);
 	if (pct !== null) {
 		const bar = Math.min(40, width - 6);
 		const full = Math.max(v.total ? 1 : 0, Math.round((pct / 100) * bar));
 		const paint = pct >= 80 ? s.warn : s.accent;
 		out.push(`${paint((s.unicode ? "█" : "#").repeat(full))}${s.dim((s.unicode ? "░" : "-").repeat(bar - full))} ${Math.round(pct)}%`);
+		if (v.compactAt && v.window && compaction !== "off") out.push(...wrap(s.dim(x.until(tokens(v.compactAt, lang), tokens(v.window, lang))), width));
 	}
 	out.push("");
 	const all = v.parts.reduce((n, p) => n + p.tokens, 0) || 1;
@@ -255,8 +257,9 @@ export function exportChat(app: App, args: string): void {
 
 // --- permintaan siap pakai -------------------------------------------------------------------------------------------
 
-export const template = (app: App, name: "review" | "explain" | "fix", args: string): Promise<void> | void => {
+export const template = (app: App, name: "review" | "explain" | "fix" | "init", args: string): Promise<void> | void => {
 	const t = app.t.templates;
+	if (name === "init") return app.submit(t.init(existsSync(join(app.project, "AGENTS.md")), args), "steer");
 	if (name === "explain" && !args) return app.say(t.explainUsage, 6_000);
 	return app.submit(t[name](args), "steer");
 };
@@ -282,4 +285,28 @@ export async function leaveJobs(app: App): Promise<boolean> {
 	if (!n) return true;
 	const t = app.t.jobs;
 	return (await app.card<boolean>({ title: t.leaveTitle(n), careful: true, body: (width) => [...app.engine.jobs.active.map((j) => `  ${visible(j.title)}`), "", ...wrap(t.leaveBody, width)], options: [{ label: t.stay, value: false }, { label: t.leave, value: true }] })) === true;
+}
+
+// --- skill dan salin -------------------------------------------------------------------------------------------------
+
+export function skills(app: App): void {
+	const all = app.engine.session.resourceLoader.getSkills().skills;
+	app.showPanel("skills", (width, s) => {
+		const t = app.t.skill;
+		if (!all.length) return wrap(t.none, width);
+		return [...all.flatMap((k) => [s.name(`/skill:${visible(k.name)}`), ...wrap(s.dim(plainText(k.description).replace(/\s+/g, " ").trim()), width - 2).slice(0, 3).map((l) => `  ${l}`)]), "", ...wrap(s.dim(t.how), width)];
+	});
+}
+
+/** Blok kode terakhir di dalam pagar ```; null bila tidak ada. */
+export const lastCode = (text: string): string | null => [...text.matchAll(/^([ \t]*)(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n?^[ \t]*\2[ \t]*$/gm)].at(-1)?.[3] ?? null;
+
+export function copy(app: App, args: string): void {
+	const text = app.engine.session.getLastAssistantText()?.trim();
+	if (!text) return app.say(app.t.ui.nothingToCopy, 5_000);
+	const code = /^(?:code|kode)$/i.test(args.trim());
+	const body = code ? lastCode(text) : text;
+	if (body === null) return app.say(app.t.ui.noCode, 5_000);
+	app.copy(plainText(body));
+	app.say(code ? app.t.ui.copiedCode : app.t.ui.copiedAnswer, 6_000);
 }

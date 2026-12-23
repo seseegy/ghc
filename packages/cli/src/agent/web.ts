@@ -121,11 +121,11 @@ export class Web {
 					try {
 						reply = await this.h.search((model) => ({ path: "/v1/responses", body: { model, input: [{ role: "user", content: [{ type: "input_text", text: PROMPT(query) }] }], tools: [{ type: "web_search" }], tool_choice: "auto", reasoning: { effort: "low" }, max_output_tokens: 3_000, stream: false, store: false } }), usageOf, signal);
 					} catch (e) {
-						return { content: text(`Web search failed: ${(e as Error).message}. Do not retry it now; continue without it and tell the user what you could not check.`), details: { sources: [] }, isError: true };
+						return { content: text(`Web search failed: ${(e as Error).message}. Do not retry it now; continue without it and tell the user what you could not check.`), details: { sources: [], problem: "search" }, isError: true };
 					}
 					const r = readSearch(reply);
 					// Tanpa bukti pencarian, jawabannya hanya ingatan model, dan itu bukan hasil web.
-					if (!r.searched || !r.text) return { content: text("The model answered without searching the web, so there is no result. Do not present anything as found on the web."), details: { sources: [] }, isError: true };
+					if (!r.searched || !r.text) return { content: text("The model answered without searching the web, so there is no result. Do not present anything as found on the web."), details: { sources: [], problem: "search" }, isError: true };
 					for (const s of r.sources) this.sites.add(siteOf(s.url));
 					const list = r.sources.map((s, i) => `${i + 1}. ${s.title}: ${s.url}`).join("\n");
 					return { content: text(untrusted("web-search", `${r.text}${list ? `\n\nSources:\n${list}` : "\n\nNo sources were given; treat this with care."}`)), details: { sources: r.sources } };
