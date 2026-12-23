@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.3.0-uji.6": {
+		id: ["Pembaruan berikutnya diambil dari cabang utama (main), bukan dari cabang per tahap"],
+		en: ["Updates now come from the main branch instead of a branch per stage"],
+	},
 	"0.3.0-uji.5": {
 		id: ["Lama berpikir tidak lagi tertulis 0,1 detik saat jawabannya tiba sekaligus setelah lama menunggu"],
 		en: ["Thinking time no longer reads 0.1 s when the whole answer arrives at once after a long wait"],

@@ -132,7 +132,7 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) (rancangan), 
 
 ## M8. Uji dan pasang
 
-Pasang: `curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-2-pembeda/pasang.sh | sh`. Pembanding: `banding.mjs`, dijelaskan di [README](../README.md).
+Pasang: `curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/main/pasang.sh | sh`. Pembanding: `banding.mjs`, dijelaskan di [README](../README.md).
 
 1. Semua tes Tahap 1 dan 2 lulus. Tampilan baru direkam di 40, 60, 80, dan 120 kolom, lalu dilihat satu per satu.
 2. Versi `0.2.0-uji.2` dengan perintah pasang sendiri dari cabang ini. Data Tahap 1 tetap terbaca.

@@ -9,13 +9,13 @@ Coding agent di terminal untuk [GripHub Router](https://griphubrouter.web.id). P
 Perlu Node.js 22.19 atau lebih baru dan git. Tidak perlu root.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-3-sambung/pasang.sh | sh
+curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/main/pasang.sh | sh
 ```
 
 Program ditaruh di `~/.local/share/griphub-code` dan perintahnya di `~/.local/bin/griphub`. `~/.griphub` (agent server milik app), `~/.pi`, dan berkas shell tidak disentuh. Mencopot:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/tahap-3-sambung/pasang.sh | sh -s -- --copot
+curl -fsSL https://raw.githubusercontent.com/seseegy/ghc/main/pasang.sh | sh -s -- --copot
 ```
 
 Chat, setelan, dan kunci di `~/.griphub-code` tetap ada setelah dicopot. `griphub logout` menghapus kunci saja.
@@ -59,7 +59,7 @@ Sudah dijalankan pada 22 Desember 2026: 50 dari 50 cocok ([hasilnya](docs/temuan
 Mencocokkan perkiraan biaya dengan log router pada 50 permintaan kecil. Berkasnya berdiri sendiri, jadi tidak perlu `npm ci`:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/tahap-3-sambung/cek-biaya.mjs
+curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/main/cek-biaya.mjs
 node cek-biaya.mjs
 ```
 
@@ -72,7 +72,7 @@ Skrip berhenti berdasarkan pemakaian nyata, dan angka "Paling buruk" memuat satu
 Enam tugas coding kecil dikerjakan dua kali, dengan Router Pintar dan dengan satu model tetap, lalu hasilnya diperiksa dengan tes yang tidak ditunjukkan ke agent. Memakai `griphub` yang sudah login:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/tahap-3-sambung/banding.mjs
+curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/main/banding.mjs
 node banding.mjs
 ```
 
@@ -85,7 +85,7 @@ Perkiraan biaya tampil dulu dan skrip bertanya sebelum mulai. Bawaannya berhenti
 | `packages/core` | Akun, tarif, model, izin, titik simpan, batas kredit, dan Router Pintar. Tanpa tampilan, tanpa paket luar |
 | `packages/link` | Menyambung dengan agent GripHub di server dan app di HP: protokol, SSH, serah terima chat. Tanpa tampilan |
 | `packages/cli` | Layar chat, mode skrip, perintah terminal, dan teks Indonesia dan Inggris. pi dipakai sebagai mesin agent |
-| `packages/link` | Kosong, untuk Tahap 3 |
+| `packages/link` | Sambungan ke agent di server dan HP: SSH, protokol, dan pindah chat |
 | `test` | Router tiruan, terminal tiruan, daftar kasus perintah, dan tes ujung ke ujung |
 | `rilis` | Paket yang dipasang `pasang.sh`, dibuat `npm run rilis` |
 | `docs` | Rencana dan daftar periksa [Tahap 1](docs/rencana-tahap-1.md), [Tahap 2](docs/rencana-tahap-2.md), dan [Tahap 3](docs/rencana-tahap-3.md), [panduan](docs/panduan.md), [temuan](docs/temuan.md), dan [batas keamanan](docs/keamanan.md) |

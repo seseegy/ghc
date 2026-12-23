@@ -5,7 +5,7 @@ import { type Lang, TEXT } from "./text.ts";
 import { waiting } from "./wait.ts";
 
 /** Cabang tempat versi ini dipasang. */
-export const CHANNEL = "tahap-3-sambung";
+export const CHANNEL = "main";
 const RAW = `https://raw.githubusercontent.com/seseegy/ghc/${CHANNEL}`;
 export const INSTALL_URL = `${RAW}/pasang.sh`;
 
