@@ -318,12 +318,31 @@ describe("alur chat", { concurrency: 4 }, () => {
 		withTui([[/lama/, [{ text: "x", delayMs: 20_000 }]]], {}, async (u) => {
 			await u.say("lama");
 			await u.see("Esc untuk berhenti");
+			// Tulisan itu tampil seketika, sebelum pesannya diterima mesin.
+			for (let i = 0; !u.bench.mock.calls.length && i < 400; i++) await new Promise((r) => setTimeout(r, 25));
 			u.signal("SIGTERM");
 			const end = await u.exited;
 			assert.equal(end.code, 143);
 			assert.ok(end.written.trimEnd().includes("\x1b[?1004l"));
 			const sessions = join(u.bench.data, "agent/sessions");
 			assert.match(readFileSync(join(sessions, readdirSync(sessions)[0]!, readdirSync(join(sessions, readdirSync(sessions)[0]!))[0]!), "utf8"), /"lama"/);
+		}));
+
+	test("keluar tepat setelah Enter: pesannya masih bisa dipanggil lagi dengan Ctrl+P", () =>
+		withTui([[/lama/, [{ text: "x", delayMs: 20_000 }]]], {}, async (u) => {
+			await u.see(/^│ ›/m);
+			u.paste("pesan lama yang panjang");
+			u.key("enter");
+			u.signal("SIGTERM");
+			assert.equal((await u.exited).code, 143);
+			const again = u.again();
+			try {
+				await again.see(/^│ ›/m);
+				again.raw("\x10");
+				await again.see(/^│ › pesan lama yang panjang/m);
+			} finally {
+				await again.kill();
+			}
 		}));
 });
 
