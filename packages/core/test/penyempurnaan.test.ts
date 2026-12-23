@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -37,6 +37,26 @@ test("undo tetap bisa saat di dalam proyek ada repo git tanpa commit", async () 
 	execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "--allow-empty", "-m", "x"], { cwd: join(project, "sub") });
 	writeFileSync(join(project, "sub/x.js"), "x3");
 	assert.deepEqual((await cp.plan([{ label: "", before, after: await cp.take() }])).items.map((i) => i.path), ["sub/x.js"]);
+});
+
+test("pemadatan titik simpan paling sering sekali sehari, bukan di setiap pembukaan", async () => {
+	const project = folder({ "a.txt": "satu" });
+	const root = folder({});
+	const packs = () => readdirSync(join(root, readdirSync(root)[0]!, "objects/pack")).filter((f) => f.endsWith(".pack")).length;
+	const cp = new Checkpoints(root, project);
+	const point = await cp.take();
+	await cp.prune();
+	assert.equal(packs(), 0, "baru dibuat: belum ada yang perlu dipadatkan");
+	const stamp = join(root, readdirSync(root)[0]!, "gc");
+	const old = new Date(Date.now() - 25 * 3_600_000);
+	utimesSync(stamp, old, old);
+	await new Checkpoints(root, project).prune();
+	assert.equal(packs(), 1);
+	writeFileSync(join(project, "a.txt"), "dua");
+	await cp.take();
+	await cp.prune();
+	assert.equal(packs(), 1, "sudah hari ini");
+	assert.deepEqual((await cp.plan([{ label: "", before: point, after: null }])).items.map((i) => i.path), ["a.txt"]);
 });
 
 const level = (text: string, contextTokens = 5_000) => {
