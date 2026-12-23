@@ -2141,10 +2141,13 @@ export class Engine {
 	private thoughtTime(): ThoughtTime {
 		const { ms, ended } = this.thought;
 		const { sentAt, replyAt } = this.gateway;
-		if (ms >= 50 || sentAt === null) return { ms: Math.max(1, Math.round(ms)) };
+		if (sentAt === null) return { ms: Math.max(1, Math.round(ms)) };
 		const end = ended ?? performance.now();
+		// Satu kiriman bisa terpecah oleh jaringan atau mesin yang sibuk, jadi batasnya sebanding dengan lama menunggu.
+		const atOnce = Math.max(50, Math.min(500, (end - sentAt) * 0.05));
+		if (ms >= atOnce) return { ms: Math.round(ms) };
 		// Router sudah mulai menjawab jauh sebelum pikirannya tiba: jeda itulah waktu berpikirnya.
-		if (replyAt !== null && replyAt >= sentAt && end - replyAt >= 50) return { ms: Math.round(end - replyAt) };
+		if (replyAt !== null && replyAt >= sentAt && end - replyAt >= atOnce) return { ms: Math.round(end - replyAt) };
 		return { ms: Math.round(end - sentAt), atMost: true };
 	}
 

@@ -233,6 +233,13 @@ describe("lama berpikir yang datang terlambat", { concurrency: 3 }, () => {
 			const [thought, turn] = seconds(await u.screen(), "~");
 			assert.ok(thought >= 5 && thought <= Math.ceil(turn), `${thought} dari ${turn}`);
 		}));
+	test("satu kiriman yang terpecah sedikit tetap dihitung dari lama menunggunya, bukan 0,1 detik", () =>
+		withTui(late({ delayMs: 5_600, paceMs: 90 }), deep, async (u) => {
+			await u.say("hitung");
+			await u.see(/Tiga\.[\s\S]*✓ Selesai/);
+			const [thought] = seconds(await u.screen(), "~");
+			assert.ok(thought >= 5, String(thought));
+		}));
 });
 
 describe("kemampuan model", { concurrency: 3 }, () => {

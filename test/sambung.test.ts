@@ -74,7 +74,7 @@ after(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-const env = () => ({ ...process.env, GRIPHUB_CODE_HOME: data, NO_COLOR: "1", HOME: join(root, "laptop-home") });
+const env = () => ({ ...process.env, GRIPHUB_CODE_HOME: data, NO_COLOR: "1", LC_ALL: "C.UTF-8", HOME: join(root, "laptop-home") });
 const cli = (args: string[], cwd = laptop, input = "") => spawnSync(process.execPath, [BIN, ...args], { cwd, env: env(), input, encoding: "utf8", timeout: 120_000 });
 
 /** `griphub` yang hidup, untuk diketik baris demi baris. */
