@@ -9,7 +9,9 @@ const id = {
   griphub pull                            ambil chat dari server untuk dilanjutkan di sini
   griphub pull --hp                       ambil chat dari HP lewat repo griphub-sync
   griphub send server                     kirim chat ini dan perubahan kode ke server
-  griphub send hp                         kirim chat ini ke HP lewat repo griphub-sync`,
+  griphub send hp                         kirim chat ini ke HP lewat repo griphub-sync
+
+  --chat <id atau nama>   pilih chat   --ya   tanpa pertanyaan   --repo <pemilik>/griphub-sync   repo sinkron HP`,
 	needSsh: "Perintah ssh tidak ditemukan. Pasang OpenSSH dulu (Ubuntu/Debian: sudo apt install openssh-client).",
 	notPaired: "Mesin ini belum tersambung ke server. Jalankan dulu: griphub pair",
 	pair: {
@@ -138,6 +140,26 @@ const id = {
 		failed: (why: string) => `Gagal: ${why}`,
 		nothingTouched: "Tidak ada yang berubah di tujuan.",
 	},
+	phone: {
+		noRepo: "Repo sinkron HP belum diketahui. Sebutkan sekali: --repo <pemilik>/griphub-sync (sama dengan akun GitHub di app).",
+		fetching: (repo: string) => `Mengambil repo sinkron ${repo}…`,
+		cloneFailed: (why: string) => `Repo sinkron tidak bisa diambil: ${why}. Pastikan mesin ini bisa membaca repo privat itu (git atau gh sudah login).`,
+		noChats: "Repo sinkron belum berisi chat. Di HP: Pengaturan › Sinkron, lalu Sync now.",
+		uncommittedNote: "Perubahan kode yang belum di-commit di HP tidak ada di repo sinkron, jadi tidak ikut.",
+		pulledNote: "Chat di HP tidak berubah. Untuk mengirim lanjutannya ke HP: griphub send hp",
+		dirtyShort: "perubahan kode yang belum di-commit",
+		needRemote: "Proyek ini perlu remote git (GitHub dan sejenisnya) supaya HP bisa mengklonnya. Push dulu ke remote, lalu kirim lagi.",
+		noPhoneRoot: "Repo sinkron belum berisi chat dari HP, jadi letak folder di HP belum diketahui. Di HP: Sync now sekali, lalu kirim lagi.",
+		nameTaken: (name: string) => `Di HP sudah ada proyek bernama ${name} dengan remote lain. Ganti nama folder di sini atau di HP dulu.`,
+		sumProject: (name: string, remote: string): string => `proyek ${name} (${remote}), diklon HP bila belum ada`,
+		dirtyLeft: "perubahan yang belum di-commit tidak ikut; commit dan push dulu bila HP membutuhkannya",
+		unpushed: (n: number) => `${n} commit belum di-push; HP tidak akan melihatnya sampai di-push`,
+		sumNew: "di HP muncul sebagai chat baru; chat lama di HP tidak diubah",
+		sent: (name: string) => `Terkirim ke repo sinkron. Chat "${name}" akan muncul di HP setelah app menyinkron.`,
+		phoneSteps: "Di HP: buka app, lalu Pengaturan › Sinkron › Sync now (atau tunggu sinkron otomatis saat app dibuka).",
+		retry: "HP baru saja menyinkron; mengambil ulang dan mencoba lagi…",
+		raceLost: "Repo sinkron terus berubah; tidak terkirim setelah 3 kali. Coba lagi sebentar lagi.",
+	},
 };
 
 export type LinkText = typeof id;
@@ -151,7 +173,9 @@ const en: LinkText = {
   griphub pull                            take a chat from the server to continue here
   griphub pull --hp                       take a chat from the phone through the griphub-sync repo
   griphub send server                     send this chat and its code changes to the server
-  griphub send hp                         send this chat to the phone through the griphub-sync repo`,
+  griphub send hp                         send this chat to the phone through the griphub-sync repo
+
+  --chat <id or name>   pick a chat   --ya   no questions   --repo <owner>/griphub-sync   the phone sync repo`,
 	needSsh: "The ssh command was not found. Install OpenSSH first (Ubuntu/Debian: sudo apt install openssh-client).",
 	notPaired: "This machine is not connected to a server yet. Run: griphub pair",
 	pair: {
@@ -277,6 +301,26 @@ const en: LinkText = {
 		localReadOnly: "The copy here is marked as handed over. If you write here again, that becomes a new branch.",
 		failed: (why) => `Failed: ${why}`,
 		nothingTouched: "Nothing changed at the destination.",
+	},
+	phone: {
+		noRepo: "The phone's sync repository isn't known yet. Name it once: --repo <owner>/griphub-sync (the GitHub account used in the app).",
+		fetching: (repo) => `Getting the sync repository ${repo}…`,
+		cloneFailed: (why) => `The sync repository couldn't be fetched: ${why}. Make sure this machine can read that private repository (git or gh signed in).`,
+		noChats: "The sync repository has no chats yet. On the phone: Settings › Sync, then Sync now.",
+		uncommittedNote: "Uncommitted code changes on the phone aren't in the sync repository, so they didn't come along.",
+		pulledNote: "The chat on the phone is unchanged. To send the continuation to the phone: griphub send hp",
+		dirtyShort: "uncommitted code changes",
+		needRemote: "This project needs a git remote (GitHub and the like) so the phone can clone it. Push to a remote first, then send again.",
+		noPhoneRoot: "The sync repository has no chat from the phone yet, so the phone's folders aren't known. On the phone: Sync now once, then send again.",
+		nameTaken: (name) => `The phone already has a project named ${name} with another remote. Rename the folder here or on the phone first.`,
+		sumProject: (name, remote) => `project ${name} (${remote}), cloned by the phone if missing`,
+		dirtyLeft: "uncommitted changes don't come along; commit and push first if the phone needs them",
+		unpushed: (n) => `${n} commits aren't pushed; the phone won't see them until they are`,
+		sumNew: "shows up on the phone as a new chat; the phone's chats aren't changed",
+		sent: (name) => `Sent to the sync repository. Chat "${name}" shows up on the phone after the app syncs.`,
+		phoneSteps: "On the phone: open the app, then Settings › Sync › Sync now (or wait for the automatic sync when the app opens).",
+		retry: "The phone just synced; fetching again and retrying…",
+		raceLost: "The sync repository kept changing; not sent after 3 tries. Try again in a moment.",
 	},
 };
 

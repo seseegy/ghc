@@ -14,7 +14,7 @@ export const isLinkCommand = (argv: string[]): boolean => {
 };
 
 const FLAGS = new Set(["--lupakan", "--forget", "--takeover", "--check", "--hp", "--phone", "--help", "-h", "--ya", "--yes", "--salin", "--copy"]);
-const VALUES = new Set(["--alamat", "--address", "--kode", "--code", "--lang", "--chat"]);
+const VALUES = new Set(["--alamat", "--address", "--kode", "--code", "--lang", "--chat", "--repo"]);
 
 export async function linkCommand(argv: string[], usual: Lang): Promise<number> {
 	const [cmd, ...rest] = argv as [string, ...string[]];
@@ -50,11 +50,11 @@ export async function linkCommand(argv: string[], usual: Lang): Promise<number> 
 			return (await import("./attach.ts")).attachCommand({ lang, takeover: has("--takeover"), check: has("--check") });
 		case "pull":
 			if (words.length) return misuse(t.usage);
-			return (await import("./handoff.ts")).pullCommand({ lang, phone: has("--hp", "--phone"), chat: value("--chat"), yes: has("--ya", "--yes") });
+			return (await import("./handoff.ts")).pullCommand({ lang, phone: has("--hp", "--phone"), chat: value("--chat"), yes: has("--ya", "--yes"), repo: value("--repo") });
 		case "send": {
 			const to = words[0];
 			if (words.length !== 1 || !to) return misuse(t.usage);
-			return (await import("./handoff.ts")).sendCommand({ lang, to: to === "server" ? "server" : "phone", chat: value("--chat"), yes: has("--ya", "--yes") });
+			return (await import("./handoff.ts")).sendCommand({ lang, to: to === "server" ? "server" : "phone", chat: value("--chat"), yes: has("--ya", "--yes"), repo: value("--repo") });
 		}
 	}
 	return misuse(t.usage);

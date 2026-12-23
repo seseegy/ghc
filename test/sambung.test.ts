@@ -220,3 +220,52 @@ test("pull dari server lalu send server: chat dan kode pindah, salinan asal utuh
 	const custom = (SessionManager.open(arrived.path).buildSessionContext().messages as any[]).filter((m) => m.customType === "griphub_handoff");
 	assert.equal(custom.length, 2, "catatan serah terima: tarik dan kirim");
 });
+
+test("lewat griphub-sync (app mode HP): pull --hp lalu send hp selalu chat baru, chat HP tidak diubah", async (t) => {
+	if (skip) return t.skip(skip);
+	// Repo sinkron seperti yang ditulis app: chat HP dengan path HP, dan projects.json.
+	const bare = join(root, "griphub-sync.git");
+	git(root, "init", "-q", "--bare", "-b", "main", bare);
+	const phoneSide = join(root, "hp-sync");
+	git(root, "clone", "-q", bare, phoneSide);
+	const ws = "/data/user/0/com.griphub.app/files/home/workspace";
+	const sm = SessionManager.create(`${ws}/site`, join(root, "hp-agent"));
+	sm.appendMessage({ role: "user", content: [{ type: "text", text: "dari hp" }], timestamp: Date.now() } as any);
+	sm.appendMessage({ role: "assistant", content: [{ type: "text", text: "siap" }], api: "x", provider: "griphub", model: "m", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "stop", timestamp: Date.now() } as any);
+	const phoneFile = sm.getSessionFile()!;
+	const folder = `--${`${ws}/site`.replace(/^\//, "").replace(/[/\\:]/g, "-")}--`; // aturan folder pi
+	mkdirSync(join(phoneSide, "sessions", folder), { recursive: true });
+	const phoneRel = join("sessions", folder, phoneFile.split("/").at(-1)!);
+	writeFileSync(join(phoneSide, phoneRel), readFileSync(phoneFile));
+	writeFileSync(join(phoneSide, "projects.json"), `${JSON.stringify([{ name: "site", remote: REMOTE, branch: "main" }], null, 1)}\n`);
+	git(phoneSide, "add", ".");
+	git(phoneSide, "commit", "-q", "-m", "sync dari hp");
+	git(phoneSide, "push", "-q", "origin", "HEAD:main");
+	const phoneBytes = readFileSync(join(phoneSide, phoneRel), "utf8");
+
+	const pulled = cli(["pull", "--hp", "--repo", `file://${bare}`, "--chat", sm.getSessionId()]);
+	assert.equal(pulled.status, 0, pulled.stdout + pulled.stderr);
+	assert.match(pulled.stdout, /belum di-commit di HP/);
+	const localDir = join(data, "agent", "sessions", `--${laptop.replace(/^\//, "").replace(/[/\\:]/g, "-")}--`);
+	const mine = readdirSync(localDir)
+		.map((n) => join(localDir, n))
+		.find((f) => users(f)[0] === "dari hp");
+	assert.ok(mine, "chat HP ada di laptop");
+	const local = SessionManager.open(mine!);
+	assert.equal(local.getCwd(), laptop);
+	local.appendMessage({ role: "user", content: [{ type: "text", text: "lanjut di laptop" }], timestamp: Date.now() } as any);
+	local.appendMessage({ role: "assistant", content: [{ type: "text", text: "ok" }], api: "x", provider: "griphub", model: "m", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "stop", timestamp: Date.now() + 5000 } as any);
+
+	const sent = cli(["send", "hp", "--ya", "--chat", local.getSessionId()]);
+	assert.equal(sent.status, 0, sent.stdout + sent.stderr);
+	git(phoneSide, "pull", "-q", "origin", "main");
+	assert.equal(readFileSync(join(phoneSide, phoneRel), "utf8"), phoneBytes, "chat milik HP tidak diubah");
+	const files = readdirSync(join(phoneSide, "sessions", folder));
+	assert.equal(files.length, 2, "chat baru di folder proyek HP");
+	const arrived = join(phoneSide, "sessions", folder, files.find((f) => !phoneRel.endsWith(f))!);
+	const opened = SessionManager.open(arrived);
+	assert.equal(opened.getCwd(), `${ws}/site`, "path HP, dipelajari dari repo");
+	assert.notEqual(opened.getSessionId(), sm.getSessionId());
+	assert.deepEqual(users(arrived), ["dari hp", "lanjut di laptop"]);
+	assert.deepEqual(JSON.parse(readFileSync(join(phoneSide, "projects.json"), "utf8")), [{ name: "site", remote: REMOTE, branch: "main" }]);
+});

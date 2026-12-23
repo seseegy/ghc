@@ -97,7 +97,7 @@ const hasCommit = (dir: string, sha: string) => spawnSync("git", ["-C", dir, "ca
 
 // --- pull dari server ---------------------------------------------------------------------------------------------
 
-export async function pullCommand(o: HandoffOptions & { phone?: boolean }): Promise<number> {
+export async function pullCommand(o: HandoffOptions & { phone?: boolean; repo?: string }): Promise<number> {
 	if (o.phone) return (await import("./phone.ts")).pullPhone(o);
 	const { t, s, say, ask, rl, interactive } = setup(o);
 	const h = t.handoff;
@@ -233,7 +233,7 @@ export function localChats(cwd: string): { path: string; session: Session; id: s
 		.sort((a, b) => b.modified - a.modified);
 }
 
-export async function sendCommand(o: HandoffOptions & { to: "server" | "phone" }): Promise<number> {
+export async function sendCommand(o: HandoffOptions & { to: "server" | "phone"; repo?: string }): Promise<number> {
 	if (o.to === "phone") return (await import("./phone.ts")).sendPhone(o);
 	const { t, s, say, ask, rl, interactive } = setup(o);
 	const h = t.handoff;
