@@ -33,7 +33,8 @@ describe("tata letak", { concurrency: 4 }, () => {
 	test("kolom tulis di dasar layar sejak kosong, saat chat panjang, dan setelah ukuran berubah", () =>
 		withTui([LONG], { columns: 66, rows: 30 }, async (u) => {
 			atBottom(await u.see("Tulis pesan"), 30);
-			assert.match((await u.screen()).split("\n")[0]!, /GripHub Code/);
+			// Nempel di samping nama memakai beberapa baris teratas.
+			assert.match((await u.screen()).split("\n").slice(0, 6).join("\n"), /GripHub Code/);
 			await u.say("yang panjang");
 			atBottom(await u.see(/Baris ke-60\.[\s\S]*✓ Selesai/), 30);
 			// Keyboard HP dibuka, ditutup, lalu layar diputar.
@@ -277,7 +278,7 @@ describe("isi pembuka", { concurrency: 3 }, () => {
 			let now = await u.see(/Jawaban satu\.[\s\S]*✓ Selesai/);
 			assert.doesNotMatch(await u.all(), OPENING);
 			// Versi, folder, dan saldo tetap di atas, langsung diikuti percakapan.
-			assert.match(now, /^ *GripHub Code \S+ +saldo [\d,.]+ kredit\n *~\/proyek[^\n]*\n\s*\n› soal zebra/);
+			assert.match(now, /GripHub Code \S+ +saldo [\d,.]+ kredit *\n[ ▀▄█]*~\/proyek[^\n]*\n(?:[ ▀▄█]*\n){0,3}\n› soal zebra/);
 			await u.say("/baru");
 			now = await u.see(/Chat terakhir:\s+soal zebra +baru saja\s+\/resume untuk melanjutkan salah satunya/);
 			assert.doesNotMatch(now, /Jawaban satu/);
@@ -481,5 +482,5 @@ test("saldo dibaca lagi sampai tagihannya terhitung", () =>
 		await u.say("halo");
 		await u.see("✓ Selesai");
 		const now = await u.see("9,04");
-		assert.match(now.split("\n")[0]!, /9,04/);
+		assert.match(now.split("\n").slice(0, 6).join("\n"), /9,04/);
 	}));

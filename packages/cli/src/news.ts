@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.3.0-uji.9": {
+		id: [
+			"Nempel, tokoh kecil GripHub, menyapa di layar pembuka dan bergerak di baris kerja selagi agent bekerja",
+			"Selagi menunggu model, kata kerjanya bergiliran pelan (Meracik, Ngoprek, Menimbang); perintah dan tes tetap ditulis apa adanya",
+			"Nempel diam bila animasi dimatikan, tidak digambar tanpa warna atau Unicode, dan mengecil saat keyboard HP terbuka",
+		],
+		en: [
+			"Nempel, GripHub's little character, greets you on the start screen and moves in the working line while the agent works",
+			"While waiting for the model, the working word slowly rotates (Mixing, Poking around, Weighing it up); commands and tests are still named as they are",
+			"Nempel holds still when animation is off, is not drawn without colour or Unicode, and shrinks when the phone keyboard is open",
+		],
+	},
 	"0.3.0-uji.8": {
 		id: [
 			"Langkah yang beruntun tampil rapat, tanpa baris kosong dari pikiran yang disembunyikan",

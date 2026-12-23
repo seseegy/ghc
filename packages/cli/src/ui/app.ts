@@ -39,6 +39,7 @@ import * as cards from "./cards.ts";
 import * as more from "./more.ts";
 import { Completion, PromptEditor } from "./editor.ts";
 import { History, onlyIn, type RecentChat, recentChats } from "./history.ts";
+import * as nempel from "./nempel.ts";
 import { onboard } from "./onboarding.ts";
 import { Panel, type PanelLines } from "./panel.ts";
 import { statusLines } from "./status.ts";
@@ -270,9 +271,19 @@ export class App {
 		this.tui.setFocus(this.editor);
 		this.terminal.write("\x1b[?1004h");
 		void this.detectColors();
+		// Detak untuk Nempel di layar pembuka; tidak menggambar apa pun selama Nempel tidak terlihat.
+		let moved = false;
+		const intro = setInterval(() => {
+			// Sekali lagi setelah berhenti, supaya Nempel diam di gambar pertamanya, bukan di tengah gerak.
+			const moves = this.introMoves();
+			if (moves || moved) this.render();
+			moved = moves;
+		}, nempel.FRAME_MS);
+		intro.unref();
 		void this.readBranch();
 		void this.start().catch(onCrash);
 		const code = await done;
+		clearInterval(intro);
 		for (const n of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.off(n, onSignal);
 		process.off("uncaughtException", onCrash);
 		process.off("unhandledRejection", onCrash);
@@ -514,10 +525,23 @@ export class App {
 		const block = new LinesBlock(this.view, (width, s) => {
 			const t = this.t;
 			const a = this.s.account.snapshot().account;
-			const out = [
-				sides(`${s.bold(s.accent("GripHub Code"))} ${s.dim(this.version)}`, a ? s.dim(t.ui.balanceShort(credits(a.balance, this.lang))) : "", width, s.sym.more),
-				truncateToWidth(`${s.name(this.shortFolder())}${this.branch ? s.dim(`  (${this.branch})`) : ""}`, width, s.sym.more),
-			];
+			const title = `${s.bold(s.accent("GripHub Code"))} ${s.dim(this.version)}`;
+			const balance = a ? s.dim(t.ui.balanceShort(credits(a.balance, this.lang))) : "";
+			const folder = `${s.name(this.shortFolder())}${this.branch ? s.dim(`  (${this.branch})`) : ""}`;
+			const art = this.introArt(width);
+			let out: string[];
+			if (art) {
+				// Nempel di kiri, nama dan folder di sampingnya. Saldo pindah ke bawah folder bila tidak muat di samping nama.
+				const room = width - nempel.BIG_COLUMNS - 2;
+				const fits = !balance || visibleWidth(title) + visibleWidth(balance) + 2 <= room;
+				const cut = (x: string) => truncateToWidth(x, room, s.sym.more);
+				// Layar sempit: versi turun ke bawah nama, supaya tidak terpotong.
+				const side =
+					visibleWidth(title) <= room
+						? ["", "", fits ? sides(title, balance, room, s.sym.more) : title, cut(folder), fits ? "" : cut(balance), ""]
+						: ["", cut(s.bold(s.accent("GripHub Code"))), cut(s.dim(this.version)), cut(folder), cut(balance), ""];
+				out = art.map((l, i) => (side[i] ? `${l}  ${side[i]}` : l));
+			} else out = [sides(title, balance, width, s.sym.more), truncateToWidth(folder, width, s.sym.more)];
 			const [first, ...rest] = this.s.notices.open();
 			if (first) out.push("", ...wrapTextWithAnsi(`${s.warn("!")} ${this.lang === "id" ? first.textId : first.textEn}${rest.length ? ` ${t.ui.moreNotices(rest.length)}` : ""}`, width).slice(0, 3), s.dim(t.ui.dismissHint));
 			const latest = this.s.notices.latest();
@@ -537,6 +561,27 @@ export class App {
 		this.transcript.children.unshift(block);
 		this.head = block;
 		this.tui.requestRender(true);
+	}
+
+	/**
+	 * Nempel besar di layar pembuka, atau null bila tidak digambar: terminal tanpa Unicode atau warna, terlalu sempit,
+	 * atau terlalu pendek (keyboard HP terbuka), supaya chat dan kolom tulis tidak terdorong keluar layar.
+	 */
+	private introArt(width: number): string[] | null {
+		const s = this.style;
+		if (!nempel.drawable(s) || width < 36 || this.terminal.rows < 20) return null;
+		return nempel.big(s, this.introMoves() ? nempel.frameAt(s, Date.now()) : 0);
+	}
+
+	/**
+	 * Nempel di layar pembuka bergerak selama terlihat dan pengguna ada, lalu diam di gambar pertamanya setelah 15 detik
+	 * tanpa ketikan. Layar diam tidak mengirim apa pun lewat SSH; yang bergerak terus akan memakan kuota HP.
+	 */
+	private introMoves(): boolean {
+		if (!this.head || !this.style.animate || this.busy || this.closing) return false;
+		if (!nempel.drawable(this.style) || this.terminal.rows < 20) return false;
+		if (this.scroll.scrollTop >= nempel.BIG_ROWS + 1) return false;
+		return this.focused !== false && Date.now() - this.lastKey <= AWAY_MS;
 	}
 
 	/** Menyusun ulang layar dari riwayat chat, setelah dibuka, dicabang, atau diurungkan. */
@@ -1475,7 +1520,7 @@ export class App {
 			} else out.push(pad + truncateToWidth(`${s.accent(t.ui.step(Math.min(done + (at ? 1 : 0), this.steps.length), this.steps.length))}${at ? ` ${s.dim(s.sym.dot)} ${at.text}` : ""}`, room, s.sym.more));
 		}
 		const flash = this.flash && this.flash.until > now ? this.flash.text : null;
-		if (busy) out.push(pad + (flash ? truncateToWidth(flash, room, s.sym.more) : this.activity(room, now)));
+		if (busy) out.push(...(flash ? [truncateToWidth(flash, room, s.sym.more)] : this.activity(room, now)).map((l) => pad + l));
 		else if (flash) out.push(...wrapTextWithAnsi(s.dim(flash), Math.max(8, room)).slice(0, 3).map((l) => pad + l));
 		const jobs = this.isReady ? this.engine.jobs.active : [];
 		for (const j of jobs) out.push(pad + sides(`${s.accent2(s.sym.run)} ${t.jobs.name} ${s.dim(s.sym.dot)} ${visible(j.title)}`, s.accent2(duration(now - j.started, this.lang)), room, s.sym.more));
@@ -1549,22 +1594,50 @@ export class App {
 		return " ".repeat(Math.max(0, Math.floor((width - visibleWidth(label)) / 2))) + s.inverse(label);
 	}
 
-	private activity(width: number, now: number): string {
+	/**
+	 * Baris kerja di atas kolom tulis: Nempel kecil, apa yang dikerjakan, lamanya, dan cara berhenti. Nempel dua baris
+	 * bila layarnya cukup tinggi, satu baris bila pendek (keyboard HP terbuka), dan tanda putar lama bila terminalnya
+	 * tidak bisa menggambarnya. Selagi menunggu model atau berpikir, kata yang bergiliran menggantikan "Bekerja"; yang
+	 * nyata (perintah, tes, menunggu jawaban, mencoba lagi) tetap ditulis apa adanya.
+	 */
+	private activity(width: number, now: number): string[] {
 		const s = this.style;
 		const t = this.t.ui;
-		if (this.asking) return truncateToWidth(`${s.warn(s.sym.ask)} ${t.waitingYou}`, width, s.sym.more);
-		const spin = this.spin(now);
+		if (this.asking) return [truncateToWidth(`${s.warn(s.sym.ask)} ${t.waitingYou}`, width, s.sym.more)];
+		const since = this.busySince!;
 		const r = this.retry;
+		const time = `${s.dim(` ${s.sym.dot} `)}${s.accent2(duration(now - since, this.lang))}`;
 		let text: string;
+		let plain: string | null = null;
 		if (r) text = s.warn(t.retry(this.t.why[r.error.kind], duration(Math.max(1_000, r.until - now), this.lang), r.attempt, r.of));
 		else {
 			const waited = now - this.waitingSince;
-			const label = this.taskLabel ? this.taskLabel : this.phase === "waiting" && waited > 10_000 ? t.waitingModel(this.engine?.isOpen ? this.engine.currentModel() : "") : t.phase[this.phase];
-			text = `${label}${s.dim(` ${s.sym.dot} `)}${s.accent2(duration(now - this.busySince!, this.lang))}`;
+			const model = this.phase === "waiting" && waited > 10_000;
+			const roam = !this.taskLabel && !model && (this.phase === "waiting" || this.phase === "thinking") && nempel.drawable(s);
+			const label = this.taskLabel ? this.taskLabel : model ? t.waitingModel(this.engine?.isOpen ? this.engine.currentModel() : "") : roam ? `${nempel.wordAt(this.lang, since, now)}${s.sym.more}` : t.phase[this.phase];
+			text = `${label}${time}`;
+			// Kata yang bergiliran mengalah pada "Bekerja" bila lebarnya membuat cara berhenti tidak muat.
+			if (roam) plain = `${t.phase[this.phase]}${time}`;
 		}
-		const left = `${spin} ${text}`;
-		const how = this.panel ? t.ctrlCStop : t.escStop;
-		return visibleWidth(left) + visibleWidth(how) + 2 <= width ? sides(left, s.dim(how), width, s.sym.more) : truncateToWidth(left, width, s.sym.more);
+		const how = s.dim(this.panel ? t.ctrlCStop : t.escStop);
+		const fits = (left: string, room: number) => visibleWidth(left) + visibleWidth(how) + 2 <= room;
+		const spin = this.spin(now);
+		if (!nempel.drawable(s) || width < 24) {
+			const left = [`${spin} ${text}`, plain && `${spin} ${plain}`].find((x) => x && fits(x, width)) ?? `${spin} ${text}`;
+			return [fits(left, width) ? sides(left, how, width, s.sym.more) : truncateToWidth(left, width, s.sym.more)];
+		}
+		const frame = nempel.frameAt(s, now, since);
+		if (this.terminal.rows >= 24 && width >= 36) {
+			// Dua baris: bila cara berhenti tidak muat di samping kata, ia naik ke baris atas, di samping kepala Nempel.
+			const [top, bottom] = nempel.small(s, frame, 2);
+			const left = `${bottom} ${text}`;
+			if (fits(left, width)) return [top!, sides(left, how, width, s.sym.more)];
+			return [sides(top!, how, width, s.sym.more), truncateToWidth(left, width, s.sym.more)];
+		}
+		const mini = nempel.small(s, frame, 1)[0]!;
+		const options = [`${mini} ${text}`, plain && `${mini} ${plain}`, `${spin} ${text}`, plain && `${spin} ${plain}`].filter((x): x is string => !!x);
+		const left = options.find((x) => fits(x, width));
+		return [left ? sides(left, how, width, s.sym.more) : truncateToWidth(options[0]!, width, s.sym.more)];
 	}
 
 	private status(width: number): string[] {
