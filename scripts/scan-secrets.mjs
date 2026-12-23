@@ -13,8 +13,9 @@ const PATTERNS = {
 	"Bearer berisi token": /Bearer [A-Za-z0-9_-]{24,}/g,
 	email: /\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|org)\b|(?:users\.)?noreply\.)[A-Za-z0-9-]+\.(?:com|id|net|org|io|dev|co)\b/g,
 };
-// Alamat yang memang umum, dan token karangan berisi abjad berurutan yang dipakai di tes.
-const FINE = /^(?:ghp_abcdefghijklmnopqrstuvwxyz0123456789|git@github\.com|noreply@anthropic\.com|user@host\.com)$/;
+// Alamat yang memang umum, token karangan berisi abjad berurutan yang dipakai di tes, dan contoh alamat remote git
+// berkredensial di tes Tahap 3 (bagian sebelum @ adalah nama pengguna URL, bukan email).
+const FINE = /^(?:ghp_abcdefghijklmnopqrstuvwxyz0123456789|git@github\.com|noreply@anthropic\.com|user@host\.com|(?:git|tok|ghp_abc)@git(?:hub|lab)\.com)$/i;
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 29 });
 const found = [];

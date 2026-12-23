@@ -17,7 +17,7 @@ import { HubClient, type Status, ensureKey, linkPaths, pairLine, socketWire } fr
 import { HostProcess } from "./fixtures/host-run.ts";
 import { canRunSshd, Sshd } from "./fixtures/sshd.ts";
 
-const BIN = new URL("../packages/cli/bin/griphub.js", import.meta.url).pathname;
+const BIN = process.env.GRIPHUB_BIN ?? new URL("../packages/cli/bin/griphub.js", import.meta.url).pathname;
 let skip: string | false = canRunSshd() ? false : "sshd tidak ada";
 let root: string;
 let sshd: Sshd;
