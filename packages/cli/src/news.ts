@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.2.0-uji.7": {
+		id: ["Lama berpikir tidak lagi tertulis 0,1 detik saat jawabannya tiba sekaligus setelah lama menunggu"],
+		en: ["Thinking time no longer reads 0.1 s when the whole answer arrives at once after a long wait"],
+	},
 	"0.2.0-uji.6": {
 		id: ["Perintah yang diketik cepat lalu Enter selalu dijalankan sesuai ketikannya"],
 		en: ["A command typed quickly and sent with Enter always runs as typed"],

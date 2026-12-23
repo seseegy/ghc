@@ -234,6 +234,7 @@ Seluruh mesin, inti, dan layar ditinjau lagi, lalu dicoba di 36, 46, 80, dan 100
 | Titik simpan dipadatkan di setiap pembukaan, memakai semua inti CPU | Berat tepat saat mulai mengetik, dan masih berjalan setelah griphub ditutup |
 | Pesan yang diketik tepat setelah `/new` terkirim ke chat lama, atau hilang (uji.5) | Layar menunggu jawaban yang tidak pernah datang |
 | Enter memakai menu `/` yang belum menyusul ketikan (uji.6) | `/agents` yang diketik cepat membuka `/help` |
+| Lama berpikir diukur dari jarak antar-potongan, dengan batas tetap (uji.7) | "Berpikir 0,1 dtk" setelah menunggu 10 detik |
 | Cari web tidak pindah model | Satu model yang penuh menggagalkan semua pencarian |
 | Galat 403 selalu "Kunci ditolak" | Kunci terbatas dari portal disangka rusak |
 | Kegagalan web menampilkan kalimat untuk model | Pengguna membaca bahasa Inggris yang bukan untuknya |
