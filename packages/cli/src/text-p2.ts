@@ -6,7 +6,7 @@ import type { AgentProfile, AgentState } from "./agent/subagents.ts";
 import type { TestStatus } from "./agent/verify.ts";
 import type { PartKind } from "./agent/context.ts";
 import type { JobState } from "./agent/jobs.ts";
-import type { MemoryScope, ReviewItem, SandboxKind, SandboxOff, SecretKind, UndoItem } from "@griphub-code/core";
+import type { MemoryScope, ReviewItem, SandboxKind, SandboxOff, SecretKind, UndoItem, WebProblem } from "@griphub-code/core";
 
 export const id2 = {
 	loading: {
@@ -158,6 +158,10 @@ export const id2 = {
 		askTitle: (site: string) => `Buka ${site}?`,
 		askBody: "Situs ini belum pernah disebut di chat ini. Alamat lengkap di atas akan terkirim ke sana.",
 		allow: "Izinkan situs ini di chat ini",
+		failed: {
+			search: "Pencarian tidak berhasil, jadi agent bekerja tanpa hasil web.",
+			invalid: "Alamatnya tidak valid.", scheme: "Hanya alamat https yang bisa dibuka.", credentials: "Alamat dengan nama pengguna atau kata sandi ditolak.", port: "Alamat dengan nomor port ditolak.", private: "Alamat jaringan internal ditolak.", secret: "Alamatnya tampak memuat rahasia, jadi tidak dibuka.", long: "Alamatnya terlalu panjang.", dns: "Nama situsnya tidak ditemukan.", network: "Situsnya tidak bisa dihubungi.", timeout: "Situsnya terlalu lama menjawab.", size: "Halamannya lebih besar dari 5 MB.", type: "Isinya bukan teks, jadi tidak bisa dibaca.", status: "Situsnya menjawab dengan galat, misalnya halaman tidak ada.", redirects: "Halamannya terlalu sering dialihkan.", aborted: "Dihentikan.",
+		} satisfies Record<WebProblem | "search", string>,
 		deny: "Jangan buka",
 	},
 	mcp: {
@@ -188,6 +192,7 @@ export const id2 = {
 		plainSecret: "Nilainya tersimpan sebagai teks biasa. Lebih aman menulis ${NAMA} dan menyimpannya di environment.",
 	},
 	skill: {
+		how: "Pakai dengan /skill:<nama>, atau biarkan agent memilihnya sendiri. Kelola di terminal: griphub skill list, add, update, remove.",
 		none: "Belum ada skill yang dipasang. Pasang dari GitHub: griphub skill add <pemilik>/<repo>/<folder>",
 		own: "dibuat sendiri",
 		edited: "sudah kamu ubah",
@@ -294,6 +299,7 @@ export const id2 = {
 	},
 	context: {
 		total: (n: string, of: string | null) => (of ? `${n} dari ${of} token` : `${n} token`),
+		until: (at: string, window: string) => `Diringkas sendiri di ${at}. Jendela model ini ${window}.`,
 		part: {
 			rules: "Aturan GripHub Code", tools: "Penjelasan tool", mcp: "Tool MCP", agents_md: "AGENTS.md", skills: "Daftar skill", memory: "Ingatan", summary: "Ringkasan chat lama",
 			user: "Pesanmu", answers: "Jawaban", thinking: "Pikiran", calls: "Isi panggilan tool", results: "Hasil tool", images: "Gambar", other: "Catatan GripHub Code",
@@ -302,7 +308,7 @@ export const id2 = {
 		carryFlat: (n: string) => `Setiap permintaan membawa semua ini: sekitar ${n} kredit.`,
 		floored: "Itu tarif paling rendah untuk model ini, jadi meringkas sekarang tidak membuatnya lebih murah.",
 		largest: "Hasil tool terbesar",
-		compact: "Diringkas sendiri saat perlu. /compact untuk sekarang, /new untuk mulai kosong.",
+		compact: "/compact untuk meringkas sekarang, /new untuk mulai kosong.",
 		compactOff: "Ringkas otomatis sedang mati. /compact untuk meringkas sekarang, /new untuk mulai kosong.",
 	},
 	queue: {
@@ -338,6 +344,7 @@ export const id2 = {
 		review: (what: string) => `Tinjau ${what || "perubahan yang belum di-commit"}. Cari bug, kasus tepi yang terlewat, masalah keamanan, dan tes yang kurang. Sebutkan path:baris dan akibatnya, urut dari yang terparah, dan abaikan soal selera. Jangan ubah apa pun.`,
 		explain: (what: string) => `Jelaskan ${what}: untuk apa, bagaimana jalannya dari awal sampai akhir, dan bagian yang mudah salah dipahami. Sebutkan path:baris. Jangan ubah apa pun.`,
 		fix: (what: string) => (what ? `Perbaiki ini: ${what}\n\nUlangi dulu masalahnya, cari sebab utamanya, lalu perbaiki dengan perubahan sekecil mungkin dan buktikan dengan tes.` : "Jalankan pemeriksaan proyek ini (tes, tipe, dan lint yang tersedia), lalu perbaiki yang gagal mulai dari sebab utamanya. Jangan melemahkan tesnya."),
+		init: (exists: boolean, extra: string) => `${exists ? "Perbarui" : "Tulis"} AGENTS.md di akar proyek ini, berisi yang perlu diketahui agent di setiap chat: untuk apa proyeknya, letak bagian pentingnya, perintah untuk memasang, menjalankan, dan menguji, serta kebiasaan kode yang benar-benar terlihat di repo. Baca dulu README, berkas konfigurasi, dan beberapa berkas kodenya. Tulis hanya yang kamu temukan, jangan menebak. Paling banyak 60 baris, karena isinya dibayar di setiap permintaan.${exists ? " Pertahankan aturan yang sudah ditulis pengguna." : ""}${extra ? ` Perhatikan juga: ${extra}` : ""}`,
 		explainUsage: "Sebutkan yang mau dijelaskan, misalnya /explain src/bayar.ts",
 	},
 	secrets: {
@@ -520,6 +527,10 @@ export const en2: Loose<typeof id2> = {
 		askTitle: (site) => `Open ${site}?`,
 		askBody: "This site has not been mentioned in this chat. The whole address above will be sent to it.",
 		allow: "Allow this site in this chat",
+		failed: {
+			search: "The search did not work, so the agent goes on without web results.",
+			invalid: "The address is not valid.", scheme: "Only https addresses can be opened.", credentials: "Addresses with a user name or password are refused.", port: "Addresses with a port number are refused.", private: "Internal network addresses are refused.", secret: "The address seems to hold a secret, so it was not opened.", long: "The address is too long.", dns: "The site name was not found.", network: "The site could not be reached.", timeout: "The site took too long to answer.", size: "The page is larger than 5 MB.", type: "The content is not text, so it cannot be read.", status: "The site answered with an error, for example no such page.", redirects: "The page redirects too many times.", aborted: "Stopped.",
+		},
 		deny: "Do not open it",
 	},
 	mcp: {
@@ -550,6 +561,7 @@ export const en2: Loose<typeof id2> = {
 		plainSecret: "The value is stored as plain text. It is safer to write ${NAME} and keep it in the environment.",
 	},
 	skill: {
+		how: "Use one with /skill:<name>, or let the agent pick it. Manage them in the terminal: griphub skill list, add, update, remove.",
 		none: "No skills installed yet. Install one from GitHub: griphub skill add <owner>/<repo>/<folder>",
 		own: "written by you",
 		edited: "changed by you",
@@ -656,6 +668,7 @@ export const en2: Loose<typeof id2> = {
 	},
 	context: {
 		total: (n, of) => (of ? `${n} of ${of} tokens` : `${n} tokens`),
+		until: (at, window) => `Compacted automatically at ${at}. This model's window is ${window}.`,
 		part: {
 			rules: "GripHub Code rules", tools: "Tool descriptions", mcp: "MCP tools", agents_md: "AGENTS.md", skills: "Skill list", memory: "Memory", summary: "Summary of older chat",
 			user: "Your messages", answers: "Answers", thinking: "Thinking", calls: "Tool call contents", results: "Tool results", images: "Images", other: "GripHub Code notes",
@@ -664,7 +677,7 @@ export const en2: Loose<typeof id2> = {
 		carryFlat: (n) => `Every request carries all of this: about ${n} credits.`,
 		floored: "That is the lowest price for this model, so compacting now would not make it cheaper.",
 		largest: "Largest tool results",
-		compact: "Compacted automatically when needed. /compact does it now, /new starts empty.",
+		compact: "/compact does it now, /new starts empty.",
 		compactOff: "Automatic compaction is off. /compact does it now, /new starts empty.",
 	},
 	queue: {
@@ -700,6 +713,7 @@ export const en2: Loose<typeof id2> = {
 		review: (what) => `Review ${what || "the changes that are not committed yet"}. Look for bugs, missed edge cases, security problems and missing tests. Give path:line and the consequence, worst first, and leave out matters of taste. Do not change anything.`,
 		explain: (what) => `Explain ${what}: what it is for, how it works from start to end, and the parts that are easy to misunderstand. Give path:line. Do not change anything.`,
 		fix: (what) => (what ? `Fix this: ${what}\n\nReproduce the problem first, find the root cause, then fix it with the smallest change that works and prove it with a test.` : "Run this project's checks (the tests, types and lint it has), then fix what fails, starting from the root cause. Do not weaken the tests."),
+		init: (exists, extra) => `${exists ? "Update" : "Write"} AGENTS.md at the root of this project with what an agent needs in every chat: what the project is for, where the important parts are, the commands to install, run and test it, and the code conventions that are really visible in the repo. Read the README, the configuration files and some of the code first. Write only what you found, do not guess. At most 60 lines, because it is paid for in every request.${exists ? " Keep the rules the user already wrote." : ""}${extra ? ` Also consider: ${extra}` : ""}`,
 		explainUsage: "Say what to explain, for example /explain src/pay.ts",
 	},
 	secrets: {

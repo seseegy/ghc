@@ -448,6 +448,7 @@ export class ToolBlock extends Block {
 		} else if (c.name === "write" && open && c.state === "done") under.push(...clip(String(c.args.content ?? ""), 60, inner, s, t));
 		else if (c.state === "denied" && c.why) under.push(...wrapTextWithAnsi(s.dim(c.why), inner));
 		else if (look === "langkah" && c.state === "failed" && c.why) under.push(...clip(c.why, 4, inner, s, t, "end"));
+		else if (c.state === "failed" && c.details?.problem && t.web.failed[c.details.problem as keyof typeof t.web.failed]) under.push(...wrapTextWithAnsi(s.dim(t.web.failed[c.details.problem as keyof typeof t.web.failed]), inner));
 		else if (c.state === "failed" && output) under.push(...clip(output, open ? 200 : brief ? 3 : 8, inner, s, t, "end"));
 		else if ((open || look === "langkah") && output && c.name !== "edit") under.push(...clip(output, open ? 60 : 3, inner, s, t));
 		const title = toolTitle(c, this.v.t(), this.v.project, s.name);
@@ -660,7 +661,10 @@ export class TurnBlock extends Block {
 		const facts = [model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", u.requests || u.credits ? cost : ""].filter(Boolean);
 		const one = `${left}${facts.length ? `   ${facts.join(dot)}` : ""}`;
 		const lines = visibleWidth(one) + p.length <= width ? [one] : [left, ...wrapFacts(facts, dot, width - p.length)];
-		if (this.v.open() && u.requests) lines.push(s.dim(t.requests(u.requests, u.floored)));
+		if (this.v.open() && u.requests) {
+			lines.push(s.dim(t.requests(u.requests, u.floored)));
+			if (u.auto && u.route) lines.push(...wrapTextWithAnsi(s.dim(t.route(u.route.level, u.route.reasons.map((r) => t.routeWhy[r]).filter(Boolean).join(", "))), Math.max(8, width - p.length)));
+		}
 		return lines.map((l) => p + l);
 	}
 }

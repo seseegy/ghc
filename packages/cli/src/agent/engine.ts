@@ -12,7 +12,7 @@ import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } fr
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
 	analyze, gitPlaces, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
-	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
+	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
 import { reasons, ruleText } from "../policy-check.ts";
@@ -114,6 +114,8 @@ export interface TurnSummary {
 	/** Belum ada jawaban sama sekali: pesannya dikembalikan ke kolom tulis. */
 	unsent: boolean;
 	changed: boolean;
+	/** Kelas dan alasan Router Pintar; null bila modelnya dipilih sendiri. */
+	route: { level: 0 | 1 | 2; reasons: RouteReason[] } | null;
 	/** Hasil verifikasi; null bila tidak ada kode yang berubah atau verifikasinya dimatikan. */
 	tests: TestOutcome | null;
 }
@@ -304,6 +306,7 @@ export class Engine {
 		/** Rem biaya sudah ditanyakan. */
 		braked: boolean;
 		tests: TestOutcome | null;
+		route: TurnSummary["route"];
 		testing: AbortController | null;
 		/** Pesan pengguna yang datang saat model sedang tidak menjawab. */
 		interject: Waiting[];
@@ -329,6 +332,8 @@ export class Engine {
 	readonly mcp: McpManager;
 	private api: ExtensionAPI | null = null;
 	private registered = new Map<string, string>();
+	/** Model yang ditolak router untuk kunci ini, supaya tidak dicoba lagi di setiap pesan. */
+	private readonly notAllowed = new Set<string>();
 	/** Rahasia yang sudah diputuskan pengguna: kirim atau samarkan. Hanya sidiknya yang disimpan. */
 	private readonly secrets = new Map<string, boolean>();
 	/** Izin membacakan gambar di chat ini. */
@@ -370,9 +375,20 @@ export class Engine {
 			search: async (body, usage, signal) => {
 				const book = this.s.account.snapshot().book;
 				const all = searchers(this.catalog(), this.settings.blockedModels, (id) => this.ledger.credits(book, id, 8_000));
-				const model = all.map((m) => this.runtime.getPhysicalModel(PROVIDER, m.id)).find((m) => m !== undefined);
-				if (!model) throw new Error("no available model can search the web right now");
-				return (await this.gateway.json({ model, tag: { kind: "search" }, signal, body, usage })).reply;
+				const models = all.flatMap((m) => (this.notAllowed.has(m.id) ? [] : (this.runtime.getPhysicalModel(PROVIDER, m.id) ?? []))).slice(0, 3);
+				if (!models.length) throw new Error("no available model can search the web right now");
+				for (const [i, model] of models.entries()) {
+					try {
+						return (await this.gateway.json({ model, tag: { kind: "search" }, signal, body, usage })).reply;
+					} catch (e) {
+						const info = e instanceof Halt ? e.info : null;
+						if (info?.kind === "forbidden") this.notAllowed.add(model.id);
+						const next = models[i + 1];
+						// Hanya galat milik model ini yang bisa ditolong model lain.
+						if (!next || !info || signal?.aborted || !(info.recovery === "switch_model" || info.kind === "server" || info.kind === "not_found")) throw e;
+						this.s.log("search", `${model.id} → ${next.id}: ${info.kind}`);
+					}
+				}
 			},
 		});
 		this.mcp = new McpManager(
@@ -913,7 +929,7 @@ export class Engine {
 
 	/** Perintah yang tidak perlu ditanyakan, seperti tertulis; yang dari folder lain dilewati supaya tidak menyesatkan. */
 	private allowedAlways(): string[] {
-		return [...new Set(this.rules.filter((r) => r.effect === "allow" && !r.at && !r.env.length).map(ruleText))].slice(0, 20);
+		return [...new Set(this.rules.filter((r) => r.effect === "allow" && !r.at && !r.env.length).map((r) => ruleText(r, "en")))].slice(0, 20);
 	}
 
 	private async gateTool(who: Actor, call: string, tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined, background = false): Promise<{ block: true; reason: string; terminate?: boolean } | undefined> {
@@ -1423,18 +1439,29 @@ export class Engine {
 	/** Untuk `/context`. */
 	context() {
 		const m = this.limitsModel();
-		return contextView(this.session, { memory: this.inPrompt, model: m?.id ?? this.currentModel(), window: m?.contextWindow ?? null, measured: this.contextTokens(), book: this.s.account.snapshot().book });
+		return contextView(this.session, { memory: this.inPrompt, model: m?.id ?? this.currentModel(), window: m?.contextWindow ?? null, compactAt: this.compactsAt(), measured: this.contextTokens(), book: this.s.account.snapshot().book });
 	}
 
-	/** Bagian jendela model yang terpakai, dalam persen; null sebelum ada jawaban. */
-	contextPercent(): number | null {
+	/** Jumlah token saat chat ini diringkas sendiri. */
+	private compactsAt(): number | null {
 		const m = this.limitsModel();
+		if (!m) return null;
+		const base = compactAt(this.settings.compaction, m.contextWindow, breakEvenTokens(this.s.account.snapshot().book, m.id));
+		return Math.min(m.contextWindow, this.compaction.threshold(base, m.contextWindow));
+	}
+
+	/**
+	 * Isi konteks dalam persen dari titik ringkasnya; null sebelum ada jawaban. Bukan dari jendela model: jendela 1 juta
+	 * token hampir tidak pernah terpakai lebih dari 12%, jadi angkanya tidak memberi tahu apa-apa.
+	 */
+	contextPercent(): number | null {
+		const at = this.compactsAt();
 		const tokens = this.contextTokens();
-		return m && tokens ? Math.min(100, Math.round((tokens / m.contextWindow) * 100)) : null;
+		return at && tokens ? Math.max(1, Math.min(100, Math.round((tokens / at) * 100))) : null;
 	}
 
 	private need(tokens: number, vision: boolean) {
-		return { tokens, vision, blocked: new Set(this.settings.blockedModels), failed: this.run?.failed ?? new Set<string>() };
+		return { tokens, vision, blocked: new Set(this.settings.blockedModels), failed: new Set([...(this.run?.failed ?? []), ...this.notAllowed]) };
 	}
 
 	private routeRequest(r: any): { model: Model<Api>; thinkingLevel: any } {
@@ -1449,8 +1476,10 @@ export class Engine {
 		if (r.reason === "user") this.router = nextState(this.router, text);
 		const signals = { text, images: vision ? 1 : 0, contextTokens: tokens };
 		const c = classify(signals);
-		let level = isLight(signals) ? 0 : c.level;
-		const reasons = level === 0 ? [] : c.reasons;
+		const before = isContinuation(text) ? this.router.last?.level : undefined;
+		let level = before ?? (isLight(signals) ? 0 : c.level);
+		const reasons: RouteReason[] = before !== undefined ? ["continued"] : level === 0 ? [] : c.reasons;
+		const asked = level;
 		if (this.router.floor > level) {
 			level = this.router.floor;
 			reasons.push("raised");
@@ -1464,8 +1493,10 @@ export class Engine {
 		if (!found.ok) throw new Error(this.host.noModelText(found.rejected));
 		const { model, estimate, band } = found.choice;
 		this.route = { model: model.id, level };
-		this.router = { ...this.router, last: { model: model.id, band, text } };
-		this.host.event({ type: "route", model: model.id, level, reasons: [...reasons, ...found.choice.reasons], estimate });
+		this.router = { ...this.router, last: { model: model.id, band, text, level: asked } };
+		const why = [...reasons, ...found.choice.reasons];
+		if (this.run) this.run.route = { level, reasons: why };
+		this.host.event({ type: "route", model: model.id, level, reasons: why, estimate });
 		return { model: physical(model.id)!, thinkingLevel: r.thinkingLevel };
 	}
 
@@ -1475,11 +1506,13 @@ export class Engine {
 		// Ringkasan di luar giliran dan permintaan sampingan juga boleh pindah, sekali.
 		const switched = (main ? run?.switched : undefined) ?? new Map<string, string>();
 		run?.failed.add(failed.id);
+		if (error.kind === "forbidden") this.notAllowed.add(failed.id);
 		if (switched.size) return null;
 		const models = this.catalog();
 		const entry = models.find((m) => m.id === failed.id);
 		const level = entry ? bandOf(entry, priceBands(models)) : 1;
-		const need = { ...this.need(sent, vision), failed: new Set([...(run?.failed ?? []), failed.id]) };
+		const need = this.need(sent, vision);
+		need.failed.add(failed.id);
 		const found = select(models, need, level, this.s.account.snapshot().book, this.ledger);
 		if (!found.ok) return null;
 		switched.set(failed.id, found.choice.model.id);
@@ -1503,7 +1536,7 @@ export class Engine {
 		const now = this.limitsModel()?.id;
 		const book = this.s.account.snapshot().book;
 		const tokens = Math.max(20_000, this.contextTokens());
-		const found = select(this.catalog(), { ...this.need(tokens, false), failed: new Set(now ? [now] : []) }, 0, book, this.ledger);
+		const found = select(this.catalog(), { ...this.need(tokens, false), failed: new Set([...this.notAllowed, ...(now ? [now] : [])]) }, 0, book, this.ledger);
 		if (!found.ok) return null;
 		const one = (id: string) => this.ledger.credits(book, id, tokens) ?? Number.POSITIVE_INFINITY;
 		return !now || one(found.choice.model.id) < one(now) * 0.9 ? found.choice.model.id : null;
@@ -1652,6 +1685,7 @@ export class Engine {
 			...(run.error && !aborted && { error: run.error }),
 			unsent: !run.auto && !answered && !aborted && run.error !== null,
 			changed: run.changed,
+			route: run.route,
 			tests: run.tests,
 		};
 	}
@@ -1713,7 +1747,7 @@ export class Engine {
 
 	private async drive(label: string, images: number, auto: boolean, first: (session: AgentSession) => Promise<unknown>): Promise<void> {
 		this.guard = new RunGuard(this.o.maxToolCalls);
-		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, tests: null, testing: null, interject: [], auto };
+		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, tests: null, route: null, testing: null, interject: [], auto };
 		this.verifier.fresh();
 		this.web.searches = 0;
 		const run = this.run;

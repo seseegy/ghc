@@ -348,7 +348,11 @@ export class Gateway {
 				}
 				const info = failure.info ?? streamFailure(failed.errorMessage ?? "");
 				const delay = info.recovery === "switch_model" ? null : retryDelay(info, attempt);
+				// Yang sudah sempat dijawab sebelum putus mungkin tetap ditagih, walaupun permintaannya lalu diulang.
+				const answered = (failed.content?.length ?? 0) > 0;
+				const lost = () => answered && this.host.spent({ tag, model: model.id, sent, usage: null, estimate: null, started: at, at: Date.now() });
 				if (delay !== null) {
+					lost();
 					const wait = delay * (this.host.pace ?? 1);
 					this.host.event({ type: "retry", error: info, model: model.id, attempt, of: 3, until: Date.now() + wait });
 					waited = true;
@@ -359,6 +363,7 @@ export class Gateway {
 				// Jaringan putus akan gagal di model mana pun; galat lain mungkin hanya milik model ini.
 				const other = (tag.kind !== "main" && moved) ? null : info.recovery === "switch_model" || info.kind === "server" || info.kind === "not_found" ? this.host.fallback(model, info, sent, context, tag) : null;
 				if (other) {
+					lost();
 					this.host.event({ type: "switch", error: info, from: model.id, to: other.id });
 					model = other;
 					moved = true;

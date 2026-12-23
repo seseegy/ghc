@@ -11,9 +11,11 @@ export function errorText(e: RouterError, model: string, lang: Lang): string {
 	if (e.code?.startsWith("limit_") || e.code === "max_turns") return e.code === "max_turns" ? TEXT[lang].stoppedBy.turns : e.message;
 	switch (e.kind) {
 		case "credits_exhausted":
-			return t.credits;
+			return e.code === "key_limit" ? t.keyLimit : t.credits;
 		case "invalid_key":
 			return t.key;
+		case "forbidden":
+			return t.forbidden(e.recovery === "switch_model" ? model : "", e.message);
 		case "network":
 			return e.code === "timeout" ? t.timeout : t.network;
 		case "rate_limit":

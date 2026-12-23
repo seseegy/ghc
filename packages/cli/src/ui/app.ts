@@ -26,7 +26,7 @@ import { ago, credits, duration, plain } from "../format.ts";
 import { sessionRows } from "../info.ts";
 import { errorText, limitText, noModelText } from "../messages.ts";
 import { NEWS } from "../news.ts";
-import { reasons, ruleText, visible } from "../policy-check.ts";
+import { reasons, visible } from "../policy-check.ts";
 import { mcpFiles, type Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
@@ -186,7 +186,7 @@ export class App {
 			mouse: tmuxMouse(),
 			wheelScrollLines: 2,
 			copySelection: async (text) => {
-				this.terminal.write(`\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`);
+				this.copy(text);
 				return this.t.ui.copied;
 			},
 		});
@@ -481,6 +481,11 @@ export class App {
 		if (!this.panel) return;
 		this.panel = null;
 		this.render();
+	}
+
+	/** Lewat terminalnya sendiri (OSC 52), jadi berfungsi juga lewat SSH. */
+	copy(text: string): void {
+		this.terminal.write(`\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`);
 	}
 
 	/** Pesan singkat di atas kolom tulis yang hilang sendiri. */
@@ -845,7 +850,7 @@ export class App {
 		this.echo = null;
 		this.planShown &&= this.mode === "plan";
 		if (sum.changed) void this.readBranch();
-		if (sum.error?.kind === "credits_exhausted" && !sum.error.code?.startsWith("limit_")) void cards.empty(this);
+		if (sum.error?.kind === "credits_exhausted" && !sum.error.code?.startsWith("limit_") && sum.error.code !== "key_limit") void cards.empty(this);
 		else if (!sum.error && !sum.aborted && this.mode === "plan" && !this.planShown && this.looksLikePlan()) void this.offerPlan();
 		else if (!this.queued.length) this.notify(sum.error ? this.t.ui.notify.failed : this.t.ui.notify.done);
 	}

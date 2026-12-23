@@ -16,6 +16,8 @@ export interface ContextView {
 	total: number;
 	measured: boolean;
 	window: number | null;
+	/** Jumlah token saat chat diringkas sendiri; null bila tidak diketahui. */
+	compactAt: number | null;
 	model: string;
 	/** Biaya satu permintaan yang hanya membawa isi ini, dari simpanan router dan tanpa simpanan. */
 	carry: { cached: number; fresh: number; floored: boolean } | null;
@@ -25,7 +27,7 @@ export interface ContextView {
 
 const IMAGE_TOKENS = 1_500;
 
-export function contextView(session: AgentSession, o: { memory: string; model: string; window: number | null; measured: number; book: PriceBook }): ContextView {
+export function contextView(session: AgentSession, o: { memory: string; model: string; window: number | null; compactAt: number | null; measured: number; book: PriceBook }): ContextView {
 	const sum = new Map<PartKind, number>();
 	const add = (k: PartKind, chars: number) => chars > 0 && sum.set(k, (sum.get(k) ?? 0) + chars);
 	const files = session.resourceLoader.getAgentsFiles().agentsFiles.reduce((n, f) => n + f.content.length + f.path.length, 0);
@@ -77,6 +79,7 @@ export function contextView(session: AgentSession, o: { memory: string; model: s
 		total,
 		measured: o.measured > 0,
 		window: o.window,
+		compactAt: o.compactAt,
 		model: o.model,
 		carry: warm && cold ? { cached: warm.credits, fresh: cold.credits, floored: warm.floored } : null,
 		largest: largest.sort((a, b) => b.tokens - a.tokens).slice(0, 3).filter((l) => l.tokens >= 1_000),

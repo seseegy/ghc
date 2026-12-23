@@ -9,7 +9,7 @@ import { type BudgetAnswer, Engine, type EngineEvent, type TurnSummary } from ".
 import { cleanPass } from "./agent/verify.ts";
 import { loadPi } from "./agent/pi.ts";
 import { errorText, limitText, noModelText, testLine } from "./messages.ts";
-import { ruleText, visible } from "./policy-check.ts";
+import { visible } from "./policy-check.ts";
 import { reasons } from "./policy-check.ts";
 import { mcpFiles, type Services } from "./services.ts";
 import { TEXT } from "./text.ts";
@@ -222,7 +222,7 @@ export async function run(o: RunOptions): Promise<number> {
 		if (sum?.error) {
 			say(sum.error.text);
 			const kind = sum.error.kind;
-			return close(kind === "invalid_key" ? "invalid_key" : kind === "credits_exhausted" ? "credits_exhausted" : "failed", { ...cost, error: kind });
+			return close(kind === "invalid_key" || kind === "forbidden" ? "invalid_key" : kind === "credits_exhausted" ? "credits_exhausted" : "failed", { ...cost, error: kind });
 		}
 		if (sum?.tests && ["failed", "timeout"].includes(sum.tests.status)) return close("failed", { ...cost, error: "tests_failed" });
 		if (engine.denied.length) {

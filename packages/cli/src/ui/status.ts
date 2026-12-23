@@ -10,7 +10,7 @@ export interface StatusInfo {
 	mode: Mode;
 	model: string;
 	auto: boolean;
-	/** Persen jendela model yang terpakai. */
+	/** Persen menuju titik ringkas otomatis. */
 	context: number | null;
 	session: number;
 	/** Biaya sesi masih memuat perkiraan. */
@@ -44,21 +44,19 @@ export function statusLines(i: StatusInfo, width: number, s: Style, t: Text, lan
 	};
 	if (width < 40) return [truncateToWidth(`${mode}${dot}${paintBalance(`${amount}${flag}`)}`, width, "")];
 	const context = i.context === null ? "" : s.dim(`${i.context}%`);
-	if (width < 60) return [fits([mode, model]) ?? `  ${truncateToWidth(mode, width - 2, "")}`, fits([context, spent && paintSpent(`${s.sym.minus}${i.estimated ? "~" : ""}${n(i.session)}`), balance]) ?? `  ${balance}`];
+	const long = i.context === null ? "" : s.dim(`${t.status.context} ${i.context}%`);
+	if (width < 60) return [fits([mode, model]) ?? `  ${truncateToWidth(mode, width - 2, "")}`, fits([long, spent && paintSpent(spent), balance]) ?? fits([context, spent && paintSpent(`${i.estimated ? "~" : ""}${s.sym.minus}${n(i.session)}`), balance]) ?? `  ${balance}`];
 	const help = i.help ? t.status.help.replace("?", s.name("?")).replace(/ .*/, (x) => s.dim(x)) : "";
 	const withHelp = (line: string) => (help && visibleWidth(line) + visibleWidth(help) + 4 <= width ? line + " ".repeat(width - visibleWidth(line) - visibleWidth(help) - 2) + help : line);
-	const long = i.context === null ? "" : s.dim(`${t.status.context} ${i.context}%`);
 	const cost = spent ? paintSpent(spent) : "";
 	const where = s.name(i.folder);
 	const branch = i.branch ? s.dim(`(${i.branch})`) : "";
 	const tries: string[][] =
 		width >= 120
 			? [[mode, model, long, cost, balance, [where, branch].filter(Boolean).join(" ")], [mode, model, long, cost, balance, where], [mode, model, long, cost, balance]]
-			: width >= 80
-				? [[mode, model, long, cost, balance]]
-				: [];
+			: [[mode, model, long, cost, balance]];
 	const brief = paintBalance(`${amount}${flag}`);
-	tries.push([mode, model, context, spent && paintSpent(`${s.sym.minus}${i.estimated ? "~" : ""}${n(i.session)}`), brief], [mode, model, balance], [mode, balance]);
+	tries.push([mode, model, context, spent && paintSpent(`${i.estimated ? "~" : ""}${s.sym.minus}${n(i.session)}`), brief], [mode, model, balance], [mode, balance]);
 	for (const parts of tries) {
 		const line = fits(parts);
 		if (line) return [withHelp(line)];
