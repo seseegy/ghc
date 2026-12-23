@@ -257,4 +257,25 @@ void main() {
     s.berhenti();
     await j.tutup();
   });
+
+  test('jaringan yang berganti-ganti cepat tidak meninggalkan galat', () async {
+    final masuk = <Masuk>[];
+    final s = buat(portSshd, masuk: masuk.add)..mulai();
+    for (var i = 0; i < 200; i++) {
+      s.jaringanHilang();
+      s.jaringanAda();
+      // Jeda berbeda-beda, supaya pembatalan jatuh di setiap tahap membuka soket dan jabat tangan.
+      for (var k = 0; k < i % 7; k++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      if (i % 20 == 0) await Future<void>.delayed(Duration(milliseconds: i));
+    }
+    final sebelum = masuk.length;
+    s
+      ..jaringanHilang()
+      ..jaringanAda();
+    await tunggu(() => masuk.length > sebelum);
+    s.berhenti();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  });
 }

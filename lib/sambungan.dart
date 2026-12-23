@@ -107,7 +107,7 @@ class Sambungan {
   final _jam = Stopwatch()..start();
   final _menunggu = <int, int>{};
   int _nomor = 0, _giliran = 0, _dibuka = 0, _balap = 0, _singkat = 0, _tersambungPada = 0;
-  int? _putusPada, _jaringanPada, _siapPada;
+  int? _detakPada, _putusPada, _jaringanPada, _siapPada;
   bool _jalan = false, _adaJaringan = true;
 
   int get _kini => _jam.elapsedMilliseconds;
@@ -200,6 +200,7 @@ class Sambungan {
     if (!_jalan || !_adaJaringan) return;
     _balap = _kini;
     _dibuka = 0;
+    _detakPada = null;
     _ubah(Keadaan.menyambung);
     _detak();
   }
@@ -211,11 +212,15 @@ class Sambungan {
       p.buang();
       galat = 'Belum tersambung: server tidak menjawab.';
     }
-    _luncurkan();
+    // Terlambat berarti app sendiri yang sedang sibuk, bukan jaringannya yang macet: kiriman yang sudah tiba dibaca dulu.
+    final telat = _detakPada != null && _kini - _detakPada! > 250;
+    if (!telat) _luncurkan();
     final lama = _kini - _balap;
     final jarak = lama < 1500 ? 300 : (lama < 5000 ? 500 : (lama < 15000 ? 1000 : (lama < 60000 ? 3000 : 10000)));
     _ulang?.cancel();
-    _ulang = Timer(Duration(milliseconds: jarak), _detak);
+    final tunda = telat ? 100 : jarak;
+    _detakPada = _kini + tunda;
+    _ulang = Timer(Duration(milliseconds: tunda), _detak);
   }
 
   /// Macet: sudah terbuka, tapi tidak menerima apa pun lebih lama dari yang wajar untuk jaringan itu.
@@ -233,9 +238,11 @@ class Sambungan {
     bool basi() => giliran != _giliran || !_pelari.contains(p);
     var sidikSalah = false;
     try {
-      p.tugas = await Socket.startConnect(server.alamat, server.port);
-      if (basi()) return p.tugas!.cancel();
-      final mentah = await p.tugas!.socket.timeout(batasSambung);
+      final tugas = p.tugas = await Socket.startConnect(server.alamat, server.port);
+      // Yang dibatalkan melaporkan galat juga; tanpa ini galat itu tidak ada yang menerima.
+      tugas.socket.ignore();
+      if (basi()) return tugas.cancel();
+      final mentah = await tugas.socket.timeout(batasSambung);
       if (basi()) return mentah.destroy();
       p.buka = p.terakhir = _kini;
       final soket = p.soket = _Soket(mentah, () => p.terakhir = _kini);
