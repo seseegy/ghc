@@ -40,7 +40,7 @@ def layar(detik):
         time.sleep(min(30, max(0, akhir - time.time())))
         catat("doze", adb("dumpsys", "deviceidle", "get", "deep").strip(), "; layanan", "ada" if "Layanan" in adb("dumpsys", "activity", "services", "id.griphub.uji.tahap0") else "berhenti")
     adb("dumpsys", "deviceidle", "unforce")
-    adb("dumpsys", "battery", "reset")
+    # Baterai tetap "dicabut": memasangnya lagi sebelum uji selesai membuat app tidak menghitung uji itu.
     adb("input", "keyevent", "224")
     catat("layar nyala")
 

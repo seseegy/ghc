@@ -69,6 +69,8 @@ void main() {
     }
     final l = u.latar.values.single as Map<String, dynamic>;
     expect(l['selesai'], isTrue);
+    expect(l['dicolok'], isFalse);
+    expect(l['putus'], 0);
     expect(l['celah'] as int, lessThan(30000));
     expect(l['doze'] as int, greaterThan(menit * 3));
     expect(l['layarMati'] as int, greaterThan(menit * 3));

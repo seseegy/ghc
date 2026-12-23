@@ -38,7 +38,7 @@ const _kode = [
 ];
 
 /// Baris terbanyak dalam satu potongan. Blok yang masuk layar disusun sekaligus, jadi blok panjang membuat satu gambar terlambat.
-const barisPotongan = {Jenis.kode: 10, Jenis.teks: 1};
+const barisPotongan = {Jenis.kode: 10};
 
 List<Blok> potong(List<Blok> blok) => [
       for (final b in blok)
@@ -236,6 +236,7 @@ class DaftarChat extends StatelessWidget {
           return ListView.builder(
             controller: gulir,
             reverse: true,
+            addAutomaticKeepAlives: false,
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             itemCount: n,
             findChildIndexCallback: (k) => k is ValueKey<int> && k.value < n ? n - 1 - k.value : null,
@@ -296,11 +297,31 @@ class TampilBlok extends StatelessWidget {
           ),
         Jenis.langkah => Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.check_circle, size: 14, color: Color(0xFF4ADE9C)),
-              const SizedBox(width: 6),
-              Expanded(child: Text(blok.isi, style: const TextStyle(fontSize: 13, color: Color(0xFFA9A3CC)))),
-            ]),
+            child: CustomPaint(
+              painter: const _Centang(),
+              child: Padding(padding: const EdgeInsets.only(left: 20), child: Text(blok.isi, style: const TextStyle(fontSize: 13, color: Color(0xFFA9A3CC)))),
+            ),
           ),
       };
+}
+
+/// Butir selesai di rel. Digambar langsung: lebih murah daripada Row berisi Icon untuk tiap langkah.
+class _Centang extends CustomPainter {
+  const _Centang();
+  static final _isi = Paint()..color = const Color(0xFF4ADE9C);
+  static final _garis = Paint()
+    ..color = const Color(0xFF0F0D1C)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.6
+    ..strokeCap = StrokeCap.round;
+  static final _bentuk = Path()
+    ..moveTo(4.2, 9.2)
+    ..lineTo(6.2, 11.2)
+    ..lineTo(9.9, 7.2);
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..drawCircle(const Offset(7, 9), 6, _isi)
+    ..drawPath(_bentuk, _garis);
+  @override
+  bool shouldRepaint(_Centang lama) => false;
 }
