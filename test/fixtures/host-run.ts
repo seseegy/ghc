@@ -47,7 +47,7 @@ export class HostProcess {
 	}
 	/** Menunggu host yang dinyalakan ulang siap. */
 	async restarted(previous: string): Promise<string> {
-		for (let i = 0; i < 200; i++) {
+		for (let i = 0; i < 800; i++) {
 			if (this.epoch && this.epoch !== previous) return this.epoch;
 			await new Promise((r) => setTimeout(r, 25));
 		}

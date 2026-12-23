@@ -179,7 +179,7 @@ test("agent di server dinyalakan ulang saat menunggu izin: pesan berikutnya teta
 	await host.restarted(before);
 	await lap.see(/dimuat ulang:[\s\S]*Tersambung ke/);
 	lap.type("sesudah nyala ulang");
-	await lap.see("balasan untuk: sesudah nyala ulang", 8_000);
+	await lap.see("balasan untuk: sesudah nyala ulang");
 	const again = host.epoch;
 	lap.type("/keluar");
 	assert.equal(await lap.exited(), 0, lap.out);
