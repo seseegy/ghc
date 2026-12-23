@@ -372,6 +372,22 @@ describe("judul langkah", () => {
 		assert.equal(shortCommand(`ls ${p}/`, p), "ls .");
 		assert.equal(shortCommand("ls /", "/"), "ls /");
 	});
+	test("sesudah perintah pindah ke folder atau mesin lain, path asli ditulis utuh", () => {
+		const p = "/home/rosdi/pakar";
+		assert.equal(shortCommand(`cd /tmp && rm -rf ${p}/x`, p), `cd /tmp && rm -rf ${p}/x`);
+		assert.equal(shortCommand(`pushd /tmp && rm ${p}/x`, p), `pushd /tmp && rm ${p}/x`);
+		assert.equal(shortCommand(`(cd /tmp; rm ${p}/x)`, p), `(cd /tmp; rm ${p}/x)`);
+		assert.equal(shortCommand(`bash -c 'cd /tmp && rm ${p}/x'`, p), `bash -c 'cd /tmp && rm ${p}/x'`);
+		assert.equal(shortCommand(`ssh vps cat ${p}/x`, p), `ssh vps cat ${p}/x`);
+		assert.equal(shortCommand(`docker exec app ls ${p}`, p), `docker exec app ls ${p}`);
+		assert.equal(shortCommand(`git -C /tmp/lain rm ${p}/x`, p), `git -C /tmp/lain rm ${p}/x`);
+		assert.equal(shortCommand(`cd src && cat ${p}/a`, p), `cd src && cat ${p}/a`, "cd ke subfolder juga mengubah arti path pendek");
+		assert.equal(shortCommand(`cat ${p}/a && cd /tmp && rm ${p}/b`, p), `cat a && cd /tmp && rm ${p}/b`, "yang sebelum pindah tetap dipendekkan");
+		assert.equal(shortCommand(`cd ${p} && cd /tmp && rm ${p}/x`, p), `cd /tmp && rm ${p}/x`);
+		assert.equal(shortCommand(`cd ${p}; ls ${p}/src`, p), "ls src");
+		assert.equal(shortCommand(`git -C ${p} status && git -C . log`, p), "git -C . status && git -C . log");
+		assert.equal(shortCommand(`ls ${p}/cdrom ${p}/sshd`, p), "ls cdrom sshd", "kata yang hanya mirip tidak dihitung pindah");
+	});
 	test("hasil di belakang nama; judul yang dipotong, bukan hasilnya", () => {
 		assert.equal(behind("Melihat isi folder ini", "218 berkas", 80, s).replace(/\x1b\[[0-9;]*m/g, ""), "Melihat isi folder ini · 218 berkas");
 		const plain = (x: string) => x.replace(/\x1b\[[0-9;]*m/g, "");

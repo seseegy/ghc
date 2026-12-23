@@ -8,11 +8,13 @@ export const NEWS: Record<string, Record<Lang, string[]>> = {
 			"Langkah yang beruntun tampil rapat, tanpa baris kosong dari pikiran yang disembunyikan",
 			"Hasil langkah langsung di belakang namanya (· 218 berkas, · kode 1); perintah panjang dipotong, hasilnya tetap terlihat",
 			"Folder proyek tidak ditulis lagi di langkah: Melihat isi folder ini, tail -80 sofar.md. Kartu izin tetap menunjukkan perintah utuh",
+			"Sesudah perintah pindah ke folder atau mesin lain (cd /tmp, ssh), path asli tetap ditulis utuh",
 		],
 		en: [
 			"Consecutive steps stay together, without blank lines left by hidden thinking",
 			"A step's result follows its name (· 218 files, · code 1); long commands are cut, the result always shows",
 			"The project folder is no longer written in steps: List this folder, tail -80 sofar.md. Permission cards still show the whole command",
+			"After a command moves to another folder or machine (cd /tmp, ssh), the real path is shown in full",
 		],
 	},
 	"0.3.0-uji.7": {

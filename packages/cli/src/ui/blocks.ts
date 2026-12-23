@@ -283,18 +283,31 @@ const short = (path: string, project: string) => {
 const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Perintah seperti yang ditampilkan: folder proyek tidak ditulis lagi, karena semua perintah memang berjalan di sana.
+ * Perintah seperti yang ditampilkan: folder proyek tidak ditulis lagi, karena perintah berjalan di sana.
  * `cd <proyek> &&` di depan dibuang, `<proyek>/a.md` menjadi `a.md`, dan `<proyek>` sendiri menjadi `.`.
- * Hanya tampilan; perintah yang dijalankan, dan yang disetujui di kartu izin, tetap utuh.
+ * Hanya selama perintahnya masih di folder proyek: sesudah pindah folder (`cd`, `pushd`, `-C` ke tempat lain)
+ * atau pindah mesin (`ssh`, `docker exec`, dan sejenisnya), path asli ditulis utuh, supaya tidak terbaca
+ * sebagai berkas di tempat baru. Hanya tampilan; perintah yang dijalankan, dan yang disetujui di kartu izin, tetap utuh.
  */
 export function shortCommand(command: string, project: string): string {
-	if (!project || project === "/" || !command.includes(project)) return command;
-	const at = escapeRe(project.replace(/\/+$/, ""));
+	const root = project.replace(/\/+$/, "");
+	if (!root || !command.includes(root)) return command;
+	const at = escapeRe(root);
 	const start = "(^|[\\s=:'\"(])";
-	return command
-		.replace(new RegExp(`^\\s*cd\\s+(['"]?)${at}/?\\1\\s*(?:&&|;)\\s*`), "")
+	const rest = command.replace(new RegExp(`^\\s*cd\\s+(['"]?)${at}/?\\1\\s*(?:&&|;)\\s*`), "");
+	let cut = rest.length;
+	const away = new RegExp(`(?:^|[\\s;&|('"\`])(?:(?:cd|pushd|popd)(?=$|[\\s;&|)'"\`])|(?:ssh|scp|sftp|rsync|mosh|docker|podman|kubectl|chroot|nsenter|su|sudo\\s+-[iu])\\s)`);
+	const moved = away.exec(rest);
+	if (moved) cut = moved.index;
+	for (const m of rest.matchAll(/(^|\s)(?:-C|--chdir|--directory)(?:=|\s+)(['"]?)([^\s'";|&)]+)\2/g)) {
+		const to = m[3] ?? "";
+		if (to.replace(/\/+$/, "") !== root && to !== ".") cut = Math.min(cut, m.index);
+	}
+	const head = rest
+		.slice(0, cut)
 		.replace(new RegExp(`${start}${at}/(?=\\S)`, "g"), "$1")
 		.replace(new RegExp(`${start}${at}/?(?=$|[\\s'";|&)])`, "g"), "$1.");
+	return head + rest.slice(cut);
 }
 
 /**
