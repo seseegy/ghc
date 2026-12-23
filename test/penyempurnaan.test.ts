@@ -69,7 +69,7 @@ describe("penyempurnaan", { concurrency: 3 }, () => {
 		};
 		return withTui({ reply: reply as any }, {}, async (u) => {
 			await u.say("cek versi node");
-			await u.see(/Mencari di web "versi node"\s+1 sumber[\s\S]*✓ Selesai/);
+			await u.see(/Mencari di web "versi node" · 1 sumber[\s\S]*✓ Selesai/);
 			assert.equal(new Set(tried).size, 2);
 		});
 	});

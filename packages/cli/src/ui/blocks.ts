@@ -164,6 +164,10 @@ export class ThinkingBlock extends Block {
 		this.text = plainText(text).trim();
 		this.touch();
 	}
+	/** Tidak ada isi pikiran: tidak tergambar, juga saat detail dibuka. */
+	get empty(): boolean {
+		return !this.text;
+	}
 	private get running(): boolean {
 		return this.thought.live?.block === this;
 	}
@@ -272,9 +276,38 @@ export function agentFacts(v: AgentView, t: Text, lang: Lang, s: Style): string 
 }
 
 const short = (path: string, project: string) => {
-	const p = String(path ?? "");
-	return visible(p.startsWith(`${project}/`) ? p.slice(project.length + 1) : p);
+	const p = String(path ?? "").replace(/\/+$/, "") || String(path ?? "");
+	return visible(p === project ? "." : p.startsWith(`${project}/`) ? p.slice(project.length + 1) : p);
 };
+
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Perintah seperti yang ditampilkan: folder proyek tidak ditulis lagi, karena semua perintah memang berjalan di sana.
+ * `cd <proyek> &&` di depan dibuang, `<proyek>/a.md` menjadi `a.md`, dan `<proyek>` sendiri menjadi `.`.
+ * Hanya tampilan; perintah yang dijalankan, dan yang disetujui di kartu izin, tetap utuh.
+ */
+export function shortCommand(command: string, project: string): string {
+	if (!project || project === "/" || !command.includes(project)) return command;
+	const at = escapeRe(project.replace(/\/+$/, ""));
+	const start = "(^|[\\s=:'\"(])";
+	return command
+		.replace(new RegExp(`^\\s*cd\\s+(['"]?)${at}/?\\1\\s*(?:&&|;)\\s*`), "")
+		.replace(new RegExp(`${start}${at}/(?=\\S)`, "g"), "$1")
+		.replace(new RegExp(`${start}${at}/?(?=$|[\\s'";|&)])`, "g"), "$1.");
+}
+
+/**
+ * Langkah dan hasilnya di satu baris, hasilnya langsung di belakang nama: `✓ Melihat isi folder ini · 218 berkas`.
+ * Bila tidak muat, judulnya yang dipotong; hasilnya selalu terlihat.
+ */
+export function behind(title: string, result: string, width: number, s: Style): string {
+	if (!result) return truncateToWidth(title, width, s.sym.more);
+	const dot = s.dim(` ${s.sym.dot} `);
+	const room = width - visibleWidth(result) - visibleWidth(dot);
+	const cut = room >= Math.min(8, visibleWidth(title)) ? truncateToWidth(title, room, s.sym.more) : truncateToWidth(title, Math.min(8, Math.max(1, width - 4)), s.sym.more);
+	return truncateToWidth(cut + dot + result, width, s.sym.more);
+}
 const folder = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : ".");
 
 /** Diff pi (`+12 teks`, `-12 teks`, ` 12 teks`) menjadi baris bernomor. */
@@ -312,9 +345,10 @@ export function toolTitle(c: { name: string; args: any; details?: any }, text: T
 		case "grep":
 			return t.grep(n(visible(String(a.pattern ?? ""))));
 		case "find":
-			return a.pattern ? t.find(n(visible(String(a.pattern)))) : t.list(n(short(a.path ?? ".", project)));
+			if (a.pattern) return t.find(n(visible(String(a.pattern))));
+			return short(a.path ?? ".", project) === "." ? t.list(t.here) : t.list(n(short(a.path ?? ".", project)));
 		case "bash":
-			return t.bash(n(visible(String(a.command ?? "").trim())));
+			return t.bash(n(visible(shortCommand(String(a.command ?? "").trim(), project))));
 		case "web_search":
 			return text.web.search(n(visible(String(a.query ?? ""))));
 		case "web_fetch":
@@ -387,9 +421,15 @@ export class ToolBlock extends Block {
 	protected override live(): boolean {
 		return this.calls.some((c) => c.state === "running");
 	}
+	/**
+	 * Baris kosong di atas langkah ini saat detail dibuka (Ctrl+O). Bisa berbeda dari [gap]: pikiran di antara dua langkah
+	 * hanya tergambar saat detail dibuka, jadi saat dilipat kedua langkah tetap rapat.
+	 */
+	gapOpen: boolean | undefined;
 	/** Di dalam lipatan, baris yang tersisa merapat ke ringkasannya. */
 	protected override get spaced(): boolean {
-		return this.gap && (!this.group || this.group[0] === this || this.v.open());
+		const open = this.v.open();
+		return (open ? (this.gapOpen ?? this.gap) : this.gap) && (!this.group || this.group[0] === this || open);
 	}
 	/** Untuk baris kerja di bawah. */
 	get active(): Call | undefined {
@@ -455,14 +495,15 @@ export class ToolBlock extends Block {
 		// Path dan perintah panjang ditampilkan utuh saat detail dibuka, dan keterangannya tidak hilang.
 		const whole = open || look === "langkah";
 		let head: string[];
-		if (whole && visibleWidth(title) > inner - (right ? visibleWidth(right) + 2 : 0)) {
+		const dot = s.dim(` ${s.sym.dot} `);
+		if (whole && visibleWidth(title) > inner - (right ? visibleWidth(right) + visibleWidth(dot) : 0)) {
 			head = wrapTextWithAnsi(title, inner);
 			if (right) {
 				const last = head.at(-1)!;
-				if (visibleWidth(last) + visibleWidth(right) + 2 <= inner) head[head.length - 1] = sides(last, right, inner, "");
-				else head.push(" ".repeat(Math.max(0, inner - visibleWidth(right))) + right);
+				if (visibleWidth(last) + visibleWidth(dot) + visibleWidth(right) <= inner) head[head.length - 1] = last + dot + right;
+				else head.push(right);
 			}
-		} else head = [sides(title, right, inner, s.sym.more)];
+		} else head = [behind(title, right, inner, s)];
 		return [...head.map((l, i) => (i ? indent : `${p}${mark} `) + l), ...under.map((l) => indent + l)];
 	}
 
@@ -517,7 +558,7 @@ export class ToolBlock extends Block {
 			const where = folders.length === 1 && folders[0] === "." ? paths.join(", ") : folders.join(", ");
 			const inner = width - p.length - visibleWidth(mark) - 1;
 			const title = this.v.t().tool.reads(paths.length);
-			return [`${p}${mark} ${sides(title, s.name(truncateToWidth(where, Math.max(0, inner - visibleWidth(title) - 4), s.sym.more)), inner, s.sym.more)}`];
+			return [`${p}${mark} ${behind(title, s.name(truncateToWidth(where, Math.max(1, inner - visibleWidth(title) - 3), s.sym.more)), inner, s)}`];
 		}
 		return this.calls.flatMap((c) => this.one(c, width, s));
 	}

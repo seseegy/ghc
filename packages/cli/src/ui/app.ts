@@ -625,7 +625,13 @@ export class App {
 		const last = this.transcript.children.at(-1);
 		const block = last instanceof ToolBlock && (last.accepts(name) || last.has(id)) ? last : new ToolBlock(this.view);
 		if (block !== last) {
-			block.gap = !(last instanceof ToolBlock);
+			// Langkah yang beruntun rapat. Pikiran di antaranya hanya tergambar saat detail dibuka, jadi saat dilipat ia tidak
+			// boleh meninggalkan baris kosong; saat dibuka, ia tergambar dan langkah berikutnya diberi jarak darinya.
+			const children = this.transcript.children;
+			const shown = children.findLast((b) => !(b instanceof Block && b.blank));
+			const shownOpen = children.findLast((b) => !(b instanceof Block && b.blank) || (b instanceof ThinkingBlock && !b.empty));
+			block.gap = !(shown instanceof ToolBlock);
+			block.gapOpen = !(shownOpen instanceof ToolBlock);
 			this.add(block);
 		}
 		if (!block.has(id)) block.start(id, name, args);

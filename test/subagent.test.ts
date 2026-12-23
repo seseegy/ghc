@@ -129,7 +129,7 @@ describe("subagent", { concurrency: 3 }, () => {
 				await u.say("cari");
 				await u.see(/Beres\.[\s\S]*✓ Selesai/);
 				assert.match(conversation(u.bench.mock.calls.at(-1)!.body).results[0]!, /This report is partial: The credit limit[\s\S]*Laporan seadanya\./);
-				assert.match(await u.all(), /Subagent · Cari +laporan sebagian/);
+				assert.match(await u.all(), /Subagent · Cari · laporan sebagian/);
 				assert.ok(subCalls(u.bench).length >= 2 && subCalls(u.bench).length < 12, String(subCalls(u.bench).length));
 			},
 			(b) => b.setting({ language: "id", agentCredits: 0.02 }),
@@ -148,11 +148,11 @@ describe("subagent", { concurrency: 3 }, () => {
 		await withTui({ reply }, {}, async (u) => {
 			await u.say("banyak");
 			await u.see("menunggu giliran");
-			await u.see(/Tugas 5 +\d/);
+			await u.see(/Tugas 5 · \d/);
 			assert.equal(most, 3);
 			u.key("esc");
 			await u.see("■ Dihentikan");
-			assert.match(await u.all(), /Tugas 5 +dihentikan/);
+			assert.match(await u.all(), /Tugas 5 · dihentikan/);
 		});
 	});
 

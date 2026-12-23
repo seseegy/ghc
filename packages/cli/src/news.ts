@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.3.0-uji.8": {
+		id: [
+			"Langkah yang beruntun tampil rapat, tanpa baris kosong dari pikiran yang disembunyikan",
+			"Hasil langkah langsung di belakang namanya (· 218 berkas, · kode 1); perintah panjang dipotong, hasilnya tetap terlihat",
+			"Folder proyek tidak ditulis lagi di langkah: Melihat isi folder ini, tail -80 sofar.md. Kartu izin tetap menunjukkan perintah utuh",
+		],
+		en: [
+			"Consecutive steps stay together, without blank lines left by hidden thinking",
+			"A step's result follows its name (· 218 files, · code 1); long commands are cut, the result always shows",
+			"The project folder is no longer written in steps: List this folder, tail -80 sofar.md. Permission cards still show the whole command",
+		],
+	},
 	"0.3.0-uji.7": {
 		id: [
 			"Setiap jeda menyebut apa yang ditunggu: pair, attach, pull, send, griphub -p, /diff, /undo, /resume, dan pemasangan",

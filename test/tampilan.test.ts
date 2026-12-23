@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { Engine } from "../packages/cli/src/agent/engine.ts";
 import { TEXT } from "../packages/cli/src/text.ts";
-import { ThinkingBlock, Thought } from "../packages/cli/src/ui/blocks.ts";
+import { behind, shortCommand, ThinkingBlock, Thought } from "../packages/cli/src/ui/blocks.ts";
 import { makeStyle } from "../packages/cli/src/ui/style.ts";
 import { conversation } from "./fixtures/scenario.ts";
 import { bash, call, type Tui, withTui } from "./fixtures/tui.ts";
@@ -40,7 +40,7 @@ describe("lipatan langkah", { concurrency: 3 }, () => {
 				await u.see(/Beres\.[\s\S]*✓/);
 				const all = await u.all();
 				assert.match(all, lang === "id" ? /✓ 4 langkah · 2 berkas dibaca · 1 pencarian +Ctrl\+O\n +1 perintah\n/ : /✓ 4 steps · 2 files read · 1 search · 1 command/);
-				assert.match(all, lang === "id" ? /✓ Mengubah a\.js +\+1 −1/ : /✓ Edit a\.js +\+1 −1/);
+				assert.match(all, lang === "id" ? /✓ Mengubah a\.js · \+1 −1/ : /✓ Edit a\.js · \+1 −1/);
 				assert.match(all, lang === "id" ? /✗ Membaca hilang\.js/ : /✗ Read hilang\.js/);
 				assert.match(all, /■ .*npm install left-pad +\S+/);
 				// Isi perubahan dan bacaan tidak ikut memakan layar.
@@ -298,3 +298,87 @@ test("satu pesan subagent tidak membawa langkahnya ke model", () =>
 		assert.deepEqual(conversation(u.bench.mock.calls.at(-1)!.body).results, ["Laporan."]);
 		assert.doesNotMatch(JSON.stringify(u.bench.mock.calls.at(-1)!.body), /rahasia-langkah/);
 	}));
+
+describe("baris langkah", { concurrency: 3 }, () => {
+	/** Folder proyek, dibaca dari hasil `pwd` di langkah pertama: perintah berikutnya memakai path lengkapnya. */
+	const folder = (results: string[]) => /\/\S*proyek/.exec(results.join("\n"))?.[0] ?? "/tidak-ada";
+	const work = [
+		[/^info/, [
+			{ thinking: "Cek folder dulu.", tool: bash("pwd") },
+			(r: string[]) => ({ thinking: "Lihat isinya.", tool: bash(`ls -la ${folder(r)} && git -C ${folder(r)} log --oneline -10 2>/dev/null | head -20`) }),
+			{ thinking: "Daftar berkas.", tool: call("find", {}) },
+			(r: string[]) => ({ thinking: "Baca catatan.", tool: bash(`tail -80 ${folder(r)}/catatan.md`) }),
+			{ thinking: "Selesai, tulis ringkasan.", delayMs: 2_500, text: "Proyeknya rapi." },
+		]],
+	] as const;
+	const seed = (b: any) => b.put("catatan.md", "sejauh ini\n");
+	/** Baris langkah (✓, ◐, ✗) di layar, dan apakah ada baris kosong di antara yang pertama dan yang terakhir. */
+	const steps = (screen: string) => {
+		const lines = screen.split("\n");
+		const idx = lines.map((l, i) => (/^ *[✓◐✗■] /.test(l) ? i : -1)).filter((i) => i >= 0);
+		return { lines: idx.map((i) => lines[i]!), gaps: idx.length ? lines.slice(idx[0], idx.at(-1)! + 1).filter((l) => !l.trim()).length : 0 };
+	};
+
+	test("pikiran tersembunyi di antara langkah tidak meninggalkan baris kosong; hasil langsung di belakang nama (92 kolom)", () =>
+		withTui(work as any, { columns: 92, rows: 40, model: "deepseek-v4.1-flash" }, async (u) => {
+			await u.say("info proyek");
+			const working = await u.see(/Menjalankan tail -80 catatan\.md/);
+			const live = steps(working);
+			assert.equal(live.gaps, 0, working);
+			assert.ok(live.lines.length >= 4, working);
+			assert.match(working, /✓ Menjalankan ls -la \. && git -C \. log --oneline -10 2>\/dev\/null \| head -20/);
+			assert.match(working, /✓ Melihat isi folder ini · \d+ berkas/);
+			for (const l of live.lines) assert.doesNotMatch(l, /\/proyek/, "path proyek tidak ditulis di langkah");
+			fits(working, 92);
+
+			await u.see(/Proyeknya rapi\.[\s\S]*✓ Selesai/);
+			// Detail dibuka: pikirannya tergambar, dan setiap langkah sesudahnya diberi jarak darinya.
+			u.key("ctrlO");
+			const open = await u.see(/Lihat isinya\./);
+			assert.match(open, /Lihat isinya\.\n\n +✓ Menjalankan ls -la \./);
+			assert.doesNotMatch(open, /✓ Menjalankan pwd[^\n]*\n\n+ +│/, "pikiran tepat di bawah langkah tidak diberi jarak ganda");
+			fits(open, 92);
+		}, seed));
+
+	for (const columns of [40, 60, 92])
+		test(`perintah panjang: judulnya dipotong, kode keluarnya selalu terlihat (${columns} kolom)`, () =>
+			withTui([[/^jalan/, [{ tool: bash(`echo ${"isi-yang-panjang-sekali ".repeat(8).trim()}; exit 3`) }, { text: "Gagal." }]]], { columns, rows: 30 }, async (u) => {
+				await u.say("jalan");
+				const screen = await u.see(/Gagal\./);
+				const line = screen.split("\n").find((l) => /✗ Menjalankan/.test(l));
+				assert.ok(line, screen);
+				assert.match(line!, /… · kode 3( · [\d,]+ dtk)?$/);
+				fits(screen, columns);
+			}));
+
+	test("kartu izin tetap menunjukkan perintah utuh dengan path proyek", () =>
+		withTui([[/^hapus/, [{ tool: bash("pwd") }, (r: string[]) => ({ tool: bash(`rm -rf ${folder(r)}/build`) }), { text: "Dihapus." }]]], { columns: 92, rows: 40 }, async (u) => {
+			await u.say("hapus");
+			const card = await u.see(/rm -rf \/\S*proyek\/build/);
+			assert.match(card, /rm -rf \/\S*proyek\/build/);
+		}));
+});
+
+describe("judul langkah", () => {
+	const s = makeStyle({ depth: 0, appearance: "dark", unicode: true, animate: false, bare: true });
+	test("folder proyek tidak ditulis di perintah, hanya di tampilan", () => {
+		const p = "/home/rosdi/pakar";
+		assert.equal(shortCommand(`ls -la ${p} && git -C ${p} log --oneline -10 2>/dev/null`, p), "ls -la . && git -C . log --oneline -10 2>/dev/null");
+		assert.equal(shortCommand(`tail -80 ${p}/sofar.md`, p), "tail -80 sofar.md");
+		assert.equal(shortCommand(`cd ${p} && npm test`, p), "npm test");
+		assert.equal(shortCommand(`cd "${p}"; npm test`, p), "npm test");
+		assert.equal(shortCommand(`cat "${p}/a b.txt"`, p), `cat "a b.txt"`);
+		assert.equal(shortCommand(`ls ${p}-lama /x${p}/y ${p}x`, p), `ls ${p}-lama /x${p}/y ${p}x`, "folder lain yang mirip tidak diubah");
+		assert.equal(shortCommand(`ls ${p}/`, p), "ls .");
+		assert.equal(shortCommand("ls /", "/"), "ls /");
+	});
+	test("hasil di belakang nama; judul yang dipotong, bukan hasilnya", () => {
+		assert.equal(behind("Melihat isi folder ini", "218 berkas", 80, s).replace(/\x1b\[[0-9;]*m/g, ""), "Melihat isi folder ini · 218 berkas");
+		const plain = (x: string) => x.replace(/\x1b\[[0-9;]*m/g, "");
+		const cut = plain(behind(`Menjalankan ${"x".repeat(100)}`, "kode 1", 40, s));
+		assert.equal(cut.length, 40);
+		assert.ok(cut.endsWith("… · kode 1"), cut);
+		assert.equal(behind("Membaca a.js", "", 40, s), "Membaca a.js");
+		assert.ok(plain(behind("Menjalankan sesuatu", "kode 127 · 12,3 dtk", 20, s)).length <= 20);
+	});
+});
