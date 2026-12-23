@@ -14,9 +14,13 @@ import 'package:material_ui/material_ui.dart';
 enum Jenis { pengguna, teks, kode, langkah }
 
 class Blok {
-  Blok(this.jenis, this.isi);
+  Blok(this.jenis, this.isi, {this.sambung = false, this.lanjut = false});
   final Jenis jenis;
   String isi;
+
+  /// Potongan dari blok yang sama: menyambung yang di atasnya, dan dilanjutkan di bawahnya.
+  final bool sambung;
+  bool lanjut;
   int get baris => '\n'.allMatches(isi).length + 1;
 }
 
@@ -32,6 +36,23 @@ const _kode = [
   '}',
   '',
 ];
+
+/// Baris terbanyak dalam satu potongan. Blok yang masuk layar disusun sekaligus, jadi blok panjang membuat satu gambar terlambat.
+const barisPotongan = {Jenis.kode: 10, Jenis.teks: 1};
+
+List<Blok> potong(List<Blok> blok) => [
+      for (final b in blok)
+        if (barisPotongan[b.jenis] case final n? when b.baris > n)
+          ...() {
+            final baris = b.isi.split('\n');
+            return [
+              for (var i = 0; i < baris.length; i += n)
+                Blok(b.jenis, baris.sublist(i, min(i + n, baris.length)).join('\n'), sambung: i > 0, lanjut: i + n < baris.length),
+            ];
+          }()
+        else
+          b,
+    ];
 
 /// Selalu menghasilkan chat yang sama untuk [baris] yang sama.
 List<Blok> buatChat(int baris, {int benih = 7}) {
@@ -162,9 +183,27 @@ class PengukurGambar {
 }
 
 class IsiChat extends ChangeNotifier {
-  IsiChat(this.blok);
+  IsiChat(this.blok, {this.memotong = true});
   final List<Blok> blok;
+  final bool memotong;
   final ValueNotifier<int> versiTerakhir = ValueNotifier(0);
+
+  /// Blok yang sedang ditulis dipotong begitu melewati batas, supaya yang digambar ulang tetap kecil.
+  bool _potongTerakhir() {
+    final b = blok.last;
+    final n = barisPotongan[b.jenis];
+    if (n == null) return false;
+    var i = -1;
+    for (var k = 0; k < n; k++) {
+      i = b.isi.indexOf('\n', i + 1);
+      if (i < 0) return false;
+    }
+    final sisa = b.isi.substring(i + 1);
+    b.isi = b.isi.substring(0, i);
+    b.lanjut = true;
+    blok.add(Blok(b.jenis, sisa, sambung: true));
+    return true;
+  }
 
   void tambah(List<Potongan> p) {
     var baru = false;
@@ -174,6 +213,9 @@ class IsiChat extends ChangeNotifier {
         baru = true;
       } else {
         blok.last.isi += x.isi;
+      }
+      while (memotong && _potongTerakhir()) {
+        baru = true;
       }
     }
     // Hanya blok terakhir yang digambar ulang, kecuali jumlah blok bertambah.
@@ -202,7 +244,7 @@ class DaftarChat extends StatelessWidget {
               final b = isi.blok[ke];
               return KeyedSubtree(
                 key: ValueKey(ke),
-                child: i == 0 ? ValueListenableBuilder(valueListenable: isi.versiTerakhir, builder: (_, _, _) => TampilBlok(jenis: b.jenis, isi: b.isi)) : TampilBlok(jenis: b.jenis, isi: b.isi),
+                child: i == 0 ? ValueListenableBuilder(valueListenable: isi.versiTerakhir, builder: (_, _, _) => TampilBlok(b)) : TampilBlok(b),
               );
             },
           );
@@ -211,9 +253,8 @@ class DaftarChat extends StatelessWidget {
 }
 
 class TampilBlok extends StatelessWidget {
-  const TampilBlok({super.key, required this.jenis, required this.isi});
-  final Jenis jenis;
-  final String isi;
+  const TampilBlok(this.blok, {super.key});
+  final Blok blok;
 
   static final _warna = RegExp(r'(//[^\n]*)|("[^"\n]*")|\b(export|function|const|if|throw|new|return)\b');
   static List<TextSpan> _sorot(String s) {
@@ -230,29 +271,35 @@ class TampilBlok extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => switch (jenis) {
+  Widget build(BuildContext context) => switch (blok.jenis) {
         Jenis.pengguna => Align(
             alignment: Alignment.centerRight,
             child: Container(
               margin: const EdgeInsets.only(left: 48, top: 12, bottom: 8),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: const BoxDecoration(color: Color(0xFF5F5CF5), borderRadius: BorderRadius.horizontal(left: Radius.circular(20), right: Radius.circular(4))),
-              child: Text(isi, style: const TextStyle(color: Colors.white, fontSize: 15)),
+              child: Text(blok.isi, style: const TextStyle(color: Colors.white, fontSize: 15)),
             ),
           ),
-        Jenis.teks => Padding(padding: const EdgeInsets.only(left: 20, top: 6, bottom: 6), child: Text(isi, style: const TextStyle(fontSize: 15, height: 1.45))),
+        Jenis.teks => Padding(padding: EdgeInsets.only(left: 20, top: blok.sambung ? 0 : 6, bottom: blok.lanjut ? 0 : 6), child: Text(blok.isi, style: const TextStyle(fontSize: 15, height: 1.45))),
         Jenis.kode => Container(
-            margin: const EdgeInsets.only(left: 20, top: 6, bottom: 6),
-            padding: const EdgeInsets.all(12),
-            decoration: const BoxDecoration(color: Color(0xFF191630), borderRadius: BorderRadius.horizontal(left: Radius.circular(4), right: Radius.circular(20))),
-            child: Text.rich(TextSpan(children: _sorot(isi)), style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.4)),
+            margin: EdgeInsets.only(left: 20, top: blok.sambung ? 0 : 6, bottom: blok.lanjut ? 0 : 6),
+            padding: EdgeInsets.fromLTRB(12, blok.sambung ? 0 : 12, 12, blok.lanjut ? 0 : 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF191630),
+              borderRadius: BorderRadius.vertical(
+                top: blok.sambung ? Radius.zero : const Radius.elliptical(12, 12),
+                bottom: blok.lanjut ? Radius.zero : const Radius.elliptical(12, 12),
+              ),
+            ),
+            child: Text.rich(TextSpan(children: _sorot(blok.isi)), style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.4)),
           ),
         Jenis.langkah => Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Icon(Icons.check_circle, size: 14, color: Color(0xFF4ADE9C)),
               const SizedBox(width: 6),
-              Expanded(child: Text(isi, style: const TextStyle(fontSize: 13, color: Color(0xFFA9A3CC)))),
+              Expanded(child: Text(blok.isi, style: const TextStyle(fontSize: 13, color: Color(0xFFA9A3CC)))),
             ]),
           ),
       };

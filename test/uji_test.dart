@@ -13,12 +13,13 @@ import 'package:tahap0/uji.dart';
 
 late Directory folder;
 String? papan;
+bool dicolok = false;
 final layanan = <String>[];
 
 void pasangHp(WidgetTester t, {String? sebab}) {
   final m = t.binding.defaultBinaryMessenger;
   m.setMockMethodCallHandler(const MethodChannel('uji'), (c) async => switch (c.method) {
-        'info' => {'nama': 'Contoh HP', 'android': '16', 'hz': 120.0, 'folder': folder.path, 'layarNyala': false, 'dikecualikan': false, 'baterai': 80, 'mengisi': false, 'byte': 4096},
+        'info' => {'nama': 'Contoh HP', 'android': '16', 'hz': 120.0, 'folder': folder.path, 'layarNyala': false, 'dikecualikan': false, 'baterai': 80, 'dicolok': dicolok, 'doze': false, 'dibatasi': false, 'byte': 4096},
         'kunci' => {'titik': Uint8List.fromList([4, ...List.generate(64, (i) => i)]), 'tempat': 'StrongBox'},
         'ukurTanda' => {'StrongBox': 95, 'TEE': 12},
         'lamaBuka' => 640,
@@ -50,12 +51,40 @@ void main() {
   setUp(() {
     folder = Directory.systemTemp.createTempSync('uji-');
     papan = null;
+    dicolok = false;
     layanan.clear();
   });
   tearDown(() => folder.deleteSync(recursive: true));
 
   test('chat contoh tepat 10.000 baris', () {
     expect(buatChat(10000).fold(0, (s, b) => s + b.baris), 10000);
+  });
+
+  test('potongan memuat isi yang sama, dan tulisan yang mengalir dipotong dengan cara yang sama', () {
+    final utuh = buatChat(3000);
+    final p = potong(utuh);
+    expect(p.fold(0, (s, b) => s + b.baris), 3000);
+    expect([for (final b in p) if (barisPotongan[b.jenis] case final n?) b.baris <= n], everyElement(isTrue));
+    final alir = IsiChat([]);
+    for (final b in utuh) {
+      for (var i = 0; i < b.isi.length; i += 37) {
+        alir.tambah([(baru: i == 0, jenis: b.jenis, isi: b.isi.substring(i, min(i + 37, b.isi.length)))]);
+      }
+    }
+    expect([for (final b in alir.blok) '${b.jenis} ${b.sambung} ${b.lanjut} ${b.isi}'], [for (final b in p) '${b.jenis} ${b.sambung} ${b.lanjut} ${b.isi}']);
+  });
+
+  testWidgets('uji layar mati ditolak selama charger terpasang', (t) async {
+    pasangHp(t);
+    dicolok = true;
+    final u = Uji();
+    await t.pumpWidget(AppUji(uji: u));
+    await t.runAsync(u.buka);
+    await t.runAsync(u.periksaCharger);
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.textContaining('Cabut charger dulu'), 200, scrollable: find.byType(Scrollable).first);
+    await u.mulaiLatar();
+    expect(u.latarJalan, isFalse);
   });
 
   test('tanda tangan DER dengan angka pendek dan angka berawalan nol', () {
@@ -104,7 +133,7 @@ void main() {
   testWidgets('app yang dimatikan di tengah uji dilaporkan saat dibuka lagi', (t) async {
     File('${folder.path}/uji.json').writeAsStringSync(jsonEncode({
       'latar': {
-        'Wi-Fi': {'mulai': 0, 'lama': 540000, 'gema': 45, 'putus': 1, 'celah': 14000, 'layarMati': 45, 'baterai': 80, 'byte': 0}
+        'Wi-Fi': {'mulai': 0, 'lama': 540000, 'gema': 45, 'putus': 1, 'doze': 0, 'celah': 14000, 'layarMati': 45, 'baterai': 80, 'byte': 0}
       }
     }));
     pasangHp(t, sebab: 'dihentikan dari HP atau penghemat baterai');

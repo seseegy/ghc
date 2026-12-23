@@ -14,6 +14,7 @@ final uji = Uji();
 void main() {
   runApp(AppUji(uji: uji));
   unawaited(uji.buka(layarSiap: WidgetsBinding.instance.waitUntilFirstFrameRasterized));
+  uji.pantauCharger();
 }
 
 class AppUji extends StatelessWidget {
@@ -116,7 +117,7 @@ class _BerandaState extends State<Beranda> {
             };
             return ListView(padding: const EdgeInsets.all(16), children: [
               if (u.galatHp != null) _kartu('Ada yang gagal di HP ini', u.galatHp!, const []),
-              _kartu('1. Chat 10.000 baris', 'Sekitar 50 detik, tanpa server. Jangan sentuh layar selama uji.', [
+              _kartu('1. Chat 10.000 baris', 'Sekitar 75 detik, tanpa server. Jangan sentuh layar selama uji.', [
                 FilledButton(onPressed: _chat, child: Text(u.data['chat'] == null ? 'Mulai uji chat' : 'Ulangi uji chat')),
               ]),
               _kartu('2. Sambungkan server', 'Salin perintahnya, jalankan di server, salin baris GRIPHUBUJI yang muncul, lalu kembali ke sini dan tekan Tempel.', [
@@ -135,19 +136,22 @@ class _BerandaState extends State<Beranda> {
                 ],
                 Text(status, style: TextStyle(color: tersambung ? const Color(0xFF4ADE9C) : (k == Keadaan.ditolak ? const Color(0xFFFF7A85) : null))),
               ]),
-              _kartu('3. Mode pesawat', 'Tekan Mulai. Nyalakan mode pesawat, tunggu 5 detik, matikan, lalu tunggu angkanya naik. Ulangi sampai $targetPesawat kali.', [
+              _kartu('3. Mode pesawat', 'Tekan Mulai dan tunggu pembandingnya selesai sendiri. Setelah itu nyalakan mode pesawat, tunggu 5 detik, matikan, dan tunggu angkanya naik. Ulangi sampai $targetPesawat kali.', [
                 FilledButton(
                   onPressed: u.ujiPesawat ? u.hentikanPesawat : (tersambung && !u.latarJalan ? u.mulaiPesawat : null),
                   child: Text(u.ujiPesawat ? 'Hentikan' : 'Mulai uji mode pesawat'),
                 ),
-                Text('Tersambung lagi: ${u.pesawat.length} dari $targetPesawat kali', key: const Key('pesawat')),
+                Text(u.ujiPesawat && u.ulang.length < targetUlang
+                    ? 'Pembanding: ${u.ulang.length} dari $targetUlang. Jangan sentuh dulu.'
+                    : '${u.ujiPesawat ? 'Sekarang nyalakan lalu matikan mode pesawat. ' : ''}Tersambung lagi: ${u.pesawat.length} dari $targetPesawat kali'),
               ]),
-              _kartu('4. Layar mati 30 menit', 'Tekan Mulai, matikan layar, dan biarkan HP 30 menit tanpa diisi daya. Lakukan sekali di Wi-Fi dan sekali di data seluler.', [
+              _kartu('4. Layar mati tanpa charger', 'Cabut charger, tekan Mulai, lalu matikan layar paling sedikit 30 menit. Boleh dibiarkan semalaman: uji berhenti sendiri setelah 90 menit.', [
                 FilledButton(
-                  onPressed: u.latarJalan ? u.hentikanLatar : (tersambung ? u.mulaiLatar : null),
+                  onPressed: u.latarJalan ? u.hentikanLatar : (tersambung && !u.dicolok ? u.mulaiLatar : null),
                   child: Text(u.latarJalan ? 'Hentikan' : 'Mulai lewat ${u.jaringan ?? 'jaringan ini'}'),
                 ),
-                for (final j in {'Wi-Fi', 'data seluler', ...u.latar.keys}) Text('$j: ${_ringkas(u.latar[j] as Map<String, dynamic>?)}'),
+                if (u.dicolok) Text(u.latarJalan ? 'Charger terpasang, jadi uji ini tidak dihitung. Cabut, lalu mulai lagi.' : 'HP sedang diisi. Cabut charger dulu.', style: const TextStyle(color: Color(0xFFFFB14A))),
+                for (final j in u.latar.keys) Text('$j: ${_ringkas(u.latar[j] as Map<String, dynamic>?)}'),
                 TextButton(onPressed: Hp.setelanBaterai, child: const Text('Buka setelan baterai (hanya kalau diminta)')),
               ]),
               _kartu('5. Kirim hasil', 'Hasil tidak memuat alamat server, akun, atau kunci.', [
@@ -165,6 +169,7 @@ class _BerandaState extends State<Beranda> {
   static String _ringkas(Map<String, dynamic>? m) {
     if (m == null) return 'belum diuji';
     final menit = ((m['lama'] as int?) ?? 0) ~/ 60000;
+    if (m['dicolok'] == true) return 'tidak dihitung, charger sempat terpasang';
     if (m['selesai'] == true) return 'selesai $menit menit, putus ${m['putus']} kali';
     if (m['mati'] != null) return 'app dimatikan sistem setelah $menit menit';
     if (m['dihentikan'] == true) return 'dihentikan setelah $menit menit';
@@ -205,7 +210,7 @@ class _UjiChatState extends State<UjiChat> {
     final w = Stopwatch()..start();
     final blok = await muatChat(10000);
     if (!mounted) return;
-    setState(() => isi = IsiChat(blok));
+    setState(() => isi = IsiChat(potong(blok)));
     await WidgetsBinding.instance.endOfFrame;
     final muat = w.elapsedMilliseconds;
     var memori = 0;
@@ -223,24 +228,34 @@ class _UjiChatState extends State<UjiChat> {
       final hasilAlir = await ukur.selesai(hz);
       if (!mounted) return;
       _tahap('Digulir naik dan turun');
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      if (!mounted) return;
-      ukur.mulai();
-      await gulir.animateTo(6000.0 * widget.gulir.inMilliseconds / 1000, duration: widget.gulir, curve: Curves.linear);
-      if (!mounted) return;
-      await gulir.animateTo(0, duration: widget.gulir, curve: Curves.linear);
-      final hasilGulir = await ukur.selesai(hz);
-      if (!mounted) return;
-      widget.uji.hasilChat(muat: muat, alir: hasilAlir, gulir: hasilGulir, memori: memori);
+      final hasilGulir = await _ukurGulir(ukur, hz);
+      if (hasilGulir == null || !mounted) return;
+      setState(() {
+        tahap = 'Digulir, cara lama';
+        isi = IsiChat(buatChat(10000), memotong: false);
+      });
+      final hasilLama = await _ukurGulir(ukur, hz);
+      if (hasilLama == null || !mounted) return;
+      widget.uji.hasilChat(muat: muat, alir: hasilAlir, gulir: hasilGulir, gulirLama: hasilLama, memori: memori);
       Navigator.of(context).pop();
     } finally {
       jam.cancel();
     }
   }
 
+  Future<HasilGambar?> _ukurGulir(PengukurGambar ukur, double hz) async {
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!mounted) return null;
+    ukur.mulai();
+    await gulir.animateTo(6000.0 * widget.gulir.inMilliseconds / 1000, duration: widget.gulir, curve: Curves.linear);
+    if (!mounted) return null;
+    await gulir.animateTo(0, duration: widget.gulir, curve: Curves.linear);
+    return ukur.selesai(hz);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tahap, style: const TextStyle(fontSize: 16))),
-        body: isi == null ? const Center(child: CircularProgressIndicator()) : DaftarChat(isi: isi!, gulir: gulir),
+        body: isi == null ? const Center(child: CircularProgressIndicator()) : DaftarChat(key: ObjectKey(isi), isi: isi!, gulir: gulir),
       );
 }

@@ -44,7 +44,7 @@ gambar("layar-beranda.png")
 ketuk(cari("Mulai uji chat"))
 time.sleep(15)
 gambar("layar-chat.png")
-cari("Ulangi uji chat", 120)
+cari("Ulangi uji chat", 300)
 for _ in range(12):
     hasil = [teks(n) for n in simpul() if "Hasil uji GripHub Code" in teks(n)]
     if hasil:

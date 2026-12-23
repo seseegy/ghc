@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -84,9 +85,11 @@ object Jembatan {
                             c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "data seluler"
                             else -> "lainnya"
                         }
-                        if ("$n $jenis" == terakhir) return
-                        terakhir = "$n $jenis"
-                        utama.post { sink.success(mapOf("id" to "$n", "jenis" to jenis)) }
+                        // Android menandai jaringan ini setelah pemeriksaannya sendiri ke internet berhasil.
+                        val siap = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                        if ("$n $jenis $siap" == terakhir) return
+                        terakhir = "$n $jenis $siap"
+                        utama.post { sink.success(mapOf("id" to "$n", "jenis" to jenis, "siap" to siap)) }
                     }
 
                     override fun onLost(n: Network) {
@@ -115,7 +118,10 @@ object Jembatan {
             "layarNyala" to daya.isInteractive,
             "dikecualikan" to daya.isIgnoringBatteryOptimizations(ctx.packageName),
             "baterai" to baterai.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
-            "mengisi" to baterai.isCharging,
+            // isCharging bisa salah saat baterai penuh, jadi yang dibaca adalah colokannya.
+            "dicolok" to ((ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0),
+            "doze" to (daya.isDeviceIdleMode || (Build.VERSION.SDK_INT >= 33 && daya.isDeviceLightIdleMode)),
+            "dibatasi" to (Build.VERSION.SDK_INT >= 28 && ctx.getSystemService(ActivityManager::class.java).isBackgroundRestricted),
             "byte" to TrafficStats.getUidRxBytes(uid) + TrafficStats.getUidTxBytes(uid),
         )
     }

@@ -10,8 +10,8 @@ import 'package:dartssh2/dartssh2.dart';
 const jenisKunci = 'ecdsa-sha2-nistp256';
 const tandaKunci = 'griphub-uji-tahap0';
 
-/// Satu-satunya perintah yang boleh dijalankan kunci uji: memantulkan apa yang dikirim, paling lama 50 menit.
-const perintahUji = 'timeout 3000 cat';
+/// Satu-satunya perintah yang boleh dijalankan kunci uji: memantulkan apa yang dikirim, paling lama dua jam.
+const perintahUji = 'timeout 7200 cat';
 
 Uint8List _rangkai(List<List<int>> bagian) {
   final b = BytesBuilder();

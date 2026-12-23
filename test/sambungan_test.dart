@@ -44,17 +44,26 @@ class Jalur {
   late ServerSocket _s;
   final _soket = <Socket>[];
   bool beku = false;
+  Duration jeda = Duration.zero;
   int masuk = 0;
+
+  /// Sambungan baru sebanyak ini dibiarkan diam selamanya, seperti paket yang hilang di tengah jabat tangan.
+  int diam = 0;
   int get port => _s.port;
   static Future<Jalur> buka() async {
     final j = Jalur();
     j._s = await ServerSocket.bind('127.0.0.1', 0);
     j._s.listen((a) async {
       j.masuk++;
+      if (j.diam > 0) {
+        j.diam--;
+        j._soket.add(a..listen((_) {}, onError: (_) {}));
+        return;
+      }
       final b = await Socket.connect('127.0.0.1', portSshd);
       j._soket.addAll([a, b]);
       for (final (x, y) in [(a, b), (b, a)]) {
-        x.listen((d) => j.beku ? null : y.add(d), onDone: () => j.beku ? null : y.destroy(), onError: (_) => y.destroy());
+        x.listen((d) => j.beku ? null : (j.jeda == Duration.zero ? y.add(d) : Timer(j.jeda, () => y.add(d))), onDone: () => j.beku ? null : y.destroy(), onError: (_) => y.destroy());
         unawaited(y.done.catchError((_) {}));
       }
     });
@@ -149,7 +158,7 @@ void main() {
     s.berhenti();
     expect(masuk, hasLength(1));
     // ignore: avoid_print
-    print('masuk: tcp ${masuk[0].tcp} ms, kunci ${masuk[0].kunci} ms, gema ${masuk[0].gema} ms; bolak-balik $gema');
+    print('masuk: tcp ${masuk[0].tcp}, sidik ${masuk[0].sidik}, kunci ${masuk[0].kunci}, perintah ${masuk[0].perintah}, gema ${masuk[0].gema} ms; bolak-balik $gema');
   });
 
   test('kunci ini tidak bisa menjalankan perintah lain, membuka terminal, atau meneruskan port', () async {
@@ -229,6 +238,23 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     expect(s.keadaan, Keadaan.mati);
     expect(masuk, hasLength(3));
+    await j.tutup();
+  });
+
+  test('jabat tangan yang macet disusul percobaan baru, tidak ditunggu', () async {
+    final j = await Jalur.buka();
+    final masuk = <Masuk>[];
+    final s = buat(j.port, masuk: masuk.add)..mulai();
+    await tunggu(() => masuk.length == 1);
+    for (var i = 1; i <= 2; i++) {
+      s.jaringanHilang();
+      j.diam = i;
+      s.jaringanAda();
+      await tunggu(() => masuk.length == i + 1);
+      expect(masuk.last.sejakJaringan, lessThan(1200 * i + 900));
+      expect(masuk.last.percobaan, greaterThan(i));
+    }
+    s.berhenti();
     await j.tutup();
   });
 }

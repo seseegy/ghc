@@ -35,7 +35,7 @@ class Layanan : Service() {
         if (kunciBangun == null) {
             kunciBangun = (getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ujigriphub:sambungan")
-                .apply { acquire(40 * 60 * 1000L) }
+                .apply { acquire(100 * 60 * 1000L) }
         }
         return START_NOT_STICKY
     }

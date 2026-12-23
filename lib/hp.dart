@@ -28,8 +28,8 @@ class Hp {
   static Future<void> setelanBaterai() => _c.invokeMethod('setelanBaterai');
 
   /// Jenis jaringan yang dipakai sekarang (`Wi-Fi`, `data seluler`, `lainnya`), atau null saat tidak ada.
-  static Stream<({String? jenis, String? id})> jaringan() => _jaringan.receiveBroadcastStream().map((e) {
+  static Stream<({String? jenis, String? id, bool siap})> jaringan() => _jaringan.receiveBroadcastStream().map((e) {
         final m = e as Map;
-        return (jenis: m['jenis'] as String?, id: m['id'] as String?);
+        return (jenis: m['jenis'] as String?, id: m['id'] as String?, siap: m['siap'] == true);
       });
 }

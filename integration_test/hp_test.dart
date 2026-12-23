@@ -32,7 +32,7 @@ void main() {
       }
     }
 
-    final u = Uji(lama: const Duration(minutes: menit));
+    final u = Uji(lama: const Duration(minutes: menit), maks: const Duration(minutes: menit));
     await t.pumpWidget(AppUji(uji: u));
     await u.buka();
     expect(u.galatHp, isNull);
@@ -44,12 +44,19 @@ void main() {
     await tunggu('tersambung', () => u.sambungan!.keadaan == Keadaan.tersambung, const Duration(seconds: 30));
 
     await u.mulaiPesawat();
+    await tunggu('pembanding', () => u.ulang.length >= targetUlang, const Duration(seconds: 60));
     for (var i = 1; i <= targetPesawat; i++) {
       await minta('pesawat');
       await tunggu('sambung ulang ke-$i', () => u.pesawat.length >= i, const Duration(seconds: 60));
       await Future<void>.delayed(const Duration(seconds: 1));
     }
 
+    await minta('pasang charger');
+    await Future<void>.delayed(const Duration(seconds: 2));
+    await u.mulaiLatar();
+    expect(u.latarJalan, isFalse, reason: 'charger masih terpasang');
+    await minta('cabut charger');
+    await Future<void>.delayed(const Duration(seconds: 2));
     await u.mulaiLatar();
     expect(u.latarJalan, isTrue);
     // Layar dinyalakan komputer 20 detik sebelum uji selesai. Kalau tidak, layanan latar berhenti saat layar masih mati,
@@ -63,6 +70,7 @@ void main() {
     final l = u.latar.values.single as Map<String, dynamic>;
     expect(l['selesai'], isTrue);
     expect(l['celah'] as int, lessThan(30000));
+    expect(l['doze'] as int, greaterThan(menit * 3));
     expect(l['layarMati'] as int, greaterThan(menit * 3));
     u.putuskan();
   }, timeout: const Timeout(Duration(minutes: menit + 12)));

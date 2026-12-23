@@ -32,7 +32,6 @@ def catat(*a):
 
 
 def layar(detik):
-    adb("dumpsys", "battery", "unplug")
     adb("input", "keyevent", "223")
     time.sleep(2)
     catat("layar mati;", adb("dumpsys", "deviceidle", "force-idle").strip())
@@ -50,11 +49,15 @@ class Jawab(socketserver.StreamRequestHandler):
     def handle(self):
         apa = self.rfile.readline().decode().strip()
         catat("diminta:", apa[:40])
-        if apa.startswith("pasang "):
+        if apa.startswith("pasang ") and apa != "pasang charger":
             perintah = base64.b64decode(apa[7:]).decode().replace("/etc/ssh/", f"{DIR}/")
             env = {**os.environ, "HOME": str(DIR), "SSH_CONNECTION": f"10.0.2.15 5000 10.0.2.2 {PORT}"}
             r = subprocess.run(["bash", "-c", perintah], env=env, capture_output=True, text=True)
             self.wfile.write((r.stdout + r.stderr).encode())
+        elif apa == "pasang charger":
+            adb("dumpsys", "battery", "set", "ac", "1")
+        elif apa == "cabut charger":
+            adb("dumpsys", "battery", "unplug")
         elif apa == "pesawat":
             threading.Timer(0.5, pesawat).start()
         elif apa.startswith("layar mati "):
