@@ -18,6 +18,8 @@ export interface Command {
 	panel?: true;
 	/** Tidak ditawarkan di pelengkapan. */
 	hidden?: boolean;
+	/** Mengganti atau memundurkan chat yang terbuka. Yang diketik sesudahnya menunggu sampai selesai. */
+	switches?: boolean;
 	run: (app: App, args: string) => Promise<unknown> | unknown;
 }
 
@@ -73,7 +75,7 @@ export const COMMANDS: Command[] = [
 		},
 	},
 	{ name: "limit", aliases: ["batas"], needs: "ready", run: (app, args) => cards.limit(app, args) },
-	{ name: "undo", aliases: ["urungkan"], needs: "idle", run: (app) => cards.undo(app) },
+	{ name: "undo", aliases: ["urungkan"], needs: "idle", switches: true, run: (app) => cards.undo(app) },
 	{ name: "redo", aliases: [], needs: "idle", run: (app) => changes.redo(app) },
 	{ name: "diff", aliases: ["perubahan"], needs: "idle", run: (app) => changes.diff(app) },
 	{ name: "commit", aliases: [], needs: "idle", run: (app) => changes.commit(app) },
@@ -90,10 +92,10 @@ export const COMMANDS: Command[] = [
 	{ name: "skills", aliases: ["skill"], needs: "ready", panel: true, run: (app) => more.skills(app) },
 	{ name: "copy", aliases: ["salin"], needs: "ready", run: (app, args) => more.copy(app, args) },
 	{ name: "compact", aliases: ["ringkas"], needs: "idle", run: (app) => app.engine.compact().catch((e) => app.s.log("compact", e)) },
-	{ name: "new", aliases: ["baru", "clear"], needs: "idle", run: (app) => app.openChat({ kind: "new" }) },
-	{ name: "resume", aliases: ["lanjut"], needs: "idle", run: (app) => cards.resume(app) },
-	{ name: "delete", aliases: ["hapus"], needs: "idle", run: (app) => cards.removeCurrent(app) },
-	{ name: "fork", aliases: ["cabang"], needs: "idle", run: (app) => cards.fork(app) },
+	{ name: "new", aliases: ["baru", "clear"], needs: "idle", switches: true, run: (app) => app.openChat({ kind: "new" }) },
+	{ name: "resume", aliases: ["lanjut"], needs: "idle", switches: true, run: (app) => cards.resume(app) },
+	{ name: "delete", aliases: ["hapus"], needs: "idle", switches: true, run: (app) => cards.removeCurrent(app) },
+	{ name: "fork", aliases: ["cabang"], needs: "idle", switches: true, run: (app) => cards.fork(app) },
 	{ name: "rename", aliases: ["namai"], needs: "ready", run: (app, args) => more.rename(app, args) },
 	{ name: "pin", aliases: ["sematkan"], needs: "ready", run: (app) => more.pin(app) },
 	{ name: "export", aliases: ["ekspor"], needs: "ready", run: (app, args) => more.exportChat(app, args) },

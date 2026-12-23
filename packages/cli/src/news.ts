@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.2.0-uji.5": {
+		id: ["Pesan yang diketik tepat setelah /new, /resume, atau /undo selalu masuk ke chat yang benar"],
+		en: ["A message typed right after /new, /resume or /undo always goes to the right chat"],
+	},
 	"0.2.0-uji.4": {
 		id: [
 			"Undo berfungsi juga saat di dalam proyek ada repo git yang belum punya commit",

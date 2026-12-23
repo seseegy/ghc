@@ -154,4 +154,20 @@ describe("penyempurnaan", { concurrency: 3 }, () => {
 			assert.match(s, /tolong baca semuanya/);
 			assert.doesNotMatch(s, /\/context/);
 		}));
+
+	// Dulu pesan ini terkirim ke chat lama yang sedang ditutup: hilang, dan layar menunggu selamanya.
+	test("pesan yang diketik tepat setelah /new masuk ke chat baru", () =>
+		withTui([[/^pertama/, [{ text: "Balasan satu." }]], [/^kedua/, [{ text: "Balasan dua." }]]], {}, async (u) => {
+			await u.say("pertama");
+			await u.see(/Balasan satu\.[\s\S]*✓ Selesai/);
+			u.paste("/new");
+			u.key("enter");
+			u.paste("kedua");
+			u.key("enter");
+			const s = await u.see(/Balasan dua\.[\s\S]*✓ Selesai/);
+			assert.equal(s.match(/^› kedua\s*$/gm)?.length, 1, s);
+			assert.doesNotMatch(s, /Balasan satu/);
+			assert.doesNotMatch(user(u.bench.mock.calls.at(-1)!), /pertama/);
+			assert.equal(u.bench.mock.calls.length, 2);
+		}));
 });
