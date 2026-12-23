@@ -72,6 +72,20 @@ Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sa
 - Aturan untuk satu proyek ditulis di `AGENTS.md` di folder proyek dan selalu dibaca.
 - Skill diletakkan di `.agents/skills/<nama>/SKILL.md` di proyek, atau dipasang dengan `griphub skill add`. Panggil dengan `/skill:<nama>`.
 
+## Menyambung dengan HP
+
+Untuk app GripHub di HP: agent di server (VPS), atau app mode HP dengan sinkron GitHub.
+
+| Perintah | Guna |
+|---|---|
+| `griphub pair` | Mendaftarkan mesin ini ke agent di server. ghc membuat kunci SSH khusus dan menampilkan satu baris untuk ditempel di terminal server di app; baris itu mencetak kode `griphubcode1:` yang ditempel balik. Kode `griphub1:` dari skrip pemasangan server juga diterima. `--lupakan` menghapus sambungannya |
+| `griphub attach` | Melanjutkan chat yang terbuka di server dari terminal. Agent server versi sekarang melayani satu perangkat: HP terputus selama kamu di sini (ditanyakan dulu, `--takeover` melewatinya), dan bisa mengambil alih lagi dengan Take over. Keluar tidak menghentikan agent. Perintah di dalamnya: `/chats`, `/buka <nomor>`, `/stop`, `/keluar` |
+| `griphub pull` | Mengambil chat dari server menjadi chat baru di sini, bersama perubahan kode yang belum di-commit. Folder yang kotor atau di commit lain mendapat worktree baru |
+| `griphub send server` | Mengirim chat terakhir di folder ini dan perubahan kodenya ke server. Chat muncul di daftar chat app tanpa memutus HP |
+| `griphub pull --hp`, `griphub send hp` | Lewat repo privat `griphub-sync` milik app mode HP. Selalu chat baru; chat di HP tidak diubah. Sebutkan repo sekali dengan `--repo pemilik/griphub-sync` |
+
+Yang tidak pernah ikut: kunci API, token, kunci SSH, setelan, berkas rahasia (`.env` dan sejenisnya). Rahasia di dalam chat ditanyakan dulu: kirim, samarkan, atau batal. `attach` tidak memakai kunci API mesin ini; agent di server memakai kredit seperti biasa.
+
 ## Data
 
 - Semuanya di `~/.griphub-code`: chat, setelan, izin, ingatan, titik simpan untuk undo. Kunci di keychain bila ada, selain itu di berkas yang hanya bisa kamu baca.

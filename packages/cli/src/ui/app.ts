@@ -10,6 +10,8 @@
  * Susunannya: riwayat → langkah → baris kerja → antrean → panel info → kolom tulis atau satu kartu → status.
  */
 
+import { readHandoffs } from "@griphub-code/link";
+import { LINK_TEXT } from "../link/text.ts";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -341,6 +343,7 @@ export class App {
 		});
 		await this.engine.load(this.pi);
 		await this.engine.open(this.o.open === "last" ? { kind: "last" } : { kind: "new" });
+		this.handedOffNote();
 		if (this.early) this.engine.setMode(this.early);
 		if (this.settings.model !== AUTO_MODEL && this.engine.isAuto) this.note(this.t.unknownModel(this.settings.model), "warn");
 		this.isReady = true;
@@ -1354,6 +1357,14 @@ export class App {
 		await this.engine.open(chat);
 		this.steps = [];
 		this.queued = [];
+		this.handedOffNote();
+	}
+
+	/** Chat yang sudah diserahkan ke server atau HP (`griphub send`): pesan baru di sini tidak sampai ke sana. */
+	private handedOffNote() {
+		const id = this.engine.session?.sessionId;
+		const rec = id ? readHandoffs(join(this.s.paths.dir, "link"))[id] : undefined;
+		if (rec) this.note(LINK_TEXT[this.lang].handoff.handedOff(rec.to, new Date(rec.at).toLocaleString(this.lang === "id" ? "id-ID" : "en-GB", { dateStyle: "medium", timeStyle: "short" })), "warn");
 	}
 
 	/** Benar bila chat-nya terhapus. Pesannya ikut hilang dari riwayat pesan, kecuali yang juga ada di chat lain. */

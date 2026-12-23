@@ -8,20 +8,20 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) bagian 11 dan
 
 | Bagian | Yang bisa kamu lakukan setelahnya | Keadaan |
 |---|---|---|
-| **S1** Protokol dan host tiruan | (dasar) ghc bisa bicara dengan agent di server, putus dan sambung lagi tanpa kehilangan | belum |
-| **S2** `griphub pair` | Laptop atau VPS didaftarkan ke server lewat satu baris di terminal app | belum |
-| **S3** `griphub attach` | Melanjutkan chat yang terbuka di server dari terminal, lalu kembali ke HP | belum |
-| **S4** Modul sesi | (dasar) proyek dikenali di tiap perangkat, chat dibandingkan per pesan, rahasia dicari | belum |
-| **S5** Lewat server | `griphub send server` dan `griphub pull` dari server | belum |
-| **S6** Lewat GitHub | `griphub send phone` dan `griphub pull` dari HP tanpa server | belum |
-| **S7** Uji pindah chat | Bukti HP → laptop → HP, juga saat koneksi diputus | belum |
-| **S8** Versi uji | `0.3.0-uji.1` dipasang dari cabang ini | belum |
-| **S9** Perubahan app | Pesan membawa id chat, HP dan laptop bersamaan, kartu izin hilang di perangkat lain | **terhalang**, lihat di bawah |
+| **S1** Protokol dan host tiruan | (dasar) ghc bisa bicara dengan agent di server, putus dan sambung lagi tanpa kehilangan | selesai, juga diuji melawan `Hub` asli app |
+| **S2** `griphub pair` | Laptop atau VPS didaftarkan ke server lewat satu baris di terminal app | selesai |
+| **S3** `griphub attach` | Melanjutkan chat yang terbuka di server dari terminal, lalu kembali ke HP | selesai |
+| **S4** Modul sesi | (dasar) proyek dikenali di tiap perangkat, chat dibandingkan per pesan, rahasia dicari | selesai |
+| **S5** Lewat server | `griphub send server` dan `griphub pull` dari server | selesai |
+| **S6** Lewat GitHub | `griphub send hp` dan `griphub pull --hp` dari HP tanpa server | selesai, tanpa uji balapan push |
+| **S7** Uji pindah chat | Bukti HP → laptop → HP, juga saat koneksi diputus | selesai dengan host tiruan |
+| **S8** Versi uji | `0.3.0-uji.1` dipasang dari cabang ini | selesai |
+| **S9** Perubahan app | Pesan membawa id chat, HP dan laptop bersamaan, kartu izin hilang di perangkat lain | belum; sumber ditemukan, lihat di bawah |
 | **S10** Gabung dan rilis | Menunggu persetujuanmu | menunggu |
 
 - **Cakupan:** fase 0 rancangan sinkron (ghc saja, app versi sekarang) secara penuh, lalu fase 1 di app bila sumbernya tersedia.
-- **Penghalang terbesar:** repo `seseegy/griphub` yang bisa dijangkau berisi app **v1.0.11 (26 Oktober)**. Rancangan sinkron ditulis terhadap **v1.0.165 (22 Desember)**, yang punya mode server, `transport.ts`, Hub, dan `griphub-attach`. Semua itu tidak ada di repo tersebut. Perubahan app (S9) tidak bisa dibuat di atas kode yang salah, jadi menunggu sumber v1.0.165.
-- **Akibat untuk S1 sampai S8:** perilaku host diambil dari rancangan, yang dibaca langsung dari kode v1.0.165 dengan rujukan baris. Host tiruan meniru perilaku itu. Kecocokan dengan host asli baru terbukti saat kamu mencobanya di VPS.
+- **Sumber app:** `seseegy/griphub` berisi app lama (v1.0.11, 26 Oktober). Sumber yang dipakai rancangan ada di `Rosyidputrar/griphub`: `main` di v1.0.167 (23 Desember), dengan 9aeaa61 (v1.0.165) sebagai leluhurnya. Itu yang menjadi acuan perilaku host.
+- **Seberapa dekat dengan host asli:** klien ghc lulus uji melawan `Hub` asli dari `agent/src/transport.ts` (resume, tendang, gap, ping; `packages/link/test/hub-asli.test.ts`, jalan bila `GRIPHUB_APP_DIR` diisi). Perintah agent (`prompt`, `messages`, persetujuan) diuji dengan host tiruan yang ditulis dari `host.ts`. Agent asli lengkap di VPS dan app di HP belum pernah dicoba.
 - **Yang butuh kamu:** sumber app terbaru, mencoba versi uji di VPS dan HP, dan persetujuan untuk merge atau rilis.
 
 ---
@@ -31,7 +31,7 @@ Dibuat 23 Desember 2026. Sumber: [projectghc.md](../projectghc.md) bagian 11 dan
 | Hal | Pilihan | Alasan |
 |---|---|---|
 | Cabang ghc | `tahap-3-sambung`, dari `tahap-2-pembeda` | Versi Tahap 2 di VPS tetap jalan |
-| Cabang app | `ghc-sambung`, dari sumber v1.0.165, hanya bila tersedia | `main` app tidak disentuh |
+| Cabang app | `ghc-sambung`, dari `main` Rosyidputrar/griphub (v1.0.167) | `main` app tidak disentuh; push cabang tidak memicu rilis (`release.yml` hanya dari `main`) |
 | Paket | Kode baru di `packages/link`, tanpa tampilan; perintah di `packages/cli` | `link` dan `core` bisa diuji tanpa terminal |
 | Folder data | `~/.griphub-code/link/` (kunci SSH, `known_hosts`, profil server, catatan serah terima) | `~/.griphub` milik agent server tidak pernah ditulis ghc |
 | SSH | `ssh` sistem dengan berkas config sendiri, `StrictHostKeyChecking yes`, `known_hosts` sendiri | Sama dengan app; `~/.ssh/config` pengguna tidak disentuh |
@@ -125,7 +125,7 @@ Varian: prompt terkirim tepat saat putus (ditandai, tidak diulang), host restart
 
 ## S9. Perubahan app (bagian 11.6)
 
-Menunggu sumber app v1.0.165. Urutan yang direncanakan, sesuai rancangan (nomor 1 dan 6 dulu karena berguna tanpa ghc):
+Belum dikerjakan. Sumbernya sudah ditemukan, tetapi sesi kerja ini tidak bisa menyimpan ke repo itu (namanya bentrok dengan `seseegy/griphub` di sesi yang sama), jadi dikerjakan di sesi terpisah. PR #44 (`claude/fix-approval-gaps`, celah persetujuan) sudah digabung ke `main` dan mengubah `guard.ts`, yang juga disentuh nomor 4; cabang baru dibuat di atasnya. Urutan yang direncanakan, sesuai rancangan (nomor 1 dan 6 dulu karena berguna tanpa ghc):
 
 | # | Perubahan | Di mana |
 |---|---|---|
@@ -150,36 +150,36 @@ Keadaan: `[ ]` belum, `[x]` selesai dan terbukti di tes, `[~]` ada tetapi belum 
 
 | | Rancangan | Hal | Bagian | Bukti |
 |---|---|---|---|---|
-| [ ] | 11.7, 10.1 | `pair`: kunci khusus, satu baris, identitas dipin | S2 | |
-| [ ] | 10.1 | Kode `griphub1:` dari bootstrap diterima | S2 | |
-| [ ] | 11.7 | Identitas berubah: berhenti tanpa "terima saja" (G15) | S2 | |
-| [ ] | 15 T26 | Kunci laptop ditambah tanpa menghapus kunci HP | S2 | |
-| [ ] | 1.6 | Resume, buang `seq` ganda, `gap` memuat ulang | S1 | |
-| [ ] | 1.1 | Ping, `background`, sambung ulang bertahap | S1 | |
-| [ ] | 11.8 | Prompt terbang saat putus: "mungkin sudah sampai" (G5) | S1 | |
-| [ ] | 11.2, 8.2 | Peringatan host lama sebelum attach, `--takeover` | S3 | |
-| [ ] | 11.2 | Keluar tidak menghentikan agent | S3 | |
-| [ ] | 1.6 S1 | Tidak pindah chat bawaan; pulihkan chat dan restart saat idle | S3 | |
-| [ ] | 14 G1 | Laptop tidur, menyusul saat tersambung lagi | S3 | |
-| [ ] | 14 G2 | Host restart: muat ulang | S3 | |
-| [ ] | 14 G21 | Di server sendiri: soket langsung | S3 | |
-| [ ] | 9.1 | `projectKey` dan peta folder (T18) | S4 | |
-| [ ] | 9.3 | Hubungan salinan per id pesan, fork saat bercabang (T20) | S4 | |
-| [ ] | 9.2 | Hanya `cwd` header yang berubah, catatan serah terima (T19) | S4 | |
-| [ ] | 13 | Pindai rahasia: jenis dan jumlah, tanpa nilai | S4 | |
-| [ ] | 12 aturan 5 | Format lebih baru: hanya-baca (G22) | S4 | |
-| [ ] | 11.3, 9.6 B | `send server`: bundle, worktree bila kotor, rename atomik | S5 | |
-| [ ] | 11.5 | Berkas rahasia tidak ikut, namanya disebut | S5 | |
-| [ ] | 9.5 B | `pull` dari server tanpa menendang HP | S5 | |
-| [ ] | 14 G14 | Berkas terpotong: dibuang, yang lama utuh | S5 | |
-| [ ] | 14 G12, G13 | Proyek tidak ada, pohon kotor | S5 | |
-| [ ] | 9.5 C | `pull --phone` dari `griphub-sync` | S6 | |
-| [ ] | 9.6 C | `send phone`: selalu chat baru, akar HP dipelajari | S6 | |
-| [ ] | 14 G10, G11 | Push kalah balapan, repo dikosongkan | S6 | |
-| [ ] | 15 T22 | `sync.ts` app memproses repo isian ghc | S6 | |
-| [ ] | 13 | HP → laptop → HP tanpa hilang atau ganda, dengan putus | S7 | |
-| [ ] | | Versi `0.3.0-uji.1` dan pasang dari cabang | S8 | |
-| [-] | 11.6 #1-7 | Perubahan app dan host | S9 | Menunggu sumber v1.0.165 |
+| [x] | 11.7, 10.1 | `pair`: kunci khusus, satu baris, identitas dipin | S2 | `link/test/ssh`: pair lalu periksa |
+| [x] | 10.1 | Kode `griphub1:` dari bootstrap diterima | S2 | `link/test/ssh`: kode griphub1 |
+| [x] | 11.7 | Identitas berubah: berhenti tanpa "terima saja" (G15) | S2 | `link/test/ssh`: identitas server berubah |
+| [x] | 15 T26 | Kunci laptop ditambah tanpa menghapus kunci HP | S2 | `link/test/ssh`: kunci HP tetap ada |
+| [x] | 1.6 | Resume, buang `seq` ganda, `gap` memuat ulang | S1 | `link/test/client`, `link/test/hub-asli` |
+| [x] | 1.1 | Ping, `background`, sambung ulang bertahap | S1 | `link/test/client`: ping, host mati |
+| [x] | 11.8 | Prompt terbang saat putus: "mungkin sudah sampai" (G5) | S1 | `link/test/client`: prompt di jalan |
+| [x] | 11.2, 8.2 | Peringatan host lama sebelum attach, `--takeover` | S3 | `link/test/ssh`: host versi sekarang dikenali; `test/sambung` |
+| [x] | 11.2 | Keluar tidak menghentikan agent | S3 | `test/sambung`: HP melanjutkan chat yang sama |
+| [~] | 1.6 S1 | Tidak pindah chat bawaan; pulihkan chat dan restart saat idle | S3 | Dibuat di `cli/link/attach.ts`; belum ada uji otomatis untuk `/buka` |
+| [x] | 14 G1 | Laptop tidur, menyusul saat tersambung lagi | S3 | `test/sambung`: koneksi diputus di tengah jawaban |
+| [x] | 14 G2 | Host restart: muat ulang | S3 | `link/test/client`: host restart |
+| [~] | 14 G21 | Di server sendiri: soket langsung | S3 | `socketWire` diuji; pemilihan otomatis di `cli/link/remote.ts` belum diuji |
+| [x] | 9.1 | `projectKey` dan peta folder (T18) | S4 | `link/test/session`: proyek |
+| [x] | 9.3 | Hubungan salinan per id pesan, fork saat bercabang (T20) | S4 | `link/test/session`: sifat, 300 pasangan acak |
+| [x] | 9.2 | Hanya `cwd` header yang berubah, catatan serah terima (T19) | S4 | `link/test/session`: fork dibuka pi asli |
+| [x] | 13 | Pindai rahasia: jenis dan jumlah, tanpa nilai | S4 | `link/test/session`: rahasia di chat |
+| [x] | 12 aturan 5 | Format lebih baru: hanya-baca (G22) | S4 | `link/test/session`: berkas rusak atau lebih baru |
+| [x] | 11.3, 9.6 B | `send server`: bundle, worktree bila kotor, rename atomik | S5 | `test/sambung`: pull lalu send server |
+| [x] | 11.5 | Berkas rahasia tidak ikut, namanya disebut | S5 | `test/sambung`: `.env` tidak ikut |
+| [x] | 9.5 B | `pull` dari server tanpa menendang HP | S5 | `test/sambung`: dibaca lewat SSH, bukan attach |
+| [x] | 14 G14 | Berkas terpotong: dibuang, yang lama utuh | S5 | sidik jari diperiksa di kedua sisi; `link/test/session`: tidak pernah menimpa |
+| [x] | 14 G12, G13 | Proyek tidak ada, pohon kotor | S5 | `test/sambung`: worktree baru; klon bila tidak ada |
+| [x] | 9.5 C | `pull --hp` dari `griphub-sync` | S6 | `test/sambung`: lewat griphub-sync |
+| [x] | 9.6 C | `send hp`: selalu chat baru, akar HP dipelajari | S6 | `test/sambung`: lewat griphub-sync |
+| [~] | 14 G10, G11 | Push kalah balapan, repo dikosongkan | S6 | Ulang maks. 3 kali dibuat; balapan belum diuji. Repo kosong: ghc menolak mengirim, tidak menghapus apa pun |
+| [~] | 15 T22 | `sync.ts` app memproses repo isian ghc | S6 | Dibandingkan dengan kode `sync.ts` v1.0.167 (nama folder, `projects.json`, chat baru), belum dijalankan |
+| [x] | 13 | HP → laptop → HP tanpa hilang atau ganda, dengan putus | S7 | `test/sambung`, dengan host tiruan; belum dengan agent dan app asli |
+| [x] | | Versi `0.3.0-uji.1` dan pasang dari cabang | S8 | `pasang.sh` dari cabang `tahap-3-sambung` |
+| [ ] | 11.6 #1-7 | Perubahan app dan host | S9 | Sumber ditemukan; dikerjakan di sesi terpisah |
 
 ---
 
@@ -200,7 +200,8 @@ Pertanyaan 1, 3, 7, dan 8 (memori, kunci per akun, E2EE, umur app lama) tidak di
 
 | Risiko | Penanganan |
 |---|---|
-| Host asli berbeda dari rancangan | Host tiruan mengikuti rujukan baris di rancangan; galat protokol yang tidak dikenal dilaporkan apa adanya, tidak ditebak |
+| Host asli berbeda dari host tiruan | Lapisan sambungan diuji melawan `Hub` asli; perintah agent ditulis dari `host.ts` v1.0.167. Galat yang tidak dikenal dilaporkan apa adanya |
+| Proses `node` di server tidak ada di PATH SSH | Pembantu memakai `node` atau `/usr/local/bin/node`, sama dengan unit systemd host |
 | App mencampur transkrip setelah ghc pindah chat (S1) | ghc tidak pindah chat kecuali diminta, dan memulihkan saat keluar |
 | Chat bercabang tertimpa sinkron GitHub app (S2) | ghc selalu membuat chat baru dan tidak pernah menambah ke chat milik HP |
 | Rahasia di chat ikut berpindah | Dipindai dan ditanyakan sebelum dikirim |

@@ -139,6 +139,8 @@ const id = {
 		localReadOnly: "Salinan di sini ditandai sudah diserahkan. Bila kamu menulis di sini lagi, itu menjadi cabang baru.",
 		failed: (why: string) => `Gagal: ${why}`,
 		nothingTouched: "Tidak ada yang berubah di tujuan.",
+		handedOff: (to: "server" | "phone", when: string): string =>
+			`Chat ini sudah dikirim ke ${to === "server" ? "server" : "HP"} pada ${when}. Pesan baru di sini tidak sampai ke sana; kirim lagi dengan griphub send ${to === "server" ? "server" : "hp"} bila perlu.`,
 	},
 	phone: {
 		noRepo: "Repo sinkron HP belum diketahui. Sebutkan sekali: --repo <pemilik>/griphub-sync (sama dengan akun GitHub di app).",
@@ -301,6 +303,8 @@ const en: LinkText = {
 		localReadOnly: "The copy here is marked as handed over. If you write here again, that becomes a new branch.",
 		failed: (why) => `Failed: ${why}`,
 		nothingTouched: "Nothing changed at the destination.",
+		handedOff: (to, when) =>
+			`This chat was already sent to the ${to === "server" ? "server" : "phone"} on ${when}. New messages here don't reach it; send again with griphub send ${to === "server" ? "server" : "hp"} if needed.`,
 	},
 	phone: {
 		noRepo: "The phone's sync repository isn't known yet. Name it once: --repo <owner>/griphub-sync (the GitHub account used in the app).",
