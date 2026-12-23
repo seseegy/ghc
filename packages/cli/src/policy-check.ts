@@ -3,7 +3,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { checkCommand, dataPaths, type Mode, MODES, permissionStore, type PolicyRule, readStore, type Unit, type Verdict } from "@griphub-code/core";
+import { checkCommand, dataPaths, type Mode, MODES, PACKAGE, permissionStore, type PolicyRule, readStore, type Unit, type Verdict } from "@griphub-code/core";
 import { type Lang, TEXT } from "./text.ts";
 
 /** Kode kontrol dan penanda arah teks tidak boleh sampai ke terminal: perintah bisa menyamarkan dirinya sendiri. */
@@ -15,7 +15,11 @@ export function reasons(units: Unit[], lang: Lang): string {
 	return [...new Set(all)].join(", ");
 }
 
-export const ruleText = (r: PolicyRule): string => visible([...r.env, ...r.argv.map((a) => (/^[\w@%+=:,./<>*-]+$/.test(a) ? a : JSON.stringify(a))), ...r.redirects].join(" "));
+/** Aturan seperti tertulis di terminal. "<paket>" adalah penanda di berkas izin, jadi hanya tampilannya yang diterjemahkan. */
+export const ruleText = (r: PolicyRule, lang: Lang): string => {
+	const text = visible([...r.env, ...r.argv.map((a) => (/^[\w@%+=:,./<>*-]+$/.test(a) ? a : JSON.stringify(a))), ...r.redirects].join(" "));
+	return lang === "en" ? text.replaceAll(PACKAGE, "<package>") : text;
+};
 
 export function savedRules(project: string): PolicyRule[] {
 	return readStore(permissionStore(dataPaths().permissions))[project] ?? [];
@@ -30,7 +34,7 @@ function describe(v: Verdict, lang: Lang): string {
 		for (const f of u.findings) out.push(`    - ${t.reason[f.reason]}${f.detail ? `: ${visible(f.detail)}` : ""}`);
 	}
 	if (v.forbidden) out.push(t.forbidden);
-	else if (v.always.length) out.push(`${t.always}: ${v.always.map(ruleText).join(" · ")}`);
+	else if (v.always.length) out.push(`${t.always}: ${v.always.map((r) => ruleText(r, lang)).join(" · ")}`);
 	else if (v.decision !== "allow" && (v.mode === "ask_risky" || v.mode === "script")) out.push(t.neverAlways);
 	if (v.decision !== "deny" && v.writes && v.mode !== "plan") out.push(t.checkpoint);
 	if (v.decision !== "deny" && v.redact) out.push(t.redact);

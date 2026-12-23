@@ -836,9 +836,19 @@ const git: Rule = (c) => {
 // --- layanan luar ------------------------------------------------------------------------------------------------------------------------------
 
 const GH_READ = /^(?:(?:pr|issue|run|repo|release|workflow|gist|label|project|ruleset|cache) (?:view|list|diff|checks|status|watch)|auth status|status|search \w+)$/;
+/** Membuang opsi yang hanya menunjuk sasarannya beserta nilainya, misalnya `-n prod`, supaya subperintahnya terbaca. */
+const withoutTarget = (args: string[], option: RegExp): string[] => {
+	const out: string[] = [];
+	for (let i = 0; i < args.length; i++) {
+		if (option.test(args[i]!)) i++;
+		else if (!option.test(args[i]!.replace(/=.*$/, "")) || !args[i]!.includes("=")) out.push(args[i]!);
+	}
+	return out;
+};
+
 const gh: Rule = (c) => {
 	if (onlyVersion(c.args)) return;
-	const words = c.args.filter((a) => !a.startsWith("-"));
+	const words = withoutTarget(c.args, /^(?:-R|--repo)$/).filter((a) => !a.startsWith("-"));
 	const pair = words.slice(0, 2).map(plainGlob).join(" ");
 	if (words[0] === "auth" && (words[1] === "token" || has(c.args, "--show-token", "-t"))) return c.ask("secret", "secret_read", "gh auth token");
 	if (GH_READ.test(pair) && !has(c.args, "--web")) return;
@@ -884,15 +894,25 @@ const DOCKER_READ = /^(?:ps|images|version|info|logs|top|stats|port|(?:image|con
 const docker: Rule = (c) => {
 	if (onlyVersion(c.args)) return;
 	const words = c.args.filter((a) => !a.startsWith("-"));
+	const compose = c.name === "docker-compose" ? c.args : c.args[0] === "compose" ? c.args.slice(1) : null;
+	if (compose && /^(?:logs|ps|ls|images|top|port|version)$/.test(withoutTarget(compose, /^(?:-f|--file|-p|--project-name|--profile)$/)[0] ?? "")) return;
 	if (c.args[0]?.startsWith("-") !== true && (DOCKER_READ.test(words[0] ?? "") || DOCKER_READ.test(words.slice(0, 2).join(" ")))) return;
 	c.ask("infra", "infra", `${c.name} ${words.slice(0, 2).map(plainGlob).join(" ")}`.trim(), false);
 };
 
+/** Alat sistem yang boleh dipakai untuk melihat keadaan; selain [look] ditanyakan. */
+const reads =
+	(look: RegExp, always = false): Rule =>
+	(c) => {
+		if (onlyVersion(c.args) || (!c.args.some(isDynamic) && look.test(c.args.map(plainGlob).join(" ")))) return;
+		c.ask("system", "system", c.name, always);
+	};
+
 const infra =
-	(read: RegExp): Rule =>
+	(read: RegExp, target?: RegExp): Rule =>
 	(c) => {
 		if (onlyVersion(c.args)) return;
-		const words = c.args.map(plainGlob).join(" ");
+		const words = (target ? withoutTarget(c.args, target) : c.args).map(plainGlob).join(" ");
 		if (read.test(words)) return;
 		c.ask("infra", "infra", `${c.name} ${words}`.slice(0, 80), false);
 	};
@@ -1095,15 +1115,18 @@ export const COMMANDS: Record<string, Rule> = {
 	...table(asks("network", "network", false), "nc ncat netcat socat ngrok cloudflared localtunnel lt tailscale"),
 
 	...table(docker, "docker podman nerdctl docker-compose"),
-	kubectl: infra(/^(?:get (?!secrets?\b|all\b|-|configmaps?\b|cm\b)[\w./-]+(?: (?:-A|-w|--all-namespaces|-n [\w-]+|-o wide|[\w.-]+))*|version.*|config current-context|cluster-info|api-resources|explain .*)$/),
+	kubectl: infra(/^(?:get (?!secrets?\b|all\b|-|configmaps?\b|cm\b)[\w./-]+(?: (?:-A|-w|--all-namespaces|-n [\w-]+|-o wide|[\w.-]+))*|version.*|config current-context|cluster-info|api-resources|explain .*|logs(?: (?:-f|-p|--previous|--timestamps|--tail[= ]-?\d+|--since[= ]\w+|-[cl] [\w=,./-]+|[\w./-]+))+)$/, /^(?:-n|--namespace|--context)$/),
 	helm: infra(/^(?:list|ls|status|history|version|lint|template|search)\b/),
 	terraform: infra(/^(?:version|validate|fmt -check.*|providers)$/),
 	tofu: infra(/^(?:version|validate|fmt -check.*|providers)$/),
 	...table(infra(/^$/), "aws gcloud az doctl pulumi ansible ansible-playbook ansible-vault vagrant packer eksctl minikube kind k3d oc nomad consul vault cdk sam serverless sls supabase planetscale pscale mongorestore mongodump pg_dump pg_restore mysqldump createdb dropdb"),
 	...table(database, "psql mysql mariadb sqlite3 redis-cli mongosh mongo cqlsh clickhouse-client duckdb sqlcmd usql"),
 
-	...table(asks("system", "system", false), "sudo doas su pkexec runas systemctl service crontab at batch launchctl shutdown reboot halt poweroff mount umount mkfs fdisk parted diskutil dd iptables nft ufw firewall-cmd useradd userdel usermod groupadd passwd chpasswd visudo chown chgrp chattr setfacl setcap sysctl modprobe insmod rmmod swapoff losetup update-alternatives ldconfig osascript defaults tccutil xattr spctl csrutil scutil networksetup pmset nvram softwareupdate open xdg-open automator shortcuts loginctl hostnamectl timedatectl chroot unshare nsenter gdb strace ltrace dtrace"),
+	systemctl: reads(/^(?:--(?:user|no-pager|all|failed|plain) )*(?:status|is-active|is-enabled|is-failed|is-system-running|list-units|list-timers|list-unit-files|list-dependencies)\b/),
+	service: reads(/^(?:[\w@.-]+ status|--status-all)$/),
+	crontab: reads(/^-l$/),
+	journalctl: reads(/^(?!.*(?:--(?:vacuum|rotate|flush|sync|relinquish|smart-relinquish|setup-keys|update-catalog|cursor-file)|\ue004|\ue005|\ue006))/, true),
+	...table(asks("system", "system", false), "sudo doas su pkexec runas at batch launchctl shutdown reboot halt poweroff mount umount mkfs fdisk parted diskutil dd iptables nft ufw firewall-cmd useradd userdel usermod groupadd passwd chpasswd visudo chown chgrp chattr setfacl setcap sysctl modprobe insmod rmmod swapoff losetup update-alternatives ldconfig osascript defaults tccutil xattr spctl csrutil scutil networksetup pmset nvram softwareupdate open xdg-open automator shortcuts loginctl hostnamectl timedatectl chroot unshare nsenter gdb strace ltrace dtrace"),
 	...table(asks("secret", "secret_read", false), "security pbpaste xclip xsel wl-paste secret-tool pass op bw gpg age ssh-add ssh-keygen keyctl history"),
-	journalctl: asks("system", "system"),
 	dmesg: asks("system", "system"),
 };

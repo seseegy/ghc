@@ -115,7 +115,7 @@ export function ruleMatches(rule: PolicyRule, unit: Unit, project: string): bool
 
 /** Pola dari `--allow "npm run lint"`: kata dipisah spasi, tanpa tanda kutip atau operator. */
 export function parseRule(text: string, project: string, effect: PolicyRule["effect"] = "allow"): PolicyRule | RuleProblem {
-	const argv = text.trim().split(/\s+/).filter(Boolean);
+	const argv = text.trim().split(/\s+/).filter(Boolean).map((a) => (a === "<package>" ? PACKAGE : a));
 	const problem = effect === "allow" ? ruleProblem(argv) : argv.length ? null : "empty";
 	if (problem) return problem;
 	const definition = definitionOf(argv, project);
