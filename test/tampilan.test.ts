@@ -354,8 +354,9 @@ describe("baris langkah", { concurrency: 3 }, () => {
 	test("kartu izin tetap menunjukkan perintah utuh dengan path proyek", () =>
 		withTui([[/^hapus/, [{ tool: bash("pwd") }, (r: string[]) => ({ tool: bash(`rm -rf ${folder(r)}/build`) }), { text: "Dihapus." }]]], { columns: 92, rows: 40 }, async (u) => {
 			await u.say("hapus");
-			const card = await u.see(/rm -rf \/\S*proyek\/build/);
-			assert.match(card, /rm -rf \/\S*proyek\/build/);
+			// Path sementara di macOS panjang, jadi kartu bisa memindahkan path-nya ke baris berikutnya.
+			const card = await u.see(/rm -rf[\s│]*\/\S*proyek\/build/);
+			assert.match(card, /Menjalankan rm -rf build · menunggu izinmu/);
 		}));
 });
 
