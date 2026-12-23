@@ -211,7 +211,8 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 	let ctrlC = 0;
 	let streaming = false;
 
-	const prompt = () => rl.setPrompt(approval ? t.attach.approvalAsk : "› ");
+	// Jawaban digambar per paragraf; selama paragraf belum selesai, baris ketik menandai bahwa agent sedang menulis.
+	const prompt = () => rl.setPrompt(approval ? t.attach.approvalAsk : writing ? `${s.dim(t.attach.writing)} › ` : "› ");
 
 	const loadAll = async (heading: string | null) => {
 		const st = await client.request("state");
@@ -250,11 +251,14 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 					show(view.user(textOf(e.message)));
 				} else if (e.type === "message_start" && e.message?.role === "assistant") {
 					writing = true;
+					prompt();
+					if (tty) rl.prompt(true);
 				} else if (e.type === "message_update" && e.assistantMessageEvent?.type === "text_delta") {
 					show(view.delta(String(e.assistantMessageEvent.delta ?? "")));
 				} else if (e.type === "message_end" && e.message?.role === "assistant") {
-					show([...view.end(), ""]);
 					writing = false;
+					prompt();
+					show([...view.end(), ""]);
 				} else if (e.type === "tool_execution_start") {
 					show([s.dim(`• ${toolSummary(String(e.toolName), e.args)}`)]);
 				} else if (e.type === "tool_execution_end" && e.isError) {

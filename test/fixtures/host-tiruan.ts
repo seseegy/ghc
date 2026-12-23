@@ -306,4 +306,6 @@ const bye = () => {
 	process.exit(0);
 };
 process.on("SIGTERM", bye);
+// Uji: putuskan sambungan klien dari sisi host, seolah jaringan putus.
+process.on("SIGUSR2", () => client?.socket.destroy());
 process.on("SIGINT", bye);
