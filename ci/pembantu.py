@@ -27,10 +27,28 @@ def pesawat():
     adb("cmd", "connectivity", "airplane-mode", "disable")
 
 
+def catat(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def layar(detik):
+    adb("dumpsys", "battery", "unplug")
+    adb("input", "keyevent", "223")
+    time.sleep(2)
+    catat("layar mati;", adb("dumpsys", "deviceidle", "force-idle").strip())
+    for _ in range(detik // 30):
+        time.sleep(30)
+        catat("doze", adb("dumpsys", "deviceidle", "get", "deep").strip(), "; layanan", "ada" if "Layanan" in adb("dumpsys", "activity", "services", "id.griphub.uji.tahap0") else "berhenti")
+    adb("dumpsys", "deviceidle", "unforce")
+    adb("dumpsys", "battery", "reset")
+    adb("input", "keyevent", "224")
+    catat("layar nyala")
+
+
 class Jawab(socketserver.StreamRequestHandler):
     def handle(self):
         apa = self.rfile.readline().decode().strip()
-        print("diminta:", apa[:40], flush=True)
+        catat("diminta:", apa[:40])
         if apa.startswith("pasang "):
             perintah = base64.b64decode(apa[7:]).decode().replace("/etc/ssh/", f"{DIR}/")
             env = {**os.environ, "HOME": str(DIR), "SSH_CONNECTION": f"10.0.2.15 5000 10.0.2.2 {PORT}"}
@@ -38,16 +56,8 @@ class Jawab(socketserver.StreamRequestHandler):
             self.wfile.write((r.stdout + r.stderr).encode())
         elif apa == "pesawat":
             threading.Timer(0.5, pesawat).start()
-        elif apa == "layar mati":
-            adb("dumpsys", "battery", "unplug")
-            adb("input", "keyevent", "223")
-            time.sleep(2)
-            print(adb("dumpsys", "deviceidle", "force-idle"), flush=True)
-        elif apa == "layar nyala":
-            print("doze:", adb("dumpsys", "deviceidle", "get", "deep"), flush=True)
-            adb("dumpsys", "deviceidle", "unforce")
-            adb("dumpsys", "battery", "reset")
-            adb("input", "keyevent", "224")
+        elif apa.startswith("layar mati "):
+            threading.Timer(0.5, layar, [int(apa.split()[-1])]).start()
 
 
 class Pintu(socketserver.ThreadingTCPServer):

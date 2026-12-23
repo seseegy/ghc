@@ -52,9 +52,10 @@ void main() {
 
     await u.mulaiLatar();
     expect(u.latarJalan, isTrue);
-    await minta('layar mati');
-    await tunggu('uji layar mati selesai', () => !u.latarJalan, const Duration(minutes: menit + 2));
-    await minta('layar nyala');
+    // Begitu uji selesai, layanan latar berhenti dan Android membekukan app selama layar mati. Jadi komputer yang
+    // menyalakan layar lagi pada waktunya; app tidak bisa memintanya sendiri.
+    await minta('layar mati ${menit * 60 + 30}');
+    await tunggu('uji layar mati selesai', () => !u.latarJalan, const Duration(minutes: menit + 3));
     for (final b in u.hasil().split('\n')) {
       // ignore: avoid_print
       print('HASIL| $b');
