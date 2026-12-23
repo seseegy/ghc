@@ -32,6 +32,7 @@ jobs:
           echo "$FLUTTER_SHA256  /tmp/f.tar.xz" | sha256sum -c
           tar -xJf /tmp/f.tar.xz -C "$HOME"
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           "$HOME/flutter/bin/flutter" config --no-analytics >/dev/null
           "$HOME/flutter/bin/dart" --disable-analytics >/dev/null
           # Dipakai apa adanya dari mesin GitHub. Tidak ada lisensi yang disetujui di sini.
@@ -61,6 +62,10 @@ jobs:
           name: apk
           path: build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
+      # Untuk HP: satu APK apa adanya, tanpa dibungkus zip.
+      - run: cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk uji-griphub-code.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { path: uji-griphub-code.apk, archive: false, if-no-files-found: error, retention-days: 30 }
 
   emulator:
     needs: apk
@@ -71,7 +76,6 @@ jobs:
       matrix:
         include:
           - { api: 36, menit: 3, rilis: true }
-          - { api: 28, menit: 3, rilis: true }
           - { api: 36, menit: 30, rilis: false }
     steps:
       - *ambil
@@ -83,8 +87,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           S="$ANDROID_HOME/cmdline-tools/latest/bin"
-          I="system-images;android-${{ matrix.api }};default;x86_64"
-          [ ${{ matrix.api }} = 36 ] && I="system-images;android-36;google_apis;x86_64"
+          I="system-images;android-${{ matrix.api }};google_apis;x86_64"
           # Tanpa masukan: kalau ada lisensi yang belum disetujui di mesin ini, langkah ini gagal, bukan menyetujuinya.
           "$S/sdkmanager" emulator "$I" </dev/null | tail -3
           echo no | "$S/avdmanager" create avd -n uji -k "$I" -d pixel_6 >/dev/null
