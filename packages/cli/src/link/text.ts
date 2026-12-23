@@ -23,7 +23,7 @@ const id = {
 		badAddress: "Alamat itu tidak bisa dipakai. Tulis nama host atau IP, boleh dengan :port.",
 		checking: "Memeriksa sambungan…",
 		done: (label: string) => `Tersambung ke ${label}. Identitas server disimpan; bila berubah, sambungan akan berhenti.`,
-		hostKind: (shared: boolean) =>
+		hostKind: (shared: boolean): string =>
 			shared
 				? "Agent di server bisa melayani HP dan mesin ini bersamaan."
 				: "Agent di server melayani satu perangkat pada satu waktu: saat kamu attach, HP terputus sampai kamu keluar.",

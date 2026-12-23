@@ -203,7 +203,7 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 	const client = new HubClient({ dial: () => remote!.attach(), backoffMs: o.backoffMs });
 	let origin: string | null = null;
 	let current: { sessionFile: string | null; sessionId: string; sessionName: string | null; cwd: string; isStreaming: boolean } | null = null;
-	let approval: { id: string } | null = null;
+	let approval = null as { id: string } | null;
 	let writing = false;
 	let lastChats: any[] = [];
 	let ended = false;
