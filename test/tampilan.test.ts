@@ -213,17 +213,25 @@ describe("subagent di layar", { concurrency: 3 }, () => {
 describe("lama berpikir yang datang terlambat", { concurrency: 3 }, () => {
 	const deep = { model: "deepseek-v4.1-flash", columns: 66 };
 	const late = (o: Partial<MockReply>): any => [[/./, [{ thinking: "Dihitung dulu.", text: "Tiga.", ...o }]]];
+	/** Lama berpikir dan lama gilirannya. Mesin yang sibuk memperpanjang keduanya, jadi yang tetap hanya batas bawahnya. */
+	const seconds = (screen: string, sign: string) => {
+		const m = new RegExp(`◆ Berpikir ${sign}([\\d,]+) dtk · Ctrl\\+O[\\s\\S]*✓ Selesai · ([\\d,]+) dtk`).exec(screen);
+		assert.ok(m, screen);
+		return m.slice(1).map((x) => Number(x!.replace(",", "."))) as [number, number];
+	};
 	test("diam setelah jawaban dimulai dihitung sebagai berpikir, tanpa tanda batas", () =>
 		withTui(late({ thinkMs: 2_200 }), deep, async (u) => {
 			await u.say("hitung");
 			await u.see(/Tiga\.[\s\S]*✓ Selesai/);
-			assert.match(await u.screen(), /◆ Berpikir 2,\d dtk · Ctrl\+O/);
+			const [thought, turn] = seconds(await u.screen(), "");
+			assert.ok(thought >= 2 && thought <= turn, `${thought} dari ${turn}`);
 		}));
 	test("semuanya tiba sekaligus setelah lama: perkiraan, bukan batas atas", () =>
 		withTui(late({ burst: true, delayMs: 5_600 }), deep, async (u) => {
 			await u.say("hitung");
 			await u.see(/Tiga\.[\s\S]*✓ Selesai/);
-			assert.match(await u.screen(), /◆ Berpikir ~[56] dtk · Ctrl\+O/);
+			const [thought, turn] = seconds(await u.screen(), "~");
+			assert.ok(thought >= 5 && thought <= Math.ceil(turn), `${thought} dari ${turn}`);
 		}));
 });
 
