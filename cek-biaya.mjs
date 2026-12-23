@@ -31,6 +31,7 @@ var RECOVERY = {
   model_capacity: "switch_model",
   credits_exhausted: "stop",
   invalid_key: "stop",
+  forbidden: "stop",
   context_too_long: "stop",
   content_policy: "stop",
   bad_request: "stop",
@@ -79,7 +80,8 @@ function parseRateHeaders(h, now = Date.now()) {
   return out2;
 }
 var CAPACITY = /out of quota|out_of_quota|no (?:available )?capacity|capacity|overloaded|model .*(?:unavailable|exhausted)/i;
-var CREDITS = /insufficient (?:credit|balance|fund)|not enough credit|credits? (?:limit |balance )?(?:exhausted|exceeded|depleted)|out of credits?|no credits|saldo/i;
+var CREDITS = /insufficient (?:credit|balance|fund)|not enough credit|(?:credits?|spend(?:ing)?|budget|key) (?:credit )?(?:limit |balance |quota )?(?:exhausted|exceeded|depleted|reached)|out of credits?|no credits|saldo/i;
+var DENIED = /not (?:allowed|permitted|enabled|authori[sz]ed|available)|no access|(?:access|permission) denied|forbidden|suspend|restricted|disabled/i;
 var CONTEXT = /context[ _](?:length|window|too)|too many tokens|prompt is too long|maximum context/i;
 var POLICY = /content[ _]policy|safety system/i;
 function classifyError(status, body, headers, now) {
@@ -91,12 +93,14 @@ function classifyError(status, body, headers, now) {
   else if (CONTEXT.test(all) || status === 413) kind = "context_too_long";
   else if (POLICY.test(all)) kind = "content_policy";
   else if (status === 429 || status === 503 || status === 529) kind = CAPACITY.test(all) ? "model_capacity" : status === 429 ? "rate_limit" : "server";
-  else if (status === 403) kind = "invalid_key";
+  else if (status === 403) kind = DENIED.test(all) ? "forbidden" : "invalid_key";
   else if (status === 404) kind = "not_found";
   else if (status === 408 || status >= 500) kind = "server";
   else kind = "bad_request";
-  const info = { kind, recovery: RECOVERY[kind], status, message: redactKeys(message ?? `HTTP ${status}`) };
+  const other = kind === "forbidden" && /model/i.test(all) && !/suspend/i.test(all);
+  const info = { kind, recovery: other ? "switch_model" : RECOVERY[kind], status, message: redactKeys(message ?? `HTTP ${status}`) };
   if (code) info.code = code;
+  if (kind === "credits_exhausted" && /\b(?:key|daily|spend(?:ing)?|budget)\b[^.]*\b(?:limit|quota)/i.test(all)) info.code = "key_limit";
   if (kind === "rate_limit") info.waitMs = parseRateHeaders(headers, now).resetMs ?? 1e4;
   return info;
 }

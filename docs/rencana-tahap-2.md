@@ -218,6 +218,37 @@ Permintaan pengguna setelah memakai `0.2.0-uji.1`, semuanya ada mulai `0.2.0-uji
 - [x] Blok kode tanpa pagar dan berwarna, daftar tugas dengan kotak, dan tabel lebar menjadi catatan per baris.
 - [x] Kemampuan, konteks, tarif, dan keadaan model di `/model` dan `griphub models`.
 
+## Tinjauan dan penyempurnaan (0.2.0-uji.4)
+
+Seluruh mesin, inti, dan layar ditinjau lagi, lalu dicoba di 36, 46, 80, dan 100 kolom dengan router tiruan. Semuanya punya tes di `core/test/penyempurnaan`, `test/penyempurnaan`, atau `test/policy/cases.ts`.
+
+**Yang salah dan sudah dibetulkan**
+
+| Masalah | Akibatnya dulu |
+|---|---|
+| Titik simpan gagal bila di proyek ada repo git tanpa commit | Perubahan di giliran itu tidak bisa diurungkan sama sekali |
+| Router Pintar menilai pesan dari kata pertamanya | "oke, refactor auth supaya aman dari race condition" dikerjakan model kelas ringan |
+| "lanjut" dinilai sebagai pesan baru, dan dua kali "lanjut" dianggap gagal | Kelasnya turun di tengah pekerjaan, atau naik tanpa sebab |
+| Rem berputar-putar tertipu lama dan jam di keluaran | Tes yang gagal dengan sebab sama tidak pernah dihitung berulang |
+| Jawaban yang putus lalu diulang tidak dicatat | Biaya yang sempat ditagih hilang dari total chat |
+| Cari web tidak pindah model | Satu model yang penuh menggagalkan semua pencarian |
+| Galat 403 selalu "Kunci ditolak" | Kunci terbatas dari portal disangka rusak |
+| Kegagalan web menampilkan kalimat untuk model | Pengguna membaca bahasa Inggris yang bukan untuknya |
+
+**Yang belum ada dan sudah ditambahkan**
+
+- Alasan Router Pintar di detail giliran (rancangan 7.4).
+- `/copy`, `/init`, `/skills`, dan `@folder/`.
+- Perintah dan jumlah tes untuk Maven, .NET, PHP, Ruby, Elixir, Deno, Swift, dan `test:unit`; jumlah tes dari bun, unittest, Gradle, dan Playwright.
+- Persen konteks ke titik ringkas. Sebelumnya dari jendela model, yang di model 1 juta token hampir selalu 0%.
+- Melihat status dan log (`systemctl status`, `docker compose logs`, `kubectl logs`, `journalctl`) tidak lagi ditanyakan.
+
+**Yang masih terbuka**
+
+- Bentuk asli galat 403 dan batas kunci dari router belum pernah dilihat; dikenali dari kata-katanya.
+- Sandbox dan layar di macOS menunggu CI: mesin macOS dari GitHub tidak didapat pada versi sebelumnya.
+- Jarak ke tier berikutnya dan pemasangan dari portal tetap butuh perubahan di router atau portal.
+
 ## Yang bertentangan, dan pilihannya
 
 | # | Pertentangan | Yang dipakai |

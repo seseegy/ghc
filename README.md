@@ -42,9 +42,10 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 | `/agents` | Subagent dan pekerjaan latar |
 | `/context`, `/memory` | Isi konteks dan biayanya; yang diingat antar chat |
 | `/review`, `/explain`, `/fix` | Permintaan siap pakai |
+| `/init`, `/skills`, `/copy` | Tulis `AGENTS.md`, lihat skill, salin jawaban atau kodenya |
 | `/plan` | Baca dulu, ubah setelah rencananya disetujui |
 | `Shift+Tab` atau `/mode` | Kapan agent perlu bertanya |
-| `@berkas`, `!perintah` | Lampirkan berkas; jalankan perintah sendiri |
+| `@berkas`, `@folder/`, `!perintah` | Lampirkan berkas atau daftar isi folder; jalankan perintah sendiri |
 | `?` | Semua perintah dan tombol; `?` lagi atau `Esc` menutupnya |
 | Usap layar, `↑` `↓`, `PgUp` `PgDn` | Gulir chat; `End` kembali ke yang terbaru |
 | `Ctrl+P` | Pesan yang pernah dikirim |
