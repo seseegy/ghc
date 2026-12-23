@@ -2,7 +2,10 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { type MockReply } from "./fixtures/mock-router.ts";
+import { Engine } from "../packages/cli/src/agent/engine.ts";
+import { TEXT } from "../packages/cli/src/text.ts";
+import { ThinkingBlock, Thought } from "../packages/cli/src/ui/blocks.ts";
+import { makeStyle } from "../packages/cli/src/ui/style.ts";
 import { conversation } from "./fixtures/scenario.ts";
 import { bash, call, type Tui, withTui } from "./fixtures/tui.ts";
 
@@ -210,35 +213,38 @@ describe("subagent di layar", { concurrency: 3 }, () => {
 		}, seed));
 });
 
-describe("lama berpikir yang datang terlambat", { concurrency: 3 }, () => {
-	const deep = { model: "deepseek-v4.1-flash", columns: 66 };
-	const late = (o: Partial<MockReply>): any => [[/./, [{ thinking: "Dihitung dulu.", text: "Tiga.", ...o }]]];
-	/** Lama berpikir dan lama gilirannya. Mesin yang sibuk memperpanjang keduanya, jadi yang tetap hanya batas bawahnya. */
-	const seconds = (screen: string, sign: string) => {
-		const m = new RegExp(`◆ Berpikir ${sign}([\\d,]+) dtk · Ctrl\\+O[\\s\\S]*✓ Selesai · ([\\d,]+) dtk`).exec(screen);
-		assert.ok(m, screen);
-		return m.slice(1).map((x) => Number(x!.replace(",", "."))) as [number, number];
-	};
-	test("diam setelah jawaban dimulai dihitung sebagai berpikir, tanpa tanda batas", () =>
-		withTui(late({ thinkMs: 2_200 }), deep, async (u) => {
+describe("lama berpikir yang datang terlambat", () => {
+	/** Hitungannya dengan jam yang ditentukan: jam nyata di mesin yang sibuk tidak bisa ditebak. Waktu dalam milidetik. */
+	const time = (o: { ms: number; ended: number; replyAt: number | null; sentAt?: number | null }) =>
+		Engine.prototype["thoughtTime"].call({ thought: { ms: o.ms, since: null, ended: o.ended }, gateway: { sentAt: 0, ...o } } as never);
+	test("yang mengalir dan diam setelah jawaban dimulai: selama yang terukur", () => {
+		assert.deepEqual(time({ ms: 2_200, ended: 2_400, replyAt: 150 }), { ms: 2_200 });
+		assert.deepEqual(time({ ms: 300, ended: 1_000, replyAt: 600 }), { ms: 300 });
+	});
+	test("router sudah menjawab jauh sebelum pikirannya tiba: sejak jawaban dimulai", () =>
+		assert.deepEqual(time({ ms: 3, ended: 6_000, replyAt: 400 }), { ms: 5_600 }));
+	test("semuanya tiba sekaligus setelah lama: perkiraan, juga bila kirimannya terpecah sedikit", () => {
+		assert.deepEqual(time({ ms: 2, ended: 5_600, replyAt: 5_598 }), { ms: 5_600, atMost: true });
+		assert.deepEqual(time({ ms: 120, ended: 10_000, replyAt: 9_870 }), { ms: 10_000, atMost: true });
+	});
+	test("berpikir sungguhan sebentar setelah lama menunggu tetap terukur", () =>
+		assert.deepEqual(time({ ms: 700, ended: 20_000, replyAt: 19_200 }), { ms: 700 }));
+	test("perkiraan ditandai ~, yang terukur tidak", () => {
+		const style = makeStyle({ depth: 0, appearance: "dark", unicode: true, animate: false });
+		const line = (t: { ms: number; atMost?: true }) => {
+			const thought = new Thought();
+			thought.add(1, t);
+			const b = new ThinkingBlock({ style: () => style, t: () => TEXT.id, lang: () => "id", open: () => false, project: "/", rows: () => 40 }, thought, 1, true);
+			b.set("Dihitung dulu.");
+			return b.render(66).join("\n").replace(/\x1b\[\d+m/g, "");
+		};
+		assert.match(line({ ms: 5_600, atMost: true }), /Berpikir ~[56](?:,\d)? dtk · Ctrl\+O/);
+		assert.match(line({ ms: 2_200 }), /Berpikir 2,2 dtk · Ctrl\+O/);
+	});
+	test("tampil di layar setelah jawabannya selesai", () =>
+		withTui([[/./, [{ thinking: "Dihitung dulu.", text: "Tiga.", thinkMs: 400 }]]], { model: "deepseek-v4.1-flash", columns: 66 }, async (u) => {
 			await u.say("hitung");
-			await u.see(/Tiga\.[\s\S]*✓ Selesai/);
-			const [thought, turn] = seconds(await u.screen(), "");
-			assert.ok(thought >= 2 && thought <= turn, `${thought} dari ${turn}`);
-		}));
-	test("semuanya tiba sekaligus setelah lama: perkiraan, bukan batas atas", () =>
-		withTui(late({ burst: true, delayMs: 5_600 }), deep, async (u) => {
-			await u.say("hitung");
-			await u.see(/Tiga\.[\s\S]*✓ Selesai/);
-			const [thought, turn] = seconds(await u.screen(), "~");
-			assert.ok(thought >= 5 && thought <= Math.ceil(turn), `${thought} dari ${turn}`);
-		}));
-	test("satu kiriman yang terpecah sedikit tetap dihitung dari lama menunggunya, bukan 0,1 detik", () =>
-		withTui(late({ delayMs: 5_600, paceMs: 90 }), deep, async (u) => {
-			await u.say("hitung");
-			await u.see(/Tiga\.[\s\S]*✓ Selesai/);
-			const [thought] = seconds(await u.screen(), "~");
-			assert.ok(thought >= 5, String(thought));
+			await u.see(/◆ Berpikir [~<]?[\d,]+ dtk · Ctrl\+O[\s\S]*Tiga\.[\s\S]*✓ Selesai/);
 		}));
 });
 
