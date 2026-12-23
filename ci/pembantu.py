@@ -36,8 +36,9 @@ def layar(detik):
     adb("input", "keyevent", "223")
     time.sleep(2)
     catat("layar mati;", adb("dumpsys", "deviceidle", "force-idle").strip())
-    for _ in range(detik // 30):
-        time.sleep(30)
+    akhir = time.time() + detik - 5
+    while time.time() < akhir:
+        time.sleep(min(30, max(0, akhir - time.time())))
         catat("doze", adb("dumpsys", "deviceidle", "get", "deep").strip(), "; layanan", "ada" if "Layanan" in adb("dumpsys", "activity", "services", "id.griphub.uji.tahap0") else "berhenti")
     adb("dumpsys", "deviceidle", "unforce")
     adb("dumpsys", "battery", "reset")
