@@ -3,6 +3,16 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.3.0-uji.7": {
+		id: [
+			"Setiap jeda menyebut apa yang ditunggu: pair, attach, pull, send, griphub -p, /diff, /undo, /resume, dan pemasangan",
+			"griphub attach: pesanmu tampil sekali, kerja agent terlihat, dan yang diketik saat putus kembali ke baris ketik",
+		],
+		en: [
+			"Every pause says what it is waiting for: pair, attach, pull, send, griphub -p, /diff, /undo, /resume, and installing",
+			"griphub attach: your message shows once, the agent's work is visible, and what you type while offline is kept",
+		],
+	},
 	"0.3.0-uji.6": {
 		id: ["Pembaruan berikutnya diambil dari cabang utama (main), bukan dari cabang per tahap"],
 		en: ["Updates now come from the main branch instead of a branch per stage"],

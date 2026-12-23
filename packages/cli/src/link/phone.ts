@@ -8,7 +8,7 @@
  *   - ghc memakai `git` dan login GitHub yang sudah ada di mesin ini, dan tidak menyimpan token.
  */
 
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { createInterface } from "node:readline";
@@ -16,7 +16,7 @@ import { atomicWrite, dataDir, dataPaths, isObject } from "@griphub-code/core";
 import { firstUserText, fork, identify, keyFromRemote, linkPaths, messageTexts, nameOf, readProjectMap, readSession, recordHandoff, rememberProject, secretsIn, type Session, serialize, sessionFileName, sessionFolder, sessionPath, tooNew, tooOld, writeSessionFile } from "@griphub-code/link";
 import { ago } from "../format.ts";
 import { appearanceFromEnv, colorDepth, makeStyle, unicodeTerminal } from "../ui/style.ts";
-import { type HandoffOptions, localChats, maskSession } from "./handoff.ts";
+import { asksOnTerminal, type HandoffOptions, localChats, maskSession, steps } from "./handoff.ts";
 import { LINK_TEXT } from "./text.ts";
 
 export interface PhoneOptions extends HandoffOptions {
@@ -24,13 +24,17 @@ export interface PhoneOptions extends HandoffOptions {
 	repo?: string;
 }
 
-const run = (cwd: string, args: string[]) => {
-	const r = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
-	return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
-};
+/** Tidak memblokir proses: klon dan push bisa lama, dan tanda memuatnya harus tetap bergerak. */
+const command = (program: string, cwd: string, args: string[]): Promise<{ ok: boolean; out: string; err: string }> =>
+	new Promise((done) =>
+		execFile(program, args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }, (e, out, err) =>
+			done({ ok: !e, out: out.trim(), err: err.trim() || (e ? e.message : "") }),
+		),
+	);
+const run = (cwd: string, args: string[]) => command("git", cwd, args);
 
 /** Alamat repo sinkron: disimpan sekali, dari `--repo` atau login `gh`. */
-function repoUrl(o: PhoneOptions, file: string): string | null {
+async function repoUrl(o: PhoneOptions, file: string): Promise<string | null> {
 	let saved: string | null = null;
 	try {
 		const v = JSON.parse(readFileSync(file, "utf8"));
@@ -38,8 +42,8 @@ function repoUrl(o: PhoneOptions, file: string): string | null {
 	} catch {}
 	let repo = o.repo ?? saved;
 	if (!repo) {
-		const gh = spawnSync("gh", ["api", "user", "--jq", ".login"], { encoding: "utf8" });
-		if (gh.status === 0 && /^[\w-]+$/.test(gh.stdout.trim())) repo = `${gh.stdout.trim()}/griphub-sync`;
+		const gh = await command("gh", process.cwd(), ["api", "user", "--jq", ".login"]);
+		if (gh.ok && /^[\w-]+$/.test(gh.out)) repo = `${gh.out}/griphub-sync`;
 	}
 	if (!repo) return null;
 	if (repo !== saved) atomicWrite(file, `${JSON.stringify({ repo }, null, 2)}\n`);
@@ -47,25 +51,25 @@ function repoUrl(o: PhoneOptions, file: string): string | null {
 }
 
 /** Salinan repo sinkron di mesin ini, disamakan dengan GitHub. Tidak pernah menyimpan apa pun milik ghc. */
-function syncClone(url: string, dir: string): { ok: true; branch: string } | { ok: false; why: string } {
+async function syncClone(url: string, dir: string): Promise<{ ok: true; branch: string } | { ok: false; why: string }> {
 	if (!existsSync(join(dir, ".git"))) {
 		rmSync(dir, { recursive: true, force: true });
 		mkdirSync(dir, { recursive: true, mode: 0o700 });
-		const c = run(dir, ["clone", "-q", url, "."]);
+		const c = await run(dir, ["clone", "-q", url, "."]);
 		if (!c.ok) return { ok: false, why: c.err.split("\n").slice(-2).join(" ") };
 	} else {
-		run(dir, ["remote", "set-url", "origin", url]);
-		const f = run(dir, ["fetch", "-q", "--prune", "origin"]);
+		await run(dir, ["remote", "set-url", "origin", url]);
+		const f = await run(dir, ["fetch", "-q", "--prune", "origin"]);
 		if (!f.ok) return { ok: false, why: f.err.split("\n").slice(-2).join(" ") };
 	}
-	run(dir, ["remote", "set-head", "origin", "--auto"]);
-	const head = run(dir, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
+	await run(dir, ["remote", "set-head", "origin", "--auto"]);
+	const head = await run(dir, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
 	const branch = head.ok ? head.out.replace(/^origin\//, "") : "main";
-	if (run(dir, ["rev-parse", "--verify", "--quiet", `origin/${branch}`]).ok) {
-		run(dir, ["checkout", "-q", "-B", branch, `origin/${branch}`]);
-		run(dir, ["reset", "-q", "--hard", `origin/${branch}`]);
+	if ((await run(dir, ["rev-parse", "--verify", "--quiet", `origin/${branch}`])).ok) {
+		await run(dir, ["checkout", "-q", "-B", branch, `origin/${branch}`]);
+		await run(dir, ["reset", "-q", "--hard", `origin/${branch}`]);
 	}
-	run(dir, ["clean", "-qfd"]);
+	await run(dir, ["clean", "-qfd"]);
 	return { ok: true, branch };
 }
 
@@ -133,20 +137,19 @@ function ui(o: HandoffOptions) {
 		return r.done ? null : String(r.value).trim();
 	};
 	const interactive = !!(o.input ?? (process.stdin.isTTY ? process.stdin : null));
-	return { t, h: t.handoff, p: t.phone, s, say, ask, rl, interactive };
+	return { t, h: t.handoff, p: t.phone, s, say, ask, rl, interactive, step: steps(o, say, s) };
 }
 
-function prepare(o: PhoneOptions, say: (l: string) => void, p: ReturnType<typeof ui>["p"]) {
+async function prepare(o: PhoneOptions, { say, p, step }: ReturnType<typeof ui>) {
 	const paths = linkPaths(dataDir());
 	mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
-	const url = repoUrl(o, join(paths.dir, "sync.json"));
+	const url = await repoUrl(o, join(paths.dir, "sync.json"));
 	if (!url) {
 		say(p.noRepo);
 		return null;
 	}
 	const dir = join(paths.dir, "sync-repo");
-	say(p.fetching(url.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "")));
-	const c = syncClone(url, dir);
+	const c = await step(p.fetching(url.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "")), () => syncClone(url, dir), asksOnTerminal(url));
 	if (!c.ok) {
 		say(p.cloneFailed(c.why));
 		return null;
@@ -155,9 +158,10 @@ function prepare(o: PhoneOptions, say: (l: string) => void, p: ReturnType<typeof
 }
 
 export async function pullPhone(o: PhoneOptions): Promise<number> {
-	const { t, h, p, s, say, ask, rl, interactive } = ui(o);
+	const screen = ui(o);
+	const { t, h, p, s, say, ask, rl, interactive, step } = screen;
 	try {
-		const repo = prepare(o, say, p);
+		const repo = await prepare(o, screen);
 		if (!repo) return 1;
 		const chats = repoChats(repo.dir).filter((c) => c.messages > 0);
 		if (!chats.length) {
@@ -201,8 +205,7 @@ export async function pullPhone(o: PhoneOptions): Promise<number> {
 				if (entry && safeRemote(entry.remote)) {
 					const a = o.yes ? "y" : interactive ? await ask(h.cloneAsk(key, target)) : null;
 					if (a === null || (a !== "" && !/^(y|ya|yes)$/i.test(a))) return fail(h.noProject(key));
-					say(s.dim(h.cloning(target)));
-					const c = run(here, ["clone", "-q", ...(entry.branch ? ["-b", entry.branch] : []), "--", entry.remote, target]);
+					const c = await step(h.cloning(target), () => run(here, ["clone", "-q", ...(entry.branch ? ["-b", entry.branch] : []), "--", entry.remote, target]), asksOnTerminal(entry.remote));
 					if (!c.ok) return fail(h.failed(c.err.split("\n").slice(-1)[0] ?? ""));
 					localRoot = target;
 				} else if (existsSync(join(repo.dir, "projects", project)) && !existsSync(target)) {
@@ -229,7 +232,8 @@ export async function pullPhone(o: PhoneOptions): Promise<number> {
 }
 
 export async function sendPhone(o: PhoneOptions): Promise<number> {
-	const { t, h, p, s, say, ask, rl, interactive } = ui(o);
+	const screen = ui(o);
+	const { t, h, p, s, say, ask, rl, interactive, step } = screen;
 	try {
 		const here = realpathSync(o.cwd ?? process.cwd());
 		const chats = localChats(here);
@@ -243,8 +247,8 @@ export async function sendPhone(o: PhoneOptions): Promise<number> {
 		const local = identify(here);
 		const projectName = basename(local.root);
 		if (!local.remote || !safeRemote(local.remote) || !safeName(projectName)) return fail(p.needRemote);
-		const dirty = run(local.root, ["status", "--porcelain"]).out;
-		const ahead = run(local.root, ["rev-list", "--count", "@{u}..HEAD"]);
+		const dirty = (await run(local.root, ["status", "--porcelain"])).out;
+		const ahead = await run(local.root, ["rev-list", "--count", "@{u}..HEAD"]);
 
 		const secrets = secretsIn(session);
 		if (secrets.count) {
@@ -260,7 +264,7 @@ export async function sendPhone(o: PhoneOptions): Promise<number> {
 		}
 
 		for (let attempt = 0; attempt < 3; attempt++) {
-			const repo = prepare(o, say, p);
+			const repo = await prepare(o, screen);
 			if (!repo) return 1;
 			const ws = phoneWorkspace(repoChats(repo.dir));
 			if (!ws) return fail(p.noPhoneRoot);
@@ -293,10 +297,10 @@ export async function sendPhone(o: PhoneOptions): Promise<number> {
 				projects.push({ name: projectName, remote: local.remote, branch: local.branch });
 				writeFileSync(join(repo.dir, "projects.json"), `${JSON.stringify(projects, null, 1)}\n`);
 			}
-			run(repo.dir, ["add", "-A", "--", "sessions", "projects.json"]);
-			const c = run(repo.dir, ["-c", "user.name=GripHub Code", "-c", "user.email=griphub-code@local", "commit", "-q", "-m", `ghc: chat dari laptop (${copy.header.id})`]);
+			await run(repo.dir, ["add", "-A", "--", "sessions", "projects.json"]);
+			const c = await run(repo.dir, ["-c", "user.name=GripHub Code", "-c", "user.email=griphub-code@local", "commit", "-q", "-m", `ghc: chat dari laptop (${copy.header.id})`]);
 			if (!c.ok) return fail(h.failed(c.err || c.out));
-			const push = run(repo.dir, ["push", "-q", "origin", `HEAD:${repo.branch}`]);
+			const push = await step(h.sendingChat, () => run(repo.dir, ["push", "-q", "origin", `HEAD:${repo.branch}`]));
 			if (push.ok) {
 				recordHandoff(repo.paths.dir, { id: session.header.id, to: "phone", at: Date.now(), targetId: copy.header.id, where: phoneCwd });
 				say(s.ok(`${s.sym.ok} ${p.sent(name)}`));

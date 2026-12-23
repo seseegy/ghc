@@ -13,6 +13,7 @@ import { visible } from "./policy-check.ts";
 import { reasons } from "./policy-check.ts";
 import { mcpFiles, type Services } from "./services.ts";
 import { TEXT } from "./text.ts";
+import { spinner } from "./wait.ts";
 
 export interface RunOptions {
 	prompt: string;
@@ -50,7 +51,13 @@ const denial = (v: Verdict) => [...new Set(v.concerns.flatMap((u) => u.findings.
 export async function run(o: RunOptions): Promise<number> {
 	const { services: s } = o;
 	const t = TEXT[s.lang];
-	const say = (message: string) => void process.stderr.write(`${message}\n`);
+	// Jeda di antara langkah bisa lama. Di terminal, yang sedang berjalan terlihat; untuk skrip dan --json tidak ada.
+	const spin = o.json ? null : spinner(t.loading.working, s.lang);
+	const say = (message: string) => {
+		const write = () => void process.stderr.write(`${message}\n`);
+		if (spin) spin.above(write);
+		else write();
+	};
 	const emit = (e: Record<string, unknown>) => {
 		if (o.json) process.stdout.write(`${JSON.stringify({ v: 1, ...e })}\n`);
 	};
@@ -60,6 +67,7 @@ export async function run(o: RunOptions): Promise<number> {
 		const code = status === "interrupted" ? (signal === "SIGTERM" ? 143 : 130) : EXIT[status];
 		if (!closed) emit({ type: "turn.completed", status, exit_code: code, ...extra });
 		closed = true;
+		spin?.stop();
 		return code;
 	};
 	const misuse = (message: string) => {
@@ -137,8 +145,10 @@ export async function run(o: RunOptions): Promise<number> {
 			if (ev.type === "tool_execution_start") {
 				const a: any = ev.args ?? {};
 				const tool = ev.toolName === "bash" ? "shell" : ev.toolName;
+				spin?.label(`${tool} ${visible(String(a.command ?? a.path ?? a.pattern ?? a.query ?? a.url ?? "")).replace(/\s+/g, " ")}`.trim());
 				calls.set(ev.toolCallId, { tool, shown: tool === "shell" ? { command: a.command } : { ...(a.path && { path: a.path }), ...(a.pattern && { pattern: a.pattern }) } });
 			} else if (ev.type === "tool_execution_end") {
+				spin?.label(t.loading.working);
 				const c = calls.get(ev.toolCallId);
 				const v = deniedBy.get(ev.toolCallId);
 				const status = v ? "denied" : ev.isError ? "failed" : "completed";
@@ -208,6 +218,7 @@ export async function run(o: RunOptions): Promise<number> {
 		const sum = box.settled ?? box.summary;
 		const cost = { credits: Number((sum?.credits ?? 0).toFixed(6)), credits_source: sum?.settled ? "router" : sum?.unpriced ? "unknown" : "estimate", requests: sum?.requests ?? 0, ...(sum?.agents && { agent_credits: Number(sum.agents.toFixed(6)) }), session: engine.session.sessionId };
 		const answer = engine.session.getLastAssistantText()?.trim();
+		spin?.stop();
 		if (!o.json && answer && !sum?.error) process.stdout.write(`${answer}\n`);
 		if (sum?.requests) say(sum.unpriced && !sum.settled ? t.costUnknown : t.cost(formatCredits(sum.credits, s.lang), sum.settled));
 		if (signal) return close("interrupted", cost, signal);

@@ -672,7 +672,7 @@ export async function resume(app: App): Promise<void> {
 	const pinned = (path: string) => marks.pinned.includes(basename(path));
 	let at = 0;
 	for (let first = true; ; first = false) {
-		const all = (await app.engine.chats()).sort((a, b) => Number(pinned(b.path)) - Number(pinned(a.path)));
+		const all = (await app.during(app.t.loading.chats, () => app.engine.chats())).sort((a, b) => Number(pinned(b.path)) - Number(pinned(a.path)));
 		// Setelah chat terakhir dihapus tidak ada lagi yang bisa dipilih.
 		if (!first && !all.length) return;
 		const current = all.findIndex((c) => c.current);
@@ -722,7 +722,7 @@ async function confirmRemove(app: App, chat: { path: string; title: string; at: 
 /** `/hapus`: chat yang sedang terbuka. */
 export async function removeCurrent(app: App): Promise<void> {
 	const t = app.t.chats;
-	const chat = (await app.engine.chats()).find((c) => c.current);
+	const chat = (await app.during(app.t.loading.chats, () => app.engine.chats())).find((c) => c.current);
 	if (!chat) return app.say(t.nothingToRemove);
 	if ((await confirmRemove(app, chat)) && (await app.removeChat(chat.path))) app.say(t.removedCurrent);
 }
@@ -732,7 +732,7 @@ export async function fork(app: App): Promise<void> {
 	const all = app.engine.prompts().reverse();
 	const entry = await app.card<string>({ title: t.forkTitle, search: true, empty: t.noPrompts, options: all.map((p) => ({ label: p.text.replace(/\s+/g, " ").slice(0, 200), detail: ago(p.at, app.lang), value: p.entry })) });
 	if (!entry) return;
-	const text = await app.engine.fork(entry);
+	const text = await app.during(app.t.loading.open, () => app.engine.fork(entry));
 	if (text) app.editor.setText(text);
 	app.note(t.forked, "ok");
 }
@@ -744,7 +744,7 @@ export async function undo(app: App): Promise<void> {
 	if (at < 0) return app.say(t.nothing);
 	for (;;) {
 		const p = prompts[at]!;
-		const plan = await app.engine.undoPlan(p.entry);
+		const plan = await app.during(app.t.loading.plan, () => app.engine.undoPlan(p.entry));
 		const label = p.text.replace(/\s+/g, " ");
 		const files = plan.items.length > 0;
 		const touched = plan.items.some((i) => i.touchedSince);
@@ -774,7 +774,7 @@ export async function undo(app: App): Promise<void> {
 			at = prompts.findIndex((x) => x.entry === entry);
 			continue;
 		}
-		const text = await app.engine.undo(p.entry, pick, plan);
+		const text = await app.during(app.t.loading.restoring, () => app.engine.undo(p.entry, pick, plan));
 		if (text !== null && app.editor.empty) app.editor.setText(text);
 		app.note(pick === "chat" ? t.doneChat : t.done(plan.items.length), "ok");
 		return;
@@ -793,7 +793,7 @@ export async function history(app: App): Promise<void> {
 type Key = keyof Settings;
 
 export async function settings(app: App): Promise<void> {
-	const box = await probeSandbox();
+	const box = await app.during(app.t.loading.sandbox, () => probeSandbox());
 	let at = 0;
 	for (;;) {
 		const t = app.t.settings;

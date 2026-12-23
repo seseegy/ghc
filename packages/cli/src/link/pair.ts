@@ -5,6 +5,7 @@ import { dataDir } from "@griphub-code/core";
 import { deviceName, ensureKey, forgetProfile, hasSsh, linkPaths, pairLine, parseAddress, parseCode, probe, readProfile, saveProfile, type ServerProfile, sharesConnection, sshRemote } from "@griphub-code/link";
 import type { Lang } from "../text.ts";
 import { appearanceFromEnv, colorDepth, makeStyle, unicodeTerminal } from "../ui/style.ts";
+import { steps } from "./handoff.ts";
 import { linkProblem } from "./remote.ts";
 import { LINK_TEXT } from "./text.ts";
 
@@ -85,9 +86,9 @@ export async function pairCommand(o: PairOptions): Promise<number> {
 		const profile: ServerProfile = { v: 1, host: where.host, port: where.port, user: code.user, hostKey: code.hostKey, remoteDir: ".griphub", addedAt: Date.now() };
 		saveProfile(p, profile);
 		const remote = sshRemote(p, profile);
-		say(s.dim(t.pair.checking));
+		const step = steps(o, say, s);
 		try {
-			const found = await probe(remote);
+			const found = await step(t.pair.checking, () => probe(remote));
 			if (!found.setup) {
 				say(s.warn(t.pair.notSetup));
 				return 1;

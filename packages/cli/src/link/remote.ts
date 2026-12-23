@@ -28,11 +28,14 @@ export function openRemote(lang: Lang): { remote: Remote; local: boolean } | { p
 	return { problem: t.notPaired };
 }
 
+/** Kalimat dari kode kita sendiri; penjelasannya sudah ada di teks utamanya. Yang ditambahkan hanya kata-kata dari `ssh`. */
+const OWN_WORDS = new Set(["connection lost", "connection closed", "no greeting from the host", "the agent on the server is not running"]);
+
 export function linkProblem(e: unknown, lang: Lang): string {
 	const t = LINK_TEXT[lang];
 	if (e instanceof LinkError) {
 		const base = t.link[e.kind as LinkErrorKind] ?? t.link.other;
-		const detail = e.kind === "host_key_changed" || !e.message ? "" : ` (${e.message.split("\n").find((l) => l.trim())?.trim().slice(0, 200)})`;
+		const detail = e.kind === "host_key_changed" || !e.message || OWN_WORDS.has(e.message) ? "" : ` (${e.message.split("\n").find((l) => l.trim())?.trim().slice(0, 200)})`;
 		return base + detail;
 	}
 	return t.attach.error(String((e as Error)?.message ?? e));

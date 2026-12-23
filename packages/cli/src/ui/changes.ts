@@ -44,7 +44,7 @@ export async function diff(app: App): Promise<void> {
 	const t = app.t.diff;
 	let at = 0;
 	for (;;) {
-		const items = await app.engine.review();
+		const items = await app.during(app.t.loading.changes, () => app.engine.review());
 		if (!items.length) return app.say(t.none, 6_000);
 		const done = app.engine.reviewed();
 		const total = items.reduce((n, i) => ({ plus: n.plus + i.plus, minus: n.minus + i.minus }), { plus: 0, minus: 0 });
@@ -72,7 +72,7 @@ export async function diff(app: App): Promise<void> {
 
 async function view(app: App, item: ReviewItem, place: string): Promise<"mark" | "next" | "back"> {
 	const t = app.t.diff;
-	const patch = item.binary ? [] : await app.engine.patch(item);
+	const patch = item.binary ? [] : await app.during(app.t.loading.changes, () => app.engine.patch(item));
 	const a = await app.card<"mark" | "next" | "back">({
 		title: `${visible(item.path)} · ${place}`,
 		body: (width, s) => (item.binary ? [s.dim(t.binaryNote)] : patch.length ? patchLines(patch, width, s) : [s.dim(t.modeOnly)]),
@@ -91,7 +91,7 @@ export async function redo(app: App): Promise<void> {
 	const t = app.t.redo;
 	const last = app.engine.lastUndo();
 	if (!last) return app.say(t.nothing, 6_000);
-	const plan = await app.engine.redoPlan(last);
+	const plan = await app.during(app.t.loading.plan, () => app.engine.redoPlan(last));
 	const yes = await app.card<boolean>({
 		title: t.title(last.label),
 		careful: true,
@@ -106,7 +106,7 @@ export async function redo(app: App): Promise<void> {
 		],
 	});
 	if (!yes) return;
-	await app.engine.redo(last, plan);
+	await app.during(app.t.loading.restoring, () => app.engine.redo(last, plan));
 	app.note(plan?.items.length ? t.done(plan.items.length) : t.doneChat, "ok");
 }
 
@@ -114,14 +114,14 @@ export async function redo(app: App): Promise<void> {
 
 export async function commit(app: App): Promise<void> {
 	const t = app.t.commit;
-	const repo = await repoState(app.project);
+	const repo = await app.during(app.t.loading.changes, () => repoState(app.project));
 	if (!repo) return app.note(t.noRepo, "warn");
 	if (repo.busy) return app.note(t.busy(repo.busy), "warn");
 	if (repo.changes.some((c) => c.kind === "conflict")) return app.note(t.conflict, "warn");
 	if (!repo.changes.length) return app.say(t.none, 6_000);
 	const paths = await chooseFiles(app, repo);
 	if (!paths) return;
-	const risky = await secretsIn(repo, paths);
+	const risky = await app.during(app.t.loading.secrets, () => secretsIn(repo, paths));
 	let message: string | null = null;
 	let problem = "";
 	for (;;) {
@@ -183,7 +183,7 @@ async function chooseFiles(app: App, repo: RepoState): Promise<string[] | null> 
 	const t = app.t.commit;
 	const secret = (c: Change) => isSecretPath(join(repo.root, c.path), { project: app.project, home: homedir(), dataDir: app.s.paths.dir });
 	const usual = repo.changes.filter((c) => !secret(c));
-	const mine = new Set((await app.engine.review().catch(() => [])).map((i) => repo.prefix + i.path));
+	const mine = new Set((await app.during(app.t.loading.changes, () => app.engine.review()).catch(() => [])).map((i) => repo.prefix + i.path));
 	const staged = usual.filter((c) => c.staged);
 	const byAgent = usual.filter((c) => mine.has(c.path));
 	const chosen = new Set((staged.length ? staged : byAgent.length ? byAgent : usual).map((c) => c.path));
@@ -231,7 +231,7 @@ export async function test(app: App, args: string): Promise<void> {
 		if (!existsSync(join(app.project, file))) return app.say(t.noFile(visible(file)), 6_000);
 		return app.submit(t.writePrompt(file), "steer");
 	}
-	const cmd = await app.engine.verifier.detect();
+	const cmd = await app.during(app.t.loading.tests, () => app.engine.verifier.detect());
 	if (!cmd) return app.note(t.none, "info");
 	const store = app.engine.testStore;
 	if (testApproval(store, app.project, cmd) === "refused") {

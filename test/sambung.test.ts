@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import xterm from "@xterm/headless";
 import { HubClient, type Status, ensureKey, linkPaths, pairLine, socketWire } from "../packages/link/src/index.ts";
 import { HostProcess } from "./fixtures/host-run.ts";
 import { canRunSshd, Sshd } from "./fixtures/sshd.ts";
@@ -166,6 +167,37 @@ test("HP → laptop (attach, koneksi diputus di tengah) → HP: tidak ada pesan 
 
 	assert.deepEqual(users(file), ["hp 1", "hp 2", "laptop 1 dengan jawaban panjang", "laptop 2", "hp 3"]);
 	assert.equal(replies(file), 5);
+});
+
+test("attach di terminal: pesan tampil sekali, kerja agent terlihat, dan yang diketik saat putus tidak hilang", async (t) => {
+	if (skip) return t.skip(skip);
+	// `script` memberi terminal sungguhan. Versi macOS menolak masukan dari pipa.
+	if (process.platform !== "linux" || spawnSync("script", ["--version"]).status !== 0) return t.skip("script (util-linux) tidak ada");
+	const screen = new xterm.Terminal({ cols: 80, rows: 40, allowProposedApi: true });
+	const child = spawn("script", ["-qfec", `stty cols 80 rows 40; exec "${process.execPath}" "${BIN}" attach --takeover`, "/dev/null"], { cwd: laptop, env: { ...env(), TERM: "xterm" }, stdio: ["pipe", "pipe", "inherit"] });
+	running.add(child);
+	child.stdout!.on("data", (d) => screen.write(d));
+	const text = () => Array.from({ length: screen.buffer.active.length }, (_, y) => screen.buffer.active.getLine(y)!.translateToString(true)).join("\n");
+	const see = async (want: RegExp) => {
+		for (const end = Date.now() + 20_000; !want.test(text()); await new Promise((r) => setTimeout(r, 20))) if (Date.now() > end) throw new Error(`tidak muncul: ${want}\n${text()}`);
+		return text();
+	};
+	await see(/Ketik pesan lalu Enter[\s\S]*\n› *$/m);
+	child.stdin!.write("sekali saja\r");
+	await see(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] (?:bekerja|menulis) · \d+ dtk ›/);
+	const done = await see(/balasan untuk: sekali saja[\s\S]*\n› *$/m);
+	assert.equal(done.match(/^› sekali saja$/gm)?.length, 1, done);
+	host.child!.kill("SIGUSR2");
+	await see(/menyambung lagi dalam \d+ dtk ›/);
+	child.stdin!.write("saat putus\r");
+	await see(/pesannya belum dikirim/);
+	const back = await see(/Tersambung lagi\.[\s\S]*\n› saat putus$/m);
+	assert.doesNotMatch(back, /connection lost/);
+	child.stdin!.write(", lengkap\r");
+	await see(/balasan untuk: saat putus, lengkap/);
+	child.stdin!.write("/keluar\r");
+	await new Promise((r) => (child.exitCode === null ? child.once("exit", r) : r(null)));
+	running.delete(child);
 });
 
 test("agent di server dinyalakan ulang saat menunggu izin: pesan berikutnya tetap terkirim", async (t) => {

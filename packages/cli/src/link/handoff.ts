@@ -55,6 +55,7 @@ import {
 } from "@griphub-code/link";
 import { ago } from "../format.ts";
 import type { Lang } from "../text.ts";
+import { canSpin, waiting } from "../wait.ts";
 import { appearanceFromEnv, colorDepth, makeStyle, unicodeTerminal } from "../ui/style.ts";
 import { linkProblem, openRemote } from "./remote.ts";
 import { LINK_TEXT } from "./text.ts";
@@ -68,6 +69,22 @@ export interface HandoffOptions {
 	remote?: Remote;
 	cwd?: string;
 }
+
+/**
+ * Satu langkah yang menunggu jaringan. Di terminal: tanda yang bergerak dan lamanya, hilang setelah selesai. Selain itu:
+ * satu baris biasa, supaya log tetap menyebut apa yang dikerjakan. [still]: programnya bisa bertanya sendiri di terminal,
+ * dan tanda yang bergerak akan menimpa pertanyaannya.
+ */
+export function steps(o: HandoffOptions, say: (line: string) => void, s: { dim: (x: string) => string }) {
+	return <T>(label: string, run: () => Promise<T>, still = false): Promise<T> => {
+		if (!still && !o.output && canSpin()) return waiting(label, o.lang, run);
+		say(s.dim(label));
+		return run();
+	};
+}
+
+/** Git lewat SSH bisa menanyakan kata sandi kunci atau identitas server; lewat HTTPS tidak (`GIT_TERMINAL_PROMPT=0`). */
+export const asksOnTerminal = (url: string): boolean => !/^(?:https?|file):/i.test(url);
 
 function setup(o: HandoffOptions) {
 	const t = LINK_TEXT[o.lang];
@@ -83,7 +100,7 @@ function setup(o: HandoffOptions) {
 		return r.done ? null : String(r.value).trim();
 	};
 	const interactive = !!(o.input ?? (process.stdin.isTTY ? process.stdin : null));
-	return { t, s, say, ask, rl, interactive };
+	return { t, s, say, ask, rl, interactive, step: steps(o, say, s) };
 }
 
 const yes = (a: string | null, dflt = false) => (a === null || a === "" ? dflt : /^(y|ya|yes)$/i.test(a));
@@ -99,7 +116,7 @@ const hasCommit = (dir: string, sha: string) => spawnSync("git", ["-C", dir, "ca
 
 export async function pullCommand(o: HandoffOptions & { phone?: boolean; repo?: string }): Promise<number> {
 	if (o.phone) return (await import("./phone.ts")).pullPhone(o);
-	const { t, s, say, ask, rl, interactive } = setup(o);
+	const { t, s, say, ask, rl, interactive, step } = setup(o);
 	const h = t.handoff;
 	try {
 		let remote = o.remote;
@@ -111,8 +128,8 @@ export async function pullCommand(o: HandoffOptions & { phone?: boolean; repo?: 
 			}
 			remote = r.remote;
 		}
-		say(s.dim(h.listing(remote.label)));
-		const { chats, now } = await listChats(remote, SERVER_AGENT_DIR, 30);
+		const server = remote;
+		const { chats, now } = await step(h.listing(server.label), () => listChats(server, SERVER_AGENT_DIR, 30));
 		const usable = chats.filter((c) => c.id && c.messages > 0);
 		if (!usable.length) {
 			say(h.noChats);
@@ -140,15 +157,15 @@ export async function pullCommand(o: HandoffOptions & { phone?: boolean; repo?: 
 			}
 		}
 		if (now - chosen.modified < 60_000) say(s.warn(h.recent));
-		say(s.dim(h.fetching));
-		const { session } = await readChat(remote, SERVER_AGENT_DIR, chosen.path);
+		const { path } = chosen;
+		const { session } = await step(h.fetchingChat, () => readChat(server, SERVER_AGENT_DIR, path));
 		if (tooNew(session)) return fail(h.tooNew);
 		if (tooOld(session)) return fail(h.tooOld);
 
 		const name = nameOf(session) ?? firstUserText(session) ?? t.attach.untitled;
 		const here = realpathSync(o.cwd ?? process.cwd());
 		const id = uuidv7();
-		const info = await repoInfo(remote, session.header.cwd);
+		const info = await step(h.fetching, () => repoInfo(server, session.header.cwd));
 		let newCwd = here;
 		const left: string[] = [];
 		if (info.exists && info.git && info.top && info.head) {
@@ -158,7 +175,9 @@ export async function pullCommand(o: HandoffOptions & { phone?: boolean; repo?: 
 			const mapped = readProjectMap(p.projects)[key];
 			let fromBundle = false;
 			let localRoot: string | null = local.key === key ? local.root : mapped && existsSync(mapped) ? mapped : null;
-			const snap = await snapshot(remote, info.top, id, localRoot && hasCommit(localRoot, info.head) ? info.head : null);
+			const { top, head } = info;
+			const base = localRoot && hasCommit(localRoot, head) ? head : null;
+			const snap = await step(h.fetching, () => snapshot(server, top, id, base));
 			left.push(...snap.secrets);
 			if (!localRoot) {
 				const target = join(here, basename(info.top));
@@ -168,19 +187,19 @@ export async function pullCommand(o: HandoffOptions & { phone?: boolean; repo?: 
 						say(h.noProject(key));
 						return 1;
 					}
-					say(s.dim(h.cloning(target)));
-					await cloneRepo(localRunner, info.remote, target, info.branch);
+					const url = info.remote;
+					await step(h.cloning(target), () => cloneRepo(localRunner, url, target, info.branch), asksOnTerminal(url));
 					localRoot = target;
 				} else {
-					say(s.dim(h.cloning(target)));
-					await cloneFromBundle(localRunner, target, id, snap.bundle);
+					await step(h.cloning(target), () => cloneFromBundle(localRunner, target, id, snap.bundle));
 					localRoot = target;
 					fromBundle = true;
 				}
 			}
 			if (fromBundle) newCwd = join(localRoot, info.rel ?? "");
 			else {
-				const applied = await applySnapshot(localRunner, localRoot, id, snap.head, snap.bundle);
+				const root = localRoot;
+				const applied = await step(h.applying, () => applySnapshot(localRunner, root, id, snap.head, snap.bundle));
 				{
 					newCwd = join(applied.dir, info.rel ?? "");
 					if (applied.mode === "worktree") say(h.worktree(applied.dir, applied.branch ?? "", applied.reason === "dirty" ? h.whyDirty : h.whyOther));
@@ -235,7 +254,7 @@ export function localChats(cwd: string): { path: string; session: Session; id: s
 
 export async function sendCommand(o: HandoffOptions & { to: "server" | "phone"; repo?: string }): Promise<number> {
 	if (o.to === "phone") return (await import("./phone.ts")).sendPhone(o);
-	const { t, s, say, ask, rl, interactive } = setup(o);
+	const { t, s, say, ask, rl, interactive, step } = setup(o);
 	const h = t.handoff;
 	try {
 		const here = realpathSync(o.cwd ?? process.cwd());
@@ -271,9 +290,8 @@ export async function sendCommand(o: HandoffOptions & { to: "server" | "phone"; 
 			}
 			remote = r.remote;
 		}
-		const found = await probe(remote).catch((e) => {
-			throw e;
-		});
+		const server = remote;
+		const found = await step(h.reaching(server.label), () => probe(server));
 		if (!found.setup) return fail(t.link.not_setup);
 
 		// Rahasia di dalam chat: ditanyakan sebelum ada yang keluar (rancangan sinkron 13).
@@ -291,7 +309,7 @@ export async function sendCommand(o: HandoffOptions & { to: "server" | "phone"; 
 		}
 
 		const name = nameOf(session) ?? firstUserText(session) ?? t.attach.untitled;
-		const hits = await findProject(remote, SERVER_WORKSPACE, local.key);
+		const hits = await step(h.finding(server.label), () => findProject(server, SERVER_WORKSPACE, local.key));
 		const status = spawnSync("git", ["-C", local.root, "status", "--porcelain"], { encoding: "utf8" }).stdout.trim();
 		say(h.summary);
 		say(`  · ${h.sumChat(name, messageTexts(session).length)}`);
@@ -310,29 +328,31 @@ export async function sendCommand(o: HandoffOptions & { to: "server" | "phone"; 
 		let serverRoot: string;
 		let mode: string | null = null;
 		const snapBase = async (base: string | null) => snapshot(localRunner, local.root, handoffId, base && hasCommit(local.root, base) ? base : null);
+		const sendCode = (dir: string) =>
+			step(h.sendingCode, async () => {
+				const info = await repoInfo(server, dir);
+				const snap = await snapBase(info.head ?? null);
+				return { snap, applied: await applySnapshot(server, dir, handoffId, info.head ?? "", snap.bundle) };
+			});
 		let left: string[] = [];
 		if (hits.hits.length) {
 			serverRoot = hits.hits[0]!;
 			if (hits.hits.length > 1) say(s.dim(h.manyHits(serverRoot)));
-			const info = await repoInfo(remote, serverRoot);
-			const snap = await snapBase(info.head ?? null);
+			const { snap, applied } = await sendCode(serverRoot);
 			left = snap.secrets;
-			const applied = await applySnapshot(remote, serverRoot, handoffId, info.head ?? "", snap.bundle);
 			serverRoot = applied.dir;
 			mode = applied.mode;
 			if (applied.mode === "worktree") say(h.worktree(applied.dir, applied.branch ?? "", applied.reason === "dirty" ? h.whyDirty : h.whyOther));
 		} else if (local.remote) {
 			const target = `${hits.workspace}/${basename(local.root)}`;
-			say(s.dim(h.serverClone(local.remote)));
+			const url = local.remote;
 			try {
-				await cloneRepo(remote, local.remote, target, local.branch);
+				await step(h.serverClone(url), () => cloneRepo(server, url, target, local.branch));
 			} catch (e) {
 				return fail(h.serverCloneFailed((e as Error).message));
 			}
-			const info = await repoInfo(remote, target);
-			const snap = await snapBase(info.head ?? null);
+			const { snap, applied } = await sendCode(target);
 			left = snap.secrets;
-			const applied = await applySnapshot(remote, target, handoffId, info.head ?? "", snap.bundle);
 			serverRoot = applied.dir;
 			mode = applied.mode;
 			if (applied.mode === "worktree") say(h.worktree(applied.dir, applied.branch ?? "", applied.reason === "dirty" ? h.whyDirty : h.whyOther));
@@ -341,15 +361,19 @@ export async function sendCommand(o: HandoffOptions & { to: "server" | "phone"; 
 			const snap = await snapBase(null);
 			left = snap.secrets;
 			const target = `${hits.workspace}/${basename(local.root)}`;
-			serverRoot = (await cloneFromBundle(remote, target, handoffId, snap.bundle)).dir;
+			serverRoot = (await step(h.sendingCode, () => cloneFromBundle(server, target, handoffId, snap.bundle))).dir;
 		}
 		if (left.length) say(s.warn(h.leftBehind(left.join(", "))));
 
 		const newCwd = local.rel ? `${serverRoot}/${local.rel}` : serverRoot;
 		const note = { from: "GripHub Code di laptop", to: `server (${remote.label})`, oldCwd: session.header.cwd, newCwd, leftBehind: left };
 		// Id yang sudah ada di server berarti chat itu pernah ke sana: kirim sebagai chat baru, jangan pernah menimpa.
-		const moved = (await chatExists(remote, SERVER_AGENT_DIR, id)) ? fork(session, { cwd: newCwd, note }) : relocate(session, { cwd: newCwd, note });
-		await writeChat(remote, SERVER_AGENT_DIR, moved);
+		const chat = session;
+		const moved = await step(h.sendingChat, async () => {
+			const out = (await chatExists(server, SERVER_AGENT_DIR, id)) ? fork(chat, { cwd: newCwd, note }) : relocate(chat, { cwd: newCwd, note });
+			await writeChat(server, SERVER_AGENT_DIR, out);
+			return out;
+		});
 		recordHandoff(p.dir, { id, to: "server", at: Date.now(), targetId: moved.header.id, where: `${remote.label}:${newCwd}` });
 		say(s.ok(`${s.sym.ok} ${h.sent(name)}`));
 		if (mode === "applied") say(h.applied(serverRoot));

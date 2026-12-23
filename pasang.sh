@@ -8,8 +8,8 @@
 # Yang tidak disentuh: ~/.griphub, ~/.pi, dan berkas shell seperti ~/.bashrc.
 set -eu
 
-VERSI="0.3.0-uji.6"
-SHA256="055e43f59ca6a45807880e82034644d06821841f36b1ebb9a4d1d91b738d9197"
+VERSI="0.3.0-uji.7"
+SHA256="34bbaaea12fe84fbbb8743548b566fdfdbbb25c30ac9c8630f24eee0f86faf0f"
 SUMBER="${GRIPHUB_SUMBER:-https://raw.githubusercontent.com/seseegy/ghc/main}"
 
 gagal() {
@@ -30,6 +30,40 @@ unduh() {
 	else gagal "Butuh curl atau wget."; fi
 }
 
+# Menjalankan perintah sambil memperlihatkan bahwa ia masih berjalan: `⠙ Mengunduh · 7 dtk`. Tanpa terminal: satu baris biasa.
+tunggu() {
+	LABEL=$1
+	shift
+	if [ ! -t 1 ] || [ "${TERM:-dumb}" = dumb ]; then
+		echo "$LABEL"
+		("$@")
+		return
+	fi
+	case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+		*[Uu][Tt][Ff]*) TANDA="⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏" ;;
+		*) TANDA="| / - \\" ;;
+	esac
+	# Mesin tanpa `sleep` pecahan memakai jeda satu detik.
+	JEDA=0.1
+	sleep 0.01 2>/dev/null || JEDA=1
+	MULAI=$(date +%s)
+	"$@" &
+	KERJAAN=$!
+	while kill -0 "$KERJAAN" 2>/dev/null; do
+		for T in $TANDA; do
+			LAMA_TUNGGU=$(($(date +%s) - MULAI))
+			if [ "$LAMA_TUNGGU" -gt 0 ]; then printf '\r\033[K%s %s · %s dtk' "$T" "$LABEL" "$LAMA_TUNGGU"; else printf '\r\033[K%s %s' "$T" "$LABEL"; fi
+			sleep "$JEDA"
+			kill -0 "$KERJAAN" 2>/dev/null || break
+		done
+	done
+	printf '\r\033[K'
+	HASIL=0
+	wait "$KERJAAN" || HASIL=$?
+	KERJAAN=""
+	return "$HASIL"
+}
+
 copot() {
 	if [ -e "$PERINTAH" ] && milik_kita; then rm -f "$PERINTAH"; fi
 	if [ -d "$TEMPAT" ]; then rm -rf "$TEMPAT"; fi
@@ -38,6 +72,10 @@ copot() {
 }
 
 milik_kita() { grep -q 'dibuat oleh pasang.sh GripHub Code' "$PERINTAH" 2>/dev/null; }
+
+# Versi terkunci dan diperiksa npm; skrip pemasangan milik paket tidak dijalankan.
+# `exec`: yang dihentikan Ctrl+C adalah npm-nya sendiri, bukan shell pembungkusnya.
+pendukung() { cd "$KERJA/griphub-code" && exec npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error >"$KERJA/npm.log" 2>&1; }
 
 # Semua di dalam fungsi: unduhan yang terpotong tidak menjalankan setengah skrip.
 utama() {
@@ -66,17 +104,17 @@ utama() {
 	KULIT=${SHELL:-/bin/bash}
 	KULIT=${KULIT##*/}
 	KERJA=$(mktemp -d "$TEMPAT/.pasang-XXXXXX")
-	trap 'rm -rf "$KERJA"' EXIT
+	KERJAAN=""
+	# Yang masih mengunduh dihentikan dan ditunggu mati dulu, supaya tidak menulis lagi ke folder yang sedang dihapus.
+	trap 'if [ -n "$KERJAAN" ]; then kill "$KERJAAN" 2>/dev/null || :; wait "$KERJAAN" 2>/dev/null || :; echo; fi; rm -rf "$KERJA"' EXIT
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 
-	unduh "$SUMBER/rilis/griphub-code.tgz" "$KERJA/paket.tgz" || gagal "Paket tidak bisa diunduh. Periksa koneksi lalu ulangi."
+	tunggu "Mengunduh GripHub Code" unduh "$SUMBER/rilis/griphub-code.tgz" "$KERJA/paket.tgz" || gagal "Paket tidak bisa diunduh. Periksa koneksi lalu ulangi."
 	[ "$(jumlah "$KERJA/paket.tgz")" = "$SHA256" ] || gagal "Isi paket tidak cocok dengan jumlah sha256-nya, jadi tidak dipasang. Coba lagi beberapa menit lagi."
 	tar -xzf "$KERJA/paket.tgz" -C "$KERJA"
 
-	echo "Mengunduh paket pendukung dari npm"
-	# Versi terkunci dan diperiksa npm; skrip pemasangan milik paket tidak dijalankan.
-	(cd "$KERJA/griphub-code" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error) >"$KERJA/npm.log" 2>&1 || {
+	tunggu "Mengunduh paket pendukung dari npm" pendukung || {
 		tail -n 15 "$KERJA/npm.log" >&2
 		gagal "npm gagal mengunduh paket pendukung."
 	}

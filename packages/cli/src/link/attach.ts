@@ -13,13 +13,15 @@
 
 import { basename } from "node:path";
 import { createInterface, type Interface } from "node:readline";
-import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { CommandError, HubClient, probe, type Remote, sharesConnection, type Status } from "@griphub-code/link";
+import { duration } from "../format.ts";
 import type { Lang } from "../text.ts";
 import { makeMarkdown } from "../ui/markdown.ts";
 import { appearanceFromEnv, colorDepth, makeStyle, type Style, unicodeTerminal } from "../ui/style.ts";
 import { linkProblem, openRemote } from "./remote.ts";
 import { LINK_TEXT, type LinkText } from "./text.ts";
+import { waiting, wantsMotion } from "../wait.ts";
 
 export interface AttachOptions {
 	lang: Lang;
@@ -137,7 +139,7 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 	const output = o.output ?? process.stdout;
 	const input = o.input ?? process.stdin;
 	const tty = output === process.stdout && process.stdout.isTTY && input === process.stdin && process.stdin.isTTY;
-	const s = makeStyle({ depth: tty ? colorDepth() : 0, appearance: appearanceFromEnv() ?? "dark", unicode: unicodeTerminal(), animate: false, bare: !tty });
+	const s = makeStyle({ depth: tty ? colorDepth() : 0, appearance: appearanceFromEnv() ?? "dark", unicode: unicodeTerminal(), animate: tty && wantsMotion(), bare: !tty });
 	const width = o.width ?? (tty ? process.stdout.columns || 100 : 100);
 	const write = (line = "") => void output.write(`${line}\n`);
 
@@ -157,7 +159,8 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 	let shared = false;
 	if (!local) {
 		try {
-			const found = await probe(remote);
+			const target = remote;
+			const found = await waiting(LINK_TEXT[o.lang].handoff.reaching(target.label), o.lang, () => probe(target));
 			if (!found.setup) {
 				console.error(t.link.not_setup);
 				return 1;
@@ -175,9 +178,12 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 
 	const rl: Interface = createInterface({ input, output, terminal: tty, historySize: 200 });
 	const lines = rl[Symbol.asyncIterator]();
+	let asking = false;
 	const ask = async (question: string): Promise<string | null> => {
+		asking = true;
 		output.write(question);
 		const r = await lines.next();
+		asking = false;
 		return r.done ? null : String(r.value).trim();
 	};
 
@@ -194,9 +200,15 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 	/** Menulis di atas baris ketik tanpa merusaknya. */
 	const show = (out: string[]) => {
 		if (!out.length) return;
-		if (tty) output.write("\r\x1b[K");
-		for (const l of out) write(l);
-		if (tty) rl.prompt(true);
+		if (!tty) return void out.forEach(write);
+		clearInput();
+		for (const l of out) for (const row of wrapTextWithAnsi(l, output === process.stdout ? process.stdout.columns || width : width)) write(row);
+		if (!asking && !ended) rl.prompt(true);
+	};
+	/** Menghapus baris ketik beserta lipatannya; `rl.prompt(true)` menggambarnya lagi dengan isi dan kursor yang sama. */
+	const clearInput = () => {
+		const up = rl.getCursorPos().rows;
+		output.write(`\r${up ? `\x1b[${up}A` : ""}\x1b[0J`);
 	};
 
 	write(s.dim(t.attach.connecting(remote.label)));
@@ -211,8 +223,51 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 	let ctrlC = 0;
 	let streaming = false;
 
-	// Jawaban digambar per paragraf; selama paragraf belum selesai, baris ketik menandai bahwa agent sedang menulis.
-	const prompt = () => rl.setPrompt(approval ? t.attach.approvalAsk : writing ? `${s.dim(t.attach.writing)} › ` : "› ");
+	// Jawaban digambar per paragraf, jadi di antaranya bisa lama tidak ada yang baru. Baris ketik yang memperlihatkan bahwa
+	// agent bekerja, atau bahwa sambungannya sedang dicari, dan sejak kapan.
+	let busySince: number | null = null;
+	let retryAt: number | null = null;
+	let shown = "";
+	const activity = (): string | null => {
+		if (approval) return null;
+		const now = Date.now();
+		if (!client.connected && !ended) return retryAt && retryAt > now ? t.attach.retryIn(duration(Math.max(1_000, retryAt - now), o.lang)) : t.attach.reconnecting;
+		if (busySince === null && !writing && !streaming) return null;
+		busySince ??= now;
+		return `${writing ? t.attach.writing : t.attach.working} ${s.sym.dot} ${duration(now - busySince, o.lang)}`;
+	};
+	const prompt = () => {
+		const doing = tty ? activity() : null;
+		if (!doing && !writing && !streaming) busySince = null;
+		const mark = s.animate ? s.sym.spinner[Math.floor(Date.now() / 120) % s.sym.spinner.length]! : s.sym.run;
+		shown = approval ? t.attach.approvalAsk : doing ? `${s.accent2(mark)} ${s.dim(doing)} ${s.sym.prompt} ` : `${s.sym.prompt} `;
+		rl.setPrompt(shown);
+	};
+	/** Baris ketik digambar ulang hanya selama ada yang bergerak di sana. */
+	const motion = tty
+		? setInterval(() => {
+				if (asking || ended) return;
+				const before = shown;
+				prompt();
+				if (shown !== before) rl.prompt(true);
+			}, 120)
+		: null;
+	motion?.unref();
+	/** Pesan yang baru dikirim digambar oleh gema host, jadi baris ketiknya dihapus supaya tidak tampil dua kali. */
+	const isMessage = (line: string) => line.trim() !== "" && !/^\//.test(line.trim());
+	if (tty)
+		rl.on("line", (line) => {
+			if (asking || approval || !isMessage(line)) return;
+			output.write(`\x1b[${Math.floor(visibleWidth(shown + line) / (process.stdout.columns || width)) + 1}A\x1b[0J`);
+		});
+	/** Pesan yang pasti belum terkirim kembali ke baris ketik, bukan hilang. */
+	const giveBack = (text: string) => {
+		if (!tty) return;
+		// Yang sedang diketik tidak dicampur; pesan lamanya cukup diperlihatkan untuk disalin.
+		if (rl.line) return show(view.user(text));
+		rl.prompt(true);
+		rl.write(text);
+	};
 
 	const loadAll = async (heading: string | null) => {
 		// Semuanya dibaca lagi dari host. Kartu izin dari host yang sudah mati tidak bisa dijawab dan akan menelan pesan
@@ -301,11 +356,16 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 				return;
 			case "agent_done":
 				streaming = false;
+				busySince = null;
+				prompt();
+				if (tty && !asking) rl.prompt(true);
 				return;
 		}
 	});
 
 	client.on("status", (st: Status) => {
+		retryAt = st.state === "waiting" ? Date.now() + st.retryInMs : null;
+		prompt();
 		if (st.state === "live") {
 			if (st.first) void loadAll(null).then(() => show([s.dim(t.attach.help)]), (e) => show([s.bad(t.attach.error(String(e.message)))]));
 			else if (st.gap) void loadAll(s.warn(t.attach.caughtUp)).catch(() => {});
@@ -320,7 +380,7 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 		}
 	});
 
-	const finished = client.start().then(() => {
+	const finished = client.start().finally(() => motion && clearInterval(motion)).then(() => {
 		// Ditendang atau berhenti: tidak ada lagi yang bisa diketik ke server.
 		if (!ended) {
 			ended = true;
@@ -328,18 +388,21 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 		}
 	});
 	prompt();
-	if (tty) rl.prompt();
+	if (tty) rl.prompt(true);
 
 	const send = async (text: string) => {
 		client.touch();
 		try {
 			const r = await client.request("prompt", { text });
-			if (r && typeof r === "object" && "queued" in r) show([s.dim(t.attach.queued)]);
+			if (r && typeof r === "object" && "queued" in r) show([s.dim(tty ? t.attach.queuedText(text) : t.attach.queued)]);
+			else if (busySince === null) busySince = Date.now();
 		} catch (e) {
 			const err = e as CommandError;
-			if (err.code === "maybe_delivered") show([s.warn(t.attach.maybe)]);
-			else if (err.code === "not_connected") show([s.warn(t.attach.offline)]);
-			else show([s.bad(t.attach.hostError(err.message))]);
+			if (err.code === "maybe_delivered") show([...(tty ? view.user(text) : []), s.warn(t.attach.maybe)]);
+			else {
+				show([err.code === "not_connected" ? s.warn(tty ? t.attach.offlineKept : t.attach.offline) : s.bad(t.attach.hostError(err.message))]);
+				giveBack(text);
+			}
 		}
 	};
 
@@ -416,12 +479,12 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 					(e) => show([s.bad(t.attach.hostError((e as Error).message))]),
 				);
 			} else show([s.dim(t.attach.approvalKeys)]);
-			if (tty) rl.prompt();
+			if (tty) rl.prompt(true);
 			continue;
 		}
 		if (!line) {
 			if (!client.connected) client.retryNow();
-			if (tty) rl.prompt();
+			if (tty) rl.prompt(true);
 			continue;
 		}
 		if (/^\/(keluar|exit|quit)$/i.test(line)) break;
@@ -432,7 +495,7 @@ export async function attachCommand(o: AttachOptions): Promise<number> {
 			else await client.request("abort").then(() => show([s.dim(t.attach.stopped)]), () => {});
 		} else if (/^\/(bantuan|help)$/i.test(line)) show([s.dim(t.attach.help)]);
 		else await send(line);
-		if (tty) rl.prompt();
+		if (tty) rl.prompt(true);
 	}
 	await leave();
 	await finished;

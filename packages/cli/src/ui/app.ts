@@ -1038,7 +1038,7 @@ export class App {
 			void this.leave();
 			return true;
 		}
-		if (this.loading && !menu && matchesKey(data, "escape")) {
+		if (this.loading?.abort && !menu && matchesKey(data, "escape")) {
 			// Yang ditunggu pengguna saat ini, jadi ia yang dihentikan lebih dulu; agent tetap bekerja.
 			this.escAt = 0;
 			this.loading.abort.abort();
@@ -1287,13 +1287,36 @@ export class App {
 	}
 
 	/** Yang sedang diambil dari jaringan untuk satu perintah. Terpisah dari kerja agent, jadi keduanya bisa bersamaan. */
-	private loading: { label: string; since: number; abort: AbortController } | null = null;
+	private loading: { label: string; since: number; abort: AbortController | null } | null = null;
+	/**
+	 * Menunggu pekerjaan di mesin ini: membaca chat, git, berkas. Biasanya selesai seketika, jadi tandanya baru muncul
+	 * setelah 0,2 detik supaya layar tidak berkedip. Tidak bisa dibatalkan di tengah.
+	 */
+	async during<T>(label: string, run: () => Promise<T>): Promise<T> {
+		const mine = { label, since: Date.now(), abort: null };
+		const late = setTimeout(() => {
+			if (this.loading || this.closing) return;
+			this.loading = mine;
+			this.tick();
+			this.render();
+		}, 200);
+		try {
+			return await run();
+		} finally {
+			clearTimeout(late);
+			if (this.loading === mine) {
+				this.loading = null;
+				this.tick();
+				this.render();
+			}
+		}
+	}
 	/**
 	 * Menunggu [run] sambil memperlihatkan apa yang sedang diambil dan sejak kapan. `Esc` berhenti menunggu dan
 	 * mengembalikan `stopped`; galat dari [run] diteruskan.
 	 */
 	async fetching<T>(label: string, run: (signal: AbortSignal) => Promise<T>): Promise<{ stopped: true } | { stopped: false; value: T }> {
-		this.loading?.abort.abort();
+		this.loading?.abort?.abort();
 		const mine = { label, since: Date.now(), abort: new AbortController() };
 		this.loading = mine;
 		this.tick();
@@ -1374,7 +1397,7 @@ export class App {
 	async openChat(chat: OpenChat): Promise<void> {
 		this.closePanel();
 		if (!(await more.leaveJobs(this))) return;
-		await this.engine.open(chat);
+		await this.during(this.t.loading.open, () => this.engine.open(chat));
 		this.steps = [];
 		this.queued = [];
 		this.handedOffNote();
@@ -1393,7 +1416,7 @@ export class App {
 		if (path === this.engine.session.sessionManager.getSessionFile() && !(await more.leaveJobs(this))) return false;
 		try {
 			const typed = onlyIn(path);
-			if ((await this.engine.removeChat(path)) === "in_use") {
+			if ((await this.during(this.t.loading.removing, () => this.engine.removeChat(path))) === "in_use") {
 				this.say(this.t.chats.inUse, 8_000);
 				return false;
 			}
@@ -1470,11 +1493,11 @@ export class App {
 	}
 
 	/** `⠋ Mengambil biaya hari ini · 2 dtk`, dengan cara berhentinya di kanan. */
-	private waiting(l: { label: string; since: number }, width: number, now: number, busy: boolean): string {
+	private waiting(l: { label: string; since: number; abort: AbortController | null }, width: number, now: number, busy: boolean): string {
 		const s = this.style;
 		const ms = now - l.since;
 		const left = `${this.spin(now)} ${l.label}${ms >= 1_000 ? `${s.dim(` ${s.sym.dot} `)}${s.accent2(duration(ms, this.lang))}` : ""}`;
-		return sides(left, s.dim(busy ? this.t.loading.skip : this.t.loading.stop), width, s.sym.more);
+		return sides(left, l.abort ? s.dim(busy ? this.t.loading.skip : this.t.loading.stop) : "", width, s.sym.more);
 	}
 
 	/**
