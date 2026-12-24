@@ -147,7 +147,11 @@ jobs:
         run: |
           python3 ci/pembantu.py >/tmp/pembantu.log 2>&1 &
           flutter pub get --enforce-lockfile >/dev/null
-          flutter test integration_test/hp_test.dart -d emulator-5554 </dev/null || { cat /tmp/pembantu.log; adb logcat -d -t 600 | grep -iE "flutter|griphub|AndroidRuntime" | tail -80; exit 1; }
+          adb logcat -G 8M
+          # Mode profil: kecepatannya mendekati APK rilis, tetapi uji masih bisa mengendalikan app.
+          flutter drive --profile --driver=test_driver/uji.dart --target=integration_test/hp_test.dart -d emulator-5554 --dart-define=JEJAK=true </dev/null || GAGAL=1
+          adb logcat -d -s flutter:* | grep -E "HASIL|JEJAK" | cut -d'|' -f2- | tail -400
+          [ -z "${GAGAL:-}" ] || { cat /tmp/pembantu.log; adb logcat -d -t 600 | grep -iE "flutter|griphub|AndroidRuntime" | tail -80; exit 1; }
 
   rilis:
     needs: apk

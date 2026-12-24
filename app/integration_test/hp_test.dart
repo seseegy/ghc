@@ -110,15 +110,21 @@ void main() {
 
     // --- mode pesawat ---
     final lama = <int>[];
-    int? siap;
-    final jaringan = app.hp.jaringan.listen((j) => siap = j.siap ? siap ?? DateTime.now().millisecondsSinceEpoch : null);
+    int? siap, ada;
+    int jam() => DateTime.now().millisecondsSinceEpoch;
+    final jaringan = app.hp.jaringan.listen((j) {
+      ada = j.ada ? ada ?? jam() : null;
+      siap = j.siap ? siap ?? jam() : null;
+    });
     for (var i = 1; i <= 50; i++) {
-      siap = null;
+      siap = ada = null;
       await minta('pesawat', {'detik': 2});
       await tunggu('putus ke-$i', () => !s.tersambung);
       await tunggu('sambung lagi ke-$i', () => s.tersambung && siap != null, detik: 60);
-      final kini = DateTime.now().millisecondsSinceEpoch;
+      final kini = jam();
       lama.add(kini - siap!);
+      // ignore: avoid_print
+      print('HASIL| ke-$i: ${kini - siap!} ms sejak siap, ${kini - (ada ?? siap!)} ms sejak ada');
       await t.pump(const Duration(milliseconds: 500));
     }
     await jaringan.cancel();

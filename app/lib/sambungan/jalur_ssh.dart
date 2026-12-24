@@ -49,6 +49,9 @@ class _Soket implements SSHSocket {
   Future<void> flush() => _s.flush();
 }
 
+/// Waktu tiap tahap, hanya untuk uji di emulator (`--dart-define=JEJAK=true`).
+const _jejak = bool.fromEnvironment('JEJAK');
+
 class _Pelari {
   _Pelari(this.mulai);
   final int mulai;
@@ -82,6 +85,11 @@ class PembukaSsh implements Pembuka {
   bool _tertutup = false;
 
   int get _kini => _jam.elapsedMilliseconds;
+  void _catat(_Pelari p, String s) {
+    // ignore: avoid_print
+    if (_jejak) print('JEJAK| ${p.mulai} $s $_kini');
+  }
+
   bool get _usai => _hasil.isCompleted;
 
   @override
@@ -151,6 +159,7 @@ class PembukaSsh implements Pembuka {
       final mentah = await tugas.socket.timeout(batasSambung);
       if (basi()) return mentah.destroy();
       p.buka = p.terakhir = _kini;
+      _catat(p, 'terbuka');
       final soket = p.soket = _Soket(mentah, () => p.terakhir = _kini);
       // Yang belum terbuka tidak diperlukan lagi.
       for (final q in _pelari.where((q) => q.soket == null).toList()) {
@@ -169,6 +178,7 @@ class PembukaSsh implements Pembuka {
         onAuthenticated: masuk.complete,
         onVerifyHostKey: (_, sidik) {
           beda = utf8.decode(sidik) != tujuan.sidikHost;
+          _catat(p, 'identitas');
           return !beda;
         },
       );
@@ -178,6 +188,7 @@ class PembukaSsh implements Pembuka {
         if (!masuk.isCompleted) masuk.completeError(e);
       }));
       await masuk.future;
+      _catat(p, 'masuk');
       if (basi()) return;
       // Kunci diterima: jaringannya jelas hidup, jadi yang lain ditutup sebelum sempat menjalankan apa pun di server.
       _ulang?.cancel();
@@ -192,6 +203,7 @@ class PembukaSsh implements Pembuka {
       _hasil.complete(_JalurSsh(p, sesi, max(30, bolakBalik)));
       _bersih();
     } catch (e) {
+      _catat(p, 'gagal ${e.runtimeType}');
       if (basi()) return;
       _pelari.remove(p);
       p.buang();
