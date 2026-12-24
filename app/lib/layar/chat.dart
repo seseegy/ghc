@@ -56,11 +56,13 @@ class _LayarChatState extends State<LayarChat> {
   void initState() {
     super.initState();
     r.lihat();
+    _tanyaLama = r.k.tanya?.q;
+    _kerjaLama = r.k.bekerja;
     r.addListener(_getar);
   }
 
-  late String? _tanyaLama = r.k.tanya?.q;
-  late bool _kerjaLama = r.k.bekerja;
+  String? _tanyaLama;
+  bool _kerjaLama = false;
 
   /// Hanya dua kabar yang terasa di tangan: ada pertanyaan, dan kerjaannya selesai.
   void _getar() {

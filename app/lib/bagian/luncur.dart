@@ -14,24 +14,26 @@ class Luncuran extends ChangeNotifier {
   }
   late final AnimationController _jam;
   final _ada = <_RenderLuncur>{};
-  bool _hitung = false;
+  bool _hitung = false, _lipat = false;
 
   double get _sisa => _jam.isAnimating ? 1 - Gerak.geser.transform(_jam.value) : 0;
 
   void _detak() {
     for (final r in _ada) {
-      if (r._dari != 0 || r._celah != 0) r.markNeedsPaint();
+      if (r._dari != 0 || r._celah != 0 || r._baru) r.markNeedsPaint();
     }
   }
 
   /// Dipanggil tepat sebelum isinya berganti: letak yang sekarang terlihat dicatat.
-  void catat() {
+  /// Dengan [lipat], yang baru menunggu sampai yang hilang selesai memudar.
+  void catat({bool lipat = false}) {
     final layar = _layar();
     if (layar == null) return;
     for (final r in _ada) {
       r._dulu = r._letak(layar) + r._dari * _sisa;
     }
     _hitung = true;
+    _lipat = lipat;
     _jam.forward(from: 0);
     for (final r in _ada) {
       r.markNeedsPaint();
@@ -65,6 +67,7 @@ class Luncuran extends ChangeNotifier {
       if (g.abs() > jauh) g = 0;
       r
         .._dari = g
+        .._baru = _lipat && r._dulu == null
         .._celah = sebelum == null || g <= sebelum ? 0 : g - sebelum
         .._dulu = null;
       sebelum = g;
@@ -102,6 +105,7 @@ class _RenderLuncur extends RenderProxyBox {
   Garis garis;
   Color warna;
   double _dari = 0, _celah = 0;
+  bool _baru = false;
   double? _dulu;
 
   double _letak(RenderObject layar) => hasSize ? MatrixUtils.transformPoint(getTransformTo(layar), Offset.zero).dy : 0;
@@ -122,8 +126,11 @@ class _RenderLuncur extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     luncuran._siapkan();
     final sisa = luncuran._sisa;
-    if (sisa == 0) _dari = _celah = 0;
-    if (_dari == 0 && _celah == 0) return super.paint(context, offset);
+    if (sisa == 0) {
+      _dari = _celah = 0;
+      _baru = false;
+    }
+    if (_dari == 0 && _celah == 0 && !_baru) return super.paint(context, offset);
     final di = offset.translate(0, _dari * sisa);
     if (_celah > 0 && garis != Garis.tiada) {
       context.canvas.drawLine(
@@ -132,6 +139,14 @@ class _RenderLuncur extends RenderProxyBox {
           Paint()
             ..color = warna
             ..strokeWidth = 2);
+    }
+    if (_baru) {
+      final ms = luncuran._jam.value * Gerak.lipat.inMilliseconds;
+      final x = ((ms - 90) / 140).clamp(0.0, 1.0);
+      if (x < 1) {
+        context.pushOpacity(di, (x * 255).round(), super.paint);
+        return;
+      }
     }
     super.paint(context, di);
   }

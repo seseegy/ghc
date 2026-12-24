@@ -99,7 +99,7 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
       _pergiJam?.cancel();
       _pergiJam = Timer(Gerak.biasa, () => setState(_pergi.clear));
     }
-    _luncuran.catat();
+    _luncuran.catat(lipat: _pergi.isNotEmpty);
   }
 
   void _susun({bool awal = false}) {
@@ -309,10 +309,9 @@ class _Memudar extends StatelessWidget {
         child: ExcludeSemantics(
           child: TweenAnimationBuilder(
             tween: Tween(begin: 0.0, end: 1.0),
-            duration: const Duration(milliseconds: 200),
-            curve: Gerak.geser,
+            duration: const Duration(milliseconds: 160),
             child: RepaintBoundary(child: child),
-            builder: (_, x, anak) => Transform.translate(offset: Offset(0, -naik * x), child: Opacity(opacity: (1 - x * 1.25).clamp(0.0, 1.0), child: anak)),
+            builder: (_, x, anak) => Transform.translate(offset: Offset(0, -naik * x), child: Opacity(opacity: (1 - x).clamp(0.0, 1.0), child: anak)),
           ),
         ),
       );

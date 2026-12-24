@@ -1,0 +1,181 @@
+// Gerak: barang meluncur dari letak lamanya, semuanya selesai tepat waktu, mati saat HP memintanya, dan getar hanya di tiga kejadian.
+library;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:griphub_code/bagian/tombol.dart';
+import 'package:griphub_code/layar/chat.dart';
+import 'package:griphub_code/rupa/nempel.dart';
+import 'package:griphub_code/rupa/rupa.dart';
+
+import 'alat/isi.dart';
+import 'alat/panggung_layar.dart';
+
+late Panggung p;
+late Naskah n;
+
+/// Hanya pesan baru sejak panggilan sebelumnya.
+void lanjut(void Function(Naskah) f) {
+  final a = n.pesan.length;
+  f(n);
+  p.pesan(n.pesan.sublist(a));
+}
+
+Future<void> chat(WidgetTester t, {bool diam = false}) async {
+  p = Panggung();
+  n = Naskah(chatA)
+    ..user('Tambah ekspor')
+    ..langkah('c1', 'Membaca laporan.ts', 'read')
+    ..langkah('c2', 'Mengubah laporan.ts', 'edit', samping: '+24 -6', beda: [24, 6])
+    ..langkah('c3', 'Menulis csv.ts', 'write', samping: '+18', beda: [18, 0])
+    ..hidup(fase: 'tools');
+  final r = p.server.buka(chatA);
+  p
+    ..pesan(beranda)
+    ..pesan(n.pesan);
+  await pasang(t, p, LayarChat(ruang: r), diam: diam);
+  await t.pump(const Duration(seconds: 1));
+}
+
+/// Letak tulisan seperti yang terlihat, termasuk selama meluncur.
+double tampak(WidgetTester t, String s) {
+  final isi = t.renderObject(find.text(s));
+  // Pergeseran saat melukis tidak ada di matriks tata letak, jadi dibaca dari lapisannya.
+  RenderObject? o = isi;
+  while (o != null && !(o.isRepaintBoundary && o.debugLayer != null)) {
+    o = o.parent;
+  }
+  var y = MatrixUtils.transformPoint(isi.getTransformTo(o), Offset.zero).dy;
+  for (Layer? l = o!.debugLayer; l != null; l = l.parent) {
+    if (l is TransformLayer && l.transform != null) y = MatrixUtils.transformPoint(l.transform!, Offset(0, y)).dy;
+    if (l is OffsetLayer) y += l.offset.dy;
+  }
+  return y / t.view.devicePixelRatio;
+}
+
+void selesaikan() => lanjut((n) => n
+  ..teks('Tombolnya sudah ada.')
+  ..usai()
+  ..hidup());
+
+void main() {
+  testWidgets('langkah baru: yang lama meluncur naik, tidak melompat', (t) async {
+    await chat(t);
+    final awal = tampak(t, 'Tambah ekspor');
+    lanjut((n) => n
+      ..langkah('c4', 'Menjalankan npm test', 'bash')
+      ..hidup(fase: 'tools'));
+    await t.pump();
+    expect(tampak(t, 'Tambah ekspor'), closeTo(awal, 1));
+    var dulu = awal;
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 40));
+      final y = tampak(t, 'Tambah ekspor');
+      expect(y, lessThanOrEqualTo(dulu + .01));
+      dulu = y;
+    }
+    await t.pump(const Duration(milliseconds: 60));
+    final akhir = tampak(t, 'Tambah ekspor');
+    expect(awal - akhir, inInclusiveRange(30, 50));
+    await t.pump(const Duration(seconds: 1));
+    expect(tampak(t, 'Tambah ekspor'), akhir);
+    await bongkar(t);
+  });
+
+  testWidgets('selesai: langkahnya memudar, lipatan dan kartu hasil masuk, tidak ada yang tertinggal', (t) async {
+    await chat(t);
+    selesaikan();
+    await t.pump();
+    // Datanya langsung di keadaan akhir; bekas langkahnya hanya gambar yang memudar.
+    expect(find.text('3 langkah'), findsOneWidget);
+    expect(find.text('Menulis csv.ts'), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 160));
+    await t.pump();
+    expect(find.text('Menulis csv.ts'), findsNothing);
+    expect(find.text('Tinjau'), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+    await bongkar(t);
+  });
+
+  testWidgets('langkah berikutnya tiba di tengah gerak: mulai dari letak yang sedang terlihat', (t) async {
+    await chat(t);
+    void tambah(String c) => lanjut((n) => n
+      ..langkah(c, 'Langkah $c', 'bash')
+      ..hidup(fase: 'tools'));
+    tambah('d1');
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 60));
+    final tengah = tampak(t, 'Tambah ekspor');
+    tambah('d2');
+    await t.pump();
+    expect(tampak(t, 'Tambah ekspor'), closeTo(tengah, 1.5));
+    await t.pump(const Duration(seconds: 1));
+    await bongkar(t);
+  });
+
+  testWidgets('gerak dikurangi: langsung di tempatnya, dan setelah 120 milidetik tidak ada yang bergerak', (t) async {
+    await chat(t, diam: true);
+    final awal = tampak(t, 'Tambah ekspor');
+    lanjut((n) => n
+      ..langkah('c4', 'Menjalankan npm test', 'bash')
+      ..hidup(fase: 'tools'));
+    await t.pump();
+    final y = tampak(t, 'Tambah ekspor');
+    expect(awal - y, inInclusiveRange(30, 50));
+    selesaikan();
+    await t.pump();
+    expect(find.text('Menulis csv.ts'), findsNothing);
+    await t.pump(const Duration(milliseconds: 16));
+    await t.pump(const Duration(milliseconds: 125));
+    await t.pump(const Duration(milliseconds: 16));
+    expect(t.binding.hasScheduledFrame, isFalse);
+    await bongkar(t);
+  });
+
+  testWidgets('getar: pertanyaan tiba, tahan penuh, dan selesai; tidak ada yang lain', (t) async {
+    final getar = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (m) async {
+      if (m.method == 'HapticFeedback.vibrate') getar.add('${m.arguments}'.split('.').last);
+      return null;
+    });
+    await chat(t);
+    expect(getar, isEmpty);
+    lanjut((n) => n.hidup(fase: 'tools', tanya: izinTahan));
+    await t.pump();
+    expect(getar, ['mediumImpact']);
+    for (var i = 0; i < 30; i++) {
+      await t.pump(const Duration(milliseconds: 30));
+    }
+    final g = await t.startGesture(t.getCenter(find.byType(TombolTahan)));
+    await t.pump();
+    await t.pump(Gerak.tahan + const Duration(milliseconds: 20));
+    await g.up();
+    expect(getar, ['mediumImpact', 'heavyImpact']);
+    lanjut((n) => n.hidup(fase: 'tools'));
+    await t.pump(const Duration(milliseconds: 400));
+    selesaikan();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(getar, ['mediumImpact', 'heavyImpact', 'lightImpact']);
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    await bongkar(t);
+  });
+
+  testWidgets('Nempel: melompat saat berganti, lalu diam; tanpa gerak ia hanya berganti gambar', (t) async {
+    Widget w(SikapNempel s, {bool diam = false}) => Rupa(warna: Warna.malam, diam: diam, child: Nempel(sikap: s));
+    await t.pumpWidget(w(SikapNempel.bertanya));
+    expect(t.binding.hasScheduledFrame, isFalse);
+    await t.pumpWidget(w(SikapNempel.putus));
+    expect(t.binding.hasScheduledFrame, isTrue);
+    await t.pump(const Duration(milliseconds: 200));
+    await t.pump(const Duration(milliseconds: 16));
+    expect(t.binding.hasScheduledFrame, isFalse);
+    await t.pumpWidget(w(SikapNempel.tenang, diam: true));
+    expect(t.binding.hasScheduledFrame, isFalse);
+    await t.pump(const Duration(seconds: 10));
+    expect(t.binding.hasScheduledFrame, isFalse);
+    await t.pumpWidget(const SizedBox());
+  });
+}
