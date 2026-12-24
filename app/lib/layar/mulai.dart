@@ -193,7 +193,6 @@ class _LayarPindaiState extends State<LayarPindai> with WidgetsBindingObserver {
         return;
       }
       _selesai = true;
-      unawaited(HapticFeedback.mediumImpact());
       unawaited(Navigator.of(context).pushReplacement(ruteKe<void>(LayarPairing(t))));
     });
   }

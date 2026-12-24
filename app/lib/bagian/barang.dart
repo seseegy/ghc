@@ -87,7 +87,6 @@ class GambarBarang extends StatelessWidget {
     final gelembung = Container(
       constraints: const BoxConstraints(minWidth: 64),
       padding: const EdgeInsets.fromLTRB(18, 12, Letak.kanan, 12),
-      decoration: penuh ? BoxDecoration(color: w.tombol, borderRadius: const BorderRadius.horizontal(left: Sudut.kartu)) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -108,14 +107,23 @@ class GambarBarang extends StatelessWidget {
           skala: bisa || panjang ? .985 : 1,
           onTap: bisa ? () => aksi.pesan!(b) : (panjang ? () => aksi.tukar?.call(b.kunci) : null),
           onLongPress: aksi.salin == null ? null : () => aksi.salin!(b.teks),
-          child: penuh ? gelembung : CustomPaint(foregroundPainter: _TepiPutus(w.redup), child: gelembung),
+          // Begitu server menyimpannya, garis putusnya menjadi gelembung penuh.
+          child: TweenAnimationBuilder(
+            tween: Tween(end: penuh ? 1.0 : 0.0),
+            duration: context.lama(const Duration(milliseconds: 240)),
+            child: gelembung,
+            builder: (_, x, anak) => CustomPaint(
+              foregroundPainter: x == 1 ? null : _TepiPutus(w.redup.withValues(alpha: w.redup.a * (1 - x))),
+              child: DecoratedBox(decoration: BoxDecoration(color: w.tombol.withValues(alpha: x), borderRadius: const BorderRadius.horizontal(left: Sudut.kartu)), child: anak),
+            ),
+          ),
         ),
       ),
     );
     return Semantics(
       container: true,
       label: t.aPesanmu,
-      child: Padding(padding: EdgeInsets.only(top: sebelum == null ? 12 : 16, bottom: sesudah is BarangPesan ? 0 : 12), child: baru ? PudarMasuk(geser: 40, child: isi) : isi),
+      child: Padding(padding: EdgeInsets.only(top: sebelum == null ? 12 : 16, bottom: sesudah is BarangPesan ? 0 : 12), child: baru ? PudarMasuk(geser: 40, lama: Gerak.kirim, child: isi) : isi),
     );
   }
 
@@ -351,8 +359,9 @@ class GambarBarang extends StatelessWidget {
           bawah: bawah,
           pusat: 23,
           masuk: baru,
+          pudar: false,
           tepi: const EdgeInsets.only(left: Letak.isi, right: Letak.tepi),
-          child: Container(
+          child: _naik(Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 14, 14),
             decoration: BoxDecoration(color: w.kartu, borderRadius: Sudut.diRel),
             child: Column(
@@ -393,12 +402,15 @@ class GambarBarang extends StatelessWidget {
                 ],
               ],
             ),
-          ),
+          )),
         ),
         BarisRel(atas: bawah, bawah: bawah, child: baris),
       ],
     );
   }
+
+  /// Kartu hasil naik dengan pegas setelah langkahnya terlipat.
+  Widget _naik(Widget kartu) => baru ? PudarMasuk(geser: 28, lama: const Duration(milliseconds: 400), tunda: const Duration(milliseconds: 160), kurva: Gerak.pegasKartu, child: kartu) : kartu;
 
   static String _besar(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }

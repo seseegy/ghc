@@ -88,10 +88,23 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.bySemanticsLabel('Kirim'));
     await tampil('Jalankan perintah ini?');
-    await t.pump(const Duration(milliseconds: 700));
-    final tahan = await t.startGesture(t.getCenter(find.byType(TombolTahan)));
-    await tunggu('izin terkirim', () async => (await minta('exists', {'path': 'lama'}))['ok'] == false);
+    // Papan ketik masih menutup saat kartunya naik, jadi tunggu tombolnya aktif dan letaknya diam.
+    await tunggu('tombol tahan aktif', () => t.widget<TombolTahan>(find.byType(TombolTahan)).onTahan != null);
+    var letak = Offset.zero;
+    await tunggu('kartu diam', () async {
+      final dulu = letak;
+      letak = t.getCenter(find.byType(TombolTahan));
+      await t.pump(const Duration(milliseconds: 200));
+      return dulu == letak;
+    });
+    final tahan = await t.startGesture(letak);
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
     await tahan.up();
+    // ignore: avoid_print
+    print('HASIL| tahan di $letak, layar ${t.view.physicalSize / t.view.devicePixelRatio}, menjawab ${s.ruang.values.map((r) => r.menjawab?.pilihan)}');
+    await tunggu('izin terkirim', () async => (await minta('exists', {'path': 'lama'}))['ok'] == false);
     await tampil('Folder lama sudah dihapus.');
     await tunggu('selesai', () => s.baris.values.single.keadaan == 'done');
 

@@ -15,6 +15,7 @@ import '../keadaan/susunan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'kerangka.dart';
+import 'luncur.dart';
 import 'rel.dart';
 import 'tekan.dart';
 
@@ -38,7 +39,10 @@ class DaftarChat extends StatefulWidget {
   State<DaftarChat> createState() => DaftarChatState();
 }
 
-class DaftarChatState extends State<DaftarChat> {
+class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
+  late final _luncuran = Luncuran(this);
+  final _pergi = <(Widget, Rect, double)>[];
+  Timer? _pergiJam;
   final _gulir = _Pengendali();
   final _kunciB = GlobalKey(), _kunciAtas = GlobalKey();
   _Semua _semua = const _Semua([], []);
@@ -65,8 +69,37 @@ class DaftarChatState extends State<DaftarChat> {
   @override
   void didUpdateWidget(DaftarChat lama) {
     super.didUpdateWidget(lama);
-    if (!identical(lama.tetap, widget.tetap) || !identical(lama.hidup, widget.hidup)) _susun();
+    if (!identical(lama.tetap, widget.tetap) || !identical(lama.hidup, widget.hidup)) {
+      if (!Rupa.baca(context).diam) _gerakkan(lama);
+      _susun();
+    }
     if (lama.gambar != widget.gambar) _jadi.clear();
+  }
+
+  static bool _tulisan(Barang b) => b is BarangBlok || b is BarangKode;
+
+  /// Tulisan yang mengalir tidak digerakkan. Yang lain meluncur ke tempat barunya, dan yang hilang memudar di tempatnya.
+  void _gerakkan(DaftarChat lama) {
+    final samaTetap = identical(lama.tetap, widget.tetap);
+    final kini = {for (final b in widget.hidup) b.kunci, if (!samaTetap) for (final b in widget.tetap) b.kunci};
+    final dulu = {for (final b in lama.hidup) b.kunci, if (!samaTetap) for (final b in lama.tetap) b.kunci};
+    final masuk = [...widget.hidup, if (!samaTetap) ...widget.tetap.skip(max(0, widget.tetap.length - 40))].any((b) => !_tulisan(b) && !dulu.contains(b.kunci));
+    final hilang = dulu.difference(kini);
+    if (!masuk && hilang.isEmpty) return;
+    if (hilang.isNotEmpty) {
+      _pergi.clear();
+      for (var i = 0; i < _semua.length; i++) {
+        final b = _semua[i];
+        if (!hilang.contains(b.kunci) || _tulisan(b)) continue;
+        final di = _luncuran.tempat(b.kunci);
+        if (di == null) continue;
+        final atas = _pergi.isEmpty ? di.top : _pergi.first.$2.top;
+        _pergi.add((widget.gambar(b, i > 0 ? _semua[i - 1] : null, i + 1 < _semua.length ? _semua[i + 1] : null, false), di, (di.top - atas) * .6));
+      }
+      _pergiJam?.cancel();
+      _pergiJam = Timer(Gerak.biasa, () => setState(_pergi.clear));
+    }
+    _luncuran.catat();
   }
 
   void _susun({bool awal = false}) {
@@ -174,6 +207,8 @@ class DaftarChatState extends State<DaftarChat> {
   @override
   void dispose() {
     _tua?.cancel();
+    _pergiJam?.cancel();
+    _luncuran.dispose();
     _gulir.dispose();
     jauh.dispose();
     super.dispose();
@@ -185,7 +220,8 @@ class DaftarChatState extends State<DaftarChat> {
     final ada = _jadi[b.kunci];
     // Barang yang sama dengan tetangga yang sama tidak dibangun ulang.
     if (ada != null && identical(ada.$1, b) && identical(ada.$2, a) && identical(ada.$3, z)) return ada.$5;
-    final w = KeyedSubtree(key: ValueKey(b.kunci), child: widget.gambar(b, a, z, baru || (ada?.$4 ?? false)));
+    final w = Luncur(b.kunci, _luncuran,
+        key: ValueKey(b.kunci), garis: a == null || a is BarangPesan || b is BarangPesan ? Garis.tiada : Garis.biasa, child: RepaintBoundary(child: widget.gambar(b, a, z, baru || (ada?.$4 ?? false))));
     _jadi[b.kunci] = (b, a, z, baru || (ada?.$4 ?? false), w);
     return w;
   }
@@ -219,16 +255,17 @@ class DaftarChatState extends State<DaftarChat> {
                   ),
                 ),
                 SliverList(
-                  delegate: SliverChildBuilderDelegate((_, i) => _satu(j + 1 + i), childCount: _semua.length - j - 1, findChildIndexCallback: (k) => cari(k, (i) => i - j - 1)),
+                  delegate: SliverChildBuilderDelegate((_, i) => _satu(j + 1 + i), childCount: _semua.length - j - 1, addRepaintBoundaries: false, findChildIndexCallback: (k) => cari(k, (i) => i - j - 1)),
                 ),
                 SliverList(
                   key: _kunciB,
-                  delegate: SliverChildBuilderDelegate((_, i) => _satu(j - i), childCount: j + 1, findChildIndexCallback: (k) => cari(k, (i) => j - i)),
+                  delegate: SliverChildBuilderDelegate((_, i) => _satu(j - i), childCount: j + 1, addRepaintBoundaries: false, findChildIndexCallback: (k) => cari(k, (i) => j - i)),
                 ),
                 SliverToBoxAdapter(key: _kunciAtas, child: widget.kepala ?? const SizedBox(height: 12)),
               ],
             ),
           ),
+          for (final (i, (w, di, naik)) in _pergi.indexed) Positioned(key: ValueKey(('pergi', i)), left: 0, right: 0, top: di.top, child: _Memudar(naik: naik, child: w)),
           Positioned(
             right: 16,
             bottom: Kerangka.balik + 14,
@@ -260,6 +297,25 @@ class DaftarChatState extends State<DaftarChat> {
       ),
     );
   }
+}
+
+/// Barang yang sudah tidak ada: merapat ke lipatannya sambil memudar.
+class _Memudar extends StatelessWidget {
+  const _Memudar({required this.naik, required this.child});
+  final double naik;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: ExcludeSemantics(
+          child: TweenAnimationBuilder(
+            tween: Tween(begin: 0.0, end: 1.0),
+            duration: const Duration(milliseconds: 200),
+            curve: Gerak.geser,
+            child: RepaintBoundary(child: child),
+            builder: (_, x, anak) => Transform.translate(offset: Offset(0, -naik * x), child: Opacity(opacity: (1 - x * 1.25).clamp(0.0, 1.0), child: anak)),
+          ),
+        ),
+      );
 }
 
 /// Yang tetap disusul yang hidup, tanpa menyalin keduanya.

@@ -2,6 +2,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../aplikasi.dart';
@@ -55,10 +56,28 @@ class _LayarChatState extends State<LayarChat> {
   void initState() {
     super.initState();
     r.lihat();
+    r.addListener(_getar);
+  }
+
+  late String? _tanyaLama = r.k.tanya?.q;
+  late bool _kerjaLama = r.k.bekerja;
+
+  /// Hanya dua kabar yang terasa di tangan: ada pertanyaan, dan kerjaannya selesai.
+  void _getar() {
+    final q = r.k.tanya?.q, kerja = r.k.bekerja;
+    final layarIni = ModalRoute.of(context)?.isCurrent ?? true;
+    if (layarIni && q != null && q != _tanyaLama) {
+      unawaited(HapticFeedback.mediumImpact());
+    } else if (layarIni && _kerjaLama && !kerja && q == null) {
+      unawaited(HapticFeedback.lightImpact());
+    }
+    _tanyaLama = q;
+    _kerjaLama = kerja;
   }
 
   @override
   void dispose() {
+    r.removeListener(_getar);
     r.tinggalkan();
     for (final x in _samping.values) {
       x.dispose();

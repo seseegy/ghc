@@ -179,7 +179,7 @@ class _TombolTahanState extends State<TombolTahan> with SingleTickerProviderStat
       _tekan = false;
       _tanya = false;
     });
-    unawaited(HapticFeedback.mediumImpact());
+    unawaited(HapticFeedback.heavyImpact());
     widget.onTahan!();
   }
 

@@ -3,7 +3,6 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../bahasa/teks.dart';
@@ -278,7 +277,6 @@ class _KartuTanyaState extends State<KartuTanya> {
       final boleh = await widget.kunciLayar?.call() ?? false;
       if (!boleh || !mounted) return;
     }
-    if (!p.tahan) unawaited(HapticFeedback.selectionClick());
     widget.onJawab(p, null);
   }
 

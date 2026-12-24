@@ -16,13 +16,16 @@ enum Garis { tiada, biasa, jalan, putus }
 
 /// Satu baris di samping rel. [pusat] adalah tinggi titik tengah butir dari atas baris.
 class BarisRel extends StatelessWidget {
-  const BarisRel({super.key, this.butir = Butir.tiada, this.atas = Garis.biasa, this.bawah = Garis.biasa, this.pusat = 18.5, this.masuk = false, required this.child, this.tepi = const EdgeInsets.only(left: Letak.isi, right: Letak.kanan)});
+  const BarisRel({super.key, this.butir = Butir.tiada, this.atas = Garis.biasa, this.bawah = Garis.biasa, this.pusat = 18.5, this.masuk = false, this.pudar = true, required this.child, this.tepi = const EdgeInsets.only(left: Letak.isi, right: Letak.kanan)});
   final Butir butir;
   final Garis atas, bawah;
   final double pusat;
 
   /// Baris yang baru tiba: butirnya jatuh lalu menempel, tulisannya pudar masuk.
   final bool masuk;
+
+  /// Isinya ikut pudar masuk; kartu hasil punya geraknya sendiri.
+  final bool pudar;
   final Widget child;
   final EdgeInsets tepi;
 
@@ -31,7 +34,7 @@ class BarisRel extends StatelessWidget {
         children: [
           Positioned.fill(child: CustomPaint(painter: PelukisRel(atas: atas, bawah: bawah, pusat: pusat, celah: butir == Butir.tiada ? 0 : 11, w: context.w))),
           if (butir != Butir.tiada) Positioned(left: Letak.rel - 11, top: pusat - 11, child: ButirRel(butir, masuk: masuk)),
-          Padding(padding: tepi, child: masuk ? PudarMasuk(child: child) : child),
+          Padding(padding: tepi, child: masuk && pudar ? PudarMasuk(child: child) : child),
         ],
       );
 }
@@ -68,19 +71,38 @@ class PelukisRel extends CustomPainter {
 }
 
 class PudarMasuk extends StatefulWidget {
-  const PudarMasuk({super.key, required this.child, this.geser = 0});
+  const PudarMasuk({super.key, required this.child, this.geser = 0, this.lama = Gerak.biasa, this.tunda = Duration.zero, this.kurva = Gerak.geser});
   final Widget child;
   final double geser;
+  final Duration lama, tunda;
+
+  /// Lengkung perpindahannya. Pudarnya selalu biasa, karena pegas boleh lewat dari 1.
+  final Curve kurva;
   @override
   State<PudarMasuk> createState() => _PudarMasukState();
 }
 
 class _PudarMasukState extends State<PudarMasuk> with SingleTickerProviderStateMixin {
-  late final _g = AnimationController(vsync: this, duration: Gerak.biasa)..forward();
-  late final _k = CurvedAnimation(parent: _g, curve: Gerak.geser);
+  late final _g = AnimationController(vsync: this, duration: widget.lama + widget.tunda);
+  late final double _dari = widget.tunda.inMicroseconds / (widget.lama + widget.tunda).inMicroseconds;
+  late final _k = CurvedAnimation(parent: _g, curve: Interval(_dari, min(1, _dari + (1 - _dari) * .7), curve: Gerak.geser));
+  late final _p = CurvedAnimation(parent: _g, curve: Interval(_dari, 1, curve: widget.kurva));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Saat gerak dikurangi, cukup pudar paling lama 120 milidetik tanpa menunggu giliran.
+    if (_g.isDismissed) {
+      _g
+        ..duration = context.diam ? Gerak.cepat : widget.lama + widget.tunda
+        ..forward();
+    }
+  }
+
   @override
   void dispose() {
     _k.dispose();
+    _p.dispose();
     _g.dispose();
     super.dispose();
   }
@@ -89,7 +111,7 @@ class _PudarMasukState extends State<PudarMasuk> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final pudar = FadeTransition(opacity: _k, child: widget.child);
     if (widget.geser == 0 || context.diam) return pudar;
-    return AnimatedBuilder(animation: _k, child: pudar, builder: (_, c) => Transform.translate(offset: Offset(0, widget.geser * (1 - _k.value)), child: c));
+    return AnimatedBuilder(animation: _p, child: pudar, builder: (_, c) => Transform.translate(offset: Offset(0, widget.geser * (1 - _p.value)), child: c));
   }
 }
 
