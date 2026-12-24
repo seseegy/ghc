@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.4.0-uji.4": {
+		id: ["Panduan menjelaskan app Android GripHub Code dan cara menyambungkannya."],
+		en: ["The guide covers the GripHub Code Android app and how to connect it."],
+	},
 	"0.4.0-uji.3": {
 		id: ["Isi pikiran bergulir di tiga baris sampai habis, juga saat model mengirimnya sekaligus. Ctrl+O tetap membuka semuanya.", "Hasil perintah memberi tahu model kalau galatnya tersembunyi, dan chat di folder rumah tahu projek git apa saja di dalamnya."],
 		en: ["Thinking scrolls through three lines until it is all shown, even when the model sends it at once. Ctrl+O still opens everything.", "Command results tell the model when errors were hidden, and a chat in the home folder knows which git projects are inside it."],

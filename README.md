@@ -1,6 +1,6 @@
 # GripHub Code
 
-Coding agent di terminal untuk [GripHub Router](https://griphubrouter.web.id). Perintahnya `griphub`.
+Coding agent di terminal untuk [GripHub Router](https://griphubrouter.web.id), dengan app Android untuk membuka chat yang sama dari HP. Perintahnya `griphub`.
 
 **Status: Tahap 3 (menyambung dengan HP), versi uji.** `griphub pair`, `attach`, `pull`, dan `send` sudah lulus uji dengan agent server tiruan dan `sshd` asli; dengan agent dan app sungguhan belum dicoba. Sebelumnya, Tahap 2 (fitur pembeda): semua fitur utamanya sudah ada dan lulus tes dengan router tiruan; dengan model nyata baru enam tugas kecil yang diuji. Belum ada di npm. Rancangannya di [projectghc.md](projectghc.md), daftar yang sudah terbukti dan yang kurang di rencana kerja [Tahap 1](docs/rencana-tahap-1.md#daftar-periksa-p1) dan [Tahap 2](docs/rencana-tahap-2.md#daftar-periksa-p2).
 
@@ -52,6 +52,16 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 
 Layar chat memakai seluruh terminal, dengan kolom tulis tetap di bawah. Mouse tidak diambil alih, jadi mengetuk layar di Termux tetap membuka keyboard dan memilih teks tetap milik terminal. Kecuali di tmux dengan `mouse on`: di sana griphub ikut memakai mouse supaya roda dan usapan bekerja. Saat keluar, isi chat ditulis ke terminal biasa.
 
+## Dari HP
+
+App Android membuka chat di servermu lewat SSH. Kerjanya tetap di server, jadi agent terus jalan saat HP kehilangan sinyal atau app ditutup. Tidak ada port baru dan tidak ada server perantara.
+
+1. Pasang `griphub-code.apk` dari [Releases](https://github.com/seseegy/ghc/releases). Perlu Android 7.0 ke atas, arm64.
+2. Di server, jalankan `griphub server`, lalu `griphub hp`.
+3. Pindai kodenya dari app, samakan empat katanya, lalu setujui di server.
+
+APK versi berikutnya dipasang di atas yang lama, tanpa menyambung ulang. `griphub perangkat cabut <nama>` memutus HP yang hilang. Yang belum ada: notifikasi, kirim gambar, undo, dan simpan ke git. Perintah server lainnya di [panduan](docs/panduan.md#layanan-untuk-app-griphub-code-di-hp).
+
 ## Cek biaya dengan permintaan nyata
 
 Sudah dijalankan pada 22 Desember 2026: 50 dari 50 cocok ([hasilnya](docs/temuan.md#uji-biaya-nyata)). Bisa diulang kapan saja, misalnya setelah tarif berubah.
@@ -95,8 +105,9 @@ Perkiraan biaya tampil dulu dan skrip bertanya sebelum mulai. Bawaannya berhenti
 |---|---|
 | `packages/core` | Akun, tarif, model, izin, titik simpan, batas kredit, dan Router Pintar. Tanpa tampilan, tanpa paket luar |
 | `packages/link` | Menyambung dengan agent GripHub di server dan app di HP: protokol, SSH, serah terima chat. Tanpa tampilan |
+| `packages/server` | Layanan yang menjalankan chat di server dan melayani HP |
 | `packages/cli` | Layar chat, mode skrip, perintah terminal, dan teks Indonesia dan Inggris. pi dipakai sebagai mesin agent |
-| `packages/link` | Sambungan ke agent di server dan HP: SSH, protokol, dan pindah chat |
+| `app` | App Android, ditulis dengan Flutter; lihat [app/README.md](app/README.md) |
 | `test` | Router tiruan, terminal tiruan, daftar kasus perintah, dan tes ujung ke ujung |
 | `rilis` | Paket yang dipasang `pasang.sh`, dibuat `npm run rilis` |
 | `docs` | Rencana dan daftar periksa [Tahap 1](docs/rencana-tahap-1.md), [Tahap 2](docs/rencana-tahap-2.md), dan [Tahap 3](docs/rencana-tahap-3.md), [panduan](docs/panduan.md), [temuan](docs/temuan.md), dan [batas keamanan](docs/keamanan.md) |
