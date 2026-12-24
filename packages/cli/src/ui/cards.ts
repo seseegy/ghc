@@ -13,6 +13,7 @@ import type { TestAnswer } from "../agent/verify.ts";
 import { agentFacts, ToolBlock, wrapFacts } from "./blocks.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
 import { allModels, canOpenBrowser, healthWord, modelFacts, openBrowser, orderModels, type SortBy, sortModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
+import { raisedLimit } from "../messages.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
 import { TEXT } from "../text.ts";
 import type { App } from "./app.ts";
@@ -240,10 +241,7 @@ export async function tests(app: App, cmd: TestCommand, signal?: AbortSignal): P
 export async function budget(app: App, c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null, signal?: AbortSignal): Promise<BudgetAnswer> {
 	const t = app.t.budget;
 	const n = (v: number) => credits(v, app.lang);
-	const step = app.settings[c.scope === "session" ? "sessionLimit" : "dailyLimit"] || c.limit;
-	// Batas baru harus benar-benar memberi ruang; kalau tidak, pertanyaan yang sama langsung muncul lagi.
-	let to = c.limit + step;
-	while (to <= c.used + c.next) to += step;
+	const to = raisedLimit(c, app.settings[c.scope === "session" ? "sessionLimit" : "dailyLimit"]);
 	const balance = app.s.account.snapshot().account?.balance;
 	const a = await app.card<BudgetAnswer>({
 		title: t.title[c.state](app.t.limit.scope[c.scope]),

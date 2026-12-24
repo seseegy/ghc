@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { deflateSync, crc32 } from "node:zlib";
 import type { EngineHost } from "../packages/cli/src/agent/engine.ts";
+import { png } from "./fixtures/png.ts";
 import { conversation } from "./fixtures/scenario.ts";
 import { ERR, type MockReply } from "./fixtures/mock-router.ts";
 
@@ -15,18 +15,6 @@ after(selesai);
 
 const call = (name: string, args: Record<string, unknown>): MockReply => ({ tool: { name, arguments: args } });
 const SERVER = fileURLToPath(new URL("./fixtures/mcp-server.mjs", import.meta.url));
-
-function png(): Buffer {
-	const part = (type: string, data: Buffer) => {
-		const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
-		const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
-		size.writeUInt32BE(data.length);
-		sum.writeUInt32BE(crc32(body));
-		return Buffer.concat([size, body, sum]);
-	};
-	const head = Buffer.from([0, 0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0]);
-	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part("IHDR", head), part("IDAT", deflateSync(Buffer.alloc(14))), part("IEND", Buffer.alloc(0))]);
-}
 
 interface Kasus {
 	first: MockReply;

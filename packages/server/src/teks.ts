@@ -1,7 +1,8 @@
 /** Kalimat yang hanya ada di layanan. Yang juga tampil di terminal tetap diambil dari `cli/src/text.ts`. */
 
-import type { RouterError } from "@griphub-code/core";
-import type { Lang } from "../../cli/src/text.ts";
+import type { BudgetCheck, RouterError } from "@griphub-code/core";
+import { credits } from "../../cli/src/format.ts";
+import { type Lang, TEXT } from "../../cli/src/text.ts";
 
 const id = {
 	/** Galat router tanpa menyebut perintah terminal: di HP tidak ada `/model`. */
@@ -22,6 +23,19 @@ const id = {
 		request: "GripHub menolak permintaan ini.",
 	},
 	stopped: "Dihentikan",
+	limit: {
+		over: (scope: string, used: string, limit: string, next: string) => `Permintaan berikutnya (~${next} kredit) akan melewati batas ${scope}: terpakai ~${used} dari ${limit} kredit.`,
+		reached: (scope: string, used: string, limit: string) => `Batas ${scope} tercapai: terpakai ~${used} dari ${limit} kredit.`,
+		short: { limit_session: "Batas kredit chat ini tercapai.", limit_daily: "Batas kredit harian tercapai.", limit_agent: "Batas kredit subagent tercapai." } as Record<string, string>,
+	},
+	card: {
+		stop: "Hentikan",
+		at: (folder: string) => `di ${folder}`,
+		undo: "Undo",
+		noUndo: "tidak bisa mengembalikan yang ini",
+		more: (n: number) => `${n} baris lagi tidak ditampilkan`,
+		direction: "Apa yang sebaiknya dilakukan?",
+	},
 	model: { auto: "Otomatis (Pintar)" },
 	moved: (from: string, to: string) => `Chat dipindah dari ${from} ke ${to}.`,
 	shell: "Perintahmu",
@@ -56,6 +70,19 @@ const en: typeof id = {
 		request: "GripHub refused this request.",
 	},
 	stopped: "Stopped",
+	limit: {
+		over: (scope, used, limit, next) => `The next request (~${next} credits) would pass the ${scope} limit: ~${used} of ${limit} credits used.`,
+		reached: (scope, used, limit) => `The ${scope} limit is reached: ~${used} of ${limit} credits used.`,
+		short: { limit_session: "This chat's credit limit is reached.", limit_daily: "The daily credit limit is reached.", limit_agent: "The subagent credit limit is reached." },
+	},
+	card: {
+		stop: "Stop",
+		at: (folder) => `in ${folder}`,
+		undo: "Undo",
+		noUndo: "cannot bring this back",
+		more: (n) => `${n} more lines are not shown`,
+		direction: "What should it do instead?",
+	},
 	model: { auto: "Automatic (Smart)" },
 	moved: (from, to) => `Chat moved from ${from} to ${to}.`,
 	shell: "Your command",
@@ -75,10 +102,17 @@ const en: typeof id = {
 export const TEKS: Record<Lang, typeof id> = { id, en };
 export type Teks = typeof id;
 
+export function hpLimitText(c: Exclude<BudgetCheck, { state: "ok" }>, lang: Lang): string {
+	const t = TEKS[lang].limit;
+	const scope = TEXT[lang].limit.scope[c.scope];
+	const n = (v: number) => credits(v, lang);
+	return c.state === "over" ? t.over(scope, n(c.used), n(c.limit), n(c.next)) : t.reached(scope, n(c.used), n(c.limit));
+}
+
 /** Seperti `errorText` di terminal, tetapi tanpa menyebut perintah yang hanya ada di sana. */
 export function hpErrorText(e: RouterError, model: string, lang: Lang): string {
 	const t = TEKS[lang].error;
-	if (e.code?.startsWith("limit_")) return e.message;
+	if (e.code?.startsWith("limit_")) return TEKS[lang].limit.short[e.code] ?? e.message;
 	switch (e.kind) {
 		case "credits_exhausted":
 			return e.code === "key_limit" ? t.keyLimit : t.credits;

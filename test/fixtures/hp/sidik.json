@@ -1,0 +1,126 @@
+[
+ {
+  "card": {
+   "title": "Jalankan perintah ini?",
+   "tone": "warn",
+   "body": [
+    {
+     "code": "npm run build"
+    },
+    {
+     "dim": "di /proyek"
+    }
+   ],
+   "facts": [
+    [
+     "Dampak",
+     "mengubah infrastruktur atau container"
+    ],
+    [
+     "Alasan",
+     "dari agent: \"Tes butuh antrean.\""
+    ],
+    [
+     "Undo",
+     "tidak bisa mengembalikan yang ini",
+     "warn"
+    ]
+   ],
+   "options": [
+    {
+     "id": "once",
+     "label": "Izinkan sekali",
+     "main": true,
+     "hold": true
+    },
+    {
+     "id": "deny",
+     "label": "Tolak dan beri arahan",
+     "note": {
+      "title": "Apa yang sebaiknya dilakukan?",
+      "hint": "boleh dikosongkan"
+     }
+    },
+    {
+     "id": "stop",
+     "label": "Hentikan",
+     "stop": true
+    }
+   ]
+  },
+  "text": "title\u001fJalankan perintah ini?\u001fwarn\u001ecode\u001fnpm run build\u001edim\u001fdi /proyek\u001efact\u001fDampak\u001fmengubah infrastruktur atau container\u001f\u001efact\u001fAlasan\u001fdari agent: \"Tes butuh antrean.\"\u001f\u001efact\u001fUndo\u001ftidak bisa mengembalikan yang ini\u001fwarn\u001eoption\u001fonce\u001fIzinkan sekali\u001f\u001fmh\u001f\u001f\u001eoption\u001fdeny\u001fTolak dan beri arahan\u001f\u001f\u001fApa yang sebaiknya dilakukan?\u001f\u001eoption\u001fstop\u001fHentikan\u001f\u001fs\u001f\u001f",
+  "seen": "866cbe1a0f7669d9"
+ },
+ {
+  "card": {
+   "title": "Remember this for later chats?",
+   "body": [
+    {
+     "text": "Pakai pnpm “ya” 😀"
+    },
+    {
+     "dim": "Only for this project."
+    },
+    {
+     "dim": "Replaces: Pakai npm"
+    }
+   ],
+   "options": [
+    {
+     "id": "save",
+     "label": "Save",
+     "main": true
+    },
+    {
+     "id": "edit",
+     "label": "Edit",
+     "note": {
+      "title": "Edit",
+      "text": "Pakai pnpm “ya” 😀",
+      "needed": true
+     }
+    },
+    {
+     "id": "no",
+     "label": "No"
+    }
+   ]
+  },
+  "text": "title\u001fRemember this for later chats?\u001f\u001etext\u001fPakai pnpm “ya” 😀\u001edim\u001fOnly for this project.\u001edim\u001fReplaces: Pakai npm\u001eoption\u001fsave\u001fSave\u001f\u001fm\u001f\u001f\u001eoption\u001fedit\u001fEdit\u001f\u001f\u001fEdit\u001fPakai pnpm “ya” 😀\u001eoption\u001fno\u001fNo\u001f\u001f\u001f\u001f",
+  "seen": "bf54712924a0418a"
+ },
+ {
+  "card": {
+   "title": "Permintaan berikutnya melewati batas harian",
+   "tone": "warn",
+   "body": [
+    {
+     "text": "Terpakai ~9 dari 10 kredit. Saldo 5."
+    },
+    {
+     "text": "Permintaan berikutnya diperkirakan ~2 kredit."
+    }
+   ],
+   "options": [
+    {
+     "id": "raise",
+     "label": "Tambah 10 kredit",
+     "detail": "batas menjadi 20",
+     "main": true,
+     "unlock": true
+    },
+    {
+     "id": "cheaper",
+     "label": "Lanjut dengan model lebih murah (kimi-k3)"
+    },
+    {
+     "id": "stop",
+     "label": "Berhenti di sini",
+     "stop": true
+    }
+   ]
+  },
+  "text": "title\u001fPermintaan berikutnya melewati batas harian\u001fwarn\u001etext\u001fTerpakai ~9 dari 10 kredit. Saldo 5.\u001etext\u001fPermintaan berikutnya diperkirakan ~2 kredit.\u001eoption\u001fraise\u001fTambah 10 kredit\u001fbatas menjadi 20\u001fmu\u001f\u001f\u001eoption\u001fcheaper\u001fLanjut dengan model lebih murah (kimi-k3)\u001f\u001f\u001f\u001f\u001eoption\u001fstop\u001fBerhenti di sini\u001f\u001fs\u001f\u001f",
+  "seen": "587353ae3d7e3f2e"
+ }
+]

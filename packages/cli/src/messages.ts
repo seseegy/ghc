@@ -44,6 +44,14 @@ export function limitText(c: Exclude<BudgetCheck, { state: "ok" }>, lang: Lang):
 	return t.reached(t.scope[c.scope], n(c.used), n(c.limit));
 }
 
+/** Batas baru yang ditawarkan: naik per [step], sampai benar-benar memberi ruang untuk permintaan berikutnya. */
+export function raisedLimit(c: Exclude<BudgetCheck, { state: "ok" }>, step: number): number {
+	const by = step > 0 ? step : c.limit;
+	let to = c.limit + by;
+	while (to <= c.used + c.next) to += by;
+	return to;
+}
+
 export function noModelText(rejected: Partial<Record<Rejection, number>>, lang: Lang): string {
 	const t = TEXT[lang];
 	const why = (Object.entries(rejected) as [Rejection, number][])
