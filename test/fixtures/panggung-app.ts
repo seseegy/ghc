@@ -1,0 +1,90 @@
+/**
+ * Server lengkap untuk menguji app Flutter: layanan sungguhan, `sshd` sungguhan, dan router tiruan. Perintahnya satu
+ * objek JSON per baris di masukan, jawabannya di keluaran. Dipakai `app/test/alat/panggung.dart`.
+ */
+
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { connect, type Socket } from "node:net";
+import { userInfo } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { makeLink } from "@griphub-code/link/hp";
+import { Rumah } from "./layanan.ts";
+import type { MockReply } from "./mock-router.ts";
+import { conversation } from "./scenario.ts";
+import { SshdHp } from "./sshd-hp.ts";
+
+const say = (m: unknown) => void process.stdout.write(`${JSON.stringify(m)}\n`);
+/** Naskah agent: pesan yang memuat [when] dijawab berurutan; langkah berikutnya setelah hasil tool. */
+let scripts: { when: string; steps: MockReply[] }[] = [];
+const reply = (body: unknown): MockReply => {
+	const { user, rounds } = conversation(body);
+	const hit = scripts.find((s) => user.includes(s.when));
+	return hit ? hit.steps[Math.min(rounds, hit.steps.length - 1)]! : { text: `Jawaban untuk ${user.slice(0, 200)}` };
+};
+
+const o = JSON.parse(process.argv[2] ?? "{}");
+const r = await Rumah.start((c) => reply(c.body), { devices: [], ...o });
+const s = new SshdHp(r.b);
+mkdirSync(join(r.b.root, ".ssh"), { mode: 0o700, recursive: true });
+writeFileSync(s.keys, "", { mode: 0o600 });
+await s.start();
+const [type, blob] = readFileSync(join(s.dir, "host.pub"), "utf8").trim().split(" ") as [string, string];
+const print = createHash("sha256").update(Buffer.from(blob, "base64")).digest("base64").replace(/=+$/, "");
+let term: Socket | null = null;
+
+const tasks: Record<string, (m: any) => unknown> = {
+	/** Seperti `griphub hp` di terminal server. [port]: penerus yang dilewati HP. */
+	pair: (m) =>
+		new Promise((done) => {
+			term?.destroy();
+			const t = (term = connect(r.socket));
+			let text = "";
+			t.on("error", () => {});
+			t.on("data", (b) => {
+				text += b;
+				for (let nl = text.indexOf("\n"); nl >= 0; nl = text.indexOf("\n")) {
+					const v = JSON.parse(text.slice(0, nl));
+					text = text.slice(nl + 1);
+					if (v.t !== "admin") {
+						say({ event: "pair", ...v });
+						continue;
+					}
+					const { seed, until, nama } = v.data;
+					done({ link: makeLink({ address: "127.0.0.1", port: m.port ?? s.port, user: userInfo().username, hostType: type, hostPrint: print, name: nama, until: Math.floor((m.until ?? until) / 1000), seed: Buffer.from(seed, "base64url") }) });
+				}
+			});
+			t.write(`${JSON.stringify({ t: "admin", do: "pair", host: `${type} ${print}`, lang: "id" })}\n`);
+		}),
+	approve: (m) => void term?.write(`${JSON.stringify({ ok: m.ok })}\n`),
+	scripts: (m) => void (scripts = m.list),
+	put: (m) => void r.b.put(m.path, m.text),
+	read: (m) => ({ text: readFileSync(join(r.b.project, m.path), "utf8") }),
+	devices: () => ({ list: JSON.parse(readFileSync(join(r.b.data, "server", "perangkat.json"), "utf8")).data.devices.filter((d: any) => !d.gone) }),
+	revoke: (m) =>
+		new Promise((done) => {
+			const a = connect(r.socket);
+			a.on("error", () => {});
+			a.on("data", (b) => done(JSON.parse(String(b).split("\n")[0]!)));
+			a.write(`${JSON.stringify({ t: "admin", do: "revoke", device: m.device })}\n`);
+		}),
+	down: async (m) => void (await r.down(m.signal)),
+	up: async () => void (await r.up()),
+	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user) }),
+	log: () => ({ text: r.log() }),
+};
+
+createInterface({ input: process.stdin }).on("line", async (line) => {
+	const m = JSON.parse(line);
+	try {
+		say({ re: m.n, ...((await tasks[m.do]!(m)) as object | undefined) });
+	} catch (e) {
+		say({ re: m.n, error: String(e) });
+	}
+}).on("close", async () => {
+	s.stop();
+	await r.stop();
+	process.exit(0);
+});
+say({ event: "ready", port: s.port, user: userInfo().username, host: `${type} ${print}`, project: r.b.project, root: r.b.root });

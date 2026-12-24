@@ -73,7 +73,7 @@ class KeadaanChat {
         buka
           ..clear()
           ..addEntries([
-            for (final Map c in l['open']! as List) MapEntry(c['call'] as String, LangkahBuka(c['title'] as String, c['tool'] as String, c['at'] as int, c['out'] as String? ?? '')),
+            for (final c in (l['open']! as List).cast<Isi>()) MapEntry(c['call'] as String, LangkahBuka(c['title'] as String, c['tool'] as String, c['at'] as int, c['out'] as String? ?? '')),
           ]);
         tulisan = l['text']! as String;
         pikiran = l['thought'] as String? ?? '';

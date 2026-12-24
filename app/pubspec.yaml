@@ -10,6 +10,7 @@ dependencies:
   crypto: ^3.0.7
   # Dibungkus lib/sambungan/jalur.dart. Versinya dikunci: pustakanya masih sering berubah.
   dartssh2: 4.5.0
+  pinenacl: ^0.6.0
   flutter:
     sdk: flutter
   local_auth: ^3.0.4
