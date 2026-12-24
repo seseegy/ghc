@@ -23,28 +23,99 @@ const PROMPT = "Pikirkan dulu langkahnya, lalu jelaskan dalam sekitar 200 kata c
 const PATH = { messages: "/v1/messages", responses: "/v1/responses", chat: "/v1/chat/completions" } as const;
 type Api = keyof typeof PATH;
 
+type Cara = "polos" | "agent" | "menulis";
 interface Uji {
 	nama: string;
 	model: string;
 	api: Api;
-	/** Tanpa ini Node meminta gzip, dan perantara bisa menahan jawaban untuk dikompresi. */
-	polos: boolean;
-	ringkasan?: "auto" | "detailed";
+	cara: Cara;
 }
+
+/** Petunjuk dan alat yang bentuk dan ukurannya seperti milik griphub, supaya router memperlakukannya sama. */
+const PETUNJUK = `Kamu agent coding di server Linux. Jawab dalam bahasa Indonesia.\n${Array.from({ length: 120 }, (_, i) => `- Aturan ${i + 1}: kerjakan yang diminta saja, baca berkasnya sebelum mengubahnya, dan laporkan hasilnya apa adanya.`).join("\n")}`;
+const teks = (description: string) => ({ type: "string", description });
+const ALAT = [
+	{ name: "bash", description: "Menjalankan perintah shell dan mengembalikan keluarannya.", parameters: { type: "object", properties: { command: teks("Perintah"), timeout: { type: "number" } }, required: ["command"] } },
+	{ name: "read", description: "Membaca berkas.", parameters: { type: "object", properties: { path: teks("Letak berkas"), offset: { type: "number" }, limit: { type: "number" } }, required: ["path"] } },
+	{ name: "write", description: "Menulis berkas baru dengan isi lengkap.", parameters: { type: "object", properties: { path: teks("Letak berkas"), content: teks("Isi lengkap") }, required: ["path", "content"] } },
+	{ name: "edit", description: "Mengganti satu bagian berkas.", parameters: { type: "object", properties: { path: teks("Letak berkas"), old: teks("Teks lama"), new: teks("Teks baru") }, required: ["path", "old", "new"] } },
+	{ name: "grep", description: "Mencari teks di berkas.", parameters: { type: "object", properties: { pattern: teks("Pola"), path: teks("Folder") }, required: ["pattern"] } },
+];
+const KELUARAN = "               total        used        free      shared  buff/cache   available\nMem:           3.8Gi       1.2Gi       420Mi        12Mi       2.2Gi       2.3Gi\nSwap:          2.0Gi          0B       2.0Gi";
+const TULIS = "Pakai alat write untuk membuat /tmp/contoh.py: skrip Python sekitar 60 baris yang menampilkan pemakaian memori tiap proses. Langsung tulis, jangan bertanya.";
+const RANGKUM = "Periksa memori server ini, lalu jelaskan hasilnya dalam sekitar 200 kata.";
 
 function isi(u: Uji): object {
-	if (u.api === "messages") return { model: u.model, max_tokens: MAX_OUTPUT, stream: true, messages: [{ role: "user", content: PROMPT }] };
-	if (u.api === "responses") return { model: u.model, max_output_tokens: MAX_OUTPUT, stream: true, store: false, input: PROMPT, ...(u.ringkasan && { reasoning: { effort: "medium", summary: u.ringkasan } }) };
-	return { model: u.model, max_tokens: MAX_OUTPUT, stream: true, messages: [{ role: "user", content: PROMPT }] };
+	const agent = u.cara !== "polos";
+	const minta = u.cara === "menulis" ? TULIS : agent ? RANGKUM : PROMPT;
+	const riwayat = u.cara === "agent";
+	if (u.api === "messages")
+		return {
+			model: u.model,
+			max_tokens: MAX_OUTPUT,
+			stream: true,
+			...(agent && { system: PETUNJUK, tools: ALAT.map(({ parameters, ...t }) => ({ ...t, input_schema: parameters })) }),
+			messages: [
+				{ role: "user", content: minta },
+				...(riwayat ? [{ role: "assistant", content: [{ type: "tool_use", id: "toolu_1", name: "bash", input: { command: "free -h" } }] }, { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: KELUARAN }] }] : []),
+			],
+		};
+	if (u.api === "responses")
+		return {
+			model: u.model,
+			max_output_tokens: MAX_OUTPUT,
+			stream: true,
+			store: false,
+			reasoning: { effort: "medium", summary: "auto" },
+			include: ["reasoning.encrypted_content"],
+			...(agent && { prompt_cache_key: "cek-alir", tools: ALAT.map((t) => ({ type: "function", ...t, strict: false })) }),
+			input: [
+				...(agent ? [{ role: "developer", content: PETUNJUK }] : []),
+				{ role: "user", content: [{ type: "input_text", text: minta }] },
+				...(riwayat ? [{ type: "function_call", id: "fc_1", call_id: "call_1", name: "bash", arguments: '{"command":"free -h"}' }, { type: "function_call_output", call_id: "call_1", output: KELUARAN }] : []),
+			],
+		};
+	return {
+		model: u.model,
+		max_tokens: MAX_OUTPUT,
+		stream: true,
+		stream_options: { include_usage: true },
+		reasoning_effort: "medium",
+		...(agent && { tools: ALAT.map((t) => ({ type: "function", function: t })) }),
+		messages: [
+			...(agent ? [{ role: "system", content: PETUNJUK }] : []),
+			{ role: "user", content: minta },
+			...(riwayat ? [{ role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "bash", arguments: '{"command":"free -h"}' } }] }, { role: "tool", tool_call_id: "call_1", content: KELUARAN }] : []),
+		],
+	};
 }
 
-/** Potongan jawaban atau pikiran di dalam satu kejadian, untuk ketiga format. */
-function potongan(j: any): { teks: number; pikir: number } {
-	if (j.type === "response.output_text.delta") return { teks: String(j.delta ?? "").length, pikir: 0 };
-	if (/^response\.reasoning.*\.delta$/.test(j.type ?? "")) return { teks: 0, pikir: String(j.delta ?? "").length };
-	if (j.type === "content_block_delta") return { teks: String(j.delta?.text ?? "").length, pikir: String(j.delta?.thinking ?? "").length };
+/** Potongan jawaban, pikiran, atau isi panggilan alat di dalam satu kejadian, untuk ketiga format. */
+function potongan(j: any): { teks: number; pikir: number; alat: number } {
+	const n = (x: unknown) => (typeof x === "string" ? x.length : 0);
+	if (j.type === "response.output_text.delta") return { teks: n(j.delta), pikir: 0, alat: 0 };
+	if (/^response\.reasoning.*\.delta$/.test(j.type ?? "")) return { teks: 0, pikir: n(j.delta), alat: 0 };
+	if (j.type === "response.function_call_arguments.delta") return { teks: 0, pikir: 0, alat: n(j.delta) };
+	if (j.type === "content_block_delta") return { teks: n(j.delta?.text), pikir: n(j.delta?.thinking), alat: n(j.delta?.partial_json) };
 	const d = j.choices?.[0]?.delta;
-	return { teks: String(d?.content ?? "").length, pikir: String(d?.reasoning_content ?? d?.reasoning ?? "").length };
+	return { teks: n(d?.content), pikir: n(d?.reasoning_content ?? d?.reasoning), alat: n(d?.tool_calls?.[0]?.function?.arguments) };
+}
+
+/** Pembaca di griphub mencocokkan setiap potongan dengan bagiannya lewat nomor letak. Yang tidak cocok tidak tampil sampai bagiannya selesai. */
+class Letak {
+	private readonly buka = new Map<unknown, string>();
+	cocok = 0;
+	salah = 0;
+	hilang = 0;
+	catat(j: any): void {
+		if (j.type === "response.output_item.added") this.buka.set(j.output_index, String(j.item?.type));
+		else if (j.type === "response.output_item.done") this.buka.delete(j.output_index);
+		const jenis = j.type === "response.output_text.delta" ? "message" : j.type === "response.function_call_arguments.delta" ? "function_call" : /^response\.reasoning.*\.delta$/.test(j.type ?? "") ? "reasoning" : null;
+		if (!jenis) return;
+		if (this.buka.get(j.output_index) === jenis) this.cocok++;
+		else if (j.output_index === undefined) this.hilang++;
+		else this.salah++;
+	}
 }
 
 class Waktu {
@@ -52,18 +123,21 @@ class Waktu {
 	terakhir = 0;
 	jeda = 0;
 	kali = 0;
+	/** Berapa kali ada yang tiba di waktu yang berbeda. */
+	saat = 0;
 	huruf = 0;
 	catat(ms: number, huruf: number): void {
 		if (!huruf) return;
 		if (this.kali) this.jeda = Math.max(this.jeda, ms - this.terakhir);
 		else this.pertama = ms;
+		if (!this.kali || ms - this.terakhir > 5) this.saat++;
 		this.terakhir = ms;
 		this.kali++;
 		this.huruf += huruf;
 	}
-	/** Tersebar minimal sedetik dalam lebih dari beberapa potongan berarti mengalir. */
+	/** Tersebar dalam banyak saat yang berbeda berarti mengalir, walaupun modelnya cepat. */
 	get mengalir(): boolean {
-		return this.kali >= 5 && this.terakhir - this.pertama >= 1000 && this.jeda < (this.terakhir - this.pertama) * 0.8;
+		return this.saat >= 5 && this.terakhir - this.pertama >= 300 && this.jeda < (this.terakhir - this.pertama) * 0.8;
 	}
 }
 
@@ -84,19 +158,19 @@ export async function alir(o: { key: string; model?: string; node: string }, io:
 		io.print(info.kind === "invalid_key" ? "Kunci ditolak router. Periksa kuncinya, lalu jalankan lagi." : `Router tidak bisa dibaca: ${info.message}`);
 		return 1;
 	}
-	const biaya = (id: string) => estimate(book, id, { input: 200, output: MAX_OUTPUT, cacheRead: 0, cacheWrite: 0 })?.credits ?? Number.POSITIVE_INFINITY;
+	const biaya = (id: string) => estimate(book, id, { input: 4000, output: MAX_OUTPUT, cacheRead: 0, cacheWrite: 0 })?.credits ?? Number.POSITIVE_INFINITY;
 	const utama = models.find((m) => m.id === (o.model ?? MODEL) && m.endpoint !== "images" && lookup(book.rates, m.id));
 	if (!utama) {
 		io.print(`Model ${o.model ?? MODEL} tidak ada atau belum punya tarif.`);
 		return 1;
 	}
 	const api = utama.endpoint as Api;
-	const lain = models.filter((m) => m.endpoint !== api && m.endpoint !== ("images" as Endpoint) && Number.isFinite(biaya(m.id))).sort((a, b) => biaya(a.id) - biaya(b.id))[0];
+	const pemikir = models.filter((m) => m.endpoint === "chat" && m.reasoning && m.id !== utama.id && Number.isFinite(biaya(m.id))).sort((a, b) => biaya(a.id) - biaya(b.id))[0];
 	const uji: Uji[] = [
-		{ nama: "Seperti versi 0.2", model: utama.id, api, polos: false, ...(api === "responses" && { ringkasan: "auto" as const }) },
-		{ nama: "Tanpa kompresi", model: utama.id, api, polos: true, ...(api === "responses" && { ringkasan: "auto" as const }) },
-		...(api === "responses" ? [{ nama: "Ringkasan pikiran lengkap", model: utama.id, api, polos: true, ringkasan: "detailed" as const }] : []),
-		...(lain ? [{ nama: "Format lain", model: lain.id, api: lain.endpoint as Api, polos: true }] : []),
+		{ nama: "Pertanyaan biasa", model: utama.id, api, cara: "polos" },
+		{ nama: "Seperti griphub, menjawab setelah memakai alat", model: utama.id, api, cara: "agent" },
+		{ nama: "Seperti griphub, menulis berkas", model: utama.id, api, cara: "menulis" },
+		...(pemikir ? [{ nama: "Model lain yang berpikir", model: pemikir.id, api: "chat" as const, cara: "agent" as const }] : []),
 	];
 	const total = uji.reduce((a, u) => a + biaya(u.model), 0);
 	io.print(`${uji.length} permintaan ke: ${[...new Set(uji.map((u) => u.model))].join(", ")}`);
@@ -109,7 +183,7 @@ export async function alir(o: { key: string; model?: string; node: string }, io:
 	io.print("=== Hasil cek alir GripHub Code ===");
 	let berhasil = 0;
 	for (const [i, u] of uji.entries()) {
-		io.print(`${i + 1}. ${u.nama} (${u.model}, ${u.api}${u.ringkasan ? `, ringkasan ${u.ringkasan}` : ""})`);
+		io.print(`${i + 1}. ${u.nama} (${u.model}, ${u.api})`);
 		try {
 			await satu(u);
 			berhasil++;
@@ -126,7 +200,7 @@ export async function alir(o: { key: string; model?: string; node: string }, io:
 		const res = await io.fetch(`${ROUTER_ORIGIN}${PATH[u.api]}`, {
 			method: "POST",
 			redirect: "error",
-			headers: { "content-type": "application/json", accept: "text/event-stream", "user-agent": "griphub-code", authorization: `Bearer ${o.key}`, ...(u.polos && { "accept-encoding": "identity" }), ...(u.api === "messages" && { "anthropic-version": "2023-06-01" }) },
+			headers: { "content-type": "application/json", accept: "text/event-stream", "user-agent": "griphub-code", authorization: `Bearer ${o.key}`, "accept-encoding": "identity", ...(u.api === "messages" && { "anthropic-version": "2023-06-01" }) },
 			body: JSON.stringify(isi(u)),
 			signal: AbortSignal.timeout(180_000),
 		});
@@ -139,6 +213,8 @@ export async function alir(o: { key: string; model?: string; node: string }, io:
 		const h = (k: string) => res.headers.get(k)?.replace(/[^\w ./;=+-]/g, "").slice(0, 40) || "-";
 		const teks = new Waktu();
 		const pikir = new Waktu();
+		const alat = new Waktu();
+		const letak = new Letak();
 		const jaringan = new Waktu();
 		const jenis = new Map<string, number>();
 		const baca = new TextDecoder();
@@ -162,15 +238,19 @@ export async function alir(o: { key: string; model?: string; node: string }, io:
 				const p = potongan(j);
 				teks.catat(ms, p.teks);
 				pikir.catat(ms, p.pikir);
+				alat.catat(ms, p.alat);
+				letak.catat(j);
 			}
 		}
 		const selesai = now() - mulai;
 		const cerita = (w: Waktu) => (w.kali ? `${w.kali} potongan, ${w.huruf} huruf, dari ${d(w.pertama)} sampai ${d(w.terakhir)}, jeda terlama ${d(w.jeda)}` : "tidak ada");
-		io.print(`   Hasil: ${teks.mengalir ? "MENGALIR" : teks.kali ? "DATANG SEKALIGUS" : "TANPA TEKS"}`);
+		io.print(`   Hasil: ${[teks, alat].some((w) => w.mengalir) ? "MENGALIR" : teks.kali || alat.kali ? "DATANG SEKALIGUS" : "TANPA ISI"}`);
 		io.print(`   Kepala ${d(kepala)}, selesai ${d(selesai)}; jenis ${h("content-type")}; kompresi ${h("content-encoding")}; server ${h("server")}; perantara ${h("via")}`);
 		io.print(`   Jaringan: ${jaringan.kali} potongan, dari ${d(jaringan.pertama)} sampai ${d(jaringan.terakhir)}`);
 		io.print(`   Teks: ${cerita(teks)}`);
 		io.print(`   Pikiran: ${cerita(pikir)}`);
+		io.print(`   Isi alat: ${cerita(alat)}`);
+		if (u.api === "responses") io.print(`   Letak: ${letak.cocok} cocok, ${letak.salah} salah, ${letak.hilang} hilang`);
 		io.print(`   Kejadian: ${[...jenis].map(([k, v]) => `${k.replace(/^response\./, "")} ${v}`).join(", ") || "tidak ada"}`);
 	}
 }

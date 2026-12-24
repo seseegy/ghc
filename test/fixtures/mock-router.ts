@@ -45,11 +45,13 @@ let toolCount = 0;
 
 export interface MockReply {
 	text?: string;
-	/** Isi pikiran sebelum jawaban. Hanya untuk model Chat Completions. */
+	/** Isi pikiran sebelum jawaban, untuk Chat Completions dan sebagai ringkasan satu potong di /v1/responses. */
 	thinking?: string;
 	tool?: MockTool;
 	/** Beberapa panggilan dalam satu jawaban. */
 	tools?: MockTool[];
+	/** `output_index` pada potongan jawaban /v1/responses hilang, atau selalu nol walaupun itemnya bukan yang pertama. */
+	indeks?: "hilang" | "nol";
 	/** Jeda antara potongan jawaban. */
 	paceMs?: number;
 	/** Semua potongan dikirim sekaligus, seperti router yang menahan aliran. */
@@ -464,6 +466,7 @@ const responsesUsage = (u: MockUsage) => ({ input_tokens: u.input, input_tokens_
 function outputItems(text: string, r: MockReply) {
 	const annotations = (r.search ?? []).map((x) => ({ type: "url_citation", start_index: 0, end_index: 1, ...x }));
 	return [
+		...(r.thinking ? [{ id: "rs_1", type: "reasoning", summary: [{ type: "summary_text", text: r.thinking }] }] : []),
 		...(r.search ? [{ id: "ws_1", type: "web_search_call", status: "completed", action: { type: "search", query: "q" } }] : []),
 		...(text ? [{ id: "msg_1", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations }] }] : []),
 		...toolsOf(r).map((t) => ({ id: `fc_${++toolCount}`, type: "function_call", call_id: `call_${toolCount}`, name: t.name, arguments: JSON.stringify(t.arguments), status: "completed" })),
@@ -475,13 +478,21 @@ function wholeResponse(model: string, text: string, r: MockReply, u: MockUsage) 
 function responsesEvents(model: string, text: string, r: MockReply, u: MockUsage): string[] {
 	let n = 0;
 	const ev = (type: string, rest: object) => sse({ type, sequence_number: n++, ...rest }, type);
+	const letak = (i: number) => (r.indeks === "hilang" ? {} : { output_index: r.indeks === "nol" ? 0 : i });
 	const out = [ev("response.created", { response: { id: "resp_mock", object: "response", status: "in_progress", model, output: [] } })];
 	for (const [output_index, item] of outputItems(text, r).entries()) {
 		if (item.type === "message") {
 			out.push(ev("response.output_item.added", { output_index, item: { ...item, status: "in_progress", content: [] } }));
 			out.push(ev("response.content_part.added", { output_index, item_id: item.id, content_index: 0, part: { type: "output_text", text: "", annotations: [] } }));
-			for (const delta of pieces(text)) out.push(ev("response.output_text.delta", { output_index, item_id: item.id, content_index: 0, delta }));
+			for (const delta of pieces(text)) out.push(ev("response.output_text.delta", { ...letak(output_index), item_id: item.id, content_index: 0, delta }));
 			out.push(ev("response.output_text.done", { output_index, item_id: item.id, content_index: 0, text }));
+		} else if (item.type === "reasoning") {
+			const letakPikir = { item_id: item.id, ...letak(output_index), summary_index: 0 };
+			out.push(ev("response.output_item.added", { output_index, item: { ...item, summary: [] } }));
+			out.push(ev("response.reasoning_summary_part.added", { ...letakPikir, part: { type: "summary_text", text: "" } }));
+			out.push(ev("response.reasoning_summary_text.delta", { ...letakPikir, delta: r.thinking }));
+			out.push(ev("response.reasoning_summary_text.done", { ...letakPikir, text: r.thinking }));
+			out.push(ev("response.reasoning_summary_part.done", { ...letakPikir, part: { type: "summary_text", text: r.thinking } }));
 		} else {
 			const args = (item as { arguments: string }).arguments;
 			out.push(ev("response.output_item.added", { output_index, item: { ...item, arguments: "", status: "in_progress" } }));
