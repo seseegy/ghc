@@ -92,10 +92,12 @@ void main() {
         await hp.nyala();
         await hp.tersambung();
         await sampai('kotak keluar kosong', () => hp.s.keluar.isEmpty);
-        final punya = [for (final b in hp.s.baris.values) if (chatBaru ? b.judul == teks : b.chat == chat) b.chat];
-        expect(punya, hasLength(1), reason: 'chatnya tetap satu');
-        final r = hp.s.buka(punya.single)..lihat();
+        List<String> punya() => [for (final b in hp.s.baris.values) if (chatBaru ? b.judul == teks : b.chat == chat) b.chat];
+        // Judulnya baru ada setelah server mencatat pesannya, sesaat setelah kabar "dibaca".
+        await sampai('chatnya ada di daftar', () => punya().isNotEmpty);
+        final r = hp.s.buka(punya().first)..lihat();
         await r.selesai(ke: chatBaru ? 1 : 2);
+        expect(punya(), hasLength(1), reason: 'chatnya tetap satu');
         expect(r.isi.where((b) => b.k == 'user' && b.teks == teks), hasLength(1));
         expect(await sampaiKeAgent(teks), 1);
         expect(r.tulisan.text, isEmpty, reason: 'drafnya tidak muncul lagi');
