@@ -174,7 +174,9 @@ describe("Nempel di layar", { concurrency: 3 }, () => {
 
 	test("yang berubah saja yang dikirim, dan layar yang ditinggal tidak mengirim apa pun", () =>
 		withTui([], { columns: 92, rows: 34 }, async (u) => {
-			await u.see("Contoh:");
+			// Saldo yang tiba belakangan mengubah kepala layar dan menggeser semua di bawahnya.
+			await u.see(/Contoh:/);
+			await u.see(/saldo 100 kredit/);
 			await sleep(300);
 			const before = (await u.written()).length;
 			await sleep(500);
