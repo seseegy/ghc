@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
@@ -181,7 +181,8 @@ test("symlink yang dibuat agent dihapus tanpa menyentuh sasarannya", async () =>
 test("berkas yang diubah lewat folder symlink milik pengguna dikembalikan di sasarannya, dan symlink-nya tetap", async () => {
 	for (const full of [true, false]) {
 		const dir = project(true);
-		const outside = temp("bersama");
+		// Path aslinya: di macOS folder sementara sendiri berada di balik symlink.
+		const outside = realpathSync(temp("bersama"));
 		writeFileSync(join(outside, "x.ts"), "asli\n");
 		mkdirSync(join(dir, "packages/docs"), { recursive: true });
 		writeFileSync(join(dir, "packages/docs/y.ts"), "asli\n");
