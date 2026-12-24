@@ -141,15 +141,22 @@ void main() {
       siap = j.siap ? siap ?? jam() : null;
     });
     for (var i = 1; i <= 50; i++) {
-      siap = ada = null;
+      // Setelah mode pesawat dimatikan, Android masih bisa berganti jaringan sekali lagi. Putaran berikutnya menunggu itu
+      // selesai, supaya yang diukur putusnya karena mode pesawat.
+      var tenang = 0;
+      await tunggu('tenang sebelum ke-$i', () async {
+        await t.pump(const Duration(milliseconds: 100));
+        tenang = s.tersambung ? tenang + 1 : 0;
+        return tenang >= 20;
+      }, detik: 60);
       await minta('pesawat', {'detik': 2});
       await tunggu('putus ke-$i', () => !s.tersambung);
+      siap = ada = null;
       await tunggu('sambung lagi ke-$i', () => s.tersambung && siap != null, detik: 60);
       final kini = jam();
       lama.add(kini - siap!);
       // ignore: avoid_print
       print('HASIL| ke-$i: ${kini - siap!} ms sejak siap, ${kini - (ada ?? siap!)} ms sejak ada');
-      await t.pump(const Duration(milliseconds: 500));
     }
     await jaringan.cancel();
     lama.sort();

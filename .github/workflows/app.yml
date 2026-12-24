@@ -161,7 +161,7 @@ jobs:
             [ -z "$H" ] || { GAGAL=uji; break; }
           done
           adb logcat -d -s flutter:* | grep -E "HASIL|JEJAK" | cut -d'|' -f2- | tail -400
-          [ -z "${GAGAL:-}" ] || { cat /tmp/pembantu.log; adb logcat -d -t 600 | grep -iE "flutter|griphub|AndroidRuntime" | tail -80; exit 1; }
+          [ -z "${GAGAL:-}" ] || { echo "Gagal: $GAGAL"; cat /tmp/pembantu.log; adb logcat -d -t 3000 | grep -iE "flutter|griphub|AndroidRuntime" | tail -80; exit 1; }
 
   rilis:
     needs: apk
