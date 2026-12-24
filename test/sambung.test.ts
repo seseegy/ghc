@@ -1,6 +1,7 @@
 /** HP lewat sshd asli: hanya jembatan yang bisa dijalankan, dan pencabutan berlaku saat itu juga (potongan 1.11). */
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { join } from "node:path";
@@ -132,6 +133,9 @@ suite("lewat sshd asli", { concurrency: 3, skip: canRunSshd() ? false : "tidak a
 		writeFileSync(join(r.b.data, "server", "dimatikan"), "");
 		const x = await s.run("satu", [], [], "");
 		assert.match(x.out, /"code":"stopped"/);
+		// Yang sudah telanjur dinyalakan jembatan lain juga mengalah.
+		const late = spawnSync(s.launcher, ["server", "jalan"], { encoding: "utf8", env: { ...process.env, GRIPHUB_LAYANAN: "lepas" }, timeout: 20_000 });
+		assert.equal(late.status, 0, late.stderr);
 		assert.ok(!existsSync(join(r.b.data, "server", "berjalan.json")));
 	});
 });

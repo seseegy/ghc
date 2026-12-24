@@ -1,7 +1,7 @@
 /** `griphub server jalan`: layanan di latar depan. systemd, cron, atau pengguna sendiri yang menjaganya tetap hidup. */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { hostname, uptime } from "node:os";
 import { LockTimeout, withLock } from "@griphub-code/core";
@@ -9,6 +9,7 @@ import { openServices } from "../../cli/src/services.ts";
 import type { Lang } from "../../cli/src/text.ts";
 import { dropSession, loginEnvironment } from "./lingkungan.ts";
 import { type Aturan, Layanan } from "./layanan.ts";
+import { offMark } from "./nyala.ts";
 import { privateDir, readLimits, readRunning, serverPaths, socketPlace, type Tempat } from "./tempat.ts";
 
 /** Ada yang menjawab di soketnya. */
@@ -72,6 +73,9 @@ export async function runServer(o: { lang: Lang; version: string; rules?: Partia
 	}
 	try {
 		return await withLock(paths.lock, async (): Promise<Jalan> => {
+			// Dua HP bisa menyalakannya bersamaan, dan yang kedua menunggu kuncinya. Bila sementara itu pemiliknya mematikan
+			// layanan, yang menunggu ini tidak boleh menggantikannya.
+			if (keeper && existsSync(offMark())) return { ok: true, again: false, keeper };
 			const services = openServices(o.lang);
 			const file = realpathSync(process.argv[1]!);
 			// Kunci dari environment sudah dicabut dari sini saat dibaca; proses chat membacanya dengan cara yang sama.
