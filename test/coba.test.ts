@@ -20,6 +20,12 @@ suite("griphub server coba", { skip: canRunSshd() && canRunPty() ? false : "tida
 		t.after(async () => {
 			for (const p of open) p.child.kill();
 			s.stop();
+			// Jembatan yang masih menutup diri tidak boleh menyalakannya lagi.
+			writeFileSync(join(r.b.data, "server", "dimatikan"), "");
+			try {
+				process.kill(JSON.parse(readFileSync(join(r.b.data, "server", "berjalan.json"), "utf8")).pid, "SIGTERM");
+				await r.until("layanan berhenti", () => !existsSync(join(r.b.data, "server", "berjalan.json")));
+			} catch {}
 			await r.stop();
 		});
 		mkdirSync(join(r.b.root, ".ssh"), { mode: 0o700, recursive: true });
@@ -68,10 +74,9 @@ suite("griphub server coba", { skip: canRunSshd() && canRunPty() ? false : "tida
 		a.type("pesan kedua\r");
 		await b.see(/› pesan kedua[\s\S]*Jawaban untuk pesan kedua/);
 
-		// Layanan mati dan menyala lagi: keduanya menyambung sendiri dan menyusul.
+		// Layanan mati mendadak: klien yang menyambung lagi menyalakannya lewat jembatan, lalu keduanya menyusul.
 		await r.down("SIGKILL");
 		await a.see(/Sambungan putus\. Mencoba lagi/);
-		await r.up();
 		await a.see(/Tersambung ke [\s\S]*Tersambung ke /);
 		await b.see(/Tersambung ke [\s\S]*Tersambung ke /);
 		a.type("setelah putus\r");

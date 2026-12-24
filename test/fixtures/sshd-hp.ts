@@ -82,15 +82,18 @@ export class SshdHp {
 		return { stream, child };
 	}
 
-	/** Masukannya dibiarkan terbuka [hold] milidetik, supaya jawabannya sempat datang. */
+	/** Masukannya dibiarkan terbuka sampai ada satu baris jawaban. Tanpa masukan: paling lama [hold] milidetik. */
 	run(name: string, more: string[], command: string[], input = "", hold = 1_200): Promise<{ code: number | null; out: string; err: string }> {
 		const child = spawn("ssh", [...this.args(name, more), ...command], { stdio: ["pipe", "pipe", "pipe"] });
 		let [out, err] = ["", ""];
-		child.stdout.on("data", (d) => (out += d.toString("latin1")));
+		child.stdout.on("data", (d) => {
+			out += d.toString("latin1");
+			if (input && out.includes("\n")) child.stdin.end();
+		});
 		child.stderr.on("data", (d) => (err += d));
 		child.stdin.on("error", () => {});
 		child.stdin.write(input);
-		setTimeout(() => child.stdin.end(), hold);
+		setTimeout(() => child.stdin.end(), input ? 10_000 : hold);
 		const late = setTimeout(() => child.kill("SIGKILL"), 15_000);
 		return new Promise((done) => child.on("close", (code) => {
 			clearTimeout(late);

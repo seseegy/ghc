@@ -130,7 +130,7 @@ suite("tanpa sshd", { concurrency: 4, skip: canRunSshd() ? false : "tidak ada ss
 		assert.ok(!p.closed);
 		// Mencoba menyetujui sendiri, dengan semua cara yang ada di protokolnya.
 		p.write({ t: "pair.approve", id: 4, pairing: id, ok: true });
-		await r.until("diputus", () => p.closed);
+		await r.until("diputus", () => p.closed && term.stage("over"));
 		assert.deepEqual(devices(r), []);
 		assert.equal(term.stage("over").why, "lost");
 		for (const tries of [
@@ -210,7 +210,7 @@ suite("tanpa sshd", { concurrency: 4, skip: canRunSshd() ? false : "tidak ada ss
 		// Kunci yang bukan P-256 ditolak walau ikatannya cocok.
 		const b = await begin();
 		const p = await words(b.id, s.key("ed", "ed25519"));
-		await r.until("bukan P-256", () => p.closed);
+		await r.until("bukan P-256", () => p.closed && b.term.stage("over"));
 		assert.equal(b.term.stage("over").why, "proof");
 		// Tidak dijawab: habis waktunya di kedua sisi.
 		const c = await begin();
