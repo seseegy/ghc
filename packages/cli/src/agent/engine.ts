@@ -39,7 +39,27 @@ export interface ThoughtTime {
 }
 
 /** Jenis catatan ghc di riwayat chat. pi mengabaikannya saat menyusun konteks. */
-export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps", tests: "griphub.tests", thought: "griphub.thought" } as const;
+export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps", tests: "griphub.tests", thought: "griphub.thought", prompt: "griphub.prompt", result: "griphub.result" } as const;
+
+/** Pesan yang datang lewat layanan: `ref` dari perangkat pengirimnya, supaya tidak pernah masuk chat dua kali. */
+export interface Origin {
+	ref: string;
+	device?: string;
+}
+
+/** Ditulis tepat setelah pesan pengguna yang membawa `ref`. */
+export interface PromptEntry extends Origin {
+	v: 1;
+	/** Entri pesan penggunanya. */
+	entry: string;
+}
+
+/** Ringkasan satu giliran. Ditulis saat selesai, lalu sekali lagi dengan `at` yang sama setelah biayanya pasti. */
+export interface ResultEntry {
+	v: 1;
+	at: number;
+	summary: TurnSummary;
+}
 
 export interface CostEntry {
 	v: 1;
@@ -142,6 +162,12 @@ export type EngineEvent =
 	| { type: "notice"; code: "sandbox_tests" }
 	| { type: "jobs" }
 	| { type: "queue" }
+	/** Satu entri baru sudah tertulis di berkas chat. */
+	| { type: "entry"; entry: any }
+	/** Pesan dengan `ref` ini sudah dibaca agent, sebagai entri [entry]. */
+	| { type: "read"; from: Origin; entry: string }
+	/** Pesan yang dikeluarkan lagi dari chat karena tidak pernah terjawab. */
+	| { type: "returned"; from: Origin[] }
 	| { type: "agent"; agent: AgentView }
 	| { type: "mcp" }
 	/** Lama berpikir di satu jawaban model, dikenali dari waktu pesannya. */
@@ -228,6 +254,8 @@ interface Waiting {
 	how: "steer" | "queue";
 	/** Isi dari pekerjaan latar; tidak tampil sebagai pesan pengguna. */
 	news?: News;
+	/** Asal pesannya, bila datang lewat layanan. */
+	from?: Origin[];
 }
 
 /** Yang ditulis ke chat saat pekerjaan latar berakhir. Bagian [details] untuk layar. */
@@ -249,6 +277,9 @@ interface News {
 export interface QueuedMessage {
 	text: string;
 	how: "steer" | "queue";
+	/** Hanya ada untuk pesan yang datang lewat layanan. */
+	from?: Origin[];
+	images?: number;
 }
 
 /** Panduan yang ikut terpasang di sebelah programnya, atau di folder docs saat dijalankan dari repo. */
@@ -315,6 +346,12 @@ export class Engine {
 	} | null = null;
 	/** Pesan pengguna yang sudah diserahkan ke pi dan belum dibaca model, urut sampainya. */
 	private readonly waiting: Record<"steer" | "queue", Waiting[]> = { steer: [], queue: [] };
+	/** Sedang diserahkan; masuk [waiting] begitu pi menerimanya. */
+	private readonly handing: Record<"steer" | "queue", Waiting[]> = { steer: [], queue: [] };
+	/** Diambil pi dari antreannya, atau dikirim langsung; entrinya sebentar lagi ditulis. */
+	private reading: Origin[][] = [];
+	/** Perubahan antrean satu per satu: menarik lalu menyerahkan ulang tidak boleh bersilangan. */
+	private queueing: Promise<unknown> = Promise.resolve();
 	readonly jobs: Jobs;
 	/** Aturan saringan untuk keluaran setiap pekerjaan latar, dari pemeriksaan izinnya. */
 	private readonly jobRules = new Map<number, { redact: boolean; outside: string | null }>();
@@ -556,6 +593,7 @@ export class Engine {
 		else if (chat.kind === "last") sm = pi.SessionManager.continueRecent(this.project, this.sessionDir);
 		else sm = pi.SessionManager.create(this.project, this.sessionDir);
 		this.mark(sm.getSessionFile());
+		this.watchEntries(sm);
 		const settingsManager = this.piSettings();
 		// Batas ringkas dihitung dari model yang benar-benar menjawab, bukan dari pilihan "auto".
 		settingsManager.getCompactionSettings = () => this.compactionSettings();
@@ -607,6 +645,33 @@ export class Engine {
 		this.eyes = null;
 		this.host.event({ type: "steps", steps: this.lastSteps() });
 		this.host.event({ type: "opened" });
+	}
+
+	/**
+	 * Setiap entri dikabarkan tepat setelah tertulis. Kejadian pi tidak cukup: `message_end` tiba sebelum entrinya ada, dan
+	 * `entry_appended` tidak terbit untuk pesan biasa.
+	 */
+	private watchEntries(sm: SessionManager): void {
+		const all = sm as any;
+		for (const name of ["appendMessage", "appendCustomEntry", "appendCustomMessageEntry", "appendCompaction", "appendModelChange", "appendThinkingLevelChange", "appendSessionInfo", "appendContextEdit"]) {
+			const write = all[name];
+			if (typeof write !== "function") continue;
+			all[name] = (...args: unknown[]) => {
+				const id = write.apply(sm, args);
+				const entry: any = typeof id === "string" ? sm.getEntry(id) : undefined;
+				if (entry) this.entryWritten(sm, entry);
+				return id;
+			};
+		}
+	}
+
+	private entryWritten(sm: SessionManager, entry: any): void {
+		this.host.event({ type: "entry", entry });
+		if (entry.type !== "message" || entry.message.role !== "user") return;
+		for (const from of this.reading.shift() ?? []) {
+			sm.appendCustomEntry(ENTRY.prompt, { v: 1, ...from, entry: entry.id } satisfies PromptEntry);
+			this.host.event({ type: "read", from, entry: entry.id });
+		}
 	}
 
 	private piSettings() {
@@ -691,8 +756,8 @@ export class Engine {
 	private async close(): Promise<void> {
 		if (!this._session) return;
 		await this.jobs.close();
-		this.waiting.steer = [];
-		this.waiting.queue = [];
+		for (const lane of ["steer", "queue"] as const) this.waiting[lane] = this.handing[lane] = [];
+		this.reading = [];
 		this.steered = [];
 		await this._session.abort();
 		this._session.dispose();
@@ -1706,29 +1771,46 @@ export class Engine {
 	}
 
 	/** Mengirim pesan. Selama agent bekerja, `steer` mengarahkan sekarang dan `queue` menunggu giliran berikutnya. */
-	async send(text: string, images: Waiting["images"] = [], how: "steer" | "queue" = "steer", label = text): Promise<void> {
+	async send(text: string, images: Waiting["images"] = [], how: "steer" | "queue" = "steer", label = text, from: Origin[] = []): Promise<void> {
 		this.autoTurns = 0;
 		if (this.run) {
 			this.guard.forgive();
 			if (!this.session.isStreaming) {
 				// Agent sedang diam: baru akan mulai, atau menunggu tes. pi akan menjalankan pesan ini sebagai giliran sendiri
 				// yang berebut dengan yang ini, jadi pesannya ditahan sampai [drive].
-				this.run.interject.push({ text, images, how });
+				this.run.interject.push({ text, images, how, from });
 				this.run.testing?.abort();
 				this.host.event({ type: "queue" });
 				return;
 			}
-			await this.hand({ text, images, how });
+			await this.inOrder(() => this.hand({ text, images, how, from }));
 			return;
 		}
-		await this.drive(label, images.length, false, (session) => session.prompt(text, { images, expandPromptTemplates: true }));
+		await this.drive(label, images.length, false, (session) => this.tell(session, { text, images, how, from }));
+	}
+
+	private inOrder<T>(run: () => Promise<T>): Promise<T> {
+		const next = this.queueing.then(run, run);
+		this.queueing = next.catch(() => {});
+		return next;
+	}
+
+	/** Pesan pengguna sebagai giliran sendiri, saat pi sedang diam. */
+	private tell(session: AgentSession, m: Waiting): Promise<unknown> {
+		this.reading = [m.from ?? []];
+		return session.prompt(m.text, { images: m.images, expandPromptTemplates: true });
 	}
 
 	/** Menyerahkan pesan ke pi yang sedang bekerja. */
 	private async hand(m: Waiting): Promise<void> {
 		if (m.news) return this.steerNews(m.news);
-		await this.session.prompt(m.text, { images: m.images, streamingBehavior: m.how === "queue" ? "followUp" : "steer", expandPromptTemplates: true });
-		this.waiting[m.how].push(m);
+		// Dicatat lebih dulu: pi bisa menerima dan membacakannya sebelum `prompt` kembali ke sini.
+		this.handing[m.how].push(m);
+		try {
+			await this.session.prompt(m.text, { images: m.images, streamingBehavior: m.how === "queue" ? "followUp" : "steer", expandPromptTemplates: true });
+		} finally {
+			this.handing[m.how] = this.handing[m.how].filter((x) => x !== m);
+		}
 		this.trimWaiting();
 	}
 
@@ -1737,11 +1819,17 @@ export class Engine {
 		void this.session.sendCustomMessage(news, { triggerTurn: true }).catch((e) => this.s.log("job", e));
 	}
 
-	/** pi membaca antreannya dari depan, jadi yang tersisa selalu yang paling belakang. */
+	/**
+	 * pi membaca antreannya dari depan, jadi yang tersisa selalu yang paling belakang. Ia mengabarkan setiap perubahan
+	 * satu per satu: bertambah berarti pesan yang sedang diserahkan sudah diterima, berkurang berarti yang terdepan dibaca.
+	 */
 	private trimWaiting(): void {
 		const s = this.session;
-		this.waiting.steer = lastOf(this.waiting.steer, s.getSteeringMessages().length);
-		this.waiting.queue = lastOf(this.waiting.queue, s.getFollowUpMessages().length);
+		for (const [lane, n] of [["steer", s.getSteeringMessages().length], ["queue", s.getFollowUpMessages().length]] as const) {
+			const here = this.waiting[lane];
+			if (n > here.length) here.push(...this.handing[lane].splice(0, n - here.length));
+			for (const m of here.splice(0, Math.max(0, here.length - n))) this.reading.push(m.from ?? []);
+		}
 		this.host.event({ type: "queue" });
 	}
 
@@ -1763,7 +1851,7 @@ export class Engine {
 					if (run.stop !== null) run.interject.push(m);
 					// Jatah giliran otomatis berlaku juga di sini, supaya rantai pekerjaan pendek tidak berjalan tanpa akhir.
 					else if (m.news) await session.sendCustomMessage(m.news, { triggerTurn: this.autoTurns++ < MAX_AUTO_TURNS });
-					else await session.prompt(m.text, { images: m.images, expandPromptTemplates: true });
+					else await this.tell(session, m);
 				}
 				await this.verify(run, session);
 			} while (run.interject.length && run.stop === null);
@@ -1963,8 +2051,12 @@ export class Engine {
 		if (summary.requests) this.turnCosts = [...this.turnCosts, summary.credits].slice(-20);
 		if (summary.unsent) {
 			// Pesan yang tidak pernah terjawab dikeluarkan dari chat, supaya tidak ganda saat dikirim ulang.
-			const user = (session.sessionManager.getBranch() as any[]).findLast((e) => e.type === "message" && e.message.role === "user");
+			const before = session.sessionManager.getBranch() as any[];
+			const user = before.findLast((e) => e.type === "message" && e.message.role === "user");
 			if (user) await session.navigateTree(user.id, { summarize: false }).catch(() => {});
+			const left = new Set(session.sessionManager.getBranch().map((e) => e.id));
+			const from = before.flatMap((e) => (e.customType === ENTRY.prompt && !left.has(e.id) ? [{ ref: e.data.ref, ...(e.data.device && { device: e.data.device }) }] : []));
+			if (from.length) this.host.event({ type: "returned", from });
 		}
 		if (this.steered.length) {
 			// Tersisa di antrean pi karena gilirannya diputus.
@@ -1972,16 +2064,27 @@ export class Engine {
 			run.interject.push(...mine, ...news.map((n): Waiting => ({ text: "", images: [], how: "steer", news: n })));
 		}
 		this.run = null;
+		this.saveResult(session, run.at, summary);
 		this.host.event({ type: "turn", at: run.at, summary });
 		// Datang tepat saat giliran ini ditutup.
 		const rest = run.interject.splice(0);
 		const late = rest.filter((m) => !m.news);
 		// Setelah pengguna menghentikan agent, pekerjaan latar tidak boleh langsung membangunkannya lagi.
 		for (const m of rest) if (m.news) this.deliver(m.news, run.stop === "user");
-		if (late.length) void this.send(late.map((m) => m.text).join("\n\n"), late.flatMap((m) => m.images)).catch((e) => this.s.log("send", e));
+		// Pesan yang membawa `ref` tetap satu per satu: perangkat pengirimnya menunggu kabar untuk masing-masing.
+		if (late.some((m) => m.from?.length)) for (const m of late) void this.send(m.text, m.images, m.how, m.text, m.from).catch((e) => this.s.log("send", e));
+		else if (late.length) void this.send(late.map((m) => m.text).join("\n\n"), late.flatMap((m) => m.images)).catch((e) => this.s.log("send", e));
 		await this.ledger.save().catch(() => {});
 		if (run.requests.length) await this.settle(session).catch((e) => this.s.log("settle", e));
-		this.host.event({ type: "settled", at: run.at, summary: { ...this.summary(run, aborted), ms: summary.ms, unsent: summary.unsent } });
+		const settled = { ...this.summary(run, aborted), ms: summary.ms, unsent: summary.unsent };
+		if (settled.credits !== summary.credits || settled.settled !== summary.settled) this.saveResult(session, run.at, settled);
+		this.host.event({ type: "settled", at: run.at, summary: settled });
+	}
+
+	private saveResult(session: AgentSession, at: number, summary: TurnSummary): void {
+		// Giliran yang pesannya dikembalikan tidak meninggalkan apa pun di chat.
+		if (session !== this._session || summary.unsent) return;
+		session.sessionManager.appendCustomEntry(ENTRY.result, { v: 1, at, summary: { ...summary, ...(summary.tests && { tests: { ...summary.tests, tail: "" } }) } } satisfies ResultEntry);
 	}
 
 	async abort(): Promise<void> {
@@ -2060,14 +2163,20 @@ export class Engine {
 
 	/** Menarik kembali pesan yang belum sempat dibaca agent. */
 	takeQueue(): string[] {
+		return this.takeWaiting().map((m) => m.text);
+	}
+
+	/** Sama, beserta asal setiap pesannya. */
+	takeWaiting(): QueuedMessage[] {
 		const { mine, news } = this.pull();
 		// Pengguna sedang menghentikan agent: kabarnya dicatat setelah gilirannya ditutup.
-		for (const n of news) this.run?.interject.push({ text: "", images: [], how: "steer", news: n });
-		return mine.map((m) => userText({ content: m.text }));
+		if (this.run) for (const n of news) this.run.interject.push({ text: "", images: [], how: "steer", news: n });
+		else for (const n of news) this.deliver(n, true);
+		return mine.map(shown);
 	}
 
 	queue(): QueuedMessage[] {
-		return this.queued().map((m) => ({ text: userText({ content: m.text }), how: m.how }));
+		return this.queued().map(shown);
 	}
 
 	private queued(): Waiting[] {
@@ -2087,16 +2196,22 @@ export class Engine {
 	}
 
 	/** Mengubah satu pesan di antrean. Mengembalikan false bila pesannya sudah telanjur dibaca. */
-	async changeQueue(at: QueuedMessage, how: "now" | "remove"): Promise<boolean> {
+	changeQueue(at: QueuedMessage | { ref: string }, how: "now" | "remove"): Promise<boolean> {
+		return this.inOrder(() => this.requeue(at, how));
+	}
+
+	private async requeue(at: QueuedMessage | { ref: string }, how: "now" | "remove"): Promise<boolean> {
 		const all = this.queued();
-		const i = all.findIndex((m) => m.how === at.how && userText({ content: m.text }) === at.text);
+		// Dua pesan bisa bertulisan sama; `ref` tidak pernah.
+		const ref = "ref" in at ? at.ref : at.from?.[0]?.ref;
+		const i = all.findIndex((m) => (ref !== undefined ? m.from?.some((f) => f.ref === ref) : m.how === (at as QueuedMessage).how && userText({ content: m.text }) === (at as QueuedMessage).text));
 		if (i < 0) return false;
 		const target = all[i]!;
 		for (const n of this.pull().news) this.deliver(n);
 		const next = how === "now" ? [{ ...target, how: "steer" as const }, ...all.filter((m) => m !== target)] : all.filter((m) => m !== target);
 		for (const m of next) {
 			if (this.run && this.session.isStreaming) await this.hand(m);
-			else void this.send(m.text, m.images, m.how).catch((e) => this.s.log("queue", e));
+			else void this.send(m.text, m.images, m.how, m.text, m.from).catch((e) => this.s.log("queue", e));
 		}
 		return true;
 	}
@@ -2154,7 +2269,7 @@ export class Engine {
 	private onSession(event: AgentSessionEvent): void {
 		this.measureThinking(event);
 		// Yang diketik sebelum model mulai menjawab menyusul sekarang.
-		if (event.type === "agent_start" && this.run?.interject.length) for (const m of this.run.interject.splice(0)) void this.hand(m).catch((e) => this.s.log("steer", e));
+		if (event.type === "agent_start" && this.run?.interject.length) for (const m of this.run.interject.splice(0)) void this.inOrder(() => this.hand(m)).catch((e) => this.s.log("steer", e));
 		if (event.type === "queue_update") this.trimWaiting();
 		if (event.type === "message_start" && (event.message as any).customType === "griphub.job") this.steered = this.steered.filter((n) => n.details !== (event.message as any).details);
 		this.host.event({ type: "session", event });
@@ -2235,7 +2350,7 @@ export function sessionCredits(branch: any[]): number {
 	return total;
 }
 
-const lastOf = <T>(a: T[], n: number): T[] => (n > 0 ? a.slice(-n) : []);
+const shown = (m: Waiting): QueuedMessage => ({ text: userText({ content: m.text }), how: m.how, ...(m.from?.length && { from: m.from }), ...(m.images.length && { images: m.images.length }) });
 
 export const relativeTo = (project: string, path: string) => {
 	const r = relative(project, path);
