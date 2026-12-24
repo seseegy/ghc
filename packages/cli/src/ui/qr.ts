@@ -11,12 +11,11 @@ export function qrMatrix(): boolean[][] {
 	return ROWS.map((r) => [...BigInt(`0x${r}`).toString(2).padStart(SIZE, "0")].map((c) => c === "1"));
 }
 
-/** Dua baris modul per baris terminal, dengan tepi terang 2 modul. Tanpa Unicode tidak ada QR yang bisa dipercaya. */
-export function qrLines(s: Style): string[] | null {
+/** Dua baris modul per baris terminal, dengan tepi terang 2 modul. Bawaannya alamat portal. Tanpa Unicode tidak ada QR yang bisa dipercaya. */
+export function qrLines(s: Pick<Style, "unicode" | "depth">, m = qrMatrix()): string[] | null {
 	if (!s.unicode) return null;
-	const m = qrMatrix();
 	const edge = 2;
-	const n = SIZE + edge * 2;
+	const n = m.length + edge * 2;
 	const dark = (y: number, x: number) => m[y - edge]?.[x - edge] === true;
 	const out: string[] = [];
 	for (let y = 0; y < n; y += 2) {

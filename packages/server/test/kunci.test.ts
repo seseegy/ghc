@@ -33,7 +33,7 @@ test("path yang aneh dikutip, dan id atau kunci yang tidak dikenal ditolak", () 
 	const odd = keyLine({ id: "d_ab12", key, program: ["env", "GRIPHUB_CODE_HOME=/x y/\"z\"'$(id)", "/usr/bin/griphub"] });
 	const command = /command="((?:\\"|[^"])*)"/.exec(odd)![1]!.replaceAll('\\"', '"');
 	assert.equal(execFileSync("sh", ["-c", `set -- ${command}; for a; do echo "$a"; done`], { encoding: "utf8" }), "env\nGRIPHUB_CODE_HOME=/x y/\"z\"'$(id)\n/usr/bin/griphub\nsambung\nd_ab12\n");
-	assert.match(keyLine({ id: "p_ab12", key: make("t", ["-t", "ed25519"]), program: ["g"], expires: new Date(2027, 0, 2, 3, 4, 5) }), /^restrict,command="g sambung --pasangan p_ab12",expiry-time="20270102030405" ssh-ed25519 \S+ griphub:p_ab12$/);
+	assert.match(keyLine({ id: "p_ab12", key: make("t", ["-t", "ed25519"]), program: ["g"], expires: "20270102030405" }), /^restrict,command="g sambung --pasangan p_ab12",expiry-time="20270102030405" ssh-ed25519 \S+ griphub:p_ab12$/);
 	for (const id of ["d_", "x_ab12", "d_ab12 x", "d_AB12", "d_ab12\"", "../d_ab12"]) assert.throws(() => keyLine({ id, key, program: ["g"] }));
 	assert.throws(() => keyLine({ id: "d_ab12", key: `${key} x`, program: ["g"] }));
 	assert.throws(() => keyLine({ id: "d_ab12", key, program: ["a\nssh-rsa AAAA"] }));

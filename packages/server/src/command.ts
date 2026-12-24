@@ -39,6 +39,7 @@ export async function serverCommand(argv: string[], usual: Lang): Promise<number
 		return 0;
 	}
 	if (cmd === "perangkat") return (await import("./perangkat-perintah.ts")).devicesCommand(args, lang);
+	if (cmd === "hp") return (await import("./hp-perintah.ts")).phoneCommand(args, lang);
 	if (cmd === "server" && sub === "jalan") {
 		const rules = process.env.GRIPHUB_TEST_RULES;
 		const r = await (await import("./jalan.ts")).runServer({ lang, version: version(), ...(rules && { rules: JSON.parse(rules) }) });

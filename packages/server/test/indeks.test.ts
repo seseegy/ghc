@@ -1,7 +1,7 @@
 /** Daftar chat semua proyek: 2.000 chat, dan daftar pertama di bawah 100 milidetik (potongan 1.10). */
 
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -34,6 +34,8 @@ function chat(dir: string, o: { id: string; cwd: string; at: number; turns: numb
 	mkdirSync(dir, { recursive: true });
 	const file = join(dir, `${o.id}.jsonl`);
 	writeFileSync(file, `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`);
+	// Jam berkas hanya setajam beberapa milidetik; ribuan berkas yang ditulis beruntun akan seri.
+	utimesSync(file, new Date(o.at), new Date(o.at));
 	return file;
 }
 

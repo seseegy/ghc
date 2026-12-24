@@ -4,3 +4,6 @@ export * from "./pesan.ts";
 export * from "./versi.ts";
 export * from "./cermin.ts";
 export * from "./sidik.ts";
+export * from "./kata.ts";
+export * from "./pasangan.ts";
+export * from "./tautan.ts";

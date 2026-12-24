@@ -69,6 +69,10 @@ export class Sambungan {
 	lang: "id" | "en" = "id";
 	/** Yang disebut jembatan di baris pertamanya. */
 	claims: { device?: string; pairing?: string } | null = null;
+	/** Sedang pairing: tanda hidupnya dijaga seperti perangkat. */
+	pairing = false;
+	/** Baris berikutnya milik perintah di server ini, seperti `griphub hp`. Tidak dihitung diam: ia hanya menunggu. */
+	local: ((line: string) => void) | null = null;
 	lines = 0;
 	/** Kabari sekali begitu antrean keluarnya kosong. */
 	tellEmpty = false;
@@ -106,7 +110,8 @@ export class Sambungan {
 		for (const line of this.cut.push(b)) {
 			if (this.ended) return;
 			this.lines++;
-			if (line === null) this.h.tooLong(this);
+			if (this.local) this.local(line ?? "");
+			else if (line === null) this.h.tooLong(this);
 			else if (!this.allowed()) this.h.tooMany(this, line);
 			else this.h.line(this, line);
 		}
@@ -124,9 +129,11 @@ export class Sambungan {
 	/** HP bisa membeku tanpa pamit, jadi yang memutus sambungan mati selalu sisi ini. */
 	private tick(): void {
 		const now = Date.now();
-		if (!this.device && now - this.since > this.times.hello && !this.claims?.pairing) return this.close("no hello");
+		if (this.local) return;
+		const known = this.device !== null || this.pairing;
+		if (!known && now - this.since > this.times.hello) return this.close("no hello");
 		if (now - this.heard > this.times.silent) return this.close("silent");
-		if (this.device && now - this.heard > this.times.ping && now - this.sent > this.times.ping / 2) this.send({ t: "ping" });
+		if (known && now - this.heard > this.times.ping && now - this.sent > this.times.ping / 2) this.send({ t: "ping" });
 	}
 
 	get open(): boolean {

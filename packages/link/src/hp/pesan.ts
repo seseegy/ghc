@@ -21,6 +21,12 @@ const hex64: Shape<string> = (v, at) => {
 	return s;
 };
 
+const host: Shape<string> = (v, at) => {
+	const s = str(100, 1)(v, at);
+	if (!/^(?:ssh-ed25519|ecdsa-sha2-nistp(?:256|384|521)|ssh-rsa) [A-Za-z0-9+/]{43}$/.test(s)) throw new BadShape(at, "host key expected");
+	return s;
+};
+
 export const MODES_HP = ["ask_risky", "ask_all", "plan", "bypass"] as const;
 export const THINKING = ["off", "low", "medium", "high", "max"] as const;
 
@@ -71,9 +77,14 @@ export const fromPhone = kinds("t", {
 	"blob.put": { id: rid, sha: hex64, size: int(1, LIMITS.image), i: int(0, 1_000), n: int(1, 1_000), data: str(Math.ceil(LIMITS.blobChunk / 3) * 4) },
 	devices: { id: rid },
 	"device.remove": { id: rid, device: id() },
-	"pair.start": { id: rid },
+	/** Dari app yang sudah tersambung, untuk HP lain. `host`: jenis dan sidik kunci server yang dikenal app ini. */
+	"pair.start": { id: rid, host },
 	/** Persetujuan di sisi server untuk pairing yang dimulai dari app ini. */
 	"pair.approve": { id: rid, pairing: id(), ok: bool },
+	/** Tiga pesan berikut hanya berlaku di sambungan pairing. `commit` mengikat angka acak dan kunci publik HP. */
+	"pair.hello": { id: rid, v: int(1, 1_000), app: str(40, 1), lang: one("id", "en"), name: str(200), commit: hex64 },
+	"pair.reveal": { id: rid, nonce: hex64, key: str(300, 1) },
+	"pair.same": { id: rid, ok: bool },
 	notify: { id: rid, kind: one("off", "ntfy", "apple"), token: opt(str(500)) },
 });
 export type FromPhone = Of<typeof fromPhone>;
@@ -237,7 +248,11 @@ export const fromServer = kinds("t", {
 	bye: { why: one("updating", "stopping", "revoked", "replaced"), text: opt(str(2_000)) },
 	/** Permintaan pairing yang menunggu persetujuan app ini. */
 	"pair.ask": { pairing: id(), name: str(200), words: list(str(40), 4) },
-	"pair.over": { pairing: id(), ok: bool },
+	"pair.over": { pairing: id(), ok: bool, name: opt(str(200)), why: opt(str(40)) },
+	/** Di sambungan pairing: angka acak layanan, dibalas `pair.reveal`. */
+	"pair.nonce": { re: rid, nonce: hex64, nama: str(200), versi: str(40) },
+	/** Kedua sisi setuju. App menyambung lagi dengan kunci tetapnya. */
+	"pair.done": { device: id(), name: str(200) },
 });
 export type FromServer = Of<typeof fromServer>;
 export type ServerKind = FromServer["t"];

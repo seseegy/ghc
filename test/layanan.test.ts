@@ -203,6 +203,13 @@ suite("layanan", { concurrency: 3 }, () => {
 				}
 			});
 			await k.open(c.chat, c.tip ?? undefined);
+			// Prosesnya bisa mati tepat setelah pesannya tersimpan dan sebelum dibaca. Pesannya tidak hilang, menunggu Lanjutkan.
+			const read = () => c.entries.some((e) => e.v.some((v) => v.k === "user" && v.ref === `q${i}`));
+			await r.until("dibaca atau terputus", () => c.ready && (read() || c.state.phase === "cut"));
+			if (c.state.phase === "cut") {
+				assert.equal(c.state.cut?.why, "crash");
+				await k.request({ t: "chat.continue", chat: c.chat, ref: `lanjut${i}`, shared: true });
+			}
 			await r.quiet(k, c);
 			assert.equal(c.gaps, 0);
 			const users = c.entries.flatMap((e) => e.v.flatMap((v) => (v.k === "user" ? [v.ref] : [])));

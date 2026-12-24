@@ -18,9 +18,11 @@ import type { Services } from "../../cli/src/services.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { CHAT_KINDS, type ChatKind, type Cut, type DariChat, type Hidup, type KeChat, type Masuk, type Pilihan } from "./antar.ts";
 import { type Baris, gitBranch, Indeks } from "./indeks.ts";
-import { removeKeys } from "./kunci.ts";
+import { addKey, expiry, keyLine, removeKeys } from "./kunci.ts";
 import { KotakMasuk } from "./masuk.ts";
-import { DaftarPerangkat } from "./perangkat.ts";
+import { type Kabar, newId, Pairing, type Pemulai } from "./pairing.ts";
+import { DaftarPerangkat, type Perangkat } from "./perangkat.ts";
+import { program } from "./program.ts";
 import { Sambungan, type Waktu } from "./sambungan.ts";
 import type { Isi } from "./siaran.ts";
 import { type Batas, type Berjalan, privateDir, type Tempat } from "./tempat.ts";
@@ -41,8 +43,11 @@ export interface Aturan extends Waktu {
 	stop: number;
 	/** Yang boleh menunggu terkirim ke satu HP, dalam byte. */
 	outgoing: number;
+	/** Umur kode pairing, dan lama empat kata menunggu dijawab. */
+	code: number;
+	confirm: number;
 }
-export const ATURAN: Aturan = { hello: TIMES.hello, ping: TIMES.ping, silent: TIMES.silent, stuck: 60_000, watch: 5_000, scan: 15_000, stop: 18_000, outgoing: LIMITS.outgoing };
+export const ATURAN: Aturan = { hello: TIMES.hello, ping: TIMES.ping, silent: TIMES.silent, stuck: 60_000, watch: 5_000, scan: 15_000, stop: 18_000, outgoing: LIMITS.outgoing, code: 10 * 60_000, confirm: 3 * 60_000 };
 
 export interface LayananOptions {
 	services: Services;
@@ -126,6 +131,7 @@ export class Layanan {
 	private server: NetServer | null = null;
 	readonly devices: DaftarPerangkat;
 	readonly index: Indeks;
+	private readonly pairing: Pairing;
 	private readonly marks: OpenChats;
 	private readonly conns = new Set<Sambungan>();
 	private readonly chats = new Map<string, Chat>();
@@ -161,6 +167,20 @@ export class Layanan {
 		this.rules = { ...ATURAN, ...o.rules };
 		this.devices = new DaftarPerangkat(o.paths.devices);
 		this.marks = new OpenChats(o.services.paths.cache, "server");
+		this.pairing = new Pairing({
+			devices: () => this.devices.all(),
+			open: async (id, key, until) => {
+				const expires = expiry(until);
+				await addKey(keyLine({ id, key, program: program(), ...(expires && { expires }) }));
+			},
+			shut: (id) => removeKeys([id]),
+			join: (d) => this.join(d),
+			tell: (to, id, k) => this.pairNews(to, id, k),
+			log: (what, data) => this.log(what, data),
+			fail: (where, e) => void this.fail(where, e),
+			name: () => this.o.name ?? hostname(),
+			version: o.version,
+		}, this.rules);
 		for (const d of [o.paths.dir, o.paths.run, o.paths.chats, o.paths.images, dirname(o.paths.log)]) privateDir(d);
 		this.index = new Indeks({ sessions: o.paths.sessions, store: o.paths.index });
 		this.index.onChange = (ids) => {
@@ -173,6 +193,8 @@ export class Layanan {
 
 	async start(): Promise<void> {
 		this.recover();
+		// Kode pairing tidak bertahan melewati layanan yang mati, jadi barisnya pun tidak.
+		await removeKeys((id) => id.startsWith("p_")).catch((e) => this.fail("keys", e));
 		await this.listen();
 		atomicWrite(this.p.running, `${JSON.stringify({ versi: this.o.version, pid: process.pid, folder: dirname(dirname(realpathSync(this.o.program.file))), soket: this.o.socket, sejak: this.started } satisfies Berjalan)}\n`);
 		this.held = this.marks.all();
@@ -277,6 +299,7 @@ export class Layanan {
 			this.log("stop", { why });
 			for (const t of this.timers) clearInterval(t);
 			this.server?.close();
+			await this.pairing.stop();
 			for (const c of this.conns) {
 				if (c.device) c.send({ t: "bye", why });
 				c.close("stopping");
@@ -477,7 +500,8 @@ export class Layanan {
 		} else {
 			const now = Date.now();
 			c.deaths = [...c.deaths.filter((t) => now - t < 60_000), now];
-			if (c.running) c.cut = { at: now, why: "crash" };
+			// Pesan yang sudah tersimpan tetapi belum sempat dibaca juga menunggu Lanjutkan.
+			if (c.running || (!c.cut && c.inbox.unread().length && !c.outbox.some((m) => m.t === "prompt"))) c.cut = { at: now, why: "crash" };
 			c.running = false;
 			this.lastError = { at: now, code: `chat:${signal ?? code}` };
 		}
@@ -800,10 +824,15 @@ export class Layanan {
 		} catch (e) {
 			const re = idOf(line);
 			this.log("bad", { device: s.device, at: e instanceof BadShape ? e.at : "json", bytes: line.length });
-			return this.error(s, re, "bad_message", TEKS[s.lang].say.bad_message);
+			this.error(s, re, "bad_message", TEKS[s.lang].say.bad_message);
+			// Yang belum dikenal tidak diberi kesempatan mencoba-coba.
+			if (!s.device && !s.pairing) s.close("no hello");
+			return;
 		}
 		const re = "id" in m ? m.id : null;
-		if (!s.device && m.t !== "hello") return s.close("no hello");
+		// Sambungan pairing hanya mengenal pesan pairing, dan perangkat biasa tidak pernah bisa memakainya.
+		const pairs = m.t === "pair.hello" || m.t === "pair.reveal" || m.t === "pair.same";
+		if (pairs ? !s.claims.pairing : !s.device && m.t !== "hello" && !(s.pairing && (m.t === "ping" || m.t === "pong"))) return s.close("no hello");
 		let code: string | null = null;
 		try {
 			this.handle(s, m);
@@ -896,7 +925,14 @@ export class Layanan {
 					if (!(await this.revoke(m.device))) throw new Galat("closed", "no_device");
 				});
 			case "pair.start":
+				return void this.after(s, m.id, async () => ({ ...(await this.pairing.start({ device: s.device! }, m.host)), nama: this.o.name ?? hostname() }));
 			case "pair.approve":
+				this.pairing.approve({ device: s.device! }, m.pairing, m.ok);
+				return s.reply(m.id, undefined);
+			case "pair.hello":
+			case "pair.reveal":
+			case "pair.same":
+				return this.pairing.phone(s, m);
 			case "notify":
 				throw new Galat("unsupported", "unsupported");
 			default:
@@ -929,6 +965,7 @@ export class Layanan {
 		s.send({ t: "welcome", re: m.id, v: HP_VERSION, versi: this.o.version, epoch: this.epoch, nama: this.o.name ?? hostname(), device: d.id, lang: m.lang, can: [...SERVER_CAN], minApp: MIN_APP, now: Date.now() });
 		s.send({ t: "chats", ...this.list(s) });
 		s.send(this.accountNow());
+		for (const p of this.pairing.waiting(d.id)) s.send({ t: "pair.ask", ...p });
 		this.lookHeld();
 		void this.index.scan().catch((e) => this.fail("scan", e));
 		if (this.s.key()) void this.refreshToday();
@@ -939,6 +976,7 @@ export class Layanan {
 		try {
 			const m = JSON.parse(line);
 			if (m.do === "status") s.send({ t: "admin", ok: true, data: this.status() });
+			else if (m.do === "pair") return await this.pairHere(s, m);
 			else if (m.do === "revoke") s.send({ t: "admin", ok: await this.revoke(String(m.device)) });
 			else s.send({ t: "admin", ok: false });
 		} catch (e) {
@@ -948,6 +986,57 @@ export class Layanan {
 		s.close("admin");
 	}
 
+	/** `griphub hp`: sambungannya tetap terbuka selama kodenya berlaku. Terminal yang ditutup membatalkan kodenya. */
+	private async pairHere(s: Sambungan, m: { host?: unknown; lang?: unknown }): Promise<void> {
+		s.lang = m.lang === "en" ? "en" : "id";
+		const by: Pemulai = { terminal: s };
+		let id = "";
+		s.local = (line) => {
+			try {
+				const v = JSON.parse(line);
+				if (id && typeof v.ok === "boolean") this.pairing.approve(by, id, v.ok);
+			} catch (e) {
+				if (!(e instanceof Galat)) this.fail("admin", e);
+			}
+		};
+		try {
+			const data = await this.pairing.start(by, String(m.host));
+			id = data.pairing;
+			s.send({ t: "admin", ok: true, data: { ...data, nama: this.o.name ?? hostname() } });
+		} catch (e) {
+			s.send({ t: "admin", ok: false, text: this.fault(e, s.lang).text });
+			s.close("admin");
+		}
+	}
+
+	private pairNews(to: Pemulai, pairing: string, k: Kabar): void {
+		if ("terminal" in to) {
+			to.terminal.send({ t: "pair", ...k });
+			if (k.stage === "over") to.terminal.close("admin");
+			return;
+		}
+		for (const s of this.conns) {
+			if (s.device !== to.device) continue;
+			if (k.stage === "ask") s.send({ t: "pair.ask", pairing, name: k.name, words: k.words });
+			else if (k.stage === "over") s.send({ t: "pair.over", pairing, ok: k.why === "ok", why: k.why, ...(k.name && { name: k.name }) });
+		}
+	}
+
+	/** Perangkat baru yang sudah disetujui dua sisi. Daftarnya dulu, baru kuncinya: kunci tanpa daftar tidak pernah ada. */
+	private async join(d: { name: string; key: string }): Promise<Perangkat> {
+		// Kunci yang sama pernah terdaftar: sshd memakai baris pertama yang cocok, jadi yang lama harus pergi dulu.
+		for (const old of this.devices.all()) if (old.key === d.key) await this.revoke(old.id);
+		const made: Perangkat = { id: newId("d"), name: d.name, key: d.key, made: Date.now(), last: null };
+		await this.devices.add(made);
+		try {
+			await addKey(keyLine({ id: made.id, key: made.key, program: program() }));
+		} catch (e) {
+			await this.devices.remove(made.id);
+			throw e;
+		}
+		return made;
+	}
+
 	/**
 	 * Mencabut satu perangkat. Daftarnya diubah lebih dulu, jadi sambungan baru ditolak walau barisnya di
 	 * authorized_keys belum sempat dihapus; lalu sambungan yang hidup ditutup dari sisi ini.
@@ -955,6 +1044,7 @@ export class Layanan {
 	async revoke(id: string): Promise<boolean> {
 		const found = await this.devices.remove(id);
 		this.expel();
+		this.pairing.revoked(id);
 		await removeKeys([id]);
 		if (found) {
 			this.index.forget(id);
@@ -989,6 +1079,7 @@ export class Layanan {
 	private gone(s: Sambungan, why: string): void {
 		this.conns.delete(s);
 		this.leave(s);
+		this.pairing.closed(s);
 		this.log("closed", { device: s.device, why, ms: Date.now() - s.since });
 	}
 

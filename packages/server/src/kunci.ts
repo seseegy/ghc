@@ -3,6 +3,7 @@
  * terminal dan tanpa penerusan apa pun. Baris lain di berkas itu tidak pernah diubah, sampai ke byte terakhirnya.
  */
 
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -35,21 +36,35 @@ export function isPhoneKey(key: string): boolean {
 const quote = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);
 
 /** Satu baris lengkap. [program] dijalankan shell akun ini, jadi setiap katanya dikutip. */
-export function keyLine(o: { id: string; key: string; program: string[]; expires?: Date }): string {
+export function keyLine(o: { id: string; key: string; program: string[]; expires?: string }): string {
 	const pairing = PAIRING_ID.test(o.id);
 	if (!pairing && !DEVICE_ID.test(o.id)) throw new Error("bad id");
 	if (!KEY.test(o.key)) throw new Error("bad key");
 	const command = [...o.program, "sambung", ...(pairing ? ["--pasangan"] : []), o.id].map(quote).join(" ");
 	// Tanda kutip di dalam pilihan authorized_keys ditulis `\"`; baris baru tidak pernah boleh ada.
 	if (/[\r\n\0]/.test(command)) throw new Error("bad program path");
-	const until = o.expires ? `,expiry-time="${stamp(o.expires)}"` : "";
+	if (o.expires !== undefined && !/^\d{14}$/.test(o.expires)) throw new Error("bad time");
+	const until = o.expires ? `,expiry-time="${o.expires}"` : "";
 	return `restrict,command="${command.replaceAll('"', '\\"')}"${until} ${o.key} griphub:${o.id}`;
 }
 
-/** Waktu setempat, karena sshd membacanya menurut zona waktu mesin. */
-function stamp(d: Date): string {
-	const n = (v: number) => String(v).padStart(2, "0");
-	return `${d.getFullYear()}${n(d.getMonth() + 1)}${n(d.getDate())}${n(d.getHours())}${n(d.getMinutes())}${n(d.getSeconds())}`;
+/**
+ * Batas waktu untuk `expiry-time`, atau undefined bila OpenSSH di sini belum mengenalnya: pilihan yang asing membuat sshd
+ * menolak seluruh barisnya. sshd membacanya menurut zona waktu mesin, bukan `TZ` milik sesi ini, jadi `date` yang
+ * menghitungnya. Ini lapis kedua; layanan sendiri menghapus barisnya tepat waktu.
+ */
+export function expiry(at: Date): string | undefined {
+	try {
+		const { TZ: _tz, ...env } = process.env;
+		const out = spawnSync("ssh", ["-V"], { encoding: "utf8", timeout: 3_000 });
+		const v = /OpenSSH_(\d+)\.(\d+)/.exec(`${out.stderr}${out.stdout}`);
+		if (!v || Number(v[1]) * 100 + Number(v[2]) < 707) return undefined;
+		const s = String(Math.ceil(at.getTime() / 1000));
+		const r = spawnSync("date", [...(process.platform === "linux" ? ["-d", `@${s}`] : ["-r", s]), "+%Y%m%d%H%M%S"], { encoding: "utf8", env, timeout: 3_000 });
+		return /^\d{14}$/.test(r.stdout.trim()) ? r.stdout.trim() : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /** Hanya baris yang kita tulis sendiri: pilihannya, perintahnya, dan catatannya menyebut id yang sama. */
