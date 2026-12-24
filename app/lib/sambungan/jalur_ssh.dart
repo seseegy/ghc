@@ -141,7 +141,8 @@ class PembukaSsh implements Pembuka {
   }
 
   /// Macet: sudah terbuka, tapi tidak menerima apa pun lebih lama dari yang wajar untuk jaringan itu.
-  bool _macet(_Pelari p) => _kini - p.terakhir > max(1200, 4 * (p.buka - p.mulai));
+  /// sshd menyapa lebih dulu, jadi yang belum menerima satu byte pun lebih cepat dicurigai. Yang lama tidak ditutup, hanya disaingi.
+  bool _macet(_Pelari p) => _kini - p.terakhir > max(p.terakhir == p.buka ? 700 : 1200, 4 * (p.buka - p.mulai));
 
   Future<void> _luncurkan() async {
     final terbuka = _pelari.where((p) => p.soket != null);
