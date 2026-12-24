@@ -1,0 +1,123 @@
+// Yang dibuka dari chat, melawan layanan sungguhan: perubahan berkas, isi langkah, folder, model, saldo, dan perangkat.
+@Timeout(Duration(minutes: 3))
+library;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:griphub_code/keadaan/beda.dart';
+import 'package:griphub_code/protokol/pesan.dart';
+import 'package:griphub_code/sambungan/penghubung.dart';
+
+import 'alat/hp_uji.dart';
+import 'alat/panggung.dart';
+
+late Panggung p;
+late KunciUji kunci;
+late HpUji hp;
+Map<String, Object?> alat(String nama, Map<String, Object?> a) => {'tool': {'name': nama, 'arguments': a}};
+Future<Isi> minta(String t, [Isi m = const {}]) async => await hp.s.minta(t, m) as Isi? ?? const {};
+
+void main() {
+  if (tanpaPanggung != null) return test('kerja', () {}, skip: tanpaPanggung);
+  setUpAll(() async {
+    p = await Panggung.buka();
+    kunci = KunciUji.buat();
+    hp = await HpUji.buat(p, kunci);
+    await hp.tersambung();
+  });
+  tearDownAll(() async {
+    await hp.tutup();
+    await p.tutup();
+    kunci.buang();
+  });
+
+  test('perubahan ditinjau sampai selesai, dan yang diubah lagi perlu ditinjau ulang', () async {
+    await p.minta('put', {'path': 'src/a.ts', 'text': 'satu\ndua\ntiga\n'});
+    await p.naskah([
+      ('ubah dua', [alat('edit', {'path': 'src/a.ts', 'oldText': 'dua', 'newText': 'DUA'}), alat('write', {'path': 'baru.txt', 'content': 'isi\n'}), {'text': 'Sudah.'}]),
+      ('ubah lagi', [alat('edit', {'path': 'src/a.ts', 'oldText': 'tiga', 'newText': 'TIGA'}), {'text': 'Sudah lagi.'}]),
+    ]);
+    final r = await hp.baru('ubah dua');
+    await r.selesai();
+    var d = (await minta('diff', {'chat': r.chat}))['items']! as List;
+    expect({for (final x in d.cast<Isi>()) x['path']: (x['plus'], x['minus'], x['reviewed'])}, {'src/a.ts': (1, 1, false), 'baru.txt': (1, 0, false)});
+    final f = await minta('diff', {'chat': r.chat, 'path': 'src/a.ts'});
+    final b = Beda.dari((f['patch']! as List).cast());
+    expect([for (final x in b.baris) if (x.jenis == JenisBaris.tambah) (x.baru, x.teks)], [(2, 'DUA')]);
+    expect([for (final x in b.baris) if (x.jenis == JenisBaris.kurang) (x.lama, x.teks)], [(2, 'dua')]);
+    await minta('diff.mark', {'chat': r.chat, 'ids': [for (final x in d.cast<Isi>()) x['id']], 'on': true});
+    d = (await minta('diff', {'chat': r.chat}))['items']! as List;
+    expect(d.cast<Isi>().map((x) => x['reviewed']), everyElement(true));
+    await r.kirim('ubah lagi');
+    await r.selesai(ke: 2);
+    d = (await minta('diff', {'chat': r.chat}))['items']! as List;
+    expect({for (final x in d.cast<Isi>()) x['path']: x['reviewed']}, {'src/a.ts': false, 'baru.txt': true});
+  });
+
+  test('isi langkah yang panjang: potongannya menyambung utuh', () async {
+    await p.minta('put', {'path': 'banyak.js', 'text': 'for (let i = 0; i < 9000; i++) console.log("baris ke " + i + " é")'});
+    await p.naskah([('cetak banyak', [alat('bash', {'command': 'node banyak.js'}), {'text': 'Selesai.'}])]);
+    final r = await hp.baru('cetak banyak', mode: 'ask_risky');
+    await r.ditanya('permission');
+    await r.jawab(r.k.tanya!, r.k.tanya!.kartu.pilihan.firstWhere((x) => x.id == 'once'));
+    await r.selesai();
+    final call = r.isi.firstWhere((b) => b.k == 'call').call;
+    final isi = StringBuffer();
+    var dari = 0, ukuran = 1;
+    while (dari < ukuran) {
+      final d = await minta('output', {'chat': r.chat, 'call': call, 'from': dari});
+      isi.write(d['text']);
+      dari += (d['text']! as String).length;
+      ukuran = d['size']! as int;
+    }
+    expect('$isi', contains('baris ke 0 é'));
+    expect('$isi', contains('baris ke 8999 é'));
+    expect(isi.length, ukuran);
+  });
+
+  test('folder: yang terakhir dipakai, isinya, dan pencarian', () async {
+    await p.minta('put', {'path': 'dalam/sekali/x', 'text': ''});
+    final awal = await minta('folders');
+    expect((awal['recent']! as List).cast<Isi>().map((x) => x['path']), contains(p.proyek));
+    final isi = await minta('folders', {'path': p.proyek});
+    expect((isi['dirs']! as List).cast<Isi>().map((x) => x['name']), containsAll(['dalam', 'src']));
+    final cari = await minta('folders', {'path': p.proyek, 'q': 'dal'});
+    expect((cari['dirs']! as List).cast<Isi>().map((x) => x['name']), ['dalam']);
+  });
+
+  test('model dan dalamnya berpikir berlaku di giliran berikutnya, dan saldo ikut berkurang', () async {
+    await p.naskah([]);
+    final r = await hp.baru('halo model');
+    await r.selesai();
+    final m = await minta('models');
+    final ids = (m['models']! as List).cast<Isi>().map((x) => x['id']).toList();
+    expect(ids, contains('claude-sonnet-5'));
+    await r.atur(model: 'claude-sonnet-5', berpikir: 'high');
+    await sampai('setelannya kembali dari server', () => r.k.setelan!.model == 'claude-sonnet-5' && r.k.setelan!.berpikir == 'high');
+    final sebelum = hp.s.akun!.hariIni;
+    await r.kirim('sekali lagi');
+    await r.selesai(ke: 2);
+    final giliran = r.isi.lastWhere((b) => b.k == 'turn');
+    expect(giliran.j['models'], ['claude-sonnet-5']);
+    await sampai('biaya hari ini naik', () => hp.s.akun!.hariIni > sebelum);
+  });
+
+  test('chat disalin ke chat baru', () async {
+    final r = await hp.baru('asal');
+    await r.selesai();
+    final d = await minta('chat.fork', {'chat': r.chat, 'e': r.k.ujung});
+    final b = hp.s.buka(d['chat']! as String)..lihat();
+    await sampai('isinya sama', () => b.isi.any((x) => x.k == 'user' && x.teks == 'asal') && b.isi.any((x) => x.k == 'turn'));
+    expect(b.chat, isNot(r.chat));
+  });
+
+  test('perangkat lain: tampak di daftar, lalu dicabut dari HP ini dan langsung keluar', () async {
+    final lain = await HpUji.buat(p, KunciUji.buat());
+    await lain.tersambung();
+    await sampai('keduanya terdaftar', () async => ((await minta('devices'))['devices']! as List).length == 2);
+    final d = ((await minta('devices'))['devices']! as List).cast<Isi>();
+    expect(d.singleWhere((x) => x['here'] == true)['id'], hp.hasil.perangkat);
+    await minta('device.remove', {'device': lain.hasil.perangkat});
+    await sampai('dicabut', () => lain.s.fase == FaseSambung.dicabut);
+    await lain.tutup();
+  });
+}

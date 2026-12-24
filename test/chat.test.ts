@@ -220,6 +220,12 @@ test("diff, undo, redo, commit, cabang, dan keluaran penuh", async (t) => {
 	assert.equal(JSON.parse(readFileSync(made, "utf8").split("\n")[0]!).id, f.chat);
 	assert.ok(!readFileSync(made, "utf8").includes('"ubah"'));
 	assert.deepEqual(await p.ask({ t: "chat.fork", e: id("buat a") }).then((x) => x.text), "buat a");
+	// Dari entri terakhir: seluruh isinya ikut, tanpa teks untuk ditulis ulang.
+	p.got.length = 0;
+	const all = await p.ask({ t: "chat.fork", e: p.screen.entries.at(-1)!.e });
+	assert.equal(all.text, "");
+	assert.ok(readFileSync(p.got.find((m) => m.t === "made")!.path, "utf8").includes('"ubah"'));
+	await assert.rejects(p.ask({ t: "chat.fork", e: "tidak-ada" }), { code: "no_chat" });
 	await assert.rejects(p.ask({ t: "set", mode: "bypass" }), { code: "not_allowed" });
 	await assert.rejects(p.ask({ t: "set", model: "tidak-ada" }), { code: "choice" });
 	await p.ask({ t: "set", mode: "plan", model: "kimi-k3" });

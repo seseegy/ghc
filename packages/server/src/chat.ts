@@ -988,15 +988,17 @@ export class Obrolan {
 		throw new Galat("commit_failed", r.ended === "timeout" ? "commit_slow" : /user\.email|tell me who you are/i.test(r.output) ? "identity" : (l) => TEKS[l].say.commit(plainText(r.output).slice(-1_200) || "?"));
 	}
 
-	/** Berkas baru yang berisi semua sebelum pesan [entry]; chat ini tidak berubah. */
+	/** Berkas baru yang berisi semua sebelum pesan [entry], atau semua sampai [entry] kalau itu bukan pesan orang; chat ini tidak berubah. */
 	private async fork(entry: string): Promise<{ chat: string | null; text: string }> {
-		const e = this.branch().find((x) => x.id === entry && x.type === "message" && x.message.role === "user");
+		const e = this.branch().find((x) => x.id === entry);
 		if (!e || !this.file) throw new Galat("no_chat", "no_entry");
-		const text = typed(e.message);
-		if (!e.parentId) return { chat: null, text };
+		const own = e.type === "message" && e.message.role === "user";
+		const text = own ? typed(e.message) : "";
+		const leaf: string | null = own ? e.parentId : e.id;
+		if (!leaf) return { chat: null, text };
 		const pi = (this.pi ??= await loadPi(this.s.paths.agent));
 		const copy = pi.SessionManager.open(this.file, sessionDir(this.s.paths.agent, this.o.folder), this.o.folder);
-		const path = copy.createBranchedSession(e.parentId);
+		const path = copy.createBranchedSession(leaf);
 		if (!path || !existsSync(path)) return { chat: null, text };
 		this.send({ t: "made", path });
 		return { chat: copy.getSessionId(), text };

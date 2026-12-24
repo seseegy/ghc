@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         # Yang memakai server sungguhan dipisah supaya jalan bersamaan.
-        bagian: [layar, sambungan, pertanyaan, kotak_keluar]
+        bagian: [layar, sambungan, pertanyaan, kotak_keluar, kerja]
     steps:
       - &ambil
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -56,7 +56,7 @@ jobs:
       - working-directory: app
         run: |
           if [ "${{ matrix.bagian }}" = layar ]; then
-            flutter test --reporter expanded $(ls test/*_test.dart | grep -vE 'sambungan|pertanyaan|kotak_keluar')
+            flutter test --reporter expanded $(ls test/*_test.dart | grep -vE 'sambungan|pertanyaan|kotak_keluar|kerja')
           else
             flutter test --reporter expanded test/${{ matrix.bagian }}_test.dart
           fi

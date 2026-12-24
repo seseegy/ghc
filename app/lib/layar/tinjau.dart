@@ -82,7 +82,11 @@ class _LayarTinjauState extends State<LayarTinjau> {
         final d = await r.server.minta('diff', {'chat': r.chat, 'path': f['path']}) as Isi;
         if (d['binary'] == true) return null;
         return Beda.dari((d['patch']! as List).cast<String>());
-      }();
+      }()
+        // Yang gagal boleh dicoba lagi saat berkasnya dibuka berikutnya.
+        ..then((_) {}, onError: (Object _) {
+          _beda.remove(f['id']);
+        });
 
   Future<void> _sudah() async {
     final f = _berkas![_i], t = _i + 1 >= _berkas!.length;

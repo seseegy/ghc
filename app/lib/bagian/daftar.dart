@@ -41,8 +41,8 @@ class DaftarChat extends StatefulWidget {
 class DaftarChatState extends State<DaftarChat> {
   final _gulir = _Pengendali();
   final _kunciB = GlobalKey(), _kunciAtas = GlobalKey();
-  List<Barang> _semua = const [];
-  Map<String, int> _letak = const {};
+  _Semua _semua = const _Semua([], []);
+  Map<String, int> _letakTetap = const {};
   int _jangkar = -1;
   final _pernah = <String>{};
   final _baru = <String>{};
@@ -57,6 +57,7 @@ class DaftarChatState extends State<DaftarChat> {
     super.initState();
     _gulir
       ..tinggiLama = _tinggiLama
+      ..saatIkut = _digulir
       ..addListener(_digulir);
     _susun(awal: true);
   }
@@ -70,30 +71,45 @@ class DaftarChatState extends State<DaftarChat> {
 
   void _susun({bool awal = false}) {
     final dulu = _semua, kunciDulu = _jangkar >= 0 && _jangkar < dulu.length ? dulu[_jangkar].kunci : null;
-    _semua = [...widget.tetap, ...widget.hidup];
-    _letak = {for (final (i, b) in _semua.indexed) b.kunci: i};
+    final kini = _semua = _Semua(widget.tetap, widget.hidup);
     final pertama = _pernah.isEmpty;
-    for (final b in _semua) {
-      if (_pernah.add(b.kunci) && !awal && !pertama) _baru.add(b.kunci);
+    void kenali(List<Barang> x) {
+      for (final b in x) {
+        if (_pernah.add(b.kunci) && !awal && !pertama) _baru.add(b.kunci);
+      }
     }
+
+    // Selama tulisan mengalir hanya bagian hidupnya yang berganti, jadi riwayatnya tidak dijalani lagi.
+    if (awal || !identical(dulu.tetap, kini.tetap)) {
+      _letakTetap = {for (final (i, b) in kini.tetap.indexed) b.kunci: i};
+      kenali(kini.tetap);
+      _jadi.removeWhere((k, _) => !_letakTetap.containsKey(k) && !kini.hidup.any((b) => b.kunci == k));
+    }
+    kenali(kini.hidup);
     if (_baru.isNotEmpty) {
       _tua ??= Timer(const Duration(milliseconds: 600), () {
         _tua = null;
         _baru.clear();
       });
     }
-    _jadi.removeWhere((k, _) => !_letak.containsKey(k));
     if (_gulir.ikut || kunciDulu == null) {
       _jangkar = widget.tetap.length - 1;
     } else {
       // Jangkarnya bisa hilang, misalnya ikut terlipat. Pakai yang terdekat di atasnya yang masih ada.
       var i = _jangkar;
       int? j;
-      while (i >= 0 && (j = _letak[dulu[i].kunci]) == null) {
+      while (i >= 0 && (j = _letak(dulu[i].kunci)) == null) {
         i--;
       }
       _jangkar = j ?? widget.tetap.length - 1;
     }
+  }
+
+  int? _letak(String kunci) {
+    final i = _letakTetap[kunci];
+    if (i != null) return i;
+    final n = _semua.hidup.indexWhere((b) => b.kunci == kunci);
+    return n < 0 ? null : _semua.tetap.length + n;
   }
 
   double _tinggiLama() {
@@ -110,7 +126,7 @@ class DaftarChatState extends State<DaftarChat> {
 
   /// Dipanggil tepat sebelum lipatan [kunci] dibuka atau ditutup, supaya kepalanya tetap di tempat.
   void tahanDi(String kunci) {
-    final i = _letak[kunci];
+    final i = _letak(kunci);
     final kotak = _cari(kunci);
     final layar = context.findRenderObject() as RenderBox?;
     if (i == null || kotak == null || layar == null) return;
@@ -178,7 +194,7 @@ class DaftarChatState extends State<DaftarChat> {
   Widget build(BuildContext context) {
     final j = _jangkar;
     int? cari(Key k, int Function(int) ubah) {
-      final i = _letak[(k as ValueKey<String>).value];
+      final i = _letak((k as ValueKey<String>).value);
       if (i == null) return null;
       final n = ubah(i);
       return n < 0 ? null : n;
@@ -246,6 +262,16 @@ class DaftarChatState extends State<DaftarChat> {
   }
 }
 
+/// Yang tetap disusul yang hidup, tanpa menyalin keduanya.
+class _Semua {
+  const _Semua(this.tetap, this.hidup);
+  final List<Barang> tetap, hidup;
+  int get length => tetap.length + hidup.length;
+  bool get isEmpty => length == 0;
+  Barang get last => this[length - 1];
+  Barang operator [](int i) => i < tetap.length ? tetap[i] : hidup[i - tetap.length];
+}
+
 class _Pengendali extends ScrollController {
   /// Gulir sedang di bawah, jadi yang baru langsung terlihat.
   bool ikut = true;
@@ -253,6 +279,9 @@ class _Pengendali extends ScrollController {
   /// Letak yang harus dituju pada penyusunan berikutnya.
   double? ke;
   double Function() tinggiLama = () => 0;
+
+  /// [ikut] berubah karena digulir.
+  VoidCallback saatIkut = () {};
 
   @override
   ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) => _Posisi(this, physics: physics, context: context, oldPosition: oldPosition);
@@ -287,6 +316,8 @@ class _Posisi extends ScrollPositionWithSingleContext {
   @override
   void didUpdateScrollPositionBy(double delta) {
     super.didUpdateScrollPositionBy(delta);
-    if (_disentuh) p.ikut = pixels - minScrollExtent < 12;
+    if (!_disentuh) return;
+    p.ikut = pixels - minScrollExtent < 12;
+    p.saatIkut();
   }
 }

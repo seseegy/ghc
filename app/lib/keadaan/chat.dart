@@ -60,6 +60,9 @@ class RuangChat extends ChangeNotifier {
   // --- isi yang digambar ---
 
   int _versi = 0, _disusun = -1;
+
+  /// Riwayatnya berubah, bukan hanya tulisan yang sedang mengalir.
+  bool _riwayat = true;
   List<Barang> _tetap = const [], _hidup = const [];
 
   void beri() {
@@ -70,7 +73,8 @@ class RuangChat extends ChangeNotifier {
   void _susun() {
     if (_disusun == _versi) return;
     _disusun = _versi;
-    _tetap = susunan.susun(k);
+    if (_riwayat) _tetap = susunan.susun(k);
+    _riwayat = false;
     final ref = <String>{
       for (final x in k.entri.reversed.take(40))
         for (final b in x.isi)
@@ -105,6 +109,7 @@ class RuangChat extends ChangeNotifier {
 
   void tukar(String kunci) {
     susunan.tukar(kunci);
+    _riwayat = true;
     beri();
   }
 
@@ -117,6 +122,7 @@ class RuangChat extends ChangeNotifier {
       if (k.entri.isEmpty && isi.entri.isNotEmpty) {
         k.entri = isi.entri;
         k.adaLama = isi.entri.first.induk != null;
+        _riwayat = true;
         _uraian(isi.uraian);
       }
       if (tulisan.text.isEmpty && draf.isNotEmpty) tulisan.text = draf;
@@ -167,6 +173,7 @@ class RuangChat extends ChangeNotifier {
     try {
       final d = await server.minta('chat.older', {'chat': chat, 'before': k.entri.first.e, 'limit': 100}) as Isi;
       k.tambahLama((d['entries']! as List).cast<Isi>().map(Entri.new).toList(), d['more'] == true);
+      _riwayat = true;
     } catch (_) {
       // Dicoba lagi saat digulir ke atas berikutnya.
     }
@@ -205,7 +212,7 @@ class RuangChat extends ChangeNotifier {
       case 'notice':
         server.saatKabar?.call(m['text']! as String);
     }
-    k.terapkan(m);
+    if (k.terapkan(m) != Berubah.tulisan) _riwayat = true;
   }
 
   void _ditutup(DitutupLain d) {
@@ -221,6 +228,7 @@ class RuangChat extends ChangeNotifier {
     final lama = k;
     chat = id;
     k = KeadaanChat(id)..setelan = lama.setelan;
+    _riwayat = true;
     unawaited(tonton());
     beri();
   }

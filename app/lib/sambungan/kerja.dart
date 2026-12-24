@@ -122,7 +122,7 @@ class Kerja {
   /// App dibangunkan. Sambungannya diperiksa saat itu juga, karena pewaktu tidak berjalan selama HP tidur.
   void bangun() {
     if (!_jalan) return;
-    if (fase == FaseSambung.tersambung) return _uji(max(700, min(2500, _bolakBalik * 5)));
+    if (fase == FaseSambung.tersambung) return _uji(max(1500, min(2500, _bolakBalik * 5)));
     if (_boleh) {
       _gagal = 0;
       if (_buka == null && _jalur == null) {
