@@ -357,6 +357,8 @@ export class Engine {
 		/** Perintah tes yang dijalankan agent sendiri dan lulus. */
 		agentRan: { command: string; ms: number; output: string; version: number } | null;
 		/** Rem biaya sudah ditanyakan. */
+		/** Kapan galat terakhir datang dari router: jawaban sesudahnya berarti percobaan ulangnya berhasil. */
+		errorAt?: number;
 		braked: boolean;
 		tests: TestOutcome | null;
 		route: TurnSummary["route"];
@@ -565,7 +567,10 @@ export class Engine {
 			event: (event) => this.host.event({ type: "gateway", event }),
 			explain: (e, model, tag) => {
 				const text = this.host.errorText(e, model);
-				if (this.run && (tag.kind === "main" || tag.kind === "compact")) this.run.error = { ...e, text };
+				if (this.run && (tag.kind === "main" || tag.kind === "compact")) {
+					this.run.error = { ...e, text };
+					this.run.errorAt = Date.now();
+				}
 				// pi meringkas lalu mencoba lagi bila mengenali kata-katanya. Daftar pi lebih pendek daripada daftar di errors.ts,
 				// jadi frasa yang dikenalnya selalu ikut, di depan teks asli dari provider.
 				return e.kind === "context_too_long" ? `${text} (context window exceeded: ${e.message})` : text;
@@ -2136,7 +2141,7 @@ export class Engine {
 		const final: any = session.messages.findLast((m: any) => m.role === "assistant");
 		const aborted = run.stop !== null || (final?.stopReason === "aborted" && final.timestamp >= run.at);
 		// Konteks yang kepanjangan sudah diringkas pi lalu dicoba lagi, dan jawaban terakhirnya datang sesudah galat itu.
-		if (run.error?.kind === "context_too_long" && final?.stopReason === "stop" && final.timestamp >= run.at) run.error = null;
+		if (run.error?.kind === "context_too_long" && final?.stopReason === "stop" && final.timestamp >= (run.errorAt ?? Number.POSITIVE_INFINITY)) run.error = null;
 		const failed = !aborted && (run.error !== null || (final?.stopReason === "error" && final.timestamp >= run.at));
 		if (failed && !run.error) run.error = { kind: "server", recovery: "stop", message: String(final?.errorMessage ?? ""), text: String(final?.errorMessage ?? ""), ...(this.unroutable && this.unroutable === final?.errorMessage && { code: "no_model" }) };
 		if (!failed) run.error = null;

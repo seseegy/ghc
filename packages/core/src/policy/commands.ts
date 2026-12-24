@@ -136,7 +136,9 @@ const readsOption = (short: string, long: string[], takes = "", rest?: Rule): Ru
  */
 const diffRule: Rule = (c) => {
 	reader(c);
-	const folders = c.args.filter((a) => !a.startsWith("-") && c.targets(a)?.some((t) => existsSync(t) && statSync(t).isDirectory()));
+	// Juga `--from-file=folder` dan `--to-file=folder`.
+	const named = c.args.map((a) => (a.startsWith("--") && a.includes("=") ? a.slice(a.indexOf("=") + 1) : a));
+	const folders = named.filter((a) => !a.startsWith("-") && c.targets(a)?.some((t) => existsSync(t) && statSync(t).isDirectory()));
 	if (folders.length) searchTree(c, folders, { hidden: true, named: false });
 };
 
