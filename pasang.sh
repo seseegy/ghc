@@ -65,6 +65,7 @@ tunggu() {
 }
 
 copot() {
+	if [ -e "$TEMPAT/layanan" ] && [ -e "$PERINTAH" ] && milik_kita; then "$PERINTAH" server berhenti || :; fi
 	if [ -e "$PERINTAH" ] && milik_kita; then rm -f "$PERINTAH"; fi
 	if [ -d "$TEMPAT" ]; then rm -rf "$TEMPAT"; fi
 	echo "GripHub Code dicopot. Chat, setelan, dan kunci masih ada di ~/.griphub-code."
@@ -125,10 +126,13 @@ utama() {
 	LAMA=$(readlink "$TEMPAT/aktif" 2>/dev/null || true)
 	ln -sfn "$BARU" "$TEMPAT/aktif.baru"
 	"$NODE" -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$TEMPAT/aktif.baru" "$TEMPAT/aktif"
-	# Versi sebelumnya disisakan satu: griphub yang sedang terbuka mungkin masih memakainya.
+	# Versi sebelumnya disisakan satu: griphub yang sedang terbuka mungkin masih memakainya. Layanan untuk HP berganti
+	# versi belakangan, setelah semua chat diam, jadi folder yang dipakainya juga tidak boleh hilang.
+	LAYANAN=$(readlink "$TEMPAT/layanan" 2>/dev/null || true)
+	JALAN=$(sed -n 's/.*"folder":"\([^"]*\)".*/\1/p' "${GRIPHUB_CODE_HOME:-$HOME/.griphub-code}/server/berjalan.json" 2>/dev/null || true)
 	for d in "$TEMPAT"/*/; do
 		d=${d%/}
-		case "$d" in "$TEMPAT/aktif" | "$BARU" | "$LAMA") ;; *) rm -rf "$d" ;; esac
+		case "${d##*/}" in aktif | layanan | "${BARU##*/}" | "${LAMA##*/}" | "${LAYANAN##*/}" | "${JALAN##*/}") ;; *) rm -rf "$d" ;; esac
 	done
 
 	mkdir -p "$BIN"
@@ -137,12 +141,16 @@ utama() {
 # dibuat oleh pasang.sh GripHub Code
 NODE="$NODE"
 [ -x "\$NODE" ] || NODE=node
-exec "\$NODE" "$TEMPAT/aktif/bin/griphub.js" "\$@"
+VERSI=aktif
+# Layanan dan jembatan HP memakai versi yang sudah lulus diperiksa.
+case "\${1:-}:\${2:-}" in server:jalan | sambung:*) [ ! -e "$TEMPAT/layanan/bin/griphub.js" ] || VERSI=layanan ;; esac
+exec "\$NODE" "$TEMPAT/\$VERSI/bin/griphub.js" "\$@"
 PEMBUNGKUS
 	chmod 755 "$PERINTAH.baru"
 	mv -f "$PERINTAH.baru" "$PERINTAH"
 
 	echo "Terpasang: $("$PERINTAH" --version)"
+	[ -z "$LAYANAN" ] || echo "Layanan untuk HP ikut pindah ke versi ini begitu semua chat diam."
 	ada git || echo "Catatan: git belum ada, jadi undo belum bisa dipakai."
 	case ":$PATH:" in
 		*":$BIN:"*)

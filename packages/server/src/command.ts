@@ -5,7 +5,7 @@ import type { Lang } from "../../cli/src/text.ts";
 
 /** Kata kedua yang membuat kata pertama menjadi perintah; kata lain berarti ini pesan biasa untuk agent. */
 const KNOWN: Record<string, string[]> = {
-	server: ["chat", "jalan", "status", "log", "atur", "berhenti", "cek", "kembali"],
+	server: ["chat", "jalan", "status", "log", "atur", "berhenti", "cek", "kembali", "coba"],
 	hp: [],
 	perangkat: ["cabut", "remove"],
 };
@@ -43,10 +43,15 @@ export async function serverCommand(argv: string[], usual: Lang): Promise<number
 	if (cmd === "server" && sub === "jalan") {
 		const rules = process.env.GRIPHUB_TEST_RULES;
 		const r = await (await import("./jalan.ts")).runServer({ lang, version: version(), ...(rules && { rules: JSON.parse(rules) }) });
-		if (r.ok) return 0;
+		if (r.ok) {
+			// systemd menyalakannya lagi sendiri; penjaga lain hanya bekerja saat mesin dihidupkan.
+			if (r.again && r.keeper !== "systemd") (await import("./nyala.ts")).startDetached();
+			return 0;
+		}
 		console.error(t.running(r.pid));
-		return 1;
+		return (await import("./unit.ts")).EXIT_RUNNING;
 	}
+	if (cmd === "server") return (await import("./server-perintah.ts")).manageCommand(args, lang);
 	console.error(t.usage);
 	return 2;
 }

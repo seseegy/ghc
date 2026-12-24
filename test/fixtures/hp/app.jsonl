@@ -38,6 +38,9 @@
 {"t":"blob.put","id":37,"sha":"9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b","size":5,"i":0,"n":1,"data":"aGFsbzE="}
 {"t":"devices","id":38}
 {"t":"device.remove","id":39,"device":"d_7fk2"}
-{"t":"pair.start","id":40}
+{"t":"pair.start","id":40,"host":"ssh-ed25519 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
 {"t":"pair.approve","id":41,"pairing":"p_3k","ok":true}
+{"t":"pair.hello","id":50,"v":1,"app":"0.1.0","lang":"id","name":"Xiaomi 13T","commit":"abababababababababababababababababababababababababababababababab"}
+{"t":"pair.reveal","id":51,"nonce":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd","key":"ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBA=="}
+{"t":"pair.same","id":52,"ok":true}
 {"t":"notify","id":42,"kind":"off"}

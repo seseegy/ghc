@@ -115,7 +115,8 @@ test("izin ditanyakan ke HP, hanya kartu yang terlihat yang bisa dijawab, dan pr
 	await p.open();
 	p.prompt("p1", "hapus lama");
 	await p.until("kartu", () => p.screen.question?.kind === "permission");
-	assert.deepEqual([p.live?.state, p.live?.question, p.live?.running], ["waiting", "permission", true]);
+	// Laporan keadaannya menyusul sesaat setelah kartunya.
+	await p.until("melapor menunggu", () => p.live?.state === "waiting" && p.live.question === "permission" && p.live.running);
 	const q = p.screen.question!.q;
 	await assert.rejects(p.ask({ t: "answer", q, choice: "once", seen: "0".repeat(16) }), (e: any) => e.code === "changed" && e.extra.question.q === q);
 	await assert.rejects(p.ask({ t: "answer", q: "q_lain", choice: "once", seen: "0".repeat(16) }), { code: "closed" });
@@ -341,7 +342,7 @@ test("gambar dari HP sampai ke model, dan gambar yang rusak mengembalikan pesann
 	assert.deepEqual(p.stages("p1"), ["read"], JSON.stringify(p.screen.notices));
 	assert.equal((p.screen.entries[0]!.v[0] as any).images.length, 1);
 	p.prompt("p2", "yang ini", { images: [{ sha: "a".repeat(64), mime: "image/png" }] });
-	await p.until("p2", () => p.stages("p2").includes("returned"));
+	await p.until("p2", () => p.stages("p2").includes("returned") && p.screen.notices.length > 0);
 	assert.ok(p.screen.notices.at(-1)!.text.includes("Gambarnya belum sampai"));
 	await p.quit();
 });

@@ -92,7 +92,8 @@ suite("layanan", { concurrency: 3 }, () => {
 		assert.equal(statSync(join(r.b.data, "run")).mode & 0o777, 0o700);
 		assert.equal(statSync(join(r.b.data, "server")).mode & 0o777, 0o700);
 		const second = spawnSync(process.execPath, [...PRELOAD, BIN, "server", "jalan"], { cwd: r.b.root, env: env(r.b), encoding: "utf8" });
-		assert.equal(second.status, 1);
+		// Kode ini membuat systemd berhenti mencobanya.
+		assert.equal(second.status, 75);
 		assert.match(second.stderr, new RegExp(`already running|sudah jalan \\(pid ${r.child!.pid}\\)`));
 
 		const hello = { t: "hello", id: 1, v: 1, app: "0.1.0", lang: "id" };
@@ -371,5 +372,31 @@ suite("layanan", { concurrency: 3 }, () => {
 		await r.until("menyusul", () => c.tip === d.tip && c.state.phase === "idle");
 		assert.deepEqual(c.entries, d.entries);
 		assert.equal(c.gaps, 0);
+	});
+
+	test("status, log, dan batas dari terminal; batas baru langsung berlaku", async (t) => {
+		const r = await rumah(t, talk, { limits: { turns: 2 } });
+		const run = (...args: string[]) => r.b.run(args, { ...env(r.b), LANG: "id_ID.UTF-8", MOCK_KEEP: "1" });
+		const k = await r.phone();
+		const c = await r.chat(k, { ref: "p1", text: "rahasia besar" });
+		await r.quiet(k, c);
+		const s = await run("server", "status");
+		assert.equal(s.code, 0, s.stderr);
+		assert.match(s.stdout, /^Versi +0\.\d/);
+		assert.match(s.stdout, /HP tersambung +HP d_1/);
+		assert.match(s.stdout, new RegExp(`${c.chat}  \\d+ MB  diam`));
+		assert.match(s.stdout, /Sedang bekerja +0 dari 2/);
+		const log = await run("server", "log");
+		assert.match(log.stdout, /in device=d_1 t=chat\.new/);
+		assert.doesNotMatch(log.stdout, /rahasia|proyek/);
+		assert.match((await run("server", "atur")).stdout, /giliran +2/);
+		for (const bad of [["giliran", "0"], ["giliran", "99"], ["giliran", "dua"], ["giliran"], ["giliran", "2", "3"], ["lain", "2"], ["constructor", "2"]]) assert.equal((await run("server", "atur", ...bad)).code, 2, bad.join(" "));
+		assert.equal((await run("server", "atur", "giliran", "3")).code, 0);
+		assert.match((await run("server", "status")).stdout, /0 dari 3/);
+		assert.deepEqual(JSON.parse(readFileSync(join(r.b.data, "server", "atur.json"), "utf8")), { turns: 3 });
+		// Kata yang bukan perintah tetap menjadi pesan untuk agent.
+		assert.equal((await run("server", "status", "apa")).code, 2);
+		await r.down();
+		assert.equal((await run("server", "status")).code, 1);
 	});
 });

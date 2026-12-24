@@ -7,6 +7,7 @@ import { hostname, uptime } from "node:os";
 import { LockTimeout, withLock } from "@griphub-code/core";
 import { openServices } from "../../cli/src/services.ts";
 import type { Lang } from "../../cli/src/text.ts";
+import { loginEnvironment } from "./lingkungan.ts";
 import { type Aturan, Layanan } from "./layanan.ts";
 import { privateDir, readLimits, readRunning, serverPaths, socketPlace, type Tempat } from "./tempat.ts";
 
@@ -51,16 +52,22 @@ function dropStaleLock(p: Tempat): void {
 	} catch {}
 }
 
-export type Jalan = { ok: true } | { ok: false; why: "running"; pid: number | null };
+/** `again`: berhenti karena versi baru sudah siap dinyalakan. */
+export type Jalan = { ok: true; again: boolean; keeper: string | null } | { ok: false; why: "running"; pid: number | null };
 
-export async function runServer(o: { lang: Lang; version: string; env?: NodeJS.ProcessEnv; rules?: Partial<Aturan>; ready?: (s: Layanan) => void }): Promise<Jalan> {
+export async function runServer(o: { lang: Lang; version: string; rules?: Partial<Aturan>; ready?: (s: Layanan) => void }): Promise<Jalan> {
 	const paths = serverPaths();
 	privateDir(paths.dir);
 	privateDir(paths.run);
 	const socket = socketPlace(paths);
+	// Yang lama bisa sudah melepas soketnya tetapi belum kuncinya; saat berganti versi itu ditunggu sebentar.
 	const busy = (): Jalan => ({ ok: false, why: "running", pid: readRunning(paths)?.pid ?? null });
 	if (await answers(socket)) return busy();
 	dropStaleLock(paths);
+	const keeper = process.env.GRIPHUB_LAYANAN;
+	// Dari systemd, cron, atau sshd tidak ada `.bashrc`. Dibaca sebelum yang lain, karena kunci API pun bisa ada di sana.
+	if (keeper) Object.assign(process.env, await loginEnvironment());
+	delete process.env.GRIPHUB_LAYANAN;
 	try {
 		return await withLock(paths.lock, async (): Promise<Jalan> => {
 			const services = openServices(o.lang);
@@ -69,11 +76,18 @@ export async function runServer(o: { lang: Lang; version: string; env?: NodeJS.P
 			const key = services.keyInfo();
 			const own = key && key !== "locked" && key.source === "env" ? { GRIPHUB_API_KEY: key.key } : {};
 			const service = new Layanan({
-				services, paths, socket, version: o.version, limits: readLimits(paths), ...(o.rules && { rules: o.rules }),
-				program: { file, args: [], execArgv: process.execArgv, env: { ...process.env, ...services.hidden, ...o.env, ...own } },
+				services, paths, socket, version: o.version, limits: readLimits(paths), ...(keeper && { keeper }), ...(o.rules && { rules: o.rules }),
+				program: { file, args: [], execArgv: process.execArgv, env: { ...process.env, ...services.hidden, ...own } },
 			});
+			let again = false;
 			await new Promise<void>((done, fail) => {
 				const end = () => void service.stop().then(done, fail);
+				if (keeper) {
+					service.onUpdate = () => {
+						again = true;
+						void service.stop("updating").then(done, fail);
+					};
+				}
 				for (const s of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(s, end);
 				process.on("uncaughtException", (e) => {
 					services.log("server crash", e);
@@ -82,8 +96,8 @@ export async function runServer(o: { lang: Lang; version: string; env?: NodeJS.P
 				process.on("unhandledRejection", (e) => services.log("server promise", e));
 				service.start().then(() => o.ready?.(service), fail);
 			});
-			return { ok: true };
-		}, { timeoutMs: 300 });
+			return { ok: true, again, keeper: keeper ?? null };
+		}, { timeoutMs: 5_000 });
 	} catch (e) {
 		if (e instanceof LockTimeout) return busy();
 		throw e;

@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { program } from "./program.ts";
 import { privateDir, serverPaths } from "./tempat.ts";
 
 /** Ada selama layanan sengaja dimatikan dengan `griphub server berhenti`. */
@@ -17,13 +18,11 @@ export function markOff(on: boolean): void {
 
 /** Menjalankan layanan sebagai proses lepas. Dipakai bila tidak ada systemd, atau systemd-nya tidak bisa dihubungi. */
 export function startDetached(): void {
-	const { program } = programWords();
-	const child = spawn(program[0]!, [...program.slice(1), "server", "jalan"], { cwd: homedir(), detached: true, stdio: "ignore" });
+	const [first, ...rest] = program();
+	const child = spawn(first!, [...rest, "server", "jalan"], { cwd: homedir(), detached: true, stdio: "ignore", env: { ...process.env, GRIPHUB_LAYANAN: "lepas" } });
 	child.on("error", () => {});
 	child.unref();
 }
-
-const programWords = () => ({ program: [process.execPath, ...process.execArgv, process.argv[1]!] });
 
 /** Dipanggil jembatan saat soketnya tidak menjawab. False: pengguna mematikannya, jadi jangan dinyalakan. */
 export async function wake(): Promise<boolean> {

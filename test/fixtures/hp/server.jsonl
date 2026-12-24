@@ -46,4 +46,6 @@
 {"t":"account","balance":812.4,"today":3.2,"daily":50,"at":1798033450000}
 {"t":"bye","why":"updating"}
 {"t":"pair.ask","pairing":"p_3k","name":"Xiaomi","words":["kopi","layar","pagi","sungai"]}
-{"t":"pair.over","pairing":"p_3k","ok":true}
+{"t":"pair.over","pairing":"p_3k","ok":true,"name":"Xiaomi","why":"ok"}
+{"t":"pair.nonce","re":50,"nonce":"efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef","nama":"vps-ku","versi":"0.4.0"}
+{"t":"pair.done","device":"d_7fk2","name":"Xiaomi 13T"}

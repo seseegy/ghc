@@ -24,8 +24,9 @@ import { type Kabar, newId, Pairing, type Pemulai } from "./pairing.ts";
 import { DaftarPerangkat, type Perangkat } from "./perangkat.ts";
 import { program } from "./program.ts";
 import { Sambungan, type Waktu } from "./sambungan.ts";
+import { Pembaruan } from "./versi.ts";
 import type { Isi } from "./siaran.ts";
-import { type Batas, type Berjalan, privateDir, type Tempat } from "./tempat.ts";
+import { type Batas, type Berjalan, privateDir, readLimits, type Tempat } from "./tempat.ts";
 import { Galat, hpErrorText, TEKS } from "./teks.ts";
 
 const OURS = new Set<PhoneKind>(CHAT_KINDS);
@@ -60,6 +61,8 @@ export interface LayananOptions {
 	rules?: Partial<Aturan>;
 	/** Nama server yang tampil di HP. */
 	name?: string;
+	/** Siapa yang menyalakannya: systemd, cron, atau lepas. Kosong bila dijalankan langsung. */
+	keeper?: string;
 }
 
 interface Penonton {
@@ -132,6 +135,9 @@ export class Layanan {
 	readonly devices: DaftarPerangkat;
 	readonly index: Indeks;
 	private readonly pairing: Pairing;
+	private readonly update: Pembaruan;
+	/** Perangkat yang sudah diberi tahu tentang versi yang gagal diperiksa. */
+	private readonly told = new Set<string>();
 	private readonly marks: OpenChats;
 	private readonly conns = new Set<Sambungan>();
 	private readonly chats = new Map<string, Chat>();
@@ -156,8 +162,8 @@ export class Layanan {
 	private blobs = new Map<string, { n: number; got: Map<number, Buffer>; at: number }>();
 	private lastError: { at: number; code: string } | null = null;
 	private held = new Map<string, "server" | "terminal">();
-	/** Terpanggil setelah semua chat diam; dipakai saat menunggu pembaruan. */
-	onIdle: (() => void) | null = null;
+	/** Terpanggil sekali saat layanan sebaiknya berhenti supaya versi baru menggantikannya. */
+	onUpdate: (() => void) | null = null;
 
 	constructor(o: LayananOptions) {
 		this.o = o;
@@ -167,6 +173,7 @@ export class Layanan {
 		this.rules = { ...ATURAN, ...o.rules };
 		this.devices = new DaftarPerangkat(o.paths.devices);
 		this.marks = new OpenChats(o.services.paths.cache, "server");
+		this.update = new Pembaruan({ log: (what, data) => this.log(what, data), env: () => o.program.env });
 		this.pairing = new Pairing({
 			devices: () => this.devices.all(),
 			open: async (id, key, until) => {
@@ -345,10 +352,10 @@ export class Layanan {
 	/** Untuk `griphub server status`. */
 	status() {
 		return {
-			versi: this.o.version, pid: process.pid, sejak: this.started, mb: Math.round(process.memoryUsage.rss() / 1_048_576), limits: this.limits,
+			versi: this.o.version, pid: process.pid, keeper: this.o.keeper ?? null, sejak: this.started, mb: Math.round(process.memoryUsage.rss() / 1_048_576), limits: this.limits,
 			chats: [...this.chats.values()].flatMap((c) => (c.proc ? [{ chat: c.id, mb: c.proc.mb, state: this.stateOf(c), viewers: c.viewers.size }] : [])),
 			devices: [...this.conns].flatMap((c) => (c.device ? [{ device: c.device, name: this.devices.get(c.device)?.name ?? "?", since: c.since }] : [])),
-			turns: this.turns.size, queue: this.queue.length, error: this.lastError,
+			turns: this.turns.size, queue: this.queue.length, error: this.lastError, update: this.update.ready?.version ?? null, updateFailed: this.update.failed?.version ?? null,
 		};
 	}
 
@@ -464,6 +471,14 @@ export class Layanan {
 	private watch(): void {
 		const now = Date.now();
 		this.expel();
+		// Tanpa penjaga tidak ada yang menyalakannya lagi, jadi pergantian versi menunggu pemiliknya.
+		if (this.onUpdate) {
+			this.update.look(() => {
+				this.told.clear();
+				this.tellFailed();
+			});
+			this.settled();
+		}
 		for (const c of this.chats.values()) {
 			const a = c.proc;
 			if (!a) continue;
@@ -691,7 +706,21 @@ export class Layanan {
 	}
 
 	private settled(): void {
-		if (this.onIdle && this.quiet) this.onIdle();
+		if (!this.onUpdate || !this.update.ready || !this.quiet || this.pairing.open || !this.update.take()) return;
+		const f = this.onUpdate;
+		this.onUpdate = null;
+		f();
+	}
+
+	/** Versi baru yang gagal diperiksa dikabarkan sekali ke setiap HP. */
+	private tellFailed(): void {
+		const v = this.update.failed;
+		if (!v) return this.told.clear();
+		for (const s of this.conns) {
+			if (!s.device || this.told.has(s.device)) continue;
+			this.told.add(s.device);
+			s.send({ t: "notice", code: "update_failed", text: TEKS[s.lang].say.update_failed(v.version) });
+		}
 	}
 
 	// --- kredit bersama -------------------------------------------------------------------------------------------------
@@ -965,6 +994,7 @@ export class Layanan {
 		s.send({ t: "welcome", re: m.id, v: HP_VERSION, versi: this.o.version, epoch: this.epoch, nama: this.o.name ?? hostname(), device: d.id, lang: m.lang, can: [...SERVER_CAN], minApp: MIN_APP, now: Date.now() });
 		s.send({ t: "chats", ...this.list(s) });
 		s.send(this.accountNow());
+		this.tellFailed();
 		for (const p of this.pairing.waiting(d.id)) s.send({ t: "pair.ask", ...p });
 		this.lookHeld();
 		void this.index.scan().catch((e) => this.fail("scan", e));
@@ -976,7 +1006,11 @@ export class Layanan {
 		try {
 			const m = JSON.parse(line);
 			if (m.do === "status") s.send({ t: "admin", ok: true, data: this.status() });
-			else if (m.do === "pair") return await this.pairHere(s, m);
+			else if (m.do === "limits") {
+				this.limits = readLimits(this.p);
+				this.release("");
+				s.send({ t: "admin", ok: true, data: this.limits });
+			} else if (m.do === "pair") return await this.pairHere(s, m);
 			else if (m.do === "revoke") s.send({ t: "admin", ok: await this.revoke(String(m.device)) });
 			else s.send({ t: "admin", ok: false });
 		} catch (e) {

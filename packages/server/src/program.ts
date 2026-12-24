@@ -17,7 +17,7 @@ export function launcher(home = homedir()): string | null {
 /** Kata-kata perintahnya. Folder data yang dipindah ikut disebut, karena environment ini tidak ikut ke sana. */
 export function program(): string[] {
 	const own = launcher();
-	const base = own ? [own] : [process.execPath, realpathSync(process.argv[1]!)];
+	const base = own ? [own] : [process.execPath, ...process.execArgv, realpathSync(process.argv[1]!)];
 	return process.env.GRIPHUB_CODE_HOME ? ["env", `GRIPHUB_CODE_HOME=${resolve(process.env.GRIPHUB_CODE_HOME)}`, ...base] : base;
 }
 
