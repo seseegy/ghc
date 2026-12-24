@@ -42,9 +42,12 @@ const onDisk = (p: Induk, project: string) => {
 };
 /** Biaya pastinya ditulis sebentar setelah giliran selesai. */
 const same = async (p: Induk, project: string) => {
-	const end = Date.now() + 5_000;
-	while (!isDeepStrictEqual(p.screen.entries, onDisk(p, project)) && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
-	assert.deepEqual(p.screen.entries, onDisk(p, project));
+	// Dibandingkan dengan satu bacaan yang sama: berkasnya masih bisa bertambah di antara dua bacaan.
+	for (const end = Date.now() + 5_000; ; await new Promise((r) => setTimeout(r, 25))) {
+		const disk = onDisk(p, project);
+		if (isDeepStrictEqual(p.screen.entries, disk)) return;
+		if (Date.now() > end) return assert.deepEqual(p.screen.entries, disk);
+	}
 };
 const talk = (c: MockCall): MockReply => ({ text: `Jawaban untuk ${conversation(c.body).user}` });
 

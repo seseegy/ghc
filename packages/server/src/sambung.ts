@@ -4,6 +4,7 @@
  * tidak menunggu.
  */
 
+import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { homedir } from "node:os";
@@ -88,22 +89,30 @@ export async function bridge(first: Record<string, unknown>, wake?: () => Promis
 	});
 }
 
+/** Nama program dan induk satu proses. macOS tidak punya /proc, jadi di sana `ps` yang ditanya. */
+function look(pid: number): { name: string; parent: number } {
+	let raw: string;
+	try {
+		raw = readFileSync(`/proc/${pid}/stat`, "latin1");
+	} catch {
+		const m = /^\s*(\d+)\s+(.*\S)/.exec(execFileSync("ps", ["-o", "ppid=,comm=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))!;
+		return { name: m[2]!.replace(/:.*$/, "").replace(/^.*\//, "").replace(/^-/, ""), parent: Number(m[1]) };
+	}
+	return { name: raw.slice(raw.indexOf("(") + 1, raw.lastIndexOf(")")), parent: Number(raw.slice(raw.lastIndexOf(")") + 2).split(" ")[1]) };
+}
+
 /** Menghentikan proses sshd milik sambungan ini saja: induk langsung kita, atau induk shell yang menjalankan kita. */
 function endSession(): void {
 	try {
-		const stat = (pid: number) => {
-			const raw = readFileSync(`/proc/${pid}/stat`, "latin1");
-			return { name: raw.slice(raw.indexOf("(") + 1, raw.lastIndexOf(")")), parent: Number(raw.slice(raw.lastIndexOf(")") + 2).split(" ")[1]) };
-		};
 		let pid = process.ppid;
 		for (let i = 0; i < 2 && pid > 1; i++) {
-			const { name, parent } = stat(pid);
+			const { name, parent } = look(pid);
 			if (/^sshd(?:-session)?$/.test(name)) return void process.kill(pid, "SIGTERM");
 			if (!/^(?:sh|bash|dash|zsh|fish|ash|ksh)$/.test(name)) return;
 			pid = parent;
 		}
 	} catch {
-		// macOS tidak punya /proc; di sana sshd menutupnya sendiri begitu jaringannya dinyatakan mati.
+		// Tidak ketahuan induknya: sshd menutupnya sendiri begitu jaringannya dinyatakan mati.
 	}
 }
 

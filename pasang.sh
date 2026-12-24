@@ -9,7 +9,7 @@
 set -eu
 
 VERSI="0.4.0-uji.1"
-SHA256="8cb99c1f1cdf6c4220a39e61eb625aba0fc8565980b7ac4591e21d19128696c3"
+SHA256="45d49c91ee693c33c3ea588dc378163821471a43fd280d6b6ea8aa8b2e764138"
 SUMBER="${GRIPHUB_SUMBER:-https://raw.githubusercontent.com/seseegy/ghc/main}"
 
 gagal() {

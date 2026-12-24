@@ -109,13 +109,14 @@ export async function phoneCommand(args: string[], lang: Lang): Promise<number> 
 	const qr = qrLines({ unicode: unicodeTerminal(), depth: colorDepth() }, makeQr(link));
 	const wide = qr ? qr[0]!.replace(/\x1b\[[\d;]*m/g, "").length : 0;
 	const fits = qr !== null && wide <= (process.stdout.columns || 80);
+	// Sebelum kodenya tampil, supaya Ctrl+C sejak saat itu selalu membatalkan dengan rapi.
+	process.stdin.setRawMode(true);
+	process.stdin.resume();
 	const clock = new Date(until).toLocaleTimeString(lang === "id" ? "id-ID" : "en-GB", { hour: "2-digit", minute: "2-digit" });
 	console.log([
 		"", ...(fits ? [t.scan, "", ...qr!, ""] : [t.narrow(wide), ""]), t.orLink, "", link, "", t.where(showAddress(address), clock), ...(isInternal(address.address) ? [t.internal(address.address)] : []), t.change, "", t.waiting,
 	].join("\n"));
 
-	process.stdin.setRawMode(true);
-	process.stdin.resume();
 	const finish = (code: number) => {
 		process.stdin.setRawMode(false);
 		process.stdin.pause();
