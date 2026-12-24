@@ -60,7 +60,7 @@ jobs:
           if [ "${{ matrix.bagian }}" = layar ]; then
             flutter test --reporter expanded $(ls test/*_test.dart | grep -vE 'sambungan|pertanyaan|kotak_keluar|kerja')
           else
-            flutter test --reporter expanded test/${{ matrix.bagian }}_test.dart
+            flutter test --reporter expanded --dart-define=JEJAK=true test/${{ matrix.bagian }}_test.dart
           fi
       - if: failure()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5

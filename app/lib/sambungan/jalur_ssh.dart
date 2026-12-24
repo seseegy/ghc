@@ -50,7 +50,7 @@ class _Soket implements SSHSocket {
 }
 
 /// Waktu tiap tahap, hanya untuk uji di emulator (`--dart-define=JEJAK=true`).
-const _jejak = bool.fromEnvironment('JEJAK');
+const jejak = bool.fromEnvironment('JEJAK');
 
 class _Pelari {
   _Pelari(this.mulai);
@@ -87,7 +87,7 @@ class PembukaSsh implements Pembuka {
   int get _kini => _jam.elapsedMilliseconds;
   void _catat(_Pelari p, String s) {
     // ignore: avoid_print
-    if (_jejak) print('JEJAK| ${p.mulai} $s $_kini');
+    if (jejak) print('JEJAK| ${p.mulai} $s $_kini');
   }
 
   bool get _usai => _hasil.isCompleted;

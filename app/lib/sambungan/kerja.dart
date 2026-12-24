@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import '../keadaan/uraian.dart';
 import '../protokol/pesan.dart';
 import 'jalur.dart';
+import 'jalur_ssh.dart' show jejak;
 
 enum FaseSambung {
   /// Sengaja tidak tersambung.
@@ -142,7 +143,7 @@ class Kerja {
     if (!_jalan) return;
     if (fase == FaseSambung.tersambung) {
       if (!berganti) return;
-      return _putus(cepat: true);
+      return _putus(cepat: true, sebab: 'jaringan berganti');
     }
     if (_boleh && (berganti || fase == FaseSambung.tanpaJaringan || fase == FaseSambung.jeda)) {
       _gagal = 0;
@@ -194,7 +195,9 @@ class Kerja {
     _mulaiBicara = false;
   }
 
-  void _putus({bool cepat = false}) {
+  void _putus({bool cepat = false, String sebab = 'ditutup dari sana'}) {
+    // ignore: avoid_print
+    if (jejak) print('JEJAK| putus: $sebab, diam ${_kini - _terakhir} ms');
     _bongkar();
     if (!_jalan) return;
     // Sambungan yang selalu mati beberapa saat setelah masuk tidak boleh diulang tanpa jeda.
@@ -313,7 +316,8 @@ class Kerja {
     _tenggat = Timer(Duration(milliseconds: batas), () {
       _tenggat = null;
       if (giliran != _giliran || fase != FaseSambung.tersambung) return;
-      if (_terakhir <= pada) _putus(cepat: true);
+      // Jawaban bisa tiba di milidetik yang sama dengan ketukannya.
+      if (_terakhir <= pada && _ketukan.containsKey(n)) _putus(cepat: true, sebab: 'tidak menjawab dalam $batas ms');
     });
   }
 

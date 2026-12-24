@@ -101,7 +101,7 @@ void main() {
     final n = hp.urut.length;
     hp.h.bangun();
     await Future<void>.delayed(const Duration(seconds: 3));
-    expect(hp.urut.length, n);
+    expect(hp.urut.sublist(n), isEmpty);
     // Mati diam-diam selama HP tidur: tidak ada kabar jaringan sama sekali.
     jalan.beku = true;
     await Future<void>.delayed(const Duration(milliseconds: 300));
