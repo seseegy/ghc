@@ -11,6 +11,25 @@ test("dua arti 429 dibedakan dari pesannya", () => {
 	assert.deepEqual([rate.kind, rate.recovery, rate.waitMs], ["rate_limit", "wait", 2000]);
 });
 
+test("konteks yang kepanjangan dikenali dalam kata-kata tiap provider, dan rate limit yang mirip tidak", () => {
+	const kind = (status: number, message: string) => classifyError(status, JSON.stringify({ error: { message } })).kind;
+	for (const m of [
+		"This model's maximum context length is 128000 tokens. However, your messages resulted in 130000 tokens.",
+		"prompt is too long: 210000 tokens > 200000 maximum",
+		"Input tokens exceed the configured limit of 272000 tokens",
+		"input length and `max_tokens` exceed context limit: 180000 + 32000 > 200000",
+		"The input token count (1200000) exceeds the maximum number of tokens allowed (1048576).",
+		"Prompt too long",
+		"token limit exceeded",
+		"Input tokens (250,000) exceeds the model's context limit",
+		"model context limit 128000 tokens exceeded",
+		"Your input exceeds the context window of this model.",
+	])
+		assert.equal(kind(400, m), "context_too_long", m);
+	assert.equal(kind(429, "Too many tokens, please wait before trying again."), "rate_limit");
+	assert.equal(kind(400, "max_tokens must be less than 8192"), "bad_request");
+});
+
 test("kedua bentuk badan galat terbaca, dan yang bukan JSON tidak menggagalkan", () => {
 	assert.equal(of(ERR.rateLimit).message, "Too many requests");
 	assert.equal(of(ERR.badKey).message, "Invalid API key");

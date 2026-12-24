@@ -125,4 +125,4 @@ Tes tidak menghubungi internet dan tidak memakai kredit. Versi pi dikunci di `pa
 
 ## Lisensi
 
-Lisensi untuk kode repo ini belum dipilih. Bagian yang diadaptasi dari [griphub](https://github.com/Rosyidputrar/griphub) tetap berlisensi MIT, dengan pemberitahuannya di [LICENSES/griphub-MIT.txt](LICENSES/griphub-MIT.txt). [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) dipakai sebagai paket terpisah, juga MIT.
+Lisensi untuk kode repo ini belum dipilih. Bagian yang diadaptasi dari [griphub](https://github.com/Rosyidputrar/griphub) tetap berlisensi MIT, dengan pemberitahuannya di [LICENSES/griphub-MIT.txt](LICENSES/griphub-MIT.txt). Daftar pesan galat konteks di `packages/core/src/errors.ts` sebagian diambil dari [OpenCode](https://github.com/sst/opencode) (MIT, [LICENSES/opencode-MIT.txt](LICENSES/opencode-MIT.txt)). [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) dipakai sebagai paket terpisah, juga MIT.

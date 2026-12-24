@@ -209,6 +209,28 @@ describe("griphub -p --json", { concurrency: 4 }, () => {
 			assert.equal(b.session().filter((l) => l.customType === "griphub.cost").length, b.mock.log.length);
 		}));
 
+	test("konteks kepanjangan dalam kata-kata yang tidak dikenal pi tetap diringkas lalu dicoba lagi", () => {
+		let refused = 0;
+		return withBench(
+			{
+				reply: (c) => {
+					const body = JSON.stringify(c.body);
+					if (/summarization assistant/i.test(body)) return { text: "## Goal\nRingkasan." };
+					if (/lanjutkan/.test(body) && refused++ === 0) return { error: { status: 400, body: { error: { message: "Input tokens exceed the configured limit of 272000 tokens", type: "invalid_request_error" } } } };
+					// Riwayat yang cukup panjang untuk diringkas.
+					return /lanjutkan/.test(body) ? { text: "Beres." } : { text: `Isi. ${"kata ".repeat(20_000)}` };
+				},
+			},
+			async (b) => {
+				await json(b, ["-p", "ingat angka 7391", "--model", "gpt-5.6-luna"]);
+				const { end } = await json(b, ["-p", "lanjutkan", "-c", "--model", "gpt-5.6-luna"]);
+				assert.equal(refused, 2, "ditolak sekali, lalu dicoba lagi sekali");
+				assert.ok(b.mock.calls.some((c) => /summarization assistant/i.test(JSON.stringify(c.body))), "tidak ada permintaan ringkasan");
+				assert.equal(end.exit_code, 0);
+			},
+		);
+	});
+
 	test("pengalihan dari router tidak diikuti, jadi kunci tidak bisa terkirim ke alamat lain", () =>
 		withBench({ reply: () => ({ error: { status: 307, body: {}, headers: { location: "https://jahat.example/v1/responses" } } }) }, async (b) => {
 			const { end } = await json(b, ["-p", "halo", "--model", "gpt-5.6-luna"]);

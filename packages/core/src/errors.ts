@@ -121,7 +121,28 @@ const CAPACITY = /out of quota|out_of_quota|no (?:available )?capacity|capacity|
 const CREDITS = /insufficient (?:credit|balance|fund)|not enough credit|(?:credits?|spend(?:ing)?|budget|key) (?:credit )?(?:limit |balance |quota )?(?:exhausted|exceeded|depleted|reached)|out of credits?|no credits|saldo/i;
 /** Kunci sah, tetapi dibatasi: kunci dari portal bisa dibuat hanya untuk model tertentu. */
 const DENIED = /not (?:allowed|permitted|enabled|authori[sz]ed|available)|no access|(?:access|permission) denied|forbidden|suspend|restricted|disabled/i;
-const CONTEXT = /context[ _](?:length|window|too)|too many tokens|prompt is too long|maximum context/i;
+/**
+ * Isi yang melebihi konteks model, dalam kata-kata tiap provider di belakang router. Sebagian besar diambil dari
+ * `packages/ai/src/provider-error.ts` di OpenCode (MIT, LICENSES/opencode-MIT.txt). Bila tidak dikenali di sini, pi tidak
+ * pernah melihat teks aslinya, jadi chat berhenti alih-alih diringkas lalu dicoba lagi.
+ */
+const CONTEXT = [
+	/context[ _](?:length|window|too)|maximum context|prompt is too long|too many tokens|token limit exceeded/i,
+	/input is too long for (?:the )?(?:requested|selected) model|too large for the model'?s configured input limit/i,
+	/(?:input tokens(?:\s*\([\d,]+\))?|which) exceeds? the model'?s? context limit|\bmodel context limit(?:\s+[\d,]+\s+tokens?)?\s+exceeded\b/i,
+	/exceeded this model context window limit|exceeds the context window|exceeds (?:the )?(?:model'?s )?maximum context length/i,
+	/input token count.*exceeds the maximum|number of input tokens exceeds maximum length|tokens in request more than max tokens allowed/i,
+	/maximum prompt length is \d+|reduce the length of the messages|requested input length \d+ exceeds maximum input length/i,
+	/exceeds (?:the )?maximum allowed input length of [\d,]+ tokens?|input(?: \(\d+ tokens\))? is longer than the model'?s context length/i,
+	/exceeds the available context size|greater than the context length|`inputs` tokens \+ `max_new_tokens` must be <= \d+/i,
+	/exceeded model token limit|context length is only \d+ tokens|input length.*exceeds.*context length|prompt (?:too long|exceeds max length|超长)/i,
+	/too large for model with \d+ maximum context length|prompt has [\d,]+ tokens?, but the configured context size is [\d,]+ tokens?|range of input length should be/i,
+	// Ditemukan sendiri: OpenAI Responses dan Anthropic Messages.
+	/input tokens exceeds? the configured limit|exceeds? context limit/i,
+];
+/** Mirip kata-katanya, tetapi bukan konteks: meringkas tidak menolong, dan Bedrock memakai "too many tokens" untuk rate limit. */
+const NOT_CONTEXT = /^(?:throttling error|service unavailable):|rate limit|too many requests|too many tokens(?: per day)?, please wait|max[_ ]tokens must be less than/i;
+const isContext = (text: string) => !NOT_CONTEXT.test(text) && CONTEXT.some((p) => p.test(text));
 const POLICY = /content[ _]policy|safety system/i;
 
 export function classifyError(status: number, body: string, headers?: HeaderSource, now?: number): RouterError {
@@ -130,7 +151,7 @@ export function classifyError(status: number, body: string, headers?: HeaderSour
 	let kind: ErrorKind;
 	if (status === 401) kind = "invalid_key";
 	else if (status === 402 || CREDITS.test(all)) kind = "credits_exhausted";
-	else if (CONTEXT.test(all) || status === 413) kind = "context_too_long";
+	else if (isContext(all) || status === 413) kind = "context_too_long";
 	else if (POLICY.test(all)) kind = "content_policy";
 	else if (status === 429 || status === 503 || status === 529) kind = CAPACITY.test(all) ? "model_capacity" : status === 429 ? "rate_limit" : "server";
 	else if (status === 403) kind = DENIED.test(all) ? "forbidden" : "invalid_key";

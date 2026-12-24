@@ -564,8 +564,9 @@ export class Engine {
 			explain: (e, model, tag) => {
 				const text = this.host.errorText(e, model);
 				if (this.run && (tag.kind === "main" || tag.kind === "compact")) this.run.error = { ...e, text };
-				// pi mengenali konteks yang kepanjangan dari teks aslinya, lalu meringkas dan mencoba lagi.
-				return e.kind === "context_too_long" ? `${text} (${e.message})` : text;
+				// pi meringkas lalu mencoba lagi bila mengenali kata-katanya. Daftar pi lebih pendek daripada daftar di errors.ts,
+				// jadi frasa yang dikenalnya selalu ikut, di depan teks asli dari provider.
+				return e.kind === "context_too_long" ? `${text} (context window exceeded: ${e.message})` : text;
 			},
 			...(this.o.pace !== undefined && { pace: this.o.pace }),
 		}));
@@ -2113,6 +2114,8 @@ export class Engine {
 	private async finish(run: NonNullable<Engine["run"]>, session: AgentSession): Promise<void> {
 		const final: any = session.messages.findLast((m: any) => m.role === "assistant");
 		const aborted = run.stop !== null || (final?.stopReason === "aborted" && final.timestamp >= run.at);
+		// Konteks yang kepanjangan sudah diringkas pi lalu dicoba lagi, dan jawaban terakhirnya datang sesudah galat itu.
+		if (run.error?.kind === "context_too_long" && final?.stopReason === "stop" && final.timestamp >= run.at) run.error = null;
 		const failed = !aborted && (run.error !== null || (final?.stopReason === "error" && final.timestamp >= run.at));
 		if (failed && !run.error) run.error = { kind: "server", recovery: "stop", message: String(final?.errorMessage ?? ""), text: String(final?.errorMessage ?? ""), ...(this.unroutable && this.unroutable === final?.errorMessage && { code: "no_model" }) };
 		if (!failed) run.error = null;
