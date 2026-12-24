@@ -97,6 +97,11 @@ export class Klien {
 		this.drop();
 	}
 
+	/** Menulis sepotong baris, seperti sambungan yang putus di tengah kiriman. */
+	half(text: string): void {
+		this.stream?.write(text);
+	}
+
 	/** Berhenti membaca, seperti app yang dibekukan HP. */
 	pause(on: boolean): void {
 		if (on) this.stream?.pause();

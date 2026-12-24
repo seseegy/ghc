@@ -29,7 +29,8 @@ export class KotakMasuk {
 	constructor(dir: string, now = Date.now()) {
 		this.file = join(dir, "kotak-masuk.jsonl");
 		if (!existsSync(this.file)) return;
-		for (const line of readFileSync(this.file, "utf8").split("\n")) {
+		const raw = readFileSync(this.file, "utf8");
+		for (const line of raw.split("\n")) {
 			let v: any;
 			try {
 				v = JSON.parse(line);
@@ -43,7 +44,8 @@ export class KotakMasuk {
 			else this.settle(x.ref, x.stage, x.e, x.at);
 		}
 		for (const [ref, c] of this.all) if (c.stage !== "saved" && now - c.at > KEEP_MS) this.all.delete(ref);
-		if (this.stale) this.compact();
+		// Baris terpotong di ujung akan menyatu dengan pesan berikutnya, jadi berkasnya dirapikan dulu.
+		if (this.stale || (raw && !raw.endsWith("\n"))) this.compact();
 	}
 
 	private settle(ref: string, stage: Tahap, e: string | undefined, at: number): void {
