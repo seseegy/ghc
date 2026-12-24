@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nempel, dari gambarNempel di lib/rupa/nempel_data.dart. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#E4EAFF" android:pathData="M29,31.5h15v5h-15zM64,31.5h15v5h-15zM29,36.5h15v5h-15zM64,36.5h15v5h-15z"/>
+    <path android:fillColor="#4C76FF" android:pathData="M29,41.5h10v5h-10zM29,46.5h10v5h-10zM29,51.5h5v5h-5zM29,56.5h5v5h-5z"/>
+    <path android:fillColor="#5A72FF" android:pathData="M39,41.5h5v5h-5zM39,46.5h5v5h-5zM29,61.5h10v5h-10z"/>
+    <path android:fillColor="#7867FF" android:pathData="M64,41.5h5v5h-5zM54,46.5h10v5h-10zM54,51.5h10v5h-10zM49,56.5h10v5h-10zM44,66.5h10v5h-10z"/>
+    <path android:fillColor="#8B5EFF" android:pathData="M69,41.5h5v5h-5zM64,46.5h10v5h-10zM59,56.5h5v5h-5zM59,61.5h5v5h-5zM54,66.5h10v5h-10z"/>
+    <path android:fillColor="#9E56FF" android:pathData="M74,41.5h5v5h-5zM74,46.5h5v5h-5zM74,51.5h5v5h-5zM74,56.5h5v5h-5zM64,61.5h10v5h-10zM64,66.5h10v5h-10z"/>
+    <path android:fillColor="#686DFF" android:pathData="M44,46.5h10v5h-10zM44,51.5h10v5h-10zM44,56.5h5v5h-5zM39,61.5h10v5h-10zM34,66.5h10v5h-10z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M34,51.5h5v5h-5zM69,51.5h5v5h-5zM34,56.5h10v5h-10zM64,56.5h10v5h-10z"/>
+    <path android:fillColor="#17123A" android:pathData="M39,51.5h5v5h-5zM64,51.5h5v5h-5zM49,61.5h10v5h-10z"/>
+    <path android:fillColor="#B14DFF" android:pathData="M74,61.5h5v5h-5z"/>
+    <path android:fillColor="#4B3BB8" android:pathData="M34,71.5h10v5h-10zM59,71.5h10v5h-10z"/>
+</vector>

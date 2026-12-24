@@ -1,0 +1,131 @@
+// Jalan di Android sungguhan (emulator): app yang sama dengan rilis, kunci di Keystore, dan server griphub di komputer.
+// ci/pembantu.py menyalakan server itu, membuka tautan pairing, dan mengatur mode pesawat.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:griphub_code/app.dart';
+import 'package:griphub_code/bagian/tombol.dart';
+import 'package:griphub_code/main.dart';
+import 'package:griphub_code/sambungan/penghubung.dart';
+import 'package:integration_test/integration_test.dart';
+
+Future<Map<String, dynamic>> minta(String apa, [Map<String, Object?> m = const {}]) async {
+  final s = await Socket.connect('10.0.2.2', 8099, timeout: const Duration(seconds: 10));
+  s.writeln(jsonEncode({'do': apa, ...m}));
+  final jawab = jsonDecode(await utf8.decodeStream(s)) as Map<String, dynamic>;
+  s.destroy();
+  if (jawab['error'] != null) fail('$apa: ${jawab['error']}');
+  return jawab;
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('pairing dari tautan, satu kerjaan sampai selesai, lalu 50 kali mode pesawat', (t) async {
+    /// Layar terus digambar selama menunggu, seperti di tangan pengguna.
+    Future<void> tunggu(String apa, FutureOr<bool> Function() ya, {int detik = 30}) async {
+      final w = Stopwatch()..start();
+      while (!await ya()) {
+        if (w.elapsed.inSeconds > detik) fail('Tidak terjadi: $apa');
+        await t.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    Future<void> tampil(String teks) => tunggu('tampil "$teks"', () => find.textContaining(teks, findRichText: true).evaluate().isNotEmpty);
+    Future<void> ketuk(String teks) async {
+      await tampil(teks);
+      await t.pump(const Duration(milliseconds: 600));
+      await t.tap(find.textContaining(teks, findRichText: true).last);
+      await t.pump(const Duration(milliseconds: 100));
+    }
+
+    final semantik = t.ensureSemantics();
+    final app = await siapkan();
+    app
+      ..tulis('bahasa', 'id')
+      ..tulis('tema', 'gelap');
+    await t.pumpWidget(AppGriphub(app));
+    await tampil('Sambungkan server');
+
+    // --- kamera: izin, gambar, dan kode QR yang dibuat HP ini ---
+    await minta('izin', {'izin': 'android.permission.CAMERA'});
+    final kamera = await app.hp.bukaKamera();
+    expect(kamera, isNotNull);
+    // ignore: avoid_print
+    print('HASIL| kamera ${kamera!.lebar} x ${kamera.tinggi}, putar ${kamera.putar}');
+    await app.hp.tutupKamera();
+    final qr = await app.hp.qr('griphub-code://sambung?${'x' * 180}');
+    expect(qr.length, qr.first.length);
+    expect([for (var i = 0; i < 7; i++) qr[0][i]], everyElement(true));
+
+    // --- pairing dari tautan, seperti dari Termux ---
+    final link = (await minta('pair', {'address': '10.0.2.2'}))['link'] as String;
+    await minta('tautan', {'link': link});
+    await tampil('Empat kata ini harus sama');
+    late List<String> kata;
+    await tunggu('server menunggu jawaban', () async {
+      final x = ((await minta('kabar'))['list'] as List).cast<Map<String, dynamic>>().where((k) => k['stage'] == 'ask').lastOrNull;
+      if (x != null) kata = (x['words'] as List).cast();
+      return x != null;
+    });
+    for (final k in kata) {
+      await tampil(k);
+    }
+    await minta('approve', {'ok': true});
+    await ketuk('Sama, sambungkan');
+    await tunggu('tersambung', () => app.server?.tersambung ?? false);
+    final s = app.server!;
+
+    // --- satu kerjaan, dengan izin yang ditahan ---
+    await minta('put', {'path': 'lama/a.txt', 'text': 'x'});
+    await minta('scripts', {'list': [{'when': 'Hapus folder lama', 'steps': [{'tool': {'name': 'bash', 'arguments': {'command': 'rm -rf lama'}}}, {'text': 'Folder lama sudah dihapus.'}]}]});
+    app.tulis('baru:folder', ((await minta('kabar'))['list'] as List).cast<Map<String, dynamic>>().first['project'] as String);
+    await tampil('Mau mulai di folder mana');
+    await t.enterText(find.byType(EditableText), 'Hapus folder lama');
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.bySemanticsLabel('Kirim'));
+    await tampil('Jalankan perintah ini?');
+    await t.pump(const Duration(milliseconds: 700));
+    final tahan = await t.startGesture(t.getCenter(find.byType(TombolTahan)));
+    await tunggu('izin terkirim', () async => (await minta('exists', {'path': 'lama'}))['ok'] == false);
+    await tahan.up();
+    await tampil('Folder lama sudah dihapus.');
+    await tunggu('selesai', () => s.baris.values.single.keadaan == 'done');
+
+    // --- mode pesawat ---
+    final lama = <int>[];
+    int? siap;
+    final jaringan = app.hp.jaringan.listen((j) => siap = j.siap ? siap ?? DateTime.now().millisecondsSinceEpoch : null);
+    for (var i = 1; i <= 50; i++) {
+      siap = null;
+      await minta('pesawat', {'detik': 2});
+      await tunggu('putus ke-$i', () => !s.tersambung);
+      await tunggu('sambung lagi ke-$i', () => s.tersambung && siap != null, detik: 60);
+      final kini = DateTime.now().millisecondsSinceEpoch;
+      lama.add(kini - siap!);
+      await t.pump(const Duration(milliseconds: 500));
+    }
+    await jaringan.cancel();
+    lama.sort();
+    // ignore: avoid_print
+    print('HASIL| mode pesawat 50 kali, sejak internet dinyatakan siap: tengah ${lama[25]} ms, p95 ${lama[47]} ms, paling lama ${lama.last} ms');
+    expect(lama[25], lessThan(2000));
+
+    // --- di belakang lebih dari 60 detik: diputus, lalu tersambung sendiri saat dibuka ---
+    await minta('belakang', {'detik': 70});
+    final w = Stopwatch()..start();
+    while (w.elapsed < const Duration(seconds: 72)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    await tunggu('tersambung setelah dibuka lagi', () => s.fase == FaseSambung.tersambung, detik: 20);
+
+    // --- dicabut dari server ---
+    await minta('revoke', {'device': s.kenal.perangkat});
+    await tampil('HP ini sudah dicabut');
+    expect(await app.simpanan!.server(), isNull);
+    semantik.dispose();
+  }, timeout: const Timeout(Duration(minutes: 25)));
+}

@@ -239,7 +239,7 @@ class _LayarPindaiState extends State<LayarPindai> with WidgetsBindingObserver {
             foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(30), border: Border.all(color: _bukan ? w.tanya : w.aksi, width: 2)),
             decoration: BoxDecoration(color: w.kartu, borderRadius: BorderRadius.circular(30)),
             clipBehavior: Clip.antiAlias,
-            child: widget.contoh ?? (k == null ? null : FittedBox(fit: BoxFit.cover, child: SizedBox(width: k.lebar, height: k.tinggi, child: Texture(textureId: k.tekstur)))),
+            child: widget.contoh ?? (k == null ? null : FittedBox(fit: BoxFit.cover, child: RotatedBox(quarterTurns: k.putar, child: SizedBox(width: k.lebar, height: k.tinggi, child: Texture(textureId: k.tekstur))))),
           ),
         ),
         if (_bukan) Padding(padding: const EdgeInsets.only(top: 10), child: Semantics(liveRegion: true, child: Text(t.pindaiBukan, textAlign: TextAlign.center, style: Huruf.kecil.w(w.tanya)))),

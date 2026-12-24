@@ -1,0 +1,157 @@
+name: App Android
+
+on:
+  push:
+    paths: ["app/**", "packages/**", "test/fixtures/**", ".github/workflows/app.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER: 3.50.4
+  FLUTTER_SHA256: 42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468
+
+jobs:
+  uji:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Yang memakai server sungguhan dipisah supaya jalan bersamaan.
+        bagian: [layar, sambungan, pertanyaan, kotak_keluar]
+    steps:
+      - &ambil
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: "24", cache: npm }
+      - &flutter
+        name: Pasang Flutter
+        run: |
+          curl -fsSL -o /tmp/f.tar.xz "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$FLUTTER-stable.tar.xz"
+          echo "$FLUTTER_SHA256  /tmp/f.tar.xz" | sha256sum -c
+          tar -xJf /tmp/f.tar.xz -C "$HOME"
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$HOME/flutter/bin/flutter" config --no-analytics >/dev/null
+          "$HOME/flutter/bin/dart" --disable-analytics >/dev/null
+      - &server
+        name: Pasang yang dipakai server uji
+        run: |
+          npm ci --ignore-scripts
+          sudo apt-get install -y -qq openssh-server >/dev/null
+          sudo mkdir -p /run/sshd
+      - run: flutter pub get --enforce-lockfile
+        working-directory: app
+      - if: matrix.bagian == 'layar'
+        run: flutter analyze
+        working-directory: app
+      - working-directory: app
+        run: |
+          if [ "${{ matrix.bagian }}" = layar ]; then
+            flutter test --reporter expanded $(ls test/*_test.dart | grep -vE 'sambungan|pertanyaan|kotak_keluar')
+          else
+            flutter test --reporter expanded test/${{ matrix.bagian }}_test.dart
+          fi
+      - if: failure()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: beda-gambar-${{ matrix.bagian }}
+          path: app/test/failures
+          if-no-files-found: ignore
+
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *ambil
+      - *flutter
+      - name: Yang sudah ada di mesin GitHub
+        # Dipakai apa adanya. Tidak ada lisensi yang disetujui di sini.
+        run: ls "$ANDROID_HOME/licenses" "$ANDROID_HOME/ndk" "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+      - run: flutter pub get --enforce-lockfile
+        working-directory: app
+      - name: Siapkan kunci
+        env:
+          KUNCI: ${{ secrets.GRIPHUB_KEYSTORE }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KUNCI" ]; then
+            (umask 077; printf %s "$KUNCI" | base64 -d > "$RUNNER_TEMP/kunci.p12")
+            echo "GRIPHUB_KEYSTORE=$RUNNER_TEMP/kunci.p12" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Belum ada kunci tetap, jadi APK ini memakai kunci sekali pakai."
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey \
+              -keyalg EC -groupname secp256r1 -validity 365 -dname "CN=GripHub Code sekali pakai"
+          fi
+      - name: Bangun APK
+        working-directory: app
+        env:
+          GRIPHUB_KEYSTORE_SANDI: ${{ secrets.GRIPHUB_KEYSTORE_SANDI }}
+        run: |
+          VERSI=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' pubspec.yaml)
+          flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 --obfuscate --split-debug-info=build/simbol \
+            --build-number=${{ github.run_number }} --dart-define=VERSI=$VERSI </dev/null
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/kunci.p12" ~/.android/debug.keystore
+      - name: Periksa isi dan ukuran APK
+        working-directory: app/build/app/outputs/flutter-apk
+        run: |
+          B="$ANDROID_HOME/build-tools/36.0.0"
+          for a in app-arm64-v8a-release.apk app-x86_64-release.apk; do
+            ls -l $a; sha256sum $a
+            "$B/aapt2" dump badging $a | grep -E "^(package|minSdk|targetSdk|application-label:|native-code|uses-permission)"
+            "$B/apksigner" verify --print-certs $a | head -3
+          done
+          unzip -v app-arm64-v8a-release.apk | sort -k3 -n -r | head -12
+          n=$(stat -c %s app-arm64-v8a-release.apk)
+          echo "APK arm64: $((n / 1000)) KB" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$n" -le 20000000 ] || { echo "::error::APK lewat 20 MB"; exit 1; }
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with: { name: apk-x64, path: app/build/app/outputs/flutter-apk/app-x86_64-release.apk, if-no-files-found: error, retention-days: 7 }
+      - run: cp app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk griphub-code.apk
+      # Untuk HP: satu APK apa adanya, tanpa dibungkus zip.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { path: griphub-code.apk, archive: false, if-no-files-found: error, retention-days: 30 }
+
+  hp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - *ambil
+      - *node
+      - *flutter
+      - *server
+      - &emulator
+        name: Nyalakan emulator Android 16
+        run: bash app/ci/emulator.sh
+      - name: Pairing, satu kerjaan, 50 kali mode pesawat, dan dicabut
+        working-directory: app
+        run: |
+          python3 ci/pembantu.py >/tmp/pembantu.log 2>&1 &
+          flutter pub get --enforce-lockfile >/dev/null
+          flutter test integration_test/hp_test.dart -d emulator-5554 </dev/null || { cat /tmp/pembantu.log; adb logcat -d -t 600 | grep -iE "flutter|griphub|AndroidRuntime" | tail -80; exit 1; }
+
+  rilis:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - *ambil
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with: { name: apk-x64, path: apk }
+      - *emulator
+      - run: |
+          PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb install -r apk/app-x86_64-release.apk
+          python3 app/ci/rilis.py
+      - if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with: { name: layar, path: layar-*.png, if-no-files-found: ignore }

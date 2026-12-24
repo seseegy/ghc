@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">GripHub Code</string>
+    <string name="pairing">Connecting your server</string>
+    <string name="pairing_isi">Compare the four words on your phone and on the server.</string>
+</resources>

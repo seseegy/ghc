@@ -54,7 +54,7 @@ const tasks: Record<string, (m: any) => unknown> = {
 						continue;
 					}
 					const { seed, until, nama } = v.data;
-					done({ link: makeLink({ address: "127.0.0.1", port: m.port ?? s.port, user: userInfo().username, hostType: type, hostPrint: print, name: nama, until: Math.floor((m.until ?? until) / 1000), seed: Buffer.from(seed, "base64url") }) });
+					done({ link: makeLink({ address: m.address ?? "127.0.0.1", port: m.port ?? s.port, user: userInfo().username, hostType: type, hostPrint: print, name: nama, until: Math.floor((m.until ?? until) / 1000), seed: Buffer.from(seed, "base64url") }) });
 				}
 			});
 			t.write(`${JSON.stringify({ t: "admin", do: "pair", host: `${type} ${print}`, lang: "id" })}\n`);

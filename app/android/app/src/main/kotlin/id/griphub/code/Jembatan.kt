@@ -1,0 +1,156 @@
+package id.griphub.code
+
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.google.zxing.qrcode.encoder.Encoder
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
+
+/** Yang diminta sisi Dart dari Android; pasangannya `lib/hp.dart`. Satu untuk seluruh proses. */
+object Jembatan {
+    const val MESIN = "utama"
+    var layar: MainActivity? = null
+    private val utama = Handler(Looper.getMainLooper())
+    private val kerja = Executors.newSingleThreadExecutor()
+    private val tautan = Saluran()
+    private val pindaian = Saluran()
+    private var kamera: Kamera? = null
+
+    fun siapkan(ctx: Context) {
+        if (FlutterEngineCache.getInstance().contains(MESIN)) return
+        val mesin = FlutterEngine(ctx)
+        pasang(ctx, mesin)
+        mesin.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
+        FlutterEngineCache.getInstance().put(MESIN, mesin)
+    }
+
+    fun tautan(alamat: String) = tautan.kirim(alamat)
+
+    private fun pasang(ctx: Context, mesin: FlutterEngine) {
+        val pos = mesin.dartExecutor.binaryMessenger
+        EventChannel(pos, "griphub/tautan").setStreamHandler(tautan)
+        EventChannel(pos, "griphub/pindaian").setStreamHandler(pindaian)
+        EventChannel(pos, "griphub/jaringan").setStreamHandler(Jaringan(ctx))
+        MethodChannel(pos, "griphub/hp").setMethodCallHandler { m, jawab ->
+            /** Keystore bisa puluhan milidetik, jadi tidak di jalur layar. */
+            fun latar(isi: () -> Any?) = kerja.execute {
+                val r = runCatching(isi)
+                utama.post { r.fold({ jawab.success(it) }, { jawab.error("gagal", "${it.javaClass.simpleName}: ${it.message}", null) }) }
+            }
+            fun langsung(isi: () -> Any?) = runCatching(isi).fold({ jawab.success(it) }, { jawab.error("gagal", "${it.javaClass.simpleName}: ${it.message}", null) })
+            when (m.method) {
+                "kunci" -> latar { KunciChip.publik() }
+                "tanda" -> latar { KunciChip.tanda(m.arguments as ByteArray) }
+                "hapusKunci" -> latar { KunciChip.hapus(); null }
+                "nama" -> langsung { nama(ctx) }
+                // Tidak ikut cadangan Google, dan tidak ikut pindah ke HP lain.
+                "folder" -> langsung { ctx.noBackupFilesDir.path }
+                "jaga" -> langsung { PenjagaPairing.atur(ctx, m.arguments == true); null }
+                "buka" -> langsung {
+                    val alamat = Uri.parse(m.arguments as String)
+                    require(alamat.scheme == "https") { "hanya https" }
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, alamat).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    null
+                }
+                "qr" -> latar { qr(m.arguments as String) }
+                "kamera" -> {
+                    val l = layar ?: return@setMethodCallHandler jawab.success(null)
+                    l.mintaKamera { boleh ->
+                        if (!boleh) return@mintaKamera jawab.success(null)
+                        kamera?.tutup()
+                        kamera = Kamera(ctx, mesin.renderer.createSurfaceProducer(), { utama.post { pindaian.kirimKiniSaja(it) } }).also { k ->
+                            k.buka { info -> utama.post { jawab.success(info) } }
+                        }
+                    }
+                }
+                "tutupKamera" -> {
+                    kamera?.tutup()
+                    kamera = null
+                    jawab.success(null)
+                }
+                else -> jawab.notImplemented()
+            }
+        }
+    }
+
+    private fun nama(ctx: Context): String {
+        val diberi = if (Build.VERSION.SDK_INT >= 25) Settings.Global.getString(ctx.contentResolver, Settings.Global.DEVICE_NAME) else null
+        return diberi?.takeIf { it.isNotBlank() } ?: if (Build.MODEL.startsWith(Build.MANUFACTURER, true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}"
+    }
+
+    /** Satu byte ukuran, lalu satu byte per modul. */
+    private fun qr(teks: String): ByteArray {
+        val q = Encoder.encode(teks, ErrorCorrectionLevel.L).matrix
+        return ByteArray(1 + q.width * q.height).also {
+            it[0] = q.width.toByte()
+            for (y in 0 until q.height) for (x in 0 until q.width) it[1 + y * q.width + x] = q.get(x, y)
+        }
+    }
+
+    /** Kabar yang datang sebelum Dart mendengarkan disimpan dulu. */
+    private class Saluran : EventChannel.StreamHandler {
+        private var sink: EventChannel.EventSink? = null
+        private val antre = ArrayDeque<Any>()
+
+        fun kirim(x: Any) {
+            sink?.success(x) ?: antre.add(x)
+        }
+
+        fun kirimKiniSaja(x: Any) {
+            sink?.success(x)
+        }
+
+        override fun onListen(arg: Any?, s: EventChannel.EventSink) {
+            sink = s
+            while (antre.isNotEmpty()) s.success(antre.removeFirst())
+        }
+
+        override fun onCancel(arg: Any?) {
+            sink = null
+        }
+    }
+
+    private class Jaringan(ctx: Context) : EventChannel.StreamHandler {
+        private val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        private var pantau: ConnectivityManager.NetworkCallback? = null
+
+        override fun onListen(arg: Any?, sink: EventChannel.EventSink) {
+            // Tanpa jaringan sama sekali, Android tidak mengabarkan apa pun saat didaftarkan.
+            if (cm.activeNetwork == null) sink.success(mapOf("id" to null))
+            pantau = object : ConnectivityManager.NetworkCallback() {
+                private var terakhir: String? = null
+
+                override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) {
+                    // Android menandai jaringan ini setelah pemeriksaannya sendiri ke internet berhasil.
+                    val siap = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    if ("$n $siap" == terakhir) return
+                    terakhir = "$n $siap"
+                    utama.post { sink.success(mapOf("id" to "$n", "siap" to siap)) }
+                }
+
+                override fun onLost(n: Network) {
+                    terakhir = null
+                    utama.post { sink.success(mapOf("id" to null)) }
+                }
+            }.also { cm.registerDefaultNetworkCallback(it) }
+        }
+
+        override fun onCancel(arg: Any?) {
+            pantau?.let { cm.unregisterNetworkCallback(it) }
+            pantau = null
+        }
+    }
+}

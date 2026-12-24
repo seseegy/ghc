@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'aplikasi.dart';
@@ -117,7 +118,12 @@ class Dasar extends StatelessWidget {
         splashFactory: NoSplash.splashFactory,
         textSelectionTheme: TextSelectionThemeData(cursorColor: w.tautan, selectionColor: w.aksi.withValues(alpha: .4), selectionHandleColor: w.aksi),
       ),
-      child: Material(
+      child: AnnotatedRegion(
+        value: SystemUiOverlayStyle(
+          statusBarColor: const Color(0x00000000), systemNavigationBarColor: const Color(0x00000000), systemNavigationBarContrastEnforced: false, //
+          statusBarIconBrightness: w.gelap ? Brightness.light : Brightness.dark, systemNavigationBarIconBrightness: w.gelap ? Brightness.light : Brightness.dark,
+        ),
+        child: Material(
         color: w.latar,
         child: DefaultTextStyle(
           style: Huruf.isi.w(w.teks),
@@ -153,6 +159,7 @@ class Dasar extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

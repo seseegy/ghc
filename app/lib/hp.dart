@@ -14,9 +14,12 @@ class KabarJaringan {
 
 /// Gambar kamera sebagai tekstur, dan putaran yang membuatnya tegak.
 class Kamera {
-  const Kamera(this.tekstur, this.lebar, this.tinggi);
+  const Kamera(this.tekstur, this.lebar, this.tinggi, [this.putar = 0]);
   final int tekstur;
   final double lebar, tinggi;
+
+  /// Seperempat putaran searah jarum jam.
+  final int putar;
 }
 
 abstract class Hp {
@@ -84,7 +87,7 @@ class HpAndroid implements Hp {
   @override
   Future<Kamera?> bukaKamera() async {
     final m = await _k.invokeMethod<Map<Object?, Object?>>('kamera');
-    return m == null ? null : Kamera(m['tekstur']! as int, (m['lebar']! as int).toDouble(), (m['tinggi']! as int).toDouble());
+    return m == null ? null : Kamera(m['tekstur']! as int, (m['lebar']! as int).toDouble(), (m['tinggi']! as int).toDouble(), m['putar']! as int);
   }
 
   static const _p = EventChannel('griphub/pindaian');

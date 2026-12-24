@@ -34,6 +34,9 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   Dicabut? dicabut;
   StreamSubscription<KabarJaringan>? _jaringan;
   String? _idJaringan;
+
+  /// Null sebelum Android mengabarkan apa pun; sambungan pertama tidak perlu diulang karena kabar pertama itu.
+  bool? _adaJaringan;
   Timer? _keBelakang;
   Uint8List? _titik;
   bool _diBelakang = false;
@@ -80,7 +83,8 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     await baru.mulai();
     _jaringan ??= hp.jaringan.listen((j) {
       final ganti = j.ada && _idJaringan != null && j.id != _idJaringan;
-      final kembali = j.ada && _idJaringan == null;
+      final kembali = j.ada && _adaJaringan == false;
+      _adaJaringan = j.ada;
       _idJaringan = j.id;
       final h = server?.hub;
       if (h == null) return;

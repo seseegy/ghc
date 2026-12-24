@@ -12,8 +12,13 @@ import 'hp.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(AppGriphub(await siapkan()));
+}
+
+/// Semua yang harus ada sebelum layar pertama digambar. Dipakai juga oleh uji di emulator.
+Future<Aplikasi> siapkan() async {
   LicenseRegistry.addLicense(() async* {
-    for (final (nama, berkas) in const [('Plus Jakarta Sans', 'huruf/PlusJakartaSans-OFL.txt'), ('JetBrains Mono', 'huruf/JetBrainsMono-OFL.txt'), ('Lucide', 'huruf/Lucide-ISC.txt')]) {
+    for (final (nama, berkas) in const [('Plus Jakarta Sans', 'huruf/PlusJakartaSans-OFL.txt'), ('JetBrains Mono', 'huruf/JetBrainsMono-OFL.txt'), ('Lucide', 'huruf/Lucide-ISC.txt'), ('ZXing', 'huruf/ZXing-Apache-2.0.txt')]) {
       yield LicenseEntryWithLineBreaks([nama], await rootBundle.loadString(berkas));
     }
   });
@@ -22,5 +27,5 @@ Future<void> main() async {
   final simpanan = await Simpanan.buka(databaseFactory, '${await hp.folder()}/griphub.db');
   final app = Aplikasi(hp: hp, simpanan: simpanan, setelan: await simpanan.setelan());
   await app.mulai();
-  runApp(AppGriphub(app));
+  return app;
 }
