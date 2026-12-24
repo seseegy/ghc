@@ -52,6 +52,7 @@ Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sa
 - Angka dengan `~` masih perkiraan; tanpa `~` sudah dari log router.
 - Otomatis (Pintar) memilih model termurah yang sanggup untuk setiap pesan, menghitung juga model yang tesnya sering gagal, dan naik kelas bila gagal. Kelas tertingginya di `/settings`. "lanjut" atau "gas" memakai kelas pekerjaan sebelumnya. Alasan pilihannya tampil di bawah baris Selesai setelah `Ctrl+O`.
 - `/limit 5` membatasi chat ini, `/limit harian 50` membatasi seluruh akun per hari WIB. Agent bertanya di 90% dan berhenti di batasnya. Satu permintaan yang sudah terkirim bisa melewati batas.
+- Pesan yang sangat besar (sekitar 20 ribu token ke atas, biasanya tempelan log) ditanyakan dulu di layar chat, beserta perkiraan kreditnya. Mode skrip tidak bertanya.
 - `konteks 40%` di baris bawah dihitung ke titik ringkas otomatis (bawaannya 120 ribu token), bukan ke jendela model. Di 100% chat diringkas sendiri.
 - Bila satu giliran melewati 5 kali rata-rata, agent berhenti dan bertanya.
 

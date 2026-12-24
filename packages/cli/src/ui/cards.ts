@@ -259,6 +259,23 @@ export async function budget(app: App, c: Exclude<BudgetCheck, { state: "ok" }>,
 	return a ?? { action: "stop" };
 }
 
+/** Pesan yang sangat besar, biasanya tempelan log: biayanya ditunjukkan dulu, sebelum terkirim. */
+export async function bigMessage(app: App, big: { tokens: number; model: string; credits: number | null; fits: boolean }): Promise<"send" | "back"> {
+	const t = app.t.chat;
+	const a = await app.card<"send" | "back">({
+		title: t.bigTitle,
+		tone: big.fits ? "warn" : "bad",
+		careful: true,
+		armMs: 300,
+		body: (width) => wrap(t.bigBody(tokens(big.tokens, app.lang), big.model, big.credits === null ? null : credits(big.credits, app.lang), big.fits), width),
+		options: [
+			{ label: t.bigBack, value: "back" },
+			{ label: t.bigSend, value: "send" },
+		],
+	});
+	return a ?? "back";
+}
+
 /** Rem per giliran: satu pertanyaan, sekali per giliran. */
 export async function brake(app: App, spent: number, average: number, signal?: AbortSignal): Promise<"continue" | "stop"> {
 	const t = app.t.agents;

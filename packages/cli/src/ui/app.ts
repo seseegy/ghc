@@ -1333,6 +1333,14 @@ export class App {
 			a.images = [];
 			this.phase = "waiting";
 		}
+		const big = this.engine.bigMessage(a.text);
+		if (big && (await cards.bigMessage(this, big)) === "back") {
+			if (!joining) this.unsend(raw);
+			// Dikembalikan seperti ditempel, jadi yang panjang tetap terlipat menjadi penanda, bukan ribuan baris di kolom tulis.
+			this.editor.setText("");
+			this.editor.handleInput(`\x1b[200~${raw}\x1b[201~`);
+			return;
+		}
 		if (this.echo && a.images.length) {
 			this.transcript.removeChild(this.echo);
 			this.echo = this.add(new UserBlock(this.view, text, this.t.ui.images(a.images.length)));

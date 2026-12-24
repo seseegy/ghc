@@ -12,7 +12,7 @@ import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } fr
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
 	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
-	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
+	type FolderRisk, folderRisk, isLight, type Level, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
 import { reasons, ruleText } from "../policy-check.ts";
@@ -306,6 +306,8 @@ export class EngineError extends Error {
 export const outOfCredits = (e: RouterError): boolean => e.kind === "credits_exhausted" && !e.code?.startsWith("limit_") && e.code !== "key_limit";
 
 const last = <T>(a: T[]): T | undefined => a[a.length - 1];
+/** Sekitar 75 ribu huruf, kira-kira 1.500 baris log: di atas ini pesan ditanyakan dulu sebelum dikirim. */
+export const BIG_MESSAGE_TOKENS = 20_000;
 
 export class Engine {
 	readonly project: string;
@@ -1558,6 +1560,25 @@ export class Engine {
 
 	setThinking(level: Thinking): void {
 		this.session.setThinkingLevel(level, { persist: false });
+	}
+
+	/**
+	 * Pesan yang sangat besar, sebelum dikirim: perkiraan token, model yang akan dipakai, dan kredit satu permintaan. Null
+	 * bila ukurannya biasa. Tidak mengubah pilihan Router Pintar; yang dipakai tetap dipilih saat permintaannya dibuat.
+	 */
+	bigMessage(text: string): { tokens: number; model: string; credits: number | null; fits: boolean } | null {
+		const tokens = tokensOf(text.length);
+		if (tokens < BIG_MESSAGE_TOKENS) return null;
+		const total = this.contextTokens() + tokens;
+		const book = this.s.account.snapshot().book;
+		let id: string | undefined;
+		if (this.isAuto) {
+			const level = Math.min(this.settings.smartMax, Math.max(this.router.floor, classify({ text, images: 0, contextTokens: total }).level)) as Level;
+			const found = select(this.catalog(), this.need(total + 6_000, false), level, book, this.ledger);
+			id = found.ok ? found.choice.model.id : undefined;
+		} else id = this.session.model?.id;
+		const window = id ? this.runtime.getPhysicalModel(PROVIDER, id)?.contextWindow : undefined;
+		return { tokens, model: id ?? this.currentModel(), credits: id ? this.ledger.credits(book, id, total) : null, fits: window !== undefined && total < window };
 	}
 
 	contextTokens(): number {

@@ -176,6 +176,12 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		requests: (n: number, floored: number) => `${n} permintaan ke model${floored ? `, ${floored} kena biaya minimum` : ""}`,
 		pasted: (n: number) => `[Tempelan ${n} baris]`,
 		pastedChars: (n: number) => `[Tempelan ${n} huruf]`,
+		bigTitle: "Pesan ini sangat besar",
+		/** [tokens] dan [credits] sudah diformat; [credits] null bila tarifnya belum diketahui. */
+		bigBody: (tokens: string, model: string, credits: string | null, fits: boolean) =>
+			`Sekitar ${tokens} token untuk ${model}${credits ? `, kira-kira ${credits} kredit setiap kali dikirim ke model` : ""}. Isinya ikut terkirim lagi di setiap langkah agent selama masih ada di chat.${fits ? "" : " Ukurannya melebihi batas konteks model, jadi kemungkinan besar ditolak."} Lebih hemat: simpan sebagai berkas di proyek, lalu minta agent membaca bagian yang perlu.`,
+		bigSend: "Kirim apa adanya",
+		bigBack: "Kembali ke kolom tulis",
 	},
 	tool: {
 		read: (p: string) => `Membaca ${p}`,
@@ -877,6 +883,11 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		requests: (n, floored) => `${n} model requests${floored ? `, ${floored} at the minimum charge` : ""}`,
 		pasted: (n) => `[Pasted ${n} lines]`,
 		pastedChars: (n) => `[Pasted ${n} chars]`,
+		bigTitle: "This message is very large",
+		bigBody: (tokens, model, credits, fits) =>
+			`About ${tokens} tokens for ${model}${credits ? `, roughly ${credits} credits each time it is sent to the model` : ""}. It is sent again on every agent step while it stays in the chat.${fits ? "" : " It is larger than the model's context, so it will most likely be refused."} Cheaper: save it as a file in the project, then ask the agent to read the parts it needs.`,
+		bigSend: "Send as is",
+		bigBack: "Back to the editor",
 	},
 	tool: {
 		read: (p) => `Read ${p}`,
