@@ -83,11 +83,27 @@ jobs:
       - name: Siapkan kunci
         env:
           KUNCI: ${{ secrets.GRIPHUB_KEYSTORE }}
+          SANDI: ${{ secrets.GRIPHUB_KEYSTORE_SANDI }}
         run: |
           mkdir -p ~/.android
-          if [ -n "$KUNCI" ]; then
-            (umask 077; printf %s "$KUNCI" | base64 -d > "$RUNNER_TEMP/kunci.p12")
-            echo "GRIPHUB_KEYSTORE=$RUNNER_TEMP/kunci.p12" >> "$GITHUB_ENV"
+          if [ -n "$KUNCI$SANDI" ]; then
+            salah() { echo "::error::Rahasia $1"; exit 1; }
+            [ -n "$KUNCI" ] || salah "GRIPHUB_KEYSTORE belum ada, padahal GRIPHUB_KEYSTORE_SANDI ada."
+            [ -n "$SANDI" ] || salah "GRIPHUB_KEYSTORE_SANDI belum ada, padahal GRIPHUB_KEYSTORE ada."
+            P="$RUNNER_TEMP/kunci.p12"
+            umask 077
+            # Spasi atau baris baru yang ikut tersalin dibuang.
+            export SANDI="$(printf %s "$SANDI" | tr -d '[:space:]')"
+            printf %s "$KUNCI" | tr -d '[:space:]' | base64 -d > "$P" 2>/dev/null || salah "GRIPHUB_KEYSTORE bukan base64 yang utuh."
+            # Kepala berkas PKCS12 menyebut panjangnya sendiri, jadi yang terpotong atau tertukar ketahuan di sini.
+            H=$(head -c 4 "$P" | od -An -tx1 | tr -d ' ')
+            [[ "$H" == 3082???? ]] && [ $((16#${H:4} + 4)) = "$(stat -c %s "$P")" ] || salah "GRIPHUB_KEYSTORE bukan berkas kunci yang utuh."
+            openssl pkcs12 -in "$P" -passin env:SANDI -nokeys 2>/dev/null | openssl x509 -outform DER > "$RUNNER_TEMP/sertifikat.der" 2>/dev/null || salah "GRIPHUB_KEYSTORE_SANDI tidak cocok dengan GRIPHUB_KEYSTORE."
+            # Sidik ini boleh dilihat siapa saja: ia juga ada di setiap APK.
+            S=$(openssl dgst -sha256 -r "$RUNNER_TEMP/sertifikat.der" | cut -d' ' -f1)
+            echo "Kunci tetap, sidiknya $S"
+            echo "SIDIK=$S" >> "$GITHUB_ENV"
+            echo "GRIPHUB_KEYSTORE=$P" >> "$GITHUB_ENV"
           elif [ "$GITHUB_REF_TYPE" = tag ]; then
             echo "::error::Rilis harus memakai kunci tetap. Buat dengan app/ci/kunci.sh."; exit 1
           else
@@ -100,9 +116,14 @@ jobs:
         env:
           GRIPHUB_KEYSTORE_SANDI: ${{ secrets.GRIPHUB_KEYSTORE_SANDI }}
         run: |
+          export GRIPHUB_KEYSTORE_SANDI="$(printf %s "$GRIPHUB_KEYSTORE_SANDI" | tr -d '[:space:]')"
           VERSI=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' pubspec.yaml)
-          flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 --obfuscate --split-debug-info=build/simbol \
-            --build-number=${{ github.run_number }} --dart-define=VERSI=$VERSI </dev/null
+          bangun() { flutter build apk --release --split-per-abi --target-platform "$1" --obfuscate --split-debug-info="$2" --build-number="$3" --dart-define=VERSI=$VERSI </dev/null; }
+          # Versi sesudahnya, hanya untuk membuktikan di emulator bahwa ia bisa menimpa yang ini.
+          bangun android-x64 build/simbol-berikutnya $((${{ github.run_number }} + 1))
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk "$RUNNER_TEMP/berikutnya.apk"
+          bangun android-arm64,android-x64 build/simbol ${{ github.run_number }}
+          cp "$RUNNER_TEMP/berikutnya.apk" build/app/outputs/flutter-apk/
       - if: always()
         run: rm -f "$RUNNER_TEMP/kunci.p12" ~/.android/debug.keystore
       - name: Periksa isi dan ukuran APK
@@ -113,13 +134,20 @@ jobs:
             ls -l $a; sha256sum $a
             "$B/aapt2" dump badging $a | grep -E "^(package|minSdk|targetSdk|application-label:|native-code|uses-permission)"
             "$B/apksigner" verify --print-certs $a | head -3
+            [ -z "${SIDIK:-}" ] || "$B/apksigner" verify --print-certs $a | grep -q "SHA-256 digest: $SIDIK" || { echo "::error::$a tidak ditandatangani dengan kunci tetap"; exit 1; }
           done
           unzip -v app-arm64-v8a-release.apk | sort -k3 -n -r | head -12
           n=$(stat -c %s app-arm64-v8a-release.apk)
           echo "APK arm64: $((n / 1000)) KB" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$n" -le 20000000 ] || { echo "::error::APK lewat 20 MB"; exit 1; }
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with: { name: apk-x64, path: app/build/app/outputs/flutter-apk/app-x86_64-release.apk, if-no-files-found: error, retention-days: 7 }
+        with:
+          name: apk-x64
+          path: |
+            app/build/app/outputs/flutter-apk/app-x86_64-release.apk
+            app/build/app/outputs/flutter-apk/berikutnya.apk
+          if-no-files-found: error
+          retention-days: 7
       # Untuk membaca catatan galat yang disalin dari HP.
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: simbol, path: app/build/simbol, if-no-files-found: error, retention-days: 90 }
@@ -171,11 +199,19 @@ jobs:
       - *ambil
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with: { name: apk-x64, path: apk }
+      - *node
+      - *server
       - *emulator
       - run: |
           PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb install -r apk/app-x86_64-release.apk
           python3 app/ci/rilis.py
+      - name: Ditimpa APK berikutnya tanpa pairing ulang
+        working-directory: app
+        run: |
+          PATH="$ANDROID_HOME/platform-tools:$PATH"
+          python3 ci/pembantu.py >/tmp/pembantu.log 2>&1 &
+          python3 ci/pasang_ulang.py ../apk/berikutnya.apk || { cat /tmp/pembantu.log; adb exec-out screencap -p > ../layar-gagal.png; exit 1; }
       - if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: layar, path: layar-*.png, if-no-files-found: ignore }
