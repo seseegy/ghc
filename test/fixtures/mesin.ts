@@ -3,7 +3,7 @@
  * dan menaruh semua data di folder sementara.
  */
 
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MOCK_KEY, type MockCall, type MockOptions, type MockReply, MockRouter } from "./mock-router.ts";
@@ -42,7 +42,7 @@ export const replies = (f: (call: MockCall, n: number) => MockReply): void => {
 	answer = (c) => f(c, ++k);
 };
 
-export async function mesin(host: Partial<Host> = {}, o: { settings?: Record<string, unknown>; mode?: "ask_risky" | "ask_all" | "plan"; data?: string; project?: string; open?: string; limit?: { daily?: number; session?: number } } = {}): Promise<Bangku> {
+export async function mesin(host: Partial<Host> = {}, o: { settings?: Record<string, unknown>; mode?: "ask_risky" | "ask_all" | "plan"; data?: string; project?: string; open?: string; limit?: { daily?: number; session?: number }; mcp?: string[] } = {}): Promise<Bangku> {
 	const data = o.data ?? join(root, `data${++n}`);
 	const project = o.project ?? join(root, `proyek${n}`);
 	mkdirSync(project, { recursive: true });
@@ -52,7 +52,10 @@ export async function mesin(host: Partial<Host> = {}, o: { settings?: Record<str
 	await Promise.all([services.models.refresh(), services.account.refresh(0)]);
 	const events: Event[] = [];
 	const no = (what: string) => () => Promise.reject(new Error(`tidak diharapkan: ${what}`));
+	const file = join(data, "mcp.json");
+	if (o.mcp) writeFileSync(file, JSON.stringify({ mcpServers: { uji: { command: process.execPath, args: o.mcp, env: { MCP_LOG: join(root, "mcp.log") } } } }));
 	const engine = new Engine({
+		...(o.mcp && { mcpFiles: [{ file, origin: "user" as const }] }),
 		project, services, mode: o.mode ?? "ask_risky", pace: 0, settleDelays: [0],
 		settings: { ...services.settings, model: "gpt-5.6-luna", verify: false, sandbox: false, ...(o.limit?.daily !== undefined && { dailyLimit: o.limit.daily }), ...(o.limit?.session !== undefined && { sessionLimit: o.limit.session }), ...o.settings },
 		host: {

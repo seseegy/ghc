@@ -18,12 +18,13 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { type Component, Container, isKeyRelease, matchesKey, ProcessTerminal, ScrollView, setKeybindings, KeybindingsManager, type Terminal, truncateToWidth, TUI_KEYBINDINGS, TuiAltScreen, visibleWidth, VStack, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
-	AUTO_MODEL, balanceLevel, type BudgetCheck, git, type Mode, plainText, readProjectSettings, RouterFailure, saveSettings, type Settings, type Thinking, trustContent, trustState, wibDay, withProject,
+	AUTO_MODEL, balanceLevel, type BudgetCheck, git, type Mode, plainText, RouterFailure, saveSettings, type Settings, type Thinking, wibDay,
 } from "@griphub-code/core";
 import { attach } from "../attach.ts";
-import { type BudgetAnswer, Engine, type EngineEvent, ENTRY, type LoopAnswer, type OpenChat, outputDir, type PermissionAnswer, type PermissionRequest, type PlanAnswer, sessionDir, type ThoughtTime, type TurnSummary, userText } from "../agent/engine.ts";
+import { type BudgetAnswer, Engine, type EngineEvent, ENTRY, type LoopAnswer, type OpenChat, outputDir, type PermissionAnswer, type PermissionRequest, type PlanAnswer, sessionDir, type ThoughtTime, type TurnSummary, userText, outOfCredits } from "../agent/engine.ts";
 import { loadPi, type Pi } from "../agent/pi.ts";
 import { parseSteps, type Step } from "../agent/tools.ts";
+import { openFolder } from "../folder.ts";
 import { ago, credits, duration, plain } from "../format.ts";
 import { sessionRows } from "../info.ts";
 import { errorText, limitText, noModelText } from "../messages.ts";
@@ -297,15 +298,9 @@ export class App {
 		if (first) await onboard(this);
 		else this.header();
 		if (this.closing) return;
-		const content = trustContent(this.project);
-		let trusted = this.o.trust === true;
-		if (content && !trusted) {
-			const state = trustState(this.s.paths.trust, this.project, content);
-			trusted = state === "trusted" || (state !== "declined" && (await cards.trust(this, content, state === "changed")));
-		}
+		const folder = await openFolder(this.s, this.project, this.settings, { ...(this.o.trust && { trust: true }), ask: (content, changed) => cards.trust(this, content, changed) });
 		if (first) this.header();
-		const project = trusted || !content ? readProjectSettings(this.project) : null;
-		if (trusted && project) this.settings = withProject(this.settings, project.settings);
+		this.settings = folder.settings;
 		if (this.o.model) this.settings.model = this.o.model;
 		if (this.o.thinking) this.settings.thinking = this.o.thinking;
 		for (const p of this.s.problems) this.note(this.t.doctor.problem[p.kind](p.file), "warn");
@@ -322,13 +317,13 @@ export class App {
 			services: this.s,
 			settings: this.settings,
 			mode: this.mode,
-			skillDirs: trusted ? (content?.skillDirs ?? []) : [],
-			mcpFiles: mcpFiles(this.s, trusted ? content : null),
+			skillDirs: folder.skillDirs,
+			mcpFiles: folder.mcpFiles,
 			...(process.env.GRIPHUB_TEST_PACE && { pace: Number(process.env.GRIPHUB_TEST_PACE), settleDelays: [0, 50, 200] }),
 			host: {
 				permission: (r, signal) => this.permission(r, signal),
-				budget: (c, cheaper) => this.budget(c, cheaper),
-				loop: (tool, input) => this.loop(tool, input),
+				budget: (c, cheaper, signal) => this.budget(c, cheaper, signal),
+				loop: (tool, input, signal) => this.loop(tool, input, signal),
 				plan: (plan, signal) => this.plan(plan, signal),
 				site: async (url, agent, signal) => {
 					const a = await this.question(this.t.ui.notify.permission, () => cards.site(this, url, agent, signal));
@@ -340,11 +335,12 @@ export class App {
 					if (a === "stop") this.stopping = true;
 					return a;
 				},
-				secret: (kinds, where) => this.question(this.t.ui.notify.permission, () => cards.secret(this, kinds, where)),
-				vision: (reader, cost, n) => this.question(this.t.ui.notify.permission, () => cards.vision(this, reader, cost, n)),
+				secret: (kinds, where, signal) => this.question(this.t.ui.notify.permission, () => cards.secret(this, kinds, where, signal)),
+				vision: (reader, cost, n, signal) => this.question(this.t.ui.notify.permission, () => cards.vision(this, reader, cost, n, signal)),
 				remember: (fact, scope, replaces, signal) => this.question(this.t.ui.notify.question, () => more.propose(this, fact, scope, replaces, signal)),
-				brake: (spent, average) => this.question(this.t.ui.notify.budget, () => cards.brake(this, spent, average)),
-				tests: (cmd) => this.question(this.t.ui.notify.question, () => cards.tests(this, cmd)),
+				brake: (spent, average, signal) => this.question(this.t.ui.notify.budget, () => cards.brake(this, spent, average, signal)),
+				tests: (cmd, signal) => this.question(this.t.ui.notify.question, () => cards.tests(this, cmd, signal)),
+				empty: (cheaper, signal) => cards.empty(this, cheaper, signal),
 				event: (e) => this.onEvent(e),
 				errorText: (e, m) => errorText(e, m, this.lang),
 				limitText: (c) => limitText(c, this.lang),
@@ -719,7 +715,8 @@ export class App {
 			case "decision": {
 				const b = this.tools.get(e.id);
 				const why = e.verdict.forbidden ? this.t.forbidden : reasons(e.verdict.concerns, this.lang);
-				b?.update(e.id, e.answer === "asked" ? { state: "asking" } : e.answer === "allowed" ? { state: "running", started: Date.now() } : this.stopping ? { state: "stopped" } : { state: "denied", why });
+				const answer = e.agent && e.answer === "denied" ? "allowed" : e.answer;
+				b?.update(e.id, answer === "asked" ? { state: "asking" } : answer === "allowed" ? { state: "running", started: Date.now() } : this.stopping ? { state: "stopped" } : { state: "denied", why });
 				break;
 			}
 			case "steps":
@@ -907,8 +904,9 @@ export class App {
 		this.echo = null;
 		this.planShown &&= this.mode === "plan";
 		if (sum.changed) void this.readBranch();
-		if (sum.error?.kind === "credits_exhausted" && !sum.error.code?.startsWith("limit_") && sum.error.code !== "key_limit") void cards.empty(this);
-		else if (!sum.error && !sum.aborted && this.mode === "plan" && !this.planShown && this.looksLikePlan()) void this.offerPlan();
+		// Kartu saldo habis ditanyakan mesin sendiri tepat sesudah ini.
+		if (sum.error && outOfCredits(sum.error)) return;
+		if (!sum.error && !sum.aborted && this.mode === "plan" && !this.planShown && this.looksLikePlan()) void this.offerPlan();
 		else if (!this.queued.length) this.notify(sum.error ? this.t.ui.notify.failed : this.t.ui.notify.done);
 	}
 
@@ -1010,15 +1008,15 @@ export class App {
 		if (a.choice === "stop") this.stopping = true;
 		return a;
 	}
-	private budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null): Promise<BudgetAnswer> {
-		return this.question(this.t.ui.notify.budget, () => cards.budget(this, c, cheaper));
+	private budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null, signal: AbortSignal | undefined): Promise<BudgetAnswer> {
+		return this.question(this.t.ui.notify.budget, () => cards.budget(this, c, cheaper, signal));
 	}
-	private async loop(tool: string, input: Record<string, unknown>): Promise<LoopAnswer> {
+	private async loop(tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined): Promise<LoopAnswer> {
 		// Panggilan yang ditahan belum berjalan, jadi detiknya tidak boleh ikut maju.
 		const held = this.transcript.children.findLast((b): b is ToolBlock => b instanceof ToolBlock && b.active !== undefined);
 		const id = held?.active?.id;
 		if (id) held!.update(id, { state: "asking" });
-		const a = await this.question(this.t.ui.notify.question, () => cards.loop(this, tool, input));
+		const a = await this.question(this.t.ui.notify.question, () => cards.loop(this, tool, input, signal));
 		if (id) held!.update(id, { state: "running", started: Date.now() });
 		return a;
 	}

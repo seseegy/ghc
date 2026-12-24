@@ -17,6 +17,8 @@ export interface Gauge {
 export type BudgetCheck = { state: "ok" } | ({ state: "warn" | "over" | "stop"; next: number } & Gauge);
 
 export const WARN_AT = 0.9;
+const LOG_LAG_MS = 15_000;
+const sum = (all: { credits: number }[]) => all.reduce((n, x) => n + x.credits, 0);
 
 export class Budget {
 	private limits: Record<Scope, number>;
@@ -25,6 +27,9 @@ export class Budget {
 	/** Total hari ini menurut server, dan tambahan lokal sejak itu. */
 	private today = 0;
 	private sinceToday = 0;
+	/** Pemakaian di sini sejak angka server terakhir, dan pemakaian proses lain, beserta waktunya. */
+	private recent: { at: number; credits: number }[] = [];
+	private outside: { at: number; credits: number }[] = [];
 
 	constructor(limits: Record<Scope, number>) {
 		this.limits = { ...limits };
@@ -40,7 +45,7 @@ export class Budget {
 	}
 
 	used(scope: Scope): number {
-		return scope === "session" ? this.session : this.today + this.sinceToday;
+		return scope === "session" ? this.session : this.today + this.sinceToday + Math.max(0, sum(this.outside));
 	}
 
 	/** Biaya chat yang dilanjutkan. */
@@ -49,21 +54,34 @@ export class Budget {
 		delete this.accepted.session;
 	}
 
-	spend(credits: number): void {
+	spend(credits: number, at = Date.now()): void {
 		this.session += credits;
 		this.sinceToday += credits;
+		this.recent.push({ at, credits });
+	}
+
+	/** Pemakaian proses lain di akun yang sama. Hanya batas harian yang ikut; bisa negatif bila perkiraannya dibetulkan. */
+	addOutside(credits: number, at = Date.now()): void {
+		this.outside.push({ at, credits });
 	}
 
 	/** Perkiraan diganti angka log router. */
-	correct(estimated: number, actual: number): void {
+	correct(estimated: number, actual: number, at = Date.now()): void {
+		this.recent.push({ at, credits: actual - estimated });
 		this.session = Math.max(0, this.session + actual - estimated);
 		this.sinceToday = Math.max(0, this.sinceToday + actual - estimated);
 	}
 
-	/** Angka server untuk seluruh akun. [pending] adalah biaya lokal yang belum tercatat di sana. */
-	setToday(credits: number, pending = 0): void {
+	/**
+	 * Angka server untuk seluruh akun, seperti saat [at]. [pending] adalah biaya lokal yang belum tercatat di sana. Yang
+	 * terpakai sesudah [at] tetap dihitung; angka dari simpanan tidak boleh menghapusnya.
+	 */
+	setToday(credits: number, pending = 0, at = Date.now()): void {
 		this.today = credits;
-		this.sinceToday = Math.max(0, pending);
+		this.recent = this.recent.filter((x) => x.at > at);
+		this.sinceToday = Math.max(0, pending, sum(this.recent));
+		// Log router terlambat sebentar; lebih baik terhitung dua kali beberapa detik daripada tidak sama sekali.
+		this.outside = this.outside.filter((x) => x.at > at - LOG_LAG_MS);
 	}
 
 	/** Pengguna memilih lanjut pada peringatan 90%: tidak ditanya lagi sampai batasnya tercapai. */

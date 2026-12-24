@@ -144,10 +144,13 @@ export type EngineEvent =
 	| { type: "session"; event: AgentSessionEvent }
 	| { type: "gateway"; event: GatewayEvent }
 	| { type: "route"; model: string; level: 0 | 1 | 2; reasons: RouteReason[]; estimate: number }
-	| { type: "decision"; id: string; verdict: Verdict; answer: "asked" | "allowed" | "denied" | "auto-denied" }
+	/** [agent]: jawabannya untuk satu permintaan subagent; satu penolakan tidak berarti seluruh subagent ditolak. */
+	| { type: "decision"; id: string; verdict: Verdict; answer: "asked" | "allowed" | "denied" | "auto-denied"; agent?: true }
 	| { type: "steps"; steps: Step[] }
 	| { type: "mode"; mode: Mode }
 	| { type: "cost" }
+	/** Biaya yang baru dihitung, atau selisihnya setelah angka log datang. */
+	| { type: "spent"; credits: number }
 	| { type: "tests"; state: "running"; command: string; round: number }
 	| { type: "tests"; state: "output"; tail: string }
 	| { type: "tests"; state: "done"; outcome: TestOutcome; more: boolean }
@@ -176,25 +179,27 @@ export type EngineEvent =
 
 export interface EngineHost {
 	permission(r: PermissionRequest, signal: AbortSignal | undefined): Promise<PermissionAnswer>;
-	budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null): Promise<BudgetAnswer>;
-	loop(tool: string, input: Record<string, unknown>): Promise<LoopAnswer>;
+	budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null, signal: AbortSignal | undefined): Promise<BudgetAnswer>;
+	loop(tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined): Promise<LoopAnswer>;
 	plan(plan: string, signal: AbortSignal | undefined): Promise<PlanAnswer>;
 	/** Agent ingin membuka situs yang belum pernah disebut. */
 	site(url: string, agent: string | null, signal: AbortSignal | undefined): Promise<"allow" | "deny" | "stop">;
 	/** Memanggil tool milik server MCP. */
 	mcp(r: McpRequest, signal: AbortSignal | undefined): Promise<"once" | "always" | "deny" | "stop">;
 	/** Isi yang akan dikirim ke model tampak memuat rahasia. */
-	secret(kinds: SecretKind[], where: string): Promise<"mask" | "send">;
+	secret(kinds: SecretKind[], where: string, signal: AbortSignal | undefined): Promise<"mask" | "send">;
 	/** Model ini tidak bisa melihat; model lain bisa membacakan gambarnya. */
-	vision(reader: string, credits: number | null, images: number): Promise<boolean>;
+	vision(reader: string, credits: number | null, images: number, signal: AbortSignal | undefined): Promise<boolean>;
 	/** Giliran ini jauh lebih mahal daripada biasanya. */
-	brake(spent: number, average: number): Promise<"continue" | "stop">;
+	brake(spent: number, average: number, signal: AbortSignal | undefined): Promise<"continue" | "stop">;
 	/** Agent mengusulkan satu ingatan. Mengembalikan teks yang disetujui, atau null. */
 	remember(fact: string, scope: MemoryScope, replaces: string | null, signal: AbortSignal | undefined): Promise<string | null>;
 	/** Izin pertama untuk menjalankan tes proyek. */
-	tests(cmd: TestCommand): Promise<TestAnswer>;
+	tests(cmd: TestCommand, signal: AbortSignal | undefined): Promise<TestAnswer>;
+	/** Saldo akun habis. Tidak ada berarti cukup disebutkan. */
+	empty?(cheaper: string | null, signal: AbortSignal | undefined): Promise<"cheaper" | "stop">;
 	event(e: EngineEvent): void;
-	/** Kalimat untuk pengguna. */
+	/** Kalimat untuk pengguna. Kodenya ada di galatnya, supaya tiap tampilan bisa memakai kalimatnya sendiri. */
 	errorText(e: RouterError, model: string): string;
 	limitText(c: Exclude<BudgetCheck, { state: "ok" }>): string;
 	noModelText(rejected: Partial<Record<Rejection, number>>): string;
@@ -284,6 +289,19 @@ export interface QueuedMessage {
 
 /** Panduan yang ikut terpasang di sebelah programnya, atau di folder docs saat dijalankan dari repo. */
 const GUIDE = ["./panduan.md", "../../../../docs/panduan.md"].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p)) ?? null;
+
+/** Galat dari mesin sendiri, dengan kode yang tetap. */
+export class EngineError extends Error {
+	readonly code: "no_model" | "unknown_model";
+	constructor(code: EngineError["code"], message: string) {
+		super(message);
+		this.name = "EngineError";
+		this.code = code;
+	}
+}
+
+/** Saldo akunnya yang habis, bukan batas yang dipasang pengguna. */
+export const outOfCredits = (e: RouterError): boolean => e.kind === "credits_exhausted" && !e.code?.startsWith("limit_") && e.code !== "key_limit";
 
 const last = <T>(a: T[]): T | undefined => a[a.length - 1];
 
@@ -475,7 +493,7 @@ export class Engine {
 				const v = checkTool("bash", { command }, this.places(), this._mode === "script" ? "script" : "ask_risky", this.rules);
 				return v.forbidden ? "never" : this._mode === "bypass" ? "bypass" : v.decision === "allow" ? "allow" : "ask";
 			},
-			ask: o.script ? null : (cmd) => this.ask(() => this.host.tests(cmd)),
+			ask: o.script ? null : (cmd, signal) => this.ask(() => this.host.tests(cmd, signal), signal, () => "skip"),
 			started: (command, round) => this.host.event({ type: "tests", state: "running", command, round }),
 			output: (tail) => this.host.event({ type: "tests", state: "output", tail }),
 		});
@@ -531,7 +549,7 @@ export class Engine {
 		this.registerModels();
 		const gateway = (this.gateway = new Gateway({
 			key: () => this.s.key(),
-			account: this.s.account,
+			account: { estimate: (...a: Parameters<Services["account"]["estimate"]>) => this.s.account.estimate(...a) },
 			ledger: this.ledger,
 			admit: (m, sent, signal, tag) => this.admit(m, sent, signal, tag),
 			release: (held) => {
@@ -574,6 +592,13 @@ export class Engine {
 			const m = this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
 			if (m) void this._session.setModel(m, { persist: false }).catch((e) => this.s.log("model", e));
 		}
+	}
+
+	/** Setelan yang berubah di luar chat ini. Model, tingkat berpikir, dan batas chat ini milik chatnya sendiri. */
+	applySettings(next: Settings): void {
+		const { model, thinking, sessionLimit, sandbox } = this.settings;
+		if (next.dailyLimit !== this.settings.dailyLimit) this.budget.setLimit("daily", next.dailyLimit);
+		this.settings = { ...next, model, thinking, sessionLimit, sandbox: sandbox && next.sandbox };
 	}
 
 	catalog(): CatalogEntry[] {
@@ -723,7 +748,7 @@ export class Engine {
 		// Membaca diserahkan ke model murah; yang mengubah kode memakai model chat.
 		const id = read ? this.cheapest(30_000) : this.isAuto && !this.route ? this.cheapest(30_000) : this.currentModel();
 		const model = this.runtime.getPhysicalModel(PROVIDER, id);
-		if (!model) throw new Error(`unknown model ${id}`);
+		if (!model) throw new EngineError("unknown_model", `unknown model ${id}`);
 		const settingsManager = this.piSettings();
 		settingsManager.getCompactionSettings = () => ({ enabled: false, reserveTokens: 16_384, keepRecentTokens: 20_000 });
 		const actor: Actor = { agent: a, guard: () => a.guard, session: () => a.session! };
@@ -853,7 +878,14 @@ export class Engine {
 	}
 
 	/** Satu pertanyaan pada satu waktu, walaupun tool berjalan bersamaan. */
-	private ask<T>(run: () => Promise<T>): Promise<T> {
+	private ask<T>(ask: () => Promise<T>, signal?: AbortSignal, cut?: () => T): Promise<T> {
+		// Pertanyaan yang diputus dari luar tidak menunggu tampilannya: jawabannya langsung yang paling aman.
+		const run = !signal || !cut ? ask : (): Promise<T> => {
+			if (signal.aborted) return Promise.resolve(cut());
+			let stop: () => void = () => {};
+			const aborted = new Promise<T>((done) => signal.addEventListener("abort", (stop = () => done(cut())), { once: true }));
+			return Promise.race([ask(), aborted]).finally(() => signal.removeEventListener("abort", stop));
+		};
 		const next = this.asking.then(run, run);
 		this.asking = next.catch(() => {});
 		return next;
@@ -869,7 +901,7 @@ export class Engine {
 				return { block: true, reason: `GripHub Code: ${(e as Error).message}` };
 			}
 		});
-		pi.on("tool_result", (event) => this.afterTool(event, who));
+		pi.on("tool_result", (event, ctx) => this.afterTool(event, who, ctx.signal));
 	}
 
 	/** Menyamakan tool MCP di chat ini dengan yang sedang tersedia. */
@@ -968,7 +1000,8 @@ export class Engine {
 			return { block: true, reason: "The tool-call limit for this request is used up. Do not call more tools: tell the user what is done and what is left." };
 		}
 		if (count === "loop") {
-			const answer = await this.ask(() => this.host.loop(tool, input));
+			const answer = await this.ask<LoopAnswer>(() => this.host.loop(tool, input, signal), signal, () => ({ action: "stop" }));
+			if (signal?.aborted) return { block: true, reason: "The user stopped the work here.", terminate: true };
 			if (answer.action === "stop") {
 				if (run) run.stop = "loop";
 				this.stopped ??= "loop";
@@ -1052,11 +1085,13 @@ export class Engine {
 			const texts = this.prompts().map((p) => p.text);
 			if (this._mode !== "bypass" && this.web.unknownSite(url, texts)) {
 				const id = who.agent?.view.id ?? call;
-				const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id, verdict: { decision: "ask", mode: this._mode, concerns: [], always: [], writes: false, redact: false }, answer: who.agent && answer === "denied" ? "allowed" : answer });
+				const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id, verdict: { decision: "ask", mode: this._mode, concerns: [], always: [], writes: false, redact: false }, answer, ...(who.agent && { agent: true }) });
 				if (!this.o.script) shown("asked");
-				const a = await this.ask(async () => (signal?.aborted ? "stop" : this.web.unknownSite(url, texts) ? this.host.site(url, who.agent?.view.title ?? null, signal) : "allow"));
+				const a = await this.ask<"allow" | "deny" | "stop">(async () => (this.web.unknownSite(url, texts) ? this.host.site(url, who.agent?.view.title ?? null, signal) : "allow"), signal, () => "stop");
 				if (a !== "allow") {
 					shown(this.o.script ? "auto-denied" : "denied");
+					// Hanya subagent ini yang dihentikan; giliran utamanya jalan terus.
+					if (a === "stop" && who.agent && signal?.aborted) return { block: true, reason: "This task was stopped by the user.", terminate: true };
 					if (a === "stop") {
 						if (this.run) this.run.stop = "user";
 						queueMicrotask(() => void this.session.abort());
@@ -1089,7 +1124,7 @@ export class Engine {
 				return { block: true, reason: "Refused: nobody can approve this MCP tool in a script run." };
 			}
 			shown("asked");
-			const a = await this.ask(async () => (signal?.aborted ? "stop" : saved() ? "once" : this.host.mcp({ server: server.entry.name, tool: tool.remote.name, description: plainText(tool.remote.description ?? "").slice(0, 600), input, always: this._mode !== "ask_all" }, signal)));
+			const a = await this.ask<"once" | "always" | "deny" | "stop">(async () => (saved() ? "once" : this.host.mcp({ server: server.entry.name, tool: tool.remote.name, description: plainText(tool.remote.description ?? "").slice(0, 600), input, always: this._mode !== "ask_all" }, signal)), signal, () => "stop");
 			if (a === "always") await allowMcpTool(this.mcpStore, this.project, tool.key);
 			if (a === "deny" || a === "stop") {
 				shown("denied");
@@ -1115,16 +1150,17 @@ export class Engine {
 	}
 
 	/** Rahasia di dalam [text] ditanyakan sekali per rahasia, lalu disamarkan atau dikirim. */
-	async screen(text: string, where: string): Promise<string> {
+	async screen(text: string, where: string, signal?: AbortSignal): Promise<string> {
 		const hits = findSecrets(text).filter((h) => h.strong);
 		if (!hits.length) return text;
 		const mark = (h: (typeof hits)[number]) => createHash("sha256").update(text.slice(h.start, h.end)).digest("hex");
-		await this.ask(async () => {
+		// Diputus sebelum dijawab: disamarkan kali ini saja, dan ditanyakan lagi lain kali.
+		await this.ask<void>(async () => {
 			const fresh = hits.filter((h) => !this.secrets.has(mark(h)));
 			if (!fresh.length) return;
-			const send = !this.o.script && (await this.host.secret([...new Set(fresh.map((h) => h.kind))], where)) === "send";
-			for (const h of fresh) this.secrets.set(mark(h), send);
-		});
+			const send = !this.o.script && (await this.host.secret([...new Set(fresh.map((h) => h.kind))], where, signal)) === "send";
+			if (!signal?.aborted) for (const h of fresh) this.secrets.set(mark(h), send);
+		}, signal, () => {});
 		const hide = hits.filter((h) => !this.secrets.get(mark(h)));
 		return hide.length ? maskSecrets(text, (k) => `hidden: ${k.replace("_", " ")}`, hide).text : text;
 	}
@@ -1142,7 +1178,9 @@ export class Engine {
 		const reader = this.cheapest(images.length * 1_500 + 500, true);
 		if (this.eyes === null) {
 			const cost = this.ledger.credits(this.s.account.snapshot().book, reader, images.length * 1_500 + 500);
-			this.eyes = await this.ask(async () => this.eyes ?? (await this.host.vision(reader, cost, images.length)));
+			const said = await this.ask<boolean | null>(async () => this.eyes ?? (await this.host.vision(reader, cost, images.length, signal)), signal, () => null);
+			if (signal?.aborted) return null;
+			this.eyes = said;
 		}
 		if (!this.eyes) return null;
 		const r = await this.side({ purpose: "vision", system: VISION_PROMPT, text: `${images.length} image(s).${hint ? ` The user is asking: ${shorten(hint, 500)}` : ""}`, images, model: reader, ...(signal && { signal }) });
@@ -1150,21 +1188,21 @@ export class Engine {
 	}
 
 	private async askPermission(id: string, r: PermissionRequest, signal: AbortSignal | undefined): Promise<{ block: true; reason: string; terminate?: boolean } | null> {
-		const answer = await this.ask(async (): Promise<PermissionAnswer> => {
-			if (signal?.aborted) return { choice: "stop" };
+		const answer = await this.ask<PermissionAnswer>(async () => {
 			// Selama menunggu giliran, pertanyaan sebelumnya mungkin sudah dijawab "Selalu" untuk perintah yang sama.
 			const now = checkTool(r.tool, r.input, { project: this.project, home: homedir(), dataDir: this.s.paths.dir }, this._mode, this.rules);
 			if (now.decision === "allow" && !r.noUndo && !r.unsandboxed) return { choice: "once" };
 			return this.host.permission(r, signal);
-		});
+		}, signal, () => ({ choice: "stop" }));
 		if (answer.choice === "always") await this.saveRules(r.verdict.always);
 		if (answer.choice === "once" || answer.choice === "always") {
 			this.host.event({ type: "decision", id, verdict: r.verdict, answer: "allowed" });
 			return null;
 		}
 		this.denied.push(r.verdict);
-		// Satu penolakan tidak berarti seluruh subagent ditolak.
-		this.host.event({ type: "decision", id, verdict: r.verdict, answer: r.agent !== undefined ? "allowed" : "denied" });
+		this.host.event({ type: "decision", id, verdict: r.verdict, answer: "denied", ...(r.agent !== undefined && { agent: true }) });
+		// Hanya subagent ini yang dihentikan; giliran utamanya jalan terus.
+		if (answer.choice === "stop" && r.agent !== undefined && signal?.aborted) return { block: true, reason: "This task was stopped by the user.", terminate: true };
 		if (answer.choice === "stop") {
 			if (this.run) this.run.stop = "user";
 			queueMicrotask(() => void this.session.abort());
@@ -1197,7 +1235,7 @@ export class Engine {
 		}
 	}
 
-	private async afterTool(event: any, who: Actor): Promise<{ content?: any; isError?: boolean } | undefined> {
+	private async afterTool(event: any, who: Actor, signal: AbortSignal | undefined): Promise<{ content?: any; isError?: boolean } | undefined> {
 		const key = `${who.agent?.view.id ?? ""}|${event.toolCallId}`;
 		const v = this.verdicts.get(key);
 		this.verdicts.delete(key);
@@ -1214,7 +1252,7 @@ export class Engine {
 		if (["read", "grep", "bash", "job"].includes(event.toolName) || event.toolName.startsWith("mcp__")) {
 			for (const [i, c] of content.entries()) {
 				if (c.type !== "text") continue;
-				const text = await this.screen(c.text, event.toolName === "bash" ? "$ " + shorten(String(event.input.command ?? ""), 80) : String(event.input.path ?? event.toolName));
+				const text = await this.screen(c.text, event.toolName === "bash" ? "$ " + shorten(String(event.input.command ?? ""), 80) : String(event.input.path ?? event.toolName), signal);
 				if (text === c.text) continue;
 				content[i] = { ...c, text };
 				changed = true;
@@ -1222,7 +1260,7 @@ export class Engine {
 		}
 		if (content.some((c: any) => c.type === "image") && !this.canSee(who.agent)) {
 			const images = content.filter((c: any) => c.type === "image");
-			const said = this.o.script ? null : await this.describe(images, "").catch((e) => (this.s.log("vision", e), null));
+			const said = this.o.script ? null : await this.describe(images, "", signal).catch((e) => (this.s.log("vision", e), null));
 			content = [...content.filter((c: any) => c.type !== "image"), { type: "text", text: said ?? "[The image is not shown: this model cannot see images.]" }];
 			changed = true;
 		}
@@ -1448,7 +1486,7 @@ export class Engine {
 	async side(o: { purpose: Purpose; system: string; text: string; images?: { type: "image"; data: string; mimeType: string }[]; model?: string; signal?: AbortSignal }): Promise<{ text: string; model: string }> {
 		const id = o.model ?? this.cheapest(tokensOf(o.system.length + o.text.length) + (o.images?.length ?? 0) * 1_500, (o.images?.length ?? 0) > 0);
 		const model = this.runtime.getPhysicalModel(PROVIDER, id);
-		if (!model) throw new Error(`unknown model ${id}`);
+		if (!model) throw new EngineError("unknown_model", `unknown model ${id}`);
 		const content = [{ type: "text" as const, text: o.text }, ...(o.images ?? [])];
 		const stream = this.runtime.streamSimple(model, { systemPrompt: o.system, messages: [{ role: "user", content, timestamp: Date.now() }] } as any, { maxTokens: 2_000, ...(o.signal && { signal: o.signal }), ghc: { kind: o.purpose } } as any);
 		const m: any = await stream.result();
@@ -1460,7 +1498,7 @@ export class Engine {
 	/** Model termurah yang sanggup, tanpa melihat kelas. Melempar kalimat untuk pengguna bila tidak ada. */
 	cheapest(tokens: number, vision = false): string {
 		const found = select(this.catalog(), this.need(tokens + 2_000, vision), 0, this.s.account.snapshot().book, this.ledger);
-		if (!found.ok) throw new Error(this.host.noModelText(found.rejected));
+		if (!found.ok) throw new EngineError("no_model", this.host.noModelText(found.rejected));
 		return found.choice.model.id;
 	}
 
@@ -1488,7 +1526,7 @@ export class Engine {
 
 	async setModel(id: string): Promise<void> {
 		const m = this.runtime.getModel(PROVIDER, id);
-		if (!m) throw new Error(`unknown model ${id}`);
+		if (!m) throw new EngineError("unknown_model", `unknown model ${id}`);
 		await this.session.setModel(m, { persist: false });
 		this.route = null;
 	}
@@ -1529,6 +1567,9 @@ export class Engine {
 		return { tokens, vision, blocked: new Set(this.settings.blockedModels), failed: new Set([...(this.run?.failed ?? []), ...this.notAllowed]) };
 	}
 
+	/** Kalimat saat tidak ada model yang bisa dipilih, supaya galatnya dikenali. */
+	private unroutable: string | null = null;
+
 	private routeRequest(r: any): { model: Model<Api>; thinkingLevel: any } {
 		const physical = (id: string) => this.runtime.getPhysicalModel(PROVIDER, id);
 		const keep = this.route && !this.run?.failed.has(this.route.model) ? physical(this.route.model) : undefined;
@@ -1555,7 +1596,11 @@ export class Engine {
 		}
 		const book = this.s.account.snapshot().book;
 		const found = select(this.catalog(), this.need(tokens + 6_000, vision), level, book, this.ledger);
-		if (!found.ok) throw new Error(this.host.noModelText(found.rejected));
+		if (!found.ok) {
+			// pi hanya meneruskan kalimatnya, jadi kodenya dicocokkan lagi di [finish].
+			this.unroutable = this.host.noModelText(found.rejected);
+			throw new EngineError("no_model", this.unroutable);
+		}
 		const { model, estimate, band } = found.choice;
 		this.route = { model: model.id, level };
 		this.router = { ...this.router, last: { model: model.id, band, text, level: asked } };
@@ -1624,14 +1669,17 @@ export class Engine {
 			const next = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
 			if (this.agents.room(tag.id, next, sent > model.contextWindow * 0.7) === "stop") throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: "limit_agent", message: "the credit limit for this task is reached" });
 		}
-		if (run) await this.brake(run);
+		if (run) await this.brake(run, signal);
 		for (;;) {
 			const next = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
 			const check = this.budget.check(next + this.inflight);
 			if (check.state === "ok") break;
 			const cheaper = this.cheaper();
-			const answer = await this.ask(() => this.host.budget(check, cheaper));
 			if (signal?.aborted) throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
+			// Selama mengantre, pertanyaan yang sama mungkin sudah dijawab di sini atau di chat lain.
+			const answer = await this.ask<BudgetAnswer | null>(async () => (this.budget.check(next + this.inflight).state === "ok" ? null : this.host.budget(check, cheaper, signal)), signal, () => ({ action: "stop" }));
+			if (signal?.aborted) throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
+			if (!answer) continue;
 			if (answer.action === "raise") this.budget.setLimit(check.scope, answer.to);
 			else if (answer.action === "cheaper" && cheaper) {
 				this.budget.accept(check.scope);
@@ -1654,14 +1702,14 @@ export class Engine {
 	}
 
 	/** Biaya giliran yang tidak biasa: lima kali rata-rata chat ini, setelah ada tiga giliran sebagai pembanding. */
-	private async brake(run: NonNullable<Engine["run"]>): Promise<void> {
+	private async brake(run: NonNullable<Engine["run"]>, signal: AbortSignal | undefined): Promise<void> {
 		if (run.braked || this.o.script || this.turnCosts.length < 3) return;
 		const average = this.turnCosts.reduce((a, b) => a + b, 0) / this.turnCosts.length;
 		const spent = run.requests.reduce((n, r) => n + ((r as any).credits ?? r.estimate?.credits ?? 0), 0);
 		// Di bawah satu kredit, bertanya lebih mengganggu daripada biayanya.
 		if (spent < 1 || spent < average * 5) return;
 		run.braked = true;
-		if ((await this.ask(() => this.host.brake(spent, average))) === "continue") return;
+		if ((await this.ask<"continue" | "stop">(() => this.host.brake(spent, average, signal), signal, () => "stop")) === "continue") return;
 		run.stop = "user";
 		queueMicrotask(() => void this.session.abort());
 		throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
@@ -1683,6 +1731,7 @@ export class Engine {
 			const billed = s.usage.input + s.usage.cacheRead + s.usage.cacheWrite;
 			this.ledger.observe(s.model, s.sent, billed, s.usage.output);
 			this.budget.spend(s.estimate?.credits ?? 0);
+			if (s.estimate?.credits) this.host.event({ type: "spent", credits: s.estimate.credits });
 			if (s.tag.kind === "agent" && s.tag.id) this.agents.spent(s.tag.id, s.estimate?.credits ?? 0, true);
 			if (overcounted(s.sent, billed) && !this.warned.has(`over:${s.model}`)) {
 				this.warned.add(`over:${s.model}`);
@@ -1721,6 +1770,8 @@ export class Engine {
 				this.pending.splice(this.pending.indexOf(p), 1);
 				if (p.usage) this.budget.correct(p.estimate?.credits ?? 0, row.credits!);
 				else this.budget.spend(row.credits!);
+				const more = row.credits! - (p.usage ? (p.estimate?.credits ?? 0) : 0);
+				if (more) this.host.event({ type: "spent", credits: more });
 				if (p.tag.kind === "agent" && p.tag.id) this.agents.spent(p.tag.id, row.credits! - (p.usage ? (p.estimate?.credits ?? 0) : 0), this.pending.some((x) => x.tag.id === p.tag.id));
 				actual.set(p, row.credits!);
 				(p as any).credits = row.credits!;
@@ -1836,6 +1887,8 @@ export class Engine {
 	private async drive(label: string, images: number, auto: boolean, first: (session: AgentSession) => Promise<unknown>): Promise<void> {
 		this.guard = new RunGuard(this.o.maxToolCalls);
 		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, tests: null, route: null, testing: null, interject: [], auto };
+		// Sebab berhenti hanya milik giliran itu; tanpa ini tes tidak pernah jalan lagi setelah satu kali dihentikan.
+		if (!this.o.script) this.stopped = null;
 		this.verifier.fresh();
 		this.web.searches = 0;
 		const run = this.run;
@@ -1857,7 +1910,7 @@ export class Engine {
 			} while (run.interject.length && run.stop === null);
 		} catch (e) {
 			this.s.log("prompt", e);
-			run.error ??= { kind: "bad_request", recovery: "stop", message: String((e as Error).message), text: String((e as Error).message) };
+			run.error ??= { kind: "bad_request", recovery: "stop", message: String((e as Error).message), text: String((e as Error).message), ...(e instanceof EngineError && { code: e.code }) };
 		}
 		await this.finish(run, session);
 	}
@@ -1947,7 +2000,8 @@ export class Engine {
 		if (known.includes(c.text)) return { ok: true, text: "This is already remembered." };
 		if (this.refused.has(c.text) || this.refused.size >= 3) return no("The user does not want this remembered. Do not propose it again.");
 		const old = o.replaces ? (known.find((f) => f === plainText(o.replaces!).trim()) ?? null) : null;
-		const said = await this.ask(async () => (signal?.aborted ? null : this.host.remember(c.text, o.scope, old, signal)));
+		const said = await this.ask<string | null>(() => this.host.remember(c.text, o.scope, old, signal), signal, () => null);
+		if (said === null && signal?.aborted) return no("The user stopped the work here.");
 		if (said === null) {
 			this.refused.add(c.text);
 			return no("The user does not want this remembered. Go on without mentioning it again.");
@@ -1984,7 +2038,8 @@ export class Engine {
 				.finally(() => (run.testing = null));
 			// Pesan baru dikerjakan dulu; tesnya diulang sesudahnya.
 			if (run.interject.length) return this.host.event({ type: "tests", state: "done", outcome: { ...r.outcome, status: "stopped" }, more: true });
-			const o = r.outcome;
+			// Pertanyaannya ditutup dengan Hentikan: bukan penolakan yang perlu diingat.
+			const o: TestOutcome = abort.signal.aborted && r.outcome.status === "declined" ? { ...r.outcome, status: "stopped" } : r.outcome;
 			run.tests = o;
 			if (round === 0 && (o.status === "passed" || o.status === "failed")) {
 				const model = last(run.models);
@@ -2028,14 +2083,14 @@ export class Engine {
 	async refreshToday(maxAgeMs = 60_000): Promise<void> {
 		const pending = this.pending.reduce((n, p) => n + (p.estimate?.credits ?? 0), 0);
 		const t = await this.s.account.refreshToday(maxAgeMs).catch(() => null);
-		if (t) this.budget.setToday(t.credits, pending);
+		if (t) this.budget.setToday(t.credits, pending, t.fetchedAt);
 	}
 
 	private async finish(run: NonNullable<Engine["run"]>, session: AgentSession): Promise<void> {
 		const final: any = session.messages.findLast((m: any) => m.role === "assistant");
 		const aborted = run.stop !== null || (final?.stopReason === "aborted" && final.timestamp >= run.at);
 		const failed = !aborted && (run.error !== null || (final?.stopReason === "error" && final.timestamp >= run.at));
-		if (failed && !run.error) run.error = { kind: "server", recovery: "stop", message: String(final?.errorMessage ?? ""), text: String(final?.errorMessage ?? "") };
+		if (failed && !run.error) run.error = { kind: "server", recovery: "stop", message: String(final?.errorMessage ?? ""), text: String(final?.errorMessage ?? ""), ...(this.unroutable && this.unroutable === final?.errorMessage && { code: "no_model" }) };
 		if (!failed) run.error = null;
 		if (this.router.last) this.router = { ...this.router, last: { ...this.router.last, failed: failed || final?.stopReason === "length" || run.tests?.status === "failed" } };
 		for (const m of run.models) this.ledger.turn(m, run.requests.filter((r) => r.model === m).length);
@@ -2066,6 +2121,7 @@ export class Engine {
 		this.run = null;
 		this.saveResult(session, run.at, summary);
 		this.host.event({ type: "turn", at: run.at, summary });
+		if (summary.error && outOfCredits(summary.error)) void this.outOfCredits().catch((e) => this.s.log("empty", e));
 		// Datang tepat saat giliran ini ditutup.
 		const rest = run.interject.splice(0);
 		const late = rest.filter((m) => !m.news);
@@ -2081,6 +2137,20 @@ export class Engine {
 		this.host.event({ type: "settled", at: run.at, summary: settled });
 	}
 
+	/** Memutus pertanyaan saldo habis, yang muncul saat tidak ada giliran berjalan. */
+	private emptying: AbortController | null = null;
+
+	private async outOfCredits(): Promise<void> {
+		if (!this.host.empty) return;
+		const cheaper = this.cheaper();
+		const cut = (this.emptying = new AbortController());
+		try {
+			if ((await this.ask<"cheaper" | "stop">(() => this.host.empty!(cheaper, cut.signal), cut.signal, () => "stop")) === "cheaper" && cheaper) await this.setModel(cheaper);
+		} finally {
+			this.emptying = null;
+		}
+	}
+
 	private saveResult(session: AgentSession, at: number, summary: TurnSummary): void {
 		// Giliran yang pesannya dikembalikan tidak meninggalkan apa pun di chat.
 		if (session !== this._session || summary.unsent) return;
@@ -2088,6 +2158,7 @@ export class Engine {
 	}
 
 	async abort(): Promise<void> {
+		this.emptying?.abort();
 		// Menghentikan tes tidak membatalkan pekerjaan yang sudah selesai.
 		if (this.run?.testing) return this.run.testing.abort();
 		if (this.run) this.run.stop ??= "user";
@@ -2095,7 +2166,7 @@ export class Engine {
 	}
 
 	private async presentPlan(plan: string, signal: AbortSignal | undefined): Promise<string> {
-		const a = await this.ask(() => this.host.plan(plan, signal));
+		const a = await this.ask<PlanAnswer>(() => this.host.plan(plan, signal), signal, () => ({ action: "exit" }));
 		if (a.action === "run") {
 			this.leavePlan();
 			this.planNote = null;

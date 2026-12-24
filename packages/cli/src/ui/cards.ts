@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import {
-	AUTO_MODEL, probeSandbox, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, setTrust, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
+	AUTO_MODEL, probeSandbox, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
 import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
 import type { Job } from "../agent/jobs.ts";
@@ -86,7 +86,7 @@ export async function permission(app: App, r: PermissionRequest, signal: AbortSi
 	return note ? { choice: "deny", note } : { choice: "deny" };
 }
 
-export async function trust(app: App, content: TrustContent, changed: boolean): Promise<boolean> {
+export async function trust(app: App, content: TrustContent, changed: boolean): Promise<boolean | null> {
 	const t = app.t.trust;
 	const yes = await app.card<boolean>({
 		title: changed ? t.changed : t.title,
@@ -97,8 +97,6 @@ export async function trust(app: App, content: TrustContent, changed: boolean): 
 			{ label: t.yes, detail: t.yesDetail, value: true },
 		],
 	});
-	if (yes === null) return false;
-	await setTrust(app.s.paths.trust, app.project, content, yes);
 	return yes;
 }
 
@@ -185,7 +183,7 @@ export async function mcp(app: App): Promise<void> {
 	}
 }
 
-export async function secret(app: App, kinds: SecretKind[], where: string): Promise<"mask" | "send"> {
+export async function secret(app: App, kinds: SecretKind[], where: string, signal?: AbortSignal): Promise<"mask" | "send"> {
 	const t = app.t.secrets;
 	const a = await app.card<"mask" | "send">({
 		title: t.title,
@@ -196,11 +194,11 @@ export async function secret(app: App, kinds: SecretKind[], where: string): Prom
 			{ label: t.mask, detail: t.maskDetail, value: "mask" },
 			{ label: t.send, value: "send" },
 		],
-	});
+	}, signal);
 	return a ?? "mask";
 }
 
-export async function vision(app: App, reader: string, cost: number | null, images: number): Promise<boolean> {
+export async function vision(app: App, reader: string, cost: number | null, images: number, signal?: AbortSignal): Promise<boolean> {
 	const t = app.t.vision;
 	const a = await app.card<boolean>({
 		title: t.title(app.engine.currentModel()),
@@ -211,12 +209,12 @@ export async function vision(app: App, reader: string, cost: number | null, imag
 			{ label: t.yes, value: true },
 			{ label: t.no, value: false },
 		],
-	});
+	}, signal);
 	return a === true;
 }
 
 /** Izin pertama untuk perintah tes proyek. Isinya ditampilkan, karena namanya saja tidak mengatakan apa yang jalan. */
-export async function tests(app: App, cmd: TestCommand): Promise<TestAnswer> {
+export async function tests(app: App, cmd: TestCommand, signal?: AbortSignal): Promise<TestAnswer> {
 	const t = app.t.tests;
 	const a = await app.card<TestAnswer>({
 		title: t.askTitle,
@@ -233,13 +231,13 @@ export async function tests(app: App, cmd: TestCommand): Promise<TestAnswer> {
 			{ label: t.once, value: "once" },
 			{ label: t.never, value: "never" },
 		],
-	});
+	}, signal);
 	return a ?? "skip";
 }
 
 // --- batas dan saldo -------------------------------------------------------------------------------------------------
 
-export async function budget(app: App, c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null): Promise<BudgetAnswer> {
+export async function budget(app: App, c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null, signal?: AbortSignal): Promise<BudgetAnswer> {
 	const t = app.t.budget;
 	const n = (v: number) => credits(v, app.lang);
 	const step = app.settings[c.scope === "session" ? "sessionLimit" : "dailyLimit"] || c.limit;
@@ -259,12 +257,12 @@ export async function budget(app: App, c: Exclude<BudgetCheck, { state: "ok" }>,
 			...(cheaper ? [{ label: t.cheaper(cheaper), value: { action: "cheaper" } as const }] : []),
 			{ label: t.stop, value: { action: "stop" } },
 		],
-	});
+	}, signal);
 	return a ?? { action: "stop" };
 }
 
 /** Rem per giliran: satu pertanyaan, sekali per giliran. */
-export async function brake(app: App, spent: number, average: number): Promise<"continue" | "stop"> {
+export async function brake(app: App, spent: number, average: number, signal?: AbortSignal): Promise<"continue" | "stop"> {
 	const t = app.t.agents;
 	const a = await app.card<"continue" | "stop">({
 		title: t.brakeTitle,
@@ -276,7 +274,7 @@ export async function brake(app: App, spent: number, average: number): Promise<"
 			{ label: t.brakeGo, value: "continue" },
 			{ label: t.brakeStop, value: "stop" },
 		],
-	});
+	}, signal);
 	return a ?? "stop";
 }
 
@@ -396,20 +394,18 @@ export function topup(app: App): void {
 	});
 }
 
-export async function empty(app: App): Promise<void> {
+export async function empty(app: App, cheaper: string | null, signal?: AbortSignal): Promise<"cheaper" | "stop"> {
 	const t = app.t.empty;
-	const cheaper = app.engine.cheaper();
 	const a = await app.card<"topup" | "cheaper" | "stop">({
 		title: t.title,
 		tone: "bad",
 		body: (width) => wrap(t.body, width),
 		options: [{ label: t.topup, value: "topup" }, ...(cheaper ? [{ label: app.t.budget.cheaper(cheaper), value: "cheaper" as const }] : []), { label: t.stop, value: "stop" }],
-	});
+	}, signal);
 	if (a === "topup") topup(app);
-	else if (a === "cheaper") {
-		await app.engine.setModel(cheaper!);
-		app.say(app.t.ui.modelNow(cheaper!));
-	}
+	if (a !== "cheaper") return "stop";
+	app.say(app.t.ui.modelNow(cheaper!));
+	return "cheaper";
 }
 
 /** Batas yang ditulis di layar harus jujur: satu permintaan yang sudah terkirim tidak bisa ditarik lagi. */
@@ -457,7 +453,7 @@ export async function limit(app: App, args: string): Promise<void> {
 
 // --- agent -----------------------------------------------------------------------------------------------------------
 
-export async function loop(app: App, tool: string, input: Record<string, unknown>): Promise<LoopAnswer> {
+export async function loop(app: App, tool: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<LoopAnswer> {
 	const t = app.t.loop;
 	const what = visible(String(input.command ?? input.path ?? input.pattern ?? tool));
 	const a = await app.card<"direct" | "continue" | "stop">({
@@ -467,10 +463,10 @@ export async function loop(app: App, tool: string, input: Record<string, unknown
 		armMs: 300,
 		body: (width, s) => [...wrap(t.body, width), "", ...wrap(s.dim(what), width)],
 		options: [{ label: t.direct, value: "direct" }, { label: t.continue, value: "continue" }, { label: t.stop, value: "stop" }],
-	});
+	}, signal);
 	if (a === "continue") return { action: "continue" };
 	if (a !== "direct") return { action: "stop" };
-	const note = await app.ask({ title: t.direct, placeholder: app.t.perm.denyHint });
+	const note = await app.ask({ title: t.direct, placeholder: app.t.perm.denyHint }, signal);
 	return note ? { action: "direct", note } : { action: "stop" };
 }
 

@@ -43,7 +43,7 @@ export type GatewayEvent =
 
 export interface GatewayHost {
 	key: () => string | undefined;
-	account: AccountService;
+	account: Pick<AccountService, "estimate">;
 	ledger: Ledger;
 	/**
 	 * Dipanggil sebelum setiap permintaan. Boleh mengganti model, atau menghentikan dengan [Halt]. [held] adalah perkiraan

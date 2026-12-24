@@ -2,7 +2,7 @@
 
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { AccountService, dataPaths, type Key, loadKey, ModelService, Notices, type TrustContent, userMcpFile, readSettings, redactKeys, RouterClient, type Settings, type StoreProblem } from "@griphub-code/core";
+import { AccountService, dataPaths, type Key, loadKey, ModelService, Notices, type TrustContent, userMcpFile, readSettings, redactKeys, RouterClient, type Settings, type StoreProblem, systemKeychain } from "@griphub-code/core";
 import { type Lang, systemLang } from "./text.ts";
 
 /** Kunci dan akun layanan lain. pi akan menawarkan 200 lebih model lain bila melihatnya, jadi disembunyikan dari pi saja. */
@@ -31,6 +31,8 @@ export interface Services {
 	key: () => string | undefined;
 	keyInfo: () => Key | "locked" | null;
 	setKey: (k: Key | null) => void;
+	/** Membaca lagi kunci dan setelan yang mungkin diubah proses lain. */
+	reload: () => { key: boolean; settings: boolean };
 	problems: StoreProblem[];
 	log: (where: string, what: unknown) => void;
 }
@@ -61,6 +63,23 @@ export function openServices(asked?: Lang): Services {
 			key = k;
 			// Simpanan akun milik kunci lama tidak boleh tampil untuk kunci baru.
 			services.account = new AccountService(client, paths.account, onProblem);
+		},
+		reload: () => {
+			let changed = false;
+			// Kunci dari environment dipilih pengguna untuk proses ini, jadi tidak diganti isi berkas.
+			if (!(key && key !== "locked" && key.source === "env")) {
+				const fresh = loadKey(paths.credentials, {}, systemKeychain());
+				const id = (k: Key | "locked" | null) => (k && k !== "locked" ? k.key : k);
+				if (id(fresh) !== id(key)) {
+					services.setKey(fresh === "locked" ? null : fresh);
+					key = fresh;
+					changed = true;
+				}
+			}
+			const next = readSettings(paths.settings, onProblem);
+			const settings = JSON.stringify(next) !== JSON.stringify(services.settings);
+			services.settings = next;
+			return { key: changed, settings };
 		},
 		problems,
 		log: (where, what) => {

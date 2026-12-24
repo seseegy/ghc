@@ -38,7 +38,7 @@ export interface VerifyHost {
 	/** Boleh tanpa bertanya, misalnya lewat `--allow`; `never` bila aturan keras menolaknya. */
 	policy: (command: string) => "allow" | "bypass" | "ask" | "never";
 	/** null: tidak ada yang bisa ditanya. */
-	ask: ((cmd: TestCommand) => Promise<TestAnswer>) | null;
+	ask: ((cmd: TestCommand, signal: AbortSignal) => Promise<TestAnswer>) | null;
 	started: (command: string, round: number) => void;
 	output: (tail: string) => void;
 }
@@ -82,7 +82,7 @@ export class Verifier {
 	}
 
 	/** Apakah boleh jalan sekarang; bertanya bila perlu. */
-	private async allowed(cmd: TestCommand, redefined: boolean): Promise<"run" | "declined" | "not_run"> {
+	private async allowed(cmd: TestCommand, redefined: boolean, signal: AbortSignal): Promise<"run" | "declined" | "not_run"> {
 		const policy = this.h.policy(cmd.command);
 		if (policy === "never") return "not_run";
 		const saved = testApproval(this.h.store, this.h.project, cmd);
@@ -91,7 +91,8 @@ export class Verifier {
 		if (saved === "allowed" || policy === "bypass" || (policy === "allow" && !(redefined && this.h.ask))) return "run";
 		if (this.answered?.hash === cmd.hash) return this.answered.run ? "run" : "declined";
 		if (!this.h.ask) return "not_run";
-		const a = await this.h.ask(cmd);
+		const a = await this.h.ask(cmd, signal);
+		if (signal.aborted) return "declined";
 		if (a === "always" || a === "never") await saveTestApproval(this.h.store, this.h.project, cmd, a === "always");
 		const run = a === "always" || a === "once";
 		this.answered = { hash: cmd.hash, run };
@@ -111,7 +112,7 @@ export class Verifier {
 			const { result, counts } = testResult({ code: 0, ended: "exit", output: o.agentRan.output });
 			if (result === "passed") return { outcome: this.fewer({ ...base, status: "passed", counts, ms: o.agentRan.ms, byAgent: true }), evidence: "", key: "" };
 		}
-		const may = await this.allowed(cmd, redefined);
+		const may = await this.allowed(cmd, redefined, o.signal);
 		if (may !== "run") return { outcome: { ...base, redefined, status: may }, evidence: "", key: "" };
 		const cut = (body: string, lines: number, bytes: number) => headTail(body, (n) => `[... ${n} lines left out ...]`, lines, bytes).text;
 		this.h.started(cmd.command, o.round);
