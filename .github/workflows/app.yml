@@ -2,6 +2,8 @@ name: App Android
 
 on:
   push:
+    branches: ["**"]
+    tags: ["app-v*"]
     paths: ["app/**", "packages/**", "test/fixtures/**", ".github/workflows/app.yml"]
 
 permissions:
@@ -86,6 +88,8 @@ jobs:
           if [ -n "$KUNCI" ]; then
             (umask 077; printf %s "$KUNCI" | base64 -d > "$RUNNER_TEMP/kunci.p12")
             echo "GRIPHUB_KEYSTORE=$RUNNER_TEMP/kunci.p12" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::Rilis harus memakai kunci tetap. Buat dengan app/ci/kunci.sh."; exit 1
           else
             echo "::notice::Belum ada kunci tetap, jadi APK ini memakai kunci sekali pakai."
             keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey \
@@ -116,6 +120,9 @@ jobs:
           [ "$n" -le 20000000 ] || { echo "::error::APK lewat 20 MB"; exit 1; }
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: apk-x64, path: app/build/app/outputs/flutter-apk/app-x86_64-release.apk, if-no-files-found: error, retention-days: 7 }
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with: { name: apk-arm64, path: app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk, if-no-files-found: error, retention-days: 7 }
       - run: cp app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk griphub-code.apk
       # Untuk HP: satu APK apa adanya, tanpa dibungkus zip.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -155,3 +162,23 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: layar, path: layar-*.png, if-no-files-found: ignore }
+
+  # Hanya untuk tag app-v*. Hasilnya draf: pemilik repo yang menekan Publish.
+  draf:
+    if: github.ref_type == 'tag'
+    needs: [uji, apk, hp, rilis]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: write, actions: read }
+    steps:
+      - *ambil
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with: { name: apk-arm64, path: . }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' app/pubspec.yaml)
+          [ "app-v$V" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME, tetapi pubspec berisi $V"; exit 1; }
+          mv app-arm64-v8a-release.apk griphub-code.apk
+          sha256sum griphub-code.apk > griphub-code.apk.sha256
+          # Bukan "latest": tautan itu milik paket griphub untuk server.
+          gh release create "$GITHUB_REF_NAME" griphub-code.apk griphub-code.apk.sha256 --draft --latest=false --title "GripHub Code $V untuk Android" --notes-file app/CATATAN-RILIS.md
