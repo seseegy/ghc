@@ -94,6 +94,52 @@ const reader: Rule = (c) => {
 
 const writer: Rule = (c) => c.writes(...c.args.filter((a) => !a.startsWith("-")));
 
+/**
+ * Nilai opsi pendek [short] dan panjang [long] (`-f x`, `-fx`, `-uf x`, `--file=x`, `--file x`). [takes] adalah huruf
+ * opsi pendek lain yang juga memakai nilai, supaya `-dX` tidak dibaca sebagai `-d` lalu `-X`.
+ */
+function optionValues(args: string[], short: string, long: string[], takes = ""): string[] {
+	const out: string[] = [];
+	for (let i = 0; i < args.length; i++) {
+		const a = args[i]!;
+		if (a === "--") break;
+		if (a.startsWith("--")) {
+			const [name, value] = a.includes("=") ? [a.slice(2, a.indexOf("=")), a.slice(a.indexOf("=") + 1)] : [a.slice(2), undefined];
+			if (long.includes(name)) out.push(value ?? args[++i] ?? "");
+			continue;
+		}
+		if (!/^-[^-]/.test(a)) continue;
+		for (let j = 1; j < a.length; j++) {
+			const letter = a[j]!;
+			if (letter === short) {
+				out.push(j + 1 < a.length ? a.slice(j + 1) : args[++i] ?? "");
+				break;
+			}
+			if (takes.includes(letter)) {
+				if (j + 1 === a.length) i++;
+				break;
+			}
+		}
+	}
+	return out;
+}
+
+/** Berkas yang isinya dibaca lalu muncul di keluaran, termasuk di pesan galat: `date -f .env` mencetak setiap barisnya. */
+const readsOption = (short: string, long: string[], takes = "", rest?: Rule): Rule => (c) => {
+	c.reads(...optionValues(c.args, short, long, takes).filter((f) => f !== "-"));
+	return rest?.(c);
+};
+
+/**
+ * Dua folder dibandingkan dengan mencetak isi berkasnya. Dengan `-N`, berkas yang hanya ada di satu sisi ikut tercetak
+ * utuh, jadi `diff -N . ~` sudah memuat `~/.netrc`, dan `diff -rN . ~` seluruh home. Folder diperiksa seperti pencarian.
+ */
+const diffRule: Rule = (c) => {
+	reader(c);
+	const folders = c.args.filter((a) => !a.startsWith("-") && c.targets(a)?.some((t) => existsSync(t) && statSync(t).isDirectory()));
+	if (folders.length) searchTree(c, folders, { hidden: true, named: false });
+};
+
 // --- pencarian ----------------------------------------------------------------------------------------------------------
 
 const SKIP_DIRS = new Set(["node_modules", ".git", ".dart_tool", "target", ".gradle", ".venv", "venv"]);
@@ -995,18 +1041,21 @@ export const fallback: Rule = (c) => {
 const table = (rule: Rule, names: string): Record<string, Rule> => Object.fromEntries(names.split(/\s+/).map((n) => [n, rule]));
 
 export const COMMANDS: Record<string, Rule> = {
-	...table(ok, ": true false echo pwd ls dir dirname basename realpath readlink file du df which whereis type whoami id groups uname uptime free nproc arch seq sleep cal tty locale sw_vers lscpu lsblk pgrep wait jobs break continue exit return shift tput clear getconf stat"),
+	...table(ok, ": true false echo pwd ls dir dirname basename realpath readlink df which whereis type whoami id groups uname uptime free nproc arch seq sleep cal tty locale sw_vers lscpu lsblk pgrep wait jobs break continue exit return shift tput clear getconf stat"),
 	man: (c) => (c.args.every((a) => /^[\w.+-]+$/.test(a) && (!a.startsWith("-") || /^-[kf]$/.test(a))) ? undefined : c.ask("unknown", "unknown_option", "man")),
 	// Mengubah arti perintah berikutnya, atau menunda perintah lain.
 	...table(asks("unknown", "runs_inline", false), "alias unalias trap shopt enable hash bind complete mapfile readarray let"),
-	...table(reader, "cat head tail nl tac rev cut paste join comm cmp diff fold fmt pr expand unexpand od hexdump hd strings column md5 md5sum sha1sum sha224sum sha256sum sha384sum sha512sum shasum b2sum cksum sum base64 base32 zcat gzcat bzcat xzcat zstdcat tr look tsort numfmt zipinfo"),
+	...table(reader, "cat head tail nl tac rev cut paste join comm cmp fold fmt pr expand unexpand od hexdump hd strings column md5 md5sum sha1sum sha224sum sha256sum sha384sum sha512sum shasum b2sum cksum sum base64 base32 zcat gzcat bzcat xzcat zstdcat tr look tsort numfmt zipinfo"),
 	// Hanya jumlah yang keluar, bukan isi berkasnya.
 	wc: (c) => (c.args.some((a) => a.startsWith("--files0")) ? unknownOption(c, "--files0-from") : undefined),
 	printf,
 	"[": testRule,
 	test: testRule,
 	hostname: (c) => (c.args.every((a) => /^-[fsidAIy]+$/.test(a)) ? undefined : c.ask("system", "system", "hostname", false)),
-	date: (c) => (c.args.some((a) => /^-s|^--set/.test(a)) || c.args.some((a, i) => /^\d+$/.test(a) && !/^-[drvjf]/.test(c.args[i - 1] ?? "")) ? c.ask("system", "system", "date", false) : undefined),
+	diff: diffRule,
+	date: readsOption("f", ["file"], "dIrs", (c) => (c.args.some((a) => /^-s|^--set/.test(a)) || c.args.some((a, i) => /^\d+$/.test(a) && !/^-[drvjf]/.test(c.args[i - 1] ?? "")) ? c.ask("system", "system", "date", false) : undefined)),
+	file: readsOption("f", ["files-from"], "mFeP", readsOption("m", ["magic-file"], "fFeP")),
+	du: readsOption("\0", ["files0-from"]),
 	command: (c) => (/^-[vV]$/.test(c.args[0] ?? "") ? undefined : wrap("p", [])(c)),
 	builtin: wrap("", []),
 	exec: wrap("", []),
