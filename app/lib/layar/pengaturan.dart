@@ -84,11 +84,11 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
         ]));
   }
 
-  void _pilihSetelan(String judul, String kunci, List<(String?, String)> pilihan, String? kini, Ikon ikon) {
+  void _pilihSetelan(String judul, String kunci, List<(String?, String)> pilihan, String? kini, [Ikon Function(String?)? ikon]) {
     final a = Lingkup.baca(context);
     unawaited(bukaPilihan(context, judul: judul, isi: (tutup) => [
           for (final (v, nama) in pilihan)
-            BarisMenu(ikon: ikon, judul: nama, terpilih: v == kini, onTap: () {
+            BarisMenu(ikon: ikon?.call(v), judul: nama, terpilih: v == kini, onTap: () {
               tutup();
               a.tulis(kunci, v);
             }),
@@ -121,8 +121,8 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                 kanan: d['here'] == true ? panah : Tekan(onTap: () => _cabut(d), label: t.cabutTanya(d['name']! as String), sentuh: const Size(48, 44), child: Text(t.cabut, style: Huruf.monoKecil.w(w.gagal))),
               ),
             judul(t.app),
-            BarisMenu(ikon: Ikon.tema, judul: t.tema, sub: t.temaNama(a.tema), kanan: panah, onTap: () => _pilihSetelan(t.tema, 'tema', [for (final x in [null, 'gelap', 'terang']) (x, t.temaNama(x ?? 'ikut'))], a.baca('tema'), Ikon.tema)),
-            BarisMenu(ikon: Ikon.bahasa, judul: t.bahasa, sub: switch (a.baca('bahasa')) { 'id' => 'Indonesia', 'en' => 'English', _ => t.bahasaIkut }, kanan: panah, onTap: () => _pilihSetelan(t.bahasa, 'bahasa', [(null, t.bahasaIkut), ('id', 'Indonesia'), ('en', 'English')], a.baca('bahasa'), Ikon.bahasa)),
+            BarisMenu(ikon: Ikon.tema, judul: t.tema, sub: t.temaNama(a.tema), kanan: panah, onTap: () => _pilihSetelan(t.tema, 'tema', [for (final x in [null, 'gelap', 'terang']) (x, t.temaNama(x ?? 'ikut'))], a.baca('tema'), (v) => switch (v) { 'gelap' => Ikon.bulan, 'terang' => Ikon.matahari, _ => Ikon.hp })),
+            BarisMenu(ikon: Ikon.bahasa, judul: t.bahasa, sub: switch (a.baca('bahasa')) { 'id' => 'Indonesia', 'en' => 'English', _ => t.bahasaIkut }, kanan: panah, onTap: () => _pilihSetelan(t.bahasa, 'bahasa', [(null, t.bahasaIkut), ('id', 'Indonesia'), ('en', 'English')], a.baca('bahasa'))),
             BarisMenu(ikon: Ikon.bintang, judul: t.kurangiGerak, sub: t.kurangiGerakIsi, onTap: () => a.tulis('gerak', a.kurangiGerak ? null : 'kurang'), kanan: ExcludeSemantics(child: Saklar(nyala: a.kurangiGerak, onUbah: (x) => a.tulis('gerak', x ? 'kurang' : null)))),
             BarisMenu(ikon: Ikon.terminal, judul: t.faktaServer, sub: s.versi.isEmpty ? s.kenal.tujuan.alamatPort : '${s.kenal.tujuan.alamatPort} · ${t.serverIsi(s.versi, s.yangJalan)}', onTap: null, kanan: const SizedBox()),
             if (a.laporan.isNotEmpty) BarisMenu(ikon: Ikon.ringkas, judul: t.catatanGalat, sub: t.catatanGalatSub(a.laporan.length), kanan: panah, onTap: () => unawaited(buka(context, const LayarLaporan()))),

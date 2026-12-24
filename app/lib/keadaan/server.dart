@@ -125,7 +125,7 @@ class Server extends ChangeNotifier {
           if (b != null) kena.add(b);
         }
         for (final r in kena) {
-          r.beri();
+          r.beriPesan();
         }
         if (saya) notifyListeners();
     }

@@ -78,7 +78,7 @@ class GambarBarang extends StatelessWidget {
       BarangBlok() => BarisRel(
           atas: atas,
           bawah: bawah,
-          masuk: baru && !b.mengalir,
+          masuk: baru,
           child: Padding(padding: EdgeInsets.only(top: b.awal ? 10 : _jarakAtas(b.blok), bottom: b.akhir && !_sambungTeks(sesudah) ? 12 : _jarakBawah(b.blok)), child: BlokTulisan(b.blok, aksi: aksi)),
         ),
       BarangKode() => BarisRel(atas: atas, bawah: bawah, child: _kode(context, b)),
@@ -248,7 +248,7 @@ class GambarBarang extends StatelessWidget {
   Widget _pikiran(BuildContext context, BarangPikiran b, Garis atas, Garis bawah) {
     final w = context.w, t = context.t;
     final terbuka = buka.contains(b.kunci);
-    final ekor = b.jalan ? ekorKeluaran(b.teks.replaceAll(RegExp(r'\n{2,}'), '\n'), 3) : const <String>[];
+    final ekor = b.jalan ? ekorKeluaran(b.teks.replaceAll('**', '').replaceAll(RegExp(r'\n{2,}'), '\n'), 3) : const <String>[];
     return BarisRel(
       butir: b.jalan ? Butir.jalan : Butir.diam,
       atas: atas,
@@ -264,7 +264,8 @@ class GambarBarang extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(b.jalan || b.ms < 1000 ? t.berpikir : t.berpikirLama(t.lama(b.ms)), style: Huruf.isi.w(b.jalan ? w.teks : w.redup)),
-              if (terbuka) Padding(padding: const EdgeInsets.only(top: 4), child: Text(b.teks.trim(), style: Huruf.kecil.w(w.redup))),
+              if (terbuka)
+                for (final x in uraikan(b.teks.trim())) Padding(padding: EdgeInsets.only(top: _jarakAtas(x), bottom: _jarakBawah(x) / 2), child: x is BlokKode ? Text(x.teks, style: Huruf.monoKecil.w(w.redup)) : BlokTulisan(x, aksi: aksi, gaya: Huruf.kecil, warna: w.redup)),
               if (ekor.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(ekor.join(' '), maxLines: 3, overflow: TextOverflow.ellipsis, style: Huruf.kecil.w(w.redup))),
             ],
           ),

@@ -161,7 +161,8 @@ class _RenderSelebar extends RenderShiftedBox {
 
   @override
   void performLayout() {
-    child!.layout(BoxConstraints.tightFor(width: _lebar), parentUsesSize: true);
+    // Tingginya diteruskan: daftar yang bergulir di dalamnya tidak bisa digambar di tinggi yang tidak terbatas.
+    child!.layout(BoxConstraints(minWidth: _lebar, maxWidth: _lebar, minHeight: constraints.minHeight, maxHeight: constraints.maxHeight), parentUsesSize: true);
     size = constraints.constrain(Size(constraints.maxWidth, child!.size.height));
   }
 }

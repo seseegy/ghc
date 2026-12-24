@@ -184,6 +184,8 @@ export class Gateway {
 			headers.delete("x-api-key");
 			headers.set("authorization", `Bearer ${key}`);
 			headers.set("user-agent", "griphub-code");
+			// Perantara yang mengompresi bisa menahan aliran sampai jawabannya selesai.
+			headers.set("accept-encoding", "identity");
 			let res: Response;
 			try {
 				res = await (this.host.fetch ?? globalThis.fetch)(url, { ...init, headers, redirect: "manual" });

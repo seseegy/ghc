@@ -16,6 +16,40 @@ function takeKeyFromEnv(env = process.env) {
   return raw === void 0 ? null : cleanKey(raw);
 }
 
+// scripts/tanya.ts
+var out = process.stdout;
+function ask(question, hidden) {
+  return new Promise((done) => {
+    const input = process.stdin;
+    out.write(question);
+    input.setRawMode(true);
+    input.setEncoding("utf8");
+    input.resume();
+    let line = "";
+    const finish = (value) => {
+      input.off("data", onData);
+      input.setRawMode(false);
+      input.pause();
+      out.write("\n");
+      done(value);
+    };
+    const onData = (chunk) => {
+      for (const c of chunk.replace(/\x1b\[[0-9;]*[~A-Za-z]/g, "")) {
+        if (c === "\r" || c === "\n") return finish(line);
+        if (c === "" || c === "") return finish(null);
+        if (c === "" || c === "\b") {
+          if (line && !hidden) out.write("\b \b");
+          line = line.slice(0, -1);
+        } else if (c >= " ") {
+          line += c;
+          if (!hidden) out.write(c);
+        }
+      }
+    };
+    input.on("data", onData);
+  });
+}
+
 // packages/core/src/errors.ts
 var RouterFailure = class extends Error {
   info;
@@ -72,12 +106,12 @@ function parseRateHeaders(h, now = Date.now()) {
   const limit = num2("x-ratelimit-limit");
   const remaining = num2("x-ratelimit-remaining");
   const reset = num2("retry-after") ?? num2("x-ratelimit-reset");
-  const out2 = { ...limit !== void 0 && { limit }, ...remaining !== void 0 && { remaining } };
+  const out3 = { ...limit !== void 0 && { limit }, ...remaining !== void 0 && { remaining } };
   if (reset !== void 0) {
     const ms = reset > 1e12 ? reset - now : reset > 1e9 ? reset * 1e3 - now : reset * 1e3;
-    out2.resetMs = Math.min(6e4, Math.max(0, ms));
+    out3.resetMs = Math.min(6e4, Math.max(0, ms));
   }
-  return out2;
+  return out3;
 }
 var CAPACITY = /out of quota|out_of_quota|no (?:available )?capacity|capacity|overloaded|model .*(?:unavailable|exhausted)/i;
 var CREDITS = /insufficient (?:credit|balance|fund)|not enough credit|(?:credits?|spend(?:ing)?|budget|key) (?:credit )?(?:limit |balance |quota )?(?:exhausted|exceeded|depleted|reached)|out of credits?|no credits|saldo/i;
@@ -188,7 +222,7 @@ var numOrNull = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 var str = (v) => typeof v === "string" && v ? v : void 0;
 var list = (v) => Array.isArray(v) ? v : [];
 function parseRates(body) {
-  const out2 = {};
+  const out3 = {};
   for (const r of list(body?.pricing?.rates)) {
     const id = str(r?.target);
     const credits = numOrNull(r?.creditsPerMillion);
@@ -203,9 +237,9 @@ function parseRates(body) {
     if (r.unit === "image" || r.targetType === "image") rate.perImage = true;
     if (str(r.displayName)) rate.name = r.displayName;
     if (str(r.stockStatus)) rate.stock = r.stockStatus;
-    out2[id] = rate;
+    out3[id] = rate;
   }
-  return out2;
+  return out3;
 }
 function parseBatches(v) {
   return list(v).filter((b) => b?.status === void 0 || b.status === "active").map((b) => {
@@ -382,14 +416,14 @@ var least = (...v) => {
 var without = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== void 0));
 function parseModels(body) {
   const items = Array.isArray(body?.data) ? body.data : [];
-  const out2 = [];
+  const out3 = [];
   for (const m of items) {
     const id = typeof m?.id === "string" ? m.id.trim() : "";
     if (!id) continue;
     const kind = typeof m.kind === "string" ? m.kind.toLowerCase() : void 0;
     if (kind === "video" || kind === "embedding" || kind === "audio") continue;
     const c = isObject(m.capabilities) ? m.capabilities : {};
-    out2.push(
+    out3.push(
       without({
         id,
         name: typeof m.display_name === "string" && m.display_name || typeof m.name === "string" && m.name || id,
@@ -407,7 +441,7 @@ function parseModels(body) {
       })
     );
   }
-  return out2.sort((a, b) => a.id.localeCompare(b.id));
+  return out3.sort((a, b) => a.id.localeCompare(b.id));
 }
 function healthState(v) {
   if (v === "up" || v === "degraded" || v === "down" || v === "quiet") return v;
@@ -416,17 +450,17 @@ function healthState(v) {
 function parseHealth(body, window) {
   if (body?.window !== window || !Array.isArray(body.models)) throw new Error("unexpected /api/portal/model-status response");
   const n = (v) => typeof v === "number" && Number.isFinite(v) ? v : void 0;
-  const out2 = {};
+  const out3 = {};
   for (const m of body.models) {
     if (typeof m?.model !== "string") continue;
-    out2[m.model] = without({
+    out3[m.model] = without({
       state: healthState(m.state),
       successRate: n(m.recentSuccessRate) ?? n(m.successRate),
       ttftMs: n(m.ttftP50Ms),
       tokensPerSecond: n(m.tokensPerSecond)
     });
   }
-  return out2;
+  return out3;
 }
 var DAY = 24 * 36e5;
 
@@ -441,12 +475,12 @@ var EPSILON = 2e-6;
 var PATH = { messages: "/v1/messages", responses: "/v1/responses", chat: "/v1/chat/completions" };
 var WORDS = "the cat sat on a mat and then it ran to the old red barn by the lake while we had tea".split(" ");
 function filler(tokens, salt) {
-  const out2 = [];
+  const out3 = [];
   for (let i = 0, x = salt + 1; i < tokens; i++) {
     x = (x * 1103515245 + 12345) % 2147483648;
-    out2.push(WORDS[x % WORDS.length]);
+    out3.push(WORDS[x % WORDS.length]);
   }
-  return out2.join(" ");
+  return out3.join(" ");
 }
 function bodyFor(p, prompt) {
   const model = p.model.id;
@@ -714,39 +748,8 @@ function report(done, r, io) {
 }
 
 // scripts/cek-biaya/main.ts
-var out = process.stdout;
+var out2 = process.stdout;
 var stopping = false;
-function ask(question, hidden) {
-  return new Promise((done) => {
-    const input = process.stdin;
-    out.write(question);
-    input.setRawMode(true);
-    input.setEncoding("utf8");
-    input.resume();
-    let line = "";
-    const finish = (value) => {
-      input.off("data", onData);
-      input.setRawMode(false);
-      input.pause();
-      out.write("\n");
-      done(value);
-    };
-    const onData = (chunk) => {
-      for (const c of chunk.replace(/\x1b\[[0-9;]*[~A-Za-z]/g, "")) {
-        if (c === "\r" || c === "\n") return finish(line);
-        if (c === "" || c === "") return finish(null);
-        if (c === "" || c === "\b") {
-          if (line && !hidden) out.write("\b \b");
-          line = line.slice(0, -1);
-        } else if (c >= " ") {
-          line += c;
-          if (!hidden) out.write(c);
-        }
-      }
-    };
-    input.on("data", onData);
-  });
-}
 var HELP = `Mencocokkan perkiraan biaya GripHub Code dengan log router.
 
   node cek-biaya.mjs                 50 permintaan ke model termurah
@@ -773,7 +776,7 @@ async function start() {
     console.log(`Sudah ${have} dari ${count2}, tidak ada yang perlu dikirim.`);
     return 0;
   }
-  if (!process.stdin.isTTY || !out.isTTY) {
+  if (!process.stdin.isTTY || !out2.isTTY) {
     console.log("Jalankan langsung di terminal, karena skrip ini perlu bertanya sebelum memakai kredit.");
     return 2;
   }
@@ -791,14 +794,14 @@ async function start() {
   process.on("SIGINT", () => {
     if (stopping) process.exit(130);
     stopping = true;
-    out.write("\nBerhenti setelah permintaan ini selesai. Tekan Ctrl+C sekali lagi untuk keluar tanpa hasil.\n");
+    out2.write("\nBerhenti setelah permintaan ini selesai. Tekan Ctrl+C sekali lagi untuk keluar tanpa hasil.\n");
   });
   return check(
     { key, count: count2, have, model, node: process.versions.node },
     {
-      print: (line) => out.write(`${line}
+      print: (line) => out2.write(`${line}
 `),
-      progress: (line) => out.write(`\r\x1B[K${line.slice(0, Math.max(20, (out.columns || 80) - 1))}`),
+      progress: (line) => out2.write(`\r\x1B[K${line.slice(0, Math.max(20, (out2.columns || 80) - 1))}`),
       confirm: async (q) => /^(?:y|ya|yes)$/i.test((await ask(q, false) ?? "").trim()),
       fetch: (...a) => fetch(...a),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),

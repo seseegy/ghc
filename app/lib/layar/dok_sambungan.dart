@@ -113,7 +113,7 @@ class _Pilihan extends StatelessWidget {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context), w = context.w;
     final naik = CurvedAnimation(parent: animasi, curve: Gerak.geser, reverseCurve: Gerak.geser.flipped);
-    final dok = Semantics(
+    final dok = RepaintBoundary(child: Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
       child: Dok(
@@ -124,13 +124,16 @@ class _Pilihan extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(padding: const EdgeInsets.fromLTRB(3, 2, 3, 8), child: Semantics(header: true, child: Text(judul, style: Huruf.subjudul.w(w.teks)))),
-              Flexible(child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: isi(() => Navigator.of(context).pop())))),
+              Flexible(child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                // Kalimat biasa rata dengan judulnya.
+                for (final x in isi(() => Navigator.of(context).pop())) x is Text ? Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: x) : x,
+              ]))),
             ],
           ),
         ),
         bawah: mq.viewInsets.bottom > 0 ? mq.viewInsets.bottom : mq.viewPadding.bottom,
       ),
-    );
+    ));
     return Align(
       alignment: Alignment.bottomCenter,
       child: ConstrainedBox(

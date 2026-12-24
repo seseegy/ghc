@@ -69,7 +69,7 @@ class _AppGriphubState extends State<AppGriphub> {
         localizationsDelegates: const [LokalMaterial(), LokalWidget()],
         supportedLocales: const [Locale('id'), Locale('en')],
         locale: Locale(app.teks.kode),
-        pageRouteBuilder: <T>(s, b) => PageRouteBuilder<T>(settings: s, pageBuilder: (c, _, _) => b(c), transitionDuration: Gerak.biasa),
+        pageRouteBuilder: <T>(s, b) => RuteLayar<T>(b, settings: s),
         builder: (context, anak) => Dasar(app: app, child: anak!),
         home: const _Pertama(),
       ),

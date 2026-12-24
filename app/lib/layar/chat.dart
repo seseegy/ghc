@@ -78,6 +78,12 @@ class _LayarChatState extends State<LayarChat> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    r.halus = !context.diam;
+  }
+
+  @override
   void dispose() {
     r.removeListener(_getar);
     r.tinggalkan();
@@ -186,7 +192,7 @@ class _LayarChatState extends State<LayarChat> {
           final ket = set?.mode == 'plan' ? t.modeKepala('plan') : (r.k.terminal ? t.dibukaTerminal : r.baris?.cabang);
           return Kerangka(
             kepala: Kepala(judul: r.judul, sub: [namaTerakhir(r.folder), ?ket].join(' · '), onMenu: _menu),
-            isi: _isi(context),
+            isi: ListenableBuilder(listenable: r.alir, builder: (context, _) => _isi(context)),
             dok: _dok(context),
           );
         },
@@ -339,7 +345,6 @@ class _LayarChatState extends State<LayarChat> {
     final t = context.t, k = r.k;
     final putus = s.putusTampak, jalan = k.bekerja || r.milikku.any((p) => !p.diterima && s.tersambung);
     final set = k.setelan;
-    final pendek = MediaQuery.viewInsetsOf(context).bottom > 0 && MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom < 300;
     final Widget? kepala;
     if (r.ditutup case final d? when !putus) {
       kepala = KepalaDok(judul: d.label == null || d.nama == null ? t.izinTutup : t.izinLain(d.label!, d.nama!), ikon: Ikon.laptop);
@@ -365,9 +370,9 @@ class _LayarChatState extends State<LayarChat> {
             petunjuk: putus ? t.dokNanti : (k.hidup.fase == 'queued' ? t.dokTambah : (jalan ? t.dokArahkan : t.dokLanjut)),
             onKirim: () => unawaited(r.kirim()),
           ),
-          if (!pendek) ...[
-            const SizedBox(height: 8),
-            DeretCip([
+          KalauMuat(Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: DeretCip([
               if (k.bekerja) Cip(r.cara == 'steer' ? t.cipArahkan : t.cipAntre, ikon: r.cara == 'steer' ? Ikon.bawah : Ikon.jam, onTap: () {
                 r.cara = r.cara == 'steer' ? 'queue' : 'steer';
                 r.beri();
@@ -376,10 +381,21 @@ class _LayarChatState extends State<LayarChat> {
               if (set != null && !k.bekerja) Cip(t.mode(set.mode), ikon: Ikon.perisai, onTap: _mode),
               if (k.latar.values.where((j) => j.hidup).length case final n when n > 0) Cip(t.cipLatar(n), ikon: Ikon.jam, onTap: () => unawaited(buka(context, LayarLatar(ruang: r)))),
             ]),
-          ],
+          )),
         ],
       ),
     );
+  }
+}
+
+/// Hilang kalau papan ketik hanya menyisakan sedikit tempat. Terpisah, supaya papan ketik yang naik tidak membangun ulang seluruh layar.
+class KalauMuat extends StatelessWidget {
+  const KalauMuat(this.child, {super.key});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final papan = MediaQuery.viewInsetsOf(context).bottom;
+    return papan > 0 && MediaQuery.sizeOf(context).height - papan < 300 ? const SizedBox.shrink() : child;
   }
 }
 

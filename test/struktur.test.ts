@@ -37,12 +37,11 @@ test("versi pi dikunci tepat, dan tidak ada skrip pemasangan", () => {
 	}
 });
 
-test("cek-biaya.mjs di repo sama dengan hasil bangun dari sumbernya", () => {
+test("cek-biaya.mjs dan cek-alir.mjs di repo sama dengan hasil bangun dari sumbernya", () => {
 	const dir = mkdtempSync(join(tmpdir(), "ghc-build-"));
 	try {
-		const out = join(dir, "cek-biaya.mjs");
-		execFileSync(process.execPath, [join(root, "scripts/build-cek-biaya.mjs"), out]);
-		assert.equal(readFileSync(out, "utf8"), readFileSync(join(root, "cek-biaya.mjs"), "utf8"), "jalankan `npm run build` lalu simpan cek-biaya.mjs");
+		execFileSync(process.execPath, [join(root, "scripts/build-cek.mjs"), dir]);
+		for (const f of ["cek-biaya.mjs", "cek-alir.mjs"]) assert.equal(readFileSync(join(dir, f), "utf8"), readFileSync(join(root, f), "utf8"), `jalankan \`npm run build\` lalu simpan ${f}`);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

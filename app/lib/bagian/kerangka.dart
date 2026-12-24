@@ -62,7 +62,8 @@ class _KerangkaState extends State<Kerangka> {
     final mendatar = mq.size.width >= 700 && mq.size.height < mq.size.width;
     Widget geser(Widget anak) => AnimatedBuilder(
           animation: Listenable.merge([masuk, keluar]),
-          child: anak,
+          // Lapisannya sendiri: selama bergeser isinya cukup dipindah dan dipudarkan, tidak dilukis ulang.
+          child: RepaintBoundary(child: anak),
           builder: (context, anak) {
             final a = Gerak.geser.transform(masuk.value), b = Gerak.geser.transform(keluar.value);
             final x = context.diam ? 0.0 : 24 * (1 - a) - 24 * b;
@@ -95,7 +96,7 @@ class _KerangkaState extends State<Kerangka> {
           if (dok != null)
             LayoutId(
               id: _Lapis.dok,
-              child: Dok(
+              child: RepaintBoundary(child: Dok(
                 dok,
                 awal: _awal,
                 bawah: mendatar ? mq.viewPadding.bottom : bawah,
@@ -103,7 +104,7 @@ class _KerangkaState extends State<Kerangka> {
                 saatTinggi: (h) {
                   if (rute?.isCurrent ?? true) _tinggiDok = h;
                 },
-              ),
+              )),
             ),
           if (dok != null && widget.nempel) LayoutId(id: _Lapis.nempel, child: IgnorePointer(child: Nempel(sikap: dok.sikap))),
         ],
@@ -193,7 +194,7 @@ class Dok extends StatelessWidget {
               ),
               child: KeyedSubtree(
                 key: ValueKey(dok.kunci),
-                child: ConstrainedBox(constraints: BoxConstraints(maxHeight: batas), child: Padding(padding: const EdgeInsets.fromLTRB(17, 17, 17, 0), child: dok.isi)),
+                child: BatasTinggi(batas, child: Padding(padding: const EdgeInsets.fromLTRB(17, 17, 17, 0), child: RepaintBoundary(child: dok.isi))),
               ),
             ),
           ),
@@ -367,5 +368,51 @@ class Kepala extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Membatasi tinggi isi dok. Batasnya berubah di setiap gambar selama papan ketik naik, padahal isinya hampir selalu
+/// muat; selama masih muat isinya tidak disusun dan dilukis ulang.
+class BatasTinggi extends SingleChildRenderObjectWidget {
+  const BatasTinggi(this.batas, {super.key, required super.child});
+  final double batas;
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderBatasTinggi(batas);
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) => (renderObject as _RenderBatasTinggi).batas = batas;
+}
+
+class _RenderBatasTinggi extends RenderProxyBox {
+  _RenderBatasTinggi(this._batas);
+  double _batas;
+  set batas(double x) {
+    if (x == _batas) return;
+    _batas = x;
+    markNeedsLayout();
+  }
+
+  double? _pakai;
+  double _tinggi = 0;
+
+  void _susun(double batas) {
+    _pakai = batas;
+    child!.layout(BoxConstraints(minWidth: constraints.minWidth, maxWidth: constraints.maxWidth, maxHeight: batas), parentUsesSize: true);
+    _tinggi = child!.size.height;
+  }
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => min(_batas, super.computeMaxIntrinsicHeight(width));
+  @override
+  double computeMinIntrinsicHeight(double width) => min(_batas, super.computeMinIntrinsicHeight(width));
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(child!.getDryLayout(BoxConstraints(minWidth: constraints.minWidth, maxWidth: constraints.maxWidth, maxHeight: min(_batas, constraints.maxHeight))));
+
+  @override
+  void performLayout() {
+    final batas = min(_batas, constraints.maxHeight);
+    final lama = _pakai;
+    _susun(lama != null && _tinggi < lama && _tinggi <= batas ? lama : batas);
+    if (_tinggi > batas) _susun(batas);
+    size = constraints.constrain(child!.size);
   }
 }

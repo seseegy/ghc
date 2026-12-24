@@ -1,6 +1,7 @@
 // Yang ditekan di layar menjadi pesan yang benar ke server: semua kartu, tombol tahan, menulis, model, dan pairing.
 library;
 
+import 'dart:async';
 import 'dart:ui' show SemanticsAction, SemanticsActionEvent;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -8,8 +9,12 @@ import 'package:griphub_code/bagian/tombol.dart';
 import 'package:griphub_code/bahasa/teks.dart';
 import 'package:griphub_code/keadaan/chat.dart';
 import 'package:griphub_code/layar/beranda.dart';
+import 'package:griphub_code/keadaan/susunan.dart';
 import 'package:griphub_code/layar/chat.dart';
+import 'package:griphub_code/layar/langkah.dart';
 import 'package:griphub_code/layar/model.dart';
+import 'package:griphub_code/layar/pengaturan.dart';
+import 'package:griphub_code/layar/rute.dart';
 import 'package:griphub_code/protokol/pesan.dart';
 import 'package:griphub_code/protokol/sidik.dart';
 import 'package:griphub_code/protokol/tautan.dart';
@@ -214,6 +219,78 @@ void main() {
       await bongkar(t);
     }
     s.dispose();
+  });
+
+  testWidgets('lembar naik di atas chat: chatnya tidak bergeser dan tidak memudar', (t) async {
+    p = Panggung();
+    final r = p.server.buka(chatA);
+    p
+      ..pesan(beranda)
+      ..pesan(selesai().pesan);
+    // Lewat navigasi app sendiri, karena yang salah dulu adalah hubungan dua rutenya.
+    await pasang(t, p, Builder(builder: (c) => GestureDetector(onTap: () => unawaited(buka(c, LayarChat(ruang: r))), child: const Text('buka'))), diam: false);
+    await t.tap(find.text('buka'));
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 30));
+    }
+    final isi = find.text('Tambah ekspor CSV').first;
+    final dulu = t.getTopLeft(isi);
+    for (final (tombol, judul) in [(find.bySemanticsLabel(Teks.indonesia.menu), 'Kapan agent bertanya'), (find.text('Kapan agent bertanya'), Teks.indonesia.modeJudul)]) {
+      await t.tap(tombol.last);
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 30));
+        expect(t.getTopLeft(isi), dulu);
+        expect(t.widgetList<Opacity>(find.ancestor(of: isi, matching: find.byType(Opacity))).every((o) => o.opacity == 1), isTrue);
+      }
+      expect(find.text(judul), findsWidgets);
+    }
+    await bongkar(t);
+  });
+
+  testWidgets('lembar di Pengaturan naik tanpa menggeser layarnya: Tema, Bahasa, dan Cabut', (t) async {
+    p = Panggung();
+    p.pesan(beranda);
+    final id = Teks.indonesia;
+    await pasang(t, p, Builder(builder: (c) => GestureDetector(onTap: () => unawaited(buka(c, LayarPengaturan(server: p.server))), child: const Text('buka'))), diam: false);
+    await t.tap(find.text('buka'));
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 30));
+    }
+    final isi = find.text(id.app).first;
+    for (final (tombol, tampak) in [(id.tema, id.temaNama('gelap')), (id.bahasa, 'English'), (id.hpIni, id.cabutIniIsi)]) {
+      await t.ensureVisible(find.text(tombol).first);
+      await t.pump();
+      final tempat = t.getTopLeft(isi);
+      await t.tap(find.text(tombol).first);
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 30));
+        expect(t.getTopLeft(isi), tempat);
+        expect(t.widgetList<Opacity>(find.ancestor(of: isi, matching: find.byType(Opacity))).every((o) => o.opacity == 1), isTrue);
+      }
+      expect(find.text(tampak), findsWidgets);
+      if (tampak == id.cabutIniIsi) expect(t.getTopLeft(find.text(tampak)).dx, t.getTopLeft(find.text(id.cabutTanya(id.hpIni))).dx);
+      await t.tapAt(const Offset(20, 40));
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 30));
+      }
+    }
+    await bongkar(t);
+  });
+
+  testWidgets('isi langkah yang barisnya lebih lebar dari layar tetap tampil', (t) async {
+    p = Panggung();
+    p.hub.jawab = (m) => m['t'] == 'output' ? {'text': '=== PROCESSES ===\nroot 1 0.0 /sbin/init ${'panjang ' * 60}\nselesai', 'from': 0, 'size': 520} : null;
+    final r = p.server.buka(chatA);
+    p
+      ..pesan(beranda)
+      ..pesan(selesai().pesan);
+    await pasang(t, p, LayarLangkah(ruang: r, langkah: const BarangLangkah('call:c6', call: 'c6', judul: 'Menjalankan ps', alat: 'bash', keadaan: KeadaanLangkah.selesai)), diam: false);
+    await maju(t);
+    expect(t.takeException(), isNull);
+    final teks = find.textContaining('=== PROCESSES ===', findRichText: true);
+    expect(teks, findsOneWidget);
+    expect(t.getSize(teks).height, greaterThan(40));
+    await bongkar(t);
   });
 
   test('tautan yang dibuat HP dibaca kembali utuh', () {

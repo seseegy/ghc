@@ -171,8 +171,8 @@ class DaftarFakta extends StatelessWidget {
 
 /// Baris menu di dalam dok.
 class BarisMenu extends StatelessWidget {
-  const BarisMenu({super.key, required this.ikon, required this.judul, this.sub, required this.onTap, this.kanan, this.warnaIkon, this.warnaSub, this.terpilih = false});
-  final Ikon ikon;
+  const BarisMenu({super.key, this.ikon, required this.judul, this.sub, required this.onTap, this.kanan, this.warnaIkon, this.warnaSub, this.terpilih = false});
+  final Ikon? ikon;
   final String judul;
   final String? sub;
   final VoidCallback? onTap;
@@ -194,8 +194,7 @@ class BarisMenu extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
-                SizedBox(width: 26, child: Center(child: GambarIkon(ikon, ukuran: 20, warna: warnaIkon ?? w.redup))),
-                const SizedBox(width: 14),
+                if (ikon case final i?) ...[SizedBox(width: 26, child: Center(child: GambarIkon(i, ukuran: 20, warna: warnaIkon ?? w.redup))), const SizedBox(width: 14)] else const SizedBox(width: 3),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

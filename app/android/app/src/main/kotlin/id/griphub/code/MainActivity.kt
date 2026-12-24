@@ -3,6 +3,7 @@ package id.griphub.code
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterFragmentActivity
 
@@ -14,7 +15,17 @@ class MainActivity : FlutterFragmentActivity() {
         Jembatan.siapkan(applicationContext)
         super.onCreate(savedInstanceState)
         Jembatan.layar = this
+        mintaLayarHalus()
         terimaTautan(intent)
+    }
+
+    /** Beberapa HP, Xiaomi di antaranya, menahan app di 60 Hz kecuali diminta. Ukuran layarnya tetap; HP boleh menolak, misalnya saat hemat baterai. */
+    private fun mintaLayarHalus() {
+        @Suppress("DEPRECATION")
+        val layar = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay) ?: return
+        val kini = layar.mode
+        val cepat = layar.supportedModes.filter { it.physicalWidth == kini.physicalWidth && it.physicalHeight == kini.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.also { it.preferredDisplayModeId = cepat.modeId }
     }
 
     override fun getCachedEngineId() = Jembatan.MESIN

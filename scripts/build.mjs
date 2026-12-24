@@ -24,4 +24,4 @@ await build({
 // Dibaca agent saat ditanya tentang GripHub Code.
 cpSync(fileURLToPath(new URL("../docs/panduan.md", import.meta.url)), `${cli}dist/panduan.md`);
 
-await import("./build-cek-biaya.mjs");
+await import("./build-cek.mjs");

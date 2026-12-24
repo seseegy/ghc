@@ -67,6 +67,17 @@ Skrip menanyakan API key di kolom tersembunyi, menunjukkan perkiraan biaya, lalu
 
 Skrip berhenti berdasarkan pemakaian nyata, dan angka "Paling buruk" memuat satu permintaan sepenuh konteks model. Tidak ada cara memastikan lebih rendah dari itu sebelum router menghitung.
 
+## Cek apakah jawaban mengalir
+
+Kalau jawaban atau proses berpikir muncul sekaligus di akhir, skrip ini mengukur kapan setiap potongan tiba dari router, jadi terlihat apakah alirannya ditahan sebelum sampai ke `griphub`. Empat permintaan kecil, dengan biaya yang disebut dulu sebelum disetujui:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/seseegy/ghc/main/cek-alir.mjs
+node cek-alir.mjs
+```
+
+Yang ditampilkan hanya waktu, jumlah, dan jenis kejadian, tanpa kunci atau isi jawaban.
+
 ## Bandingkan Router Pintar dengan satu model tetap
 
 Enam tugas coding kecil dikerjakan dua kali, dengan Router Pintar dan dengan satu model tetap, lalu hasilnya diperiksa dengan tes yang tidak ditunjukkan ke agent. Memakai `griphub` yang sudah login:

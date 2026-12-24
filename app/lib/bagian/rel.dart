@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../bahasa/teks.dart';
@@ -70,6 +71,26 @@ class PelukisRel extends CustomPainter {
   bool shouldRepaint(PelukisRel l) => l.atas != atas || l.bawah != bawah || l.pusat != pusat || l.celah != celah || l.w != w;
 }
 
+/// Kapan barang ini pertama terlihat. Barang yang berpindah bagian, misalnya langkah yang entrinya baru tiba, dibuat
+/// ulang; gerak masuknya diteruskan dari sini, bukan diulang dari awal.
+class Lahir extends InheritedWidget {
+  const Lahir(this.sejak, {super.key, required super.child});
+  final Duration sejak;
+  static Duration get kini => SchedulerBinding.instance.currentSystemFrameTimeStamp;
+  static Duration umur(BuildContext c) {
+    final l = c.getInheritedWidgetOfExactType<Lahir>();
+    return l == null ? Duration.zero : kini - l.sejak;
+  }
+
+  static void mulai(BuildContext c, AnimationController g) {
+    final x = umur(c).inMicroseconds / g.duration!.inMicroseconds;
+    x >= 1 ? g.value = 1 : g.forward(from: x.clamp(0.0, 1.0));
+  }
+
+  @override
+  bool updateShouldNotify(Lahir lama) => false;
+}
+
 class PudarMasuk extends StatefulWidget {
   const PudarMasuk({super.key, required this.child, this.geser = 0, this.lama = Gerak.biasa, this.tunda = Duration.zero, this.kurva = Gerak.geser});
   final Widget child;
@@ -93,9 +114,8 @@ class _PudarMasukState extends State<PudarMasuk> with SingleTickerProviderStateM
     super.didChangeDependencies();
     // Saat gerak dikurangi, cukup pudar paling lama 120 milidetik tanpa menunggu giliran.
     if (_g.isDismissed) {
-      _g
-        ..duration = context.diam ? Gerak.cepat : widget.lama + widget.tunda
-        ..forward();
+      _g.duration = context.diam ? Gerak.cepat : widget.lama + widget.tunda;
+      Lahir.mulai(context, _g);
     }
   }
 
@@ -132,7 +152,7 @@ class _ButirRelState extends State<ButirRel> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    if (widget.masuk) _jatuh = AnimationController(vsync: this, duration: Gerak.menempel)..forward();
+    if (widget.masuk) Lahir.mulai(context, _jatuh = AnimationController(vsync: this, duration: Gerak.menempel));
   }
 
   @override

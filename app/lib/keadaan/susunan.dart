@@ -258,9 +258,9 @@ class Susunan {
             out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, ref: b.ref, e: x.e));
           case 'text':
             teksAkhir = ruas.length;
-            ruas.addAll(_tulisan('teks:$kunci', _uraian(kunci, b.md)));
+            ruas.addAll(_tulisan(_nama['teks:$kunci'] ?? 'teks:$kunci', _uraian(kunci, b.md)));
           case 'thought':
-            ruas.add(BarangPikiran('pikir:$kunci', b.ms ?? 0, b.teks));
+            ruas.add(BarangPikiran(_nama['pikir:$kunci'] ?? 'pikir:$kunci', b.ms ?? 0, b.teks));
           case 'call':
             langkah++;
             final h = hasil[b.call];
@@ -339,8 +339,27 @@ class Susunan {
 
   final _alir = UraianMengalir();
 
+  /// Tulisan yang tadi mengalir memakai nama yang sama setelah menjadi entri, supaya tidak hilang lalu muncul lagi.
+  final _nama = <String, String>{};
+  int _ke = 0;
+  void mendarat(Entri x) {
+    var pikir = false, teks = false;
+    for (final (n, b) in x.isi.indexed) {
+      if (b.k == 'thought' && !pikir) {
+        pikir = true;
+        _nama['pikir:${x.e}:$n'] = 'pikir:hidup$_ke';
+      } else if (b.k == 'text' && !teks) {
+        teks = true;
+        _nama['teks:${x.e}:$n'] = 'alir$_ke';
+      }
+    }
+    if (pikir || teks) _ke++;
+  }
+
   /// Yang masih berjalan: pikiran, tulisan yang mengalir, dan langkah yang belum punya entri.
-  List<Barang> hidup(KeadaanChat k) {
+  /// [tulisan] adalah bagian yang sudah boleh tampil.
+  List<Barang> hidup(KeadaanChat k, [String? tulisan]) {
+    final teks = tulisan ?? k.tulisan;
     final ada = <String>{};
     if (k.buka.isNotEmpty) {
       for (final x in k.entri.reversed.take(60)) {
@@ -349,12 +368,12 @@ class Susunan {
         }
       }
     }
-    _alir.isi(k.tulisan);
+    _alir.isi(teks);
     return [
-      if (k.pikiran.isNotEmpty || k.hidup.fase == 'thinking') BarangPikiran('pikir:hidup', 0, k.pikiran, jalan: k.tulisan.isEmpty),
-      if (k.tulisan.isNotEmpty) ...[
-        ..._tulisan('alir', _alir.tetap),
-        ..._tulisan('alir', _alir.ekor, mengalir: true, dari: _alir.tetap.length),
+      if (k.pikiran.isNotEmpty || k.hidup.fase == 'thinking') BarangPikiran('pikir:hidup$_ke', 0, k.pikiran, jalan: teks.isEmpty),
+      if (teks.isNotEmpty) ...[
+        ..._tulisan('alir$_ke', _alir.tetap),
+        ..._tulisan('alir$_ke', _alir.ekor, mengalir: true, dari: _alir.tetap.length),
       ],
       for (final MapEntry(key: c, value: o) in k.buka.entries)
         if (!ada.contains(c)) BarangLangkah('call:$c', call: c, judul: o.judul, alat: o.alat, keadaan: KeadaanLangkah.jalan, mulai: o.waktu, keluaran: o.keluaran),

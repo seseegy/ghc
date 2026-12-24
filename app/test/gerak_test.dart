@@ -5,6 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:griphub_code/bagian/kerangka.dart';
+import 'package:griphub_code/bagian/kolom.dart';
 import 'package:griphub_code/bagian/tombol.dart';
 import 'package:griphub_code/layar/chat.dart';
 import 'package:griphub_code/rupa/nempel.dart';
@@ -177,5 +179,65 @@ void main() {
     await t.pump(const Duration(seconds: 10));
     expect(t.binding.hasScheduledFrame, isFalse);
     await t.pumpWidget(const SizedBox());
+  });
+
+  Map<String, Object?> potong(String x, [String k = 'text']) => {'t': 'delta', 'chat': chatA, 'k': k, 'add': x};
+
+  testWidgets('tulisan yang mengalir tampil sedikit demi sedikit, lalu mendarat tanpa berkedip', (t) async {
+    await chat(t);
+    const teks = 'Server ini menjalankan tiga layanan dan semuanya sehat.';
+    p.pesan([potong('Memeriksa', 'thought'), potong(teks)]);
+    await t.pump();
+    expect(find.text(teks, findRichText: true), findsNothing);
+    var lama = 0;
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 33));
+      final x = find.textContaining('Ser', findRichText: true);
+      final n = x.evaluate().isEmpty ? 0 : t.renderObject<RenderParagraph>(x.last).text.toPlainText().trim().length;
+      expect(n, greaterThanOrEqualTo(lama));
+      lama = n;
+    }
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text(teks, findRichText: true), findsOneWidget);
+    final y = tampak(t, teks);
+
+    lanjut((n) => n
+      ..entri([{'k': 'thought', 'text': 'Memeriksa', 'ms': 2000}, {'k': 'text', 'md': teks}])
+      ..hidup(fase: 'tools'));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 16));
+      final isi = find.text(teks, findRichText: true);
+      expect(isi, findsOneWidget);
+      expect(t.widgetList<FadeTransition>(find.ancestor(of: isi, matching: find.byType(FadeTransition))).every((f) => f.opacity.value == 1), isTrue, reason: 'gambar ke-$i');
+      expect(tampak(t, teks), closeTo(y, 3));
+    }
+    await bongkar(t);
+  });
+
+  testWidgets('tulisan yang mengalir tidak membangun ulang dok', (t) async {
+    await chat(t);
+    await t.pump(const Duration(seconds: 1));
+    p.pesan([potong('Mulai ')]);
+    await t.pump(const Duration(milliseconds: 300));
+    var dok = 0;
+    debugOnRebuildDirtyWidget = (e, _) {
+      if (e.widget is KolomTulis || e.widget is Kepala) dok++;
+    };
+    for (var i = 0; i < 20; i++) {
+      p.pesan([potong('kata $i ')]);
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    debugOnRebuildDirtyWidget = null;
+    expect(dok, 0);
+    expect(find.textContaining('kata 10', findRichText: true), findsWidgets);
+    await bongkar(t);
+  });
+
+  testWidgets('saat gerak dikurangi tulisannya langsung tampil utuh', (t) async {
+    await chat(t, diam: true);
+    p.pesan([potong('Semua kata ini langsung terlihat.')]);
+    await t.pump();
+    expect(find.text('Semua kata ini langsung terlihat.', findRichText: true), findsOneWidget);
+    await bongkar(t);
   });
 }

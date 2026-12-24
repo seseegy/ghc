@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../bahasa/teks.dart';
@@ -44,12 +45,14 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
   final _pergi = <(Widget, Rect, double)>[];
   Timer? _pergiJam;
   final _gulir = _Pengendali();
+  late final _susul = _Susul(this);
   final _kunciB = GlobalKey(), _kunciAtas = GlobalKey();
   _Semua _semua = const _Semua([], []);
   Map<String, int> _letakTetap = const {};
   int _jangkar = -1;
   final _pernah = <String>{};
   final _baru = <String>{};
+  final _lahir = <String, Duration>{};
   Timer? _tua;
   final _jadi = <String, (Barang, Barang?, Barang?, bool, Widget)>{};
   final jauh = ValueNotifier(false);
@@ -61,6 +64,7 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
     super.initState();
     _gulir
       ..tinggiLama = _tinggiLama
+      ..saatTumbuh = _susul.tambah
       ..saatIkut = _digulir
       ..addListener(_digulir);
     _susun(awal: true);
@@ -85,7 +89,10 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
     final dulu = {for (final b in lama.hidup) b.kunci, if (!samaTetap) for (final b in lama.tetap) b.kunci};
     final masuk = [...widget.hidup, if (!samaTetap) ...widget.tetap.skip(max(0, widget.tetap.length - 40))].any((b) => !_tulisan(b) && !dulu.contains(b.kunci));
     final hilang = dulu.difference(kini);
-    if (!masuk && hilang.isEmpty) return;
+    if (!masuk && hilang.isEmpty) {
+      if (samaTetap && _gulir.ikut) _susul.tumbuh = true;
+      return;
+    }
     if (hilang.isNotEmpty) {
       _pergi.clear();
       for (var i = 0; i < _semua.length; i++) {
@@ -108,7 +115,10 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
     final pertama = _pernah.isEmpty;
     void kenali(List<Barang> x) {
       for (final b in x) {
-        if (_pernah.add(b.kunci) && !awal && !pertama) _baru.add(b.kunci);
+        if (_pernah.add(b.kunci) && !awal && !pertama) {
+          _baru.add(b.kunci);
+          _lahir[b.kunci] = Lahir.kini;
+        }
       }
     }
 
@@ -209,6 +219,7 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
     _tua?.cancel();
     _pergiJam?.cancel();
     _luncuran.dispose();
+    _susul.dispose();
     _gulir.dispose();
     jauh.dispose();
     super.dispose();
@@ -221,7 +232,7 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
     // Barang yang sama dengan tetangga yang sama tidak dibangun ulang.
     if (ada != null && identical(ada.$1, b) && identical(ada.$2, a) && identical(ada.$3, z)) return ada.$5;
     final w = Luncur(b.kunci, _luncuran,
-        key: ValueKey(b.kunci), garis: a == null || a is BarangPesan || b is BarangPesan ? Garis.tiada : Garis.biasa, child: RepaintBoundary(child: widget.gambar(b, a, z, baru || (ada?.$4 ?? false))));
+        key: ValueKey(b.kunci), garis: a == null || a is BarangPesan || b is BarangPesan ? Garis.tiada : Garis.biasa, child: Lahir(_lahir[b.kunci] ?? Duration.zero, child: RepaintBoundary(child: widget.gambar(b, a, z, baru || (ada?.$4 ?? false)))));
     _jadi[b.kunci] = (b, a, z, baru || (ada?.$4 ?? false), w);
     return w;
   }
@@ -241,7 +252,7 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
       child: Stack(
         children: [
           Positioned.fill(
-            child: CustomScrollView(
+            child: _Menyusul(_susul, child: RepaintBoundary(child: CustomScrollView(
               controller: _gulir,
               reverse: true,
               center: _kunciB,
@@ -255,15 +266,15 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
                   ),
                 ),
                 SliverList(
-                  delegate: SliverChildBuilderDelegate((_, i) => _satu(j + 1 + i), childCount: _semua.length - j - 1, addRepaintBoundaries: false, findChildIndexCallback: (k) => cari(k, (i) => i - j - 1)),
+                  delegate: SliverChildBuilderDelegate((_, i) => _satu(j + 1 + i), childCount: _semua.length - j - 1, addRepaintBoundaries: false, addAutomaticKeepAlives: false, findChildIndexCallback: (k) => cari(k, (i) => i - j - 1)),
                 ),
                 SliverList(
                   key: _kunciB,
-                  delegate: SliverChildBuilderDelegate((_, i) => _satu(j - i), childCount: j + 1, addRepaintBoundaries: false, findChildIndexCallback: (k) => cari(k, (i) => j - i)),
+                  delegate: SliverChildBuilderDelegate((_, i) => _satu(j - i), childCount: j + 1, addRepaintBoundaries: false, addAutomaticKeepAlives: false, findChildIndexCallback: (k) => cari(k, (i) => j - i)),
                 ),
                 SliverToBoxAdapter(key: _kunciAtas, child: widget.kepala ?? const SizedBox(height: 12)),
               ],
-            ),
+            ))),
           ),
           for (final (i, (w, di, naik)) in _pergi.indexed) Positioned(key: ValueKey(('pergi', i)), left: 0, right: 0, top: di.top, child: _Memudar(naik: naik, child: w)),
           Positioned(
@@ -297,6 +308,75 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// Selama tulisan mengalir, baris baru mendorong isi chat ke atas dengan halus, bukan melompat satu baris penuh.
+/// Yang digeser hanya lapisan gambarnya; tata letaknya sudah di keadaan akhir.
+class _Susul extends ChangeNotifier {
+  _Susul(TickerProvider v) {
+    _detak = v.createTicker(_maju);
+  }
+  late final Ticker _detak;
+
+  /// Hanya tulisan yang bertambah pada penyusunan berikutnya.
+  bool tumbuh = false;
+  double sisa = 0;
+  Duration _lalu = Duration.zero;
+
+  void tambah(double x) {
+    if (!tumbuh) return;
+    tumbuh = false;
+    if (x <= 0) return;
+    // Tidak pernah lebih dari ruang kosong di atas dok, supaya tulisan terbaru selalu terlihat.
+    sisa = min(sisa + x, Kerangka.ruangNempel - 14);
+    if (!_detak.isActive) {
+      _lalu = Duration.zero;
+      unawaited(_detak.start());
+    }
+  }
+
+  void _maju(Duration kini) {
+    final dt = (kini - _lalu).inMicroseconds / 1000;
+    _lalu = kini;
+    sisa *= exp(-dt / 70);
+    if (sisa < .3) {
+      sisa = 0;
+      _detak.stop();
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _detak.dispose();
+    super.dispose();
+  }
+}
+
+class _Menyusul extends SingleChildRenderObjectWidget {
+  const _Menyusul(this.s, {required super.child});
+  final _Susul s;
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMenyusul(s);
+}
+
+class _RenderMenyusul extends RenderProxyBox {
+  _RenderMenyusul(this.s);
+  final _Susul s;
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    s.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    s.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) => super.paint(context, offset + Offset(0, s.sisa));
 }
 
 /// Barang yang sudah tidak ada: merapat ke lipatannya sambil memudar.
@@ -335,6 +415,9 @@ class _Pengendali extends ScrollController {
   double? ke;
   double Function() tinggiLama = () => 0;
 
+  /// Isinya bertambah tinggi sebanyak ini selagi gulir di bawah.
+  void Function(double) saatTumbuh = (_) {};
+
   /// [ikut] berubah karena digulir.
   VoidCallback saatIkut = () {};
 
@@ -359,6 +442,7 @@ class _Posisi extends ScrollPositionWithSingleContext {
       return false;
     }
     if (p.ikut && !_disentuh && (pixels - minScrollExtent).abs() > .01) {
+      p.saatTumbuh(pixels - minScrollExtent);
       correctPixels(minScrollExtent);
       super.applyContentDimensions(minScrollExtent, maks);
       return false;

@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
@@ -18,6 +19,10 @@ import 'susunan.dart';
 class DitutupLain {
   const DitutupLain(this.label, this.nama);
   final String? label, nama;
+}
+
+class Alir extends ChangeNotifier {
+  void beri() => notifyListeners();
 }
 
 class RuangChat extends ChangeNotifier {
@@ -67,7 +72,53 @@ class RuangChat extends ChangeNotifier {
 
   void beri() {
     _versi++;
+    _lain = false;
     notifyListeners();
+  }
+
+  /// Sejak kabar terakhir ada yang berubah selain tulisan yang mengalir.
+  bool _lain = false;
+
+  /// Untuk yang menggambar isi chat saja: berbunyi saat hanya tulisannya bertambah, belasan kali setiap detik.
+  final alir = Alir();
+
+  void beriPesan() {
+    if (_lain) return beri();
+    _versi++;
+    alir.beri();
+  }
+
+  /// Dinyalakan layar chat, kecuali saat gerak dikurangi.
+  bool halus = false;
+  String _tampak = '';
+  Timer? _detik;
+
+  /// Tulisan tiba dalam potongan yang tidak rata. Yang tampil mengejarnya sedikit demi sedikit, jadi terlihat
+  /// mengalir dan bukan melompat. Selisihnya habis dalam seperempat detik, dan entri yang sudah jadi langsung tampil utuh.
+  String _kejar() {
+    final ke = k.tulisan;
+    if (!halus || !ke.startsWith(_tampak)) _tampak = halus && ke.length > _tampak.length ? '' : ke;
+    if (_tampak.length == ke.length) {
+      _detik?.cancel();
+      _detik = null;
+    } else {
+      if (_tampak.isEmpty) _majukan();
+      _detik ??= Timer.periodic(const Duration(milliseconds: 33), (_) {
+        _majukan();
+        _versi++;
+        alir.beri();
+      });
+    }
+    return _tampak;
+  }
+
+  void _majukan() {
+    final ke = k.tulisan;
+    if (!ke.startsWith(_tampak)) return;
+    var n = min<int>(ke.length, _tampak.length + max<int>(3, ((ke.length - _tampak.length) / 4).ceil()));
+    // Emoji dua satuan tidak dipotong di tengahnya.
+    if (n < ke.length && (ke.codeUnitAt(n) & 0xFC00) == 0xDC00) n++;
+    _tampak = ke.substring(0, n);
   }
 
   void _susun() {
@@ -82,7 +133,7 @@ class RuangChat extends ChangeNotifier {
     };
     final antre = {for (final a in k.antrean) a.ref};
     _hidup = [
-      ...susunan.hidup(k),
+      ...susunan.hidup(k, _kejar()),
       for (final a in k.antrean) if (!ref.contains(a.ref)) BarangPesan('ref:${a.ref}', a.teks, keadaan: a.menyusul ? KeadaanPesan.menyusul : KeadaanPesan.antre, ref: a.ref),
       for (final p in milikku)
         if (!p.lanjut && !ref.contains(p.ref) && !antre.contains(p.ref)) BarangPesan('ref:${p.ref}', p.teks, keadaan: server.tersambung || p.diterima ? KeadaanPesan.mengirim : KeadaanPesan.tertahan, ref: p.ref),
@@ -161,7 +212,9 @@ class RuangChat extends ChangeNotifier {
   }
 
   void tinggalkan() {
-    dilihat = menonton = false;
+    dilihat = menonton = halus = false;
+    _detik?.cancel();
+    _detik = null;
     _simpanDraf();
     if (chat != null && server.tersambung) server.minta('chat.close', {'chat': chat}).ignore();
   }
@@ -192,6 +245,7 @@ class RuangChat extends ChangeNotifier {
         for (var i = 0; i < (m['v']! as List).length; i++) {
           if (n['$e:$i'] case (final md, final b)) susunan.simpanUraian('$e:$i', md, b);
         }
+        if ((k.tulisan.isNotEmpty || k.pikiran.isNotEmpty || k.hidup.fase == 'thinking') && !k.entri.any((x) => x.e == e)) susunan.mendarat(Entri(m));
         if (kabar.mentah[e] case final x?) s?.simpanEntri(chat!, e, x);
         for (final b in (m['v']! as List).cast<Isi>()) {
           if (b['k'] == 'user' && b['ref'] != null) _singgah.removeWhere((p) => p.ref == b['ref']);
@@ -212,7 +266,7 @@ class RuangChat extends ChangeNotifier {
       case 'notice':
         server.saatKabar?.call(m['text']! as String);
     }
-    if (k.terapkan(m) != Berubah.tulisan) _riwayat = true;
+    if (k.terapkan(m) != Berubah.tulisan) _riwayat = _lain = true;
   }
 
   void _ditutup(DitutupLain d) {
@@ -374,6 +428,8 @@ class RuangChat extends ChangeNotifier {
   @override
   void dispose() {
     _tutupLain?.cancel();
+    _detik?.cancel();
+    alir.dispose();
     if (_draf != null) _simpanDraf();
     tulisan.dispose();
     fokus.dispose();
