@@ -13,7 +13,17 @@ import 'package:griphub_code/sambungan/penghubung.dart';
 import 'package:integration_test/integration_test.dart';
 
 Future<Map<String, dynamic>> minta(String apa, [Map<String, Object?> m = const {}]) async {
-  final s = await Socket.connect('10.0.2.2', 8099, timeout: const Duration(seconds: 10));
+  // Tepat setelah mode pesawat dimatikan, jaringannya bisa hilang sebentar lagi. Itu urusan uji ini, bukan app.
+  late Socket s;
+  for (final batas = DateTime.now().add(const Duration(seconds: 20));;) {
+    try {
+      s = await Socket.connect('10.0.2.2', 8099, timeout: const Duration(seconds: 5));
+      break;
+    } on SocketException {
+      if (DateTime.now().isAfter(batas)) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+  }
   s.writeln(jsonEncode({'do': apa, ...m}));
   final jawab = jsonDecode(await utf8.decoder.bind(s).transform(const LineSplitter()).first) as Map<String, dynamic>;
   s.destroy();
@@ -58,6 +68,9 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
 
+    // Kerja jalur utama per gambar. Jalur gambarnya tidak dicatat: emulator menggambar tanpa GPU.
+    final bangun = <int>[];
+    WidgetsBinding.instance.addTimingsCallback((x) => bangun.addAll([for (final g in x) g.buildDuration.inMicroseconds]));
     final semantik = t.ensureSemantics();
     final app = await siapkan();
     app
@@ -142,6 +155,9 @@ void main() {
     lama.sort();
     // ignore: avoid_print
     print('HASIL| mode pesawat 50 kali, sejak internet dinyatakan siap: tengah ${lama[25]} ms, p95 ${lama[47]} ms, paling lama ${lama.last} ms');
+    bangun.sort();
+    // ignore: avoid_print
+    print('HASIL| ${bangun.length} gambar: tengah ${bangun[bangun.length ~/ 2] / 1000} ms, p99 ${bangun[bangun.length * 99 ~/ 100] / 1000} ms, di atas 8 ms ${bangun.where((x) => x > 8000).length}');
     expect(lama[25], lessThan(2000));
 
     // --- di belakang lebih dari 60 detik: diputus, lalu tersambung sendiri saat dibuka ---

@@ -149,7 +149,17 @@ jobs:
           flutter pub get --enforce-lockfile >/dev/null
           adb logcat -G 8M
           # Mode profil: kecepatannya mendekati APK rilis, tetapi uji masih bisa mengendalikan app.
-          timeout 22m flutter drive --profile --driver=test_driver/uji.dart --target=integration_test/hp_test.dart -d emulator-5554 --dart-define=JEJAK=true </dev/null || GAGAL=1
+          # Tanpa flutter drive, yang di mode ini berhenti menunggu alamat VM. Ujinya berjalan sendiri dan hasilnya dibaca dari log.
+          flutter build apk --profile --target=integration_test/hp_test.dart --target-platform=android-x64 --dart-define=JEJAK=true </dev/null | tail -2
+          adb install -r build/app/outputs/flutter-apk/app-profile.apk
+          adb shell am start -W -n id.griphub.code/.MainActivity
+          GAGAL=waktu
+          for _ in $(seq 240); do
+            sleep 5
+            H=$(adb logcat -d -s flutter:* | grep -oE "All tests passed|Some tests failed" | tail -1 || true)
+            [ "$H" = "All tests passed" ] && GAGAL= && break
+            [ -z "$H" ] || { GAGAL=uji; break; }
+          done
           adb logcat -d -s flutter:* | grep -E "HASIL|JEJAK" | cut -d'|' -f2- | tail -400
           [ -z "${GAGAL:-}" ] || { cat /tmp/pembantu.log; adb logcat -d -t 600 | grep -iE "flutter|griphub|AndroidRuntime" | tail -80; exit 1; }
 
