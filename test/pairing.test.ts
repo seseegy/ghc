@@ -302,7 +302,7 @@ suite("griphub hp di terminal, HP lewat sshd asli", { concurrency: 2, skip: canR
 		const link = readLink((await term.see(/griphub-code:\/\/sambung\?\S+/))[0])!;
 		assert.deepEqual([link.address, link.port], ["127.0.0.1", s.port]);
 		assert.match(term.text, /█/);
-		assert.match(term.text, /hanya bisa dibuka dari jaringan yang sama/);
+		await term.see(/hanya bisa dibuka dari jaringan yang sama/);
 		term.type("y");
 		const once = oneTimeKey(link.seed);
 		assert.ok(lines(s)[0]!.includes(once.pub));
