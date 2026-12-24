@@ -1,0 +1,147 @@
+/// Menggambar layar tanpa server: pesan dari layanan disuapkan langsung ke [Server].
+library;
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:griphub_code/app.dart';
+import 'package:griphub_code/aplikasi.dart';
+import 'package:griphub_code/bagian/barang.dart';
+import 'package:griphub_code/bahasa/lokal.dart';
+import 'package:griphub_code/data/simpanan.dart';
+import 'package:griphub_code/hp.dart';
+import 'package:griphub_code/keadaan/server.dart';
+import 'package:griphub_code/protokol/pesan.dart';
+import 'package:griphub_code/rupa/rupa.dart';
+import 'package:griphub_code/sambungan/penghubung.dart';
+import 'package:griphub_code/sambungan/server.dart';
+import 'package:material_ui/material_ui.dart';
+
+class HpTiruan implements Hp {
+  bool? kunci = true;
+  @override
+  Future<bool?> kunciLayar(String alasan) async => kunci;
+  @override
+  Stream<KabarJaringan> get jaringan => const Stream.empty();
+  @override
+  Stream<String> get tautan => const Stream.empty();
+  @override
+  Stream<String> get pindaian => const Stream.empty();
+  @override
+  Future<List<List<bool>>> qr(String teks) async => [for (var y = 0; y < 21; y++) [for (var x = 0; x < 21; x++) (x * y + x + y) % 3 == 0]];
+  @override
+  dynamic noSuchMethod(Invocation i) => Future<void>.value();
+}
+
+class HubTiruan extends Penghubung {
+  final terkirim = <Isi>[];
+
+  /// Jawaban otomatis menurut jenis permintaan; null berarti dibiarkan menunggu.
+  Object? Function(Isi)? jawab;
+  @override
+  void kirim(Isi p) {
+    terkirim.add(p);
+    final d = jawab?.call(p);
+    if (d != null) scheduleMicrotask(() => pesan([d is Isi && d.containsKey('t') ? d : {'t': 'ok', 're': p['id'], 'data': d}]));
+  }
+
+  void fase(FaseSambung f, {int? lagi, String? teks}) => saatKabar(KabarSambung(f, lagi: lagi, teks: teks));
+  void pesan(List<Isi> m) => saatKabar(KabarPesan(m, const {}, const {}));
+  @override
+  void mulai() {}
+  @override
+  void berhenti() {}
+  @override
+  void cobaSekarang() {}
+  @override
+  void bangun() {}
+  @override
+  void jaringan({required bool ada, bool berganti = false, bool siap = false}) {}
+  @override
+  void setelan(SetelanKerja s) {}
+  @override
+  Future<void> tutup() async {}
+}
+
+/// Rabu, 23 Desember 2026, 21.04.
+final kiniUji = DateTime(2026, 12, 23, 21, 4);
+int jam(int j, int m, [int d = 0]) => DateTime(2026, 12, 23, j, m, d).millisecondsSinceEpoch;
+
+class Panggung {
+  Panggung({Map<String, String> setelan = const {}, bool en = false, Simpanan? simpanan}) {
+    Berjalan.jam = () => kiniUji.millisecondsSinceEpoch;
+    Berjalan.selisih = 0;
+    app = Aplikasi(hp: hp, simpanan: simpanan, setelan: {'bahasa': en ? 'en' : 'id', ...setelan});
+    server = app.server = Server(
+      kenal: const ServerKenal(nama: 'vps-utama', perangkat: 'd_1', namaHp: 'Pixel', tujuan: Tujuan(alamat: 'vps.contoh.id', port: 22, akun: 'kamu', host: 'ssh-ed25519 AAAA')),
+      hub: hub, simpanan: simpanan, teks: app.teks, versiApp: '0.1.0', saatKabar: app.beriTahu,
+    );
+    server.dimuat = true;
+    hub.fase(FaseSambung.tersambung);
+    Berjalan.selisih = 0;
+  }
+  final hp = HpTiruan();
+  final hub = HubTiruan();
+  late final Aplikasi app;
+  late final Server server;
+
+  void pesan(List<Isi> m) => hub.pesan(m);
+}
+
+bool _huruf = false;
+Future<void> siapkanHuruf() async {
+  if (_huruf) return;
+  _huruf = true;
+  Future<ByteData> b(String f) async => ByteData.sublistView(File('huruf/$f.ttf').readAsBytesSync());
+  await (FontLoader('Jakarta')..addFont(b('PlusJakartaSans-Medium'))..addFont(b('PlusJakartaSans-SemiBold'))..addFont(b('PlusJakartaSans-Bold'))..addFont(b('PlusJakartaSans-ExtraBold'))).load();
+  await (FontLoader('JetBrains')..addFont(b('JetBrainsMono-Medium'))).load();
+}
+
+/// Membungkus [layar] seperti di app sungguhan, dengan ukuran HP yang diminta.
+Future<void> pasang(WidgetTester t, Panggung p, Widget layar, {bool gelap = true, Size ukuran = const Size(390, 844), double huruf = 1, bool diam = true, double papan = 0}) async {
+  await t.runAsync(siapkanHuruf);
+  t.view
+    ..physicalSize = ukuran * 2
+    ..devicePixelRatio = 2
+    ..padding = const FakeViewPadding(top: 88, bottom: 60)
+    ..viewPadding = const FakeViewPadding(top: 88, bottom: 60)
+    ..viewInsets = FakeViewPadding(bottom: papan * 2);
+  addTearDown(t.view.reset);
+  t.platformDispatcher.textScaleFactorTestValue = huruf;
+  t.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: diam);
+  addTearDown(t.platformDispatcher.clearAllTestValues);
+  await t.pumpWidget(
+    Builder(
+      builder: (context) => MediaQuery.fromView(
+        view: t.view,
+        child: Lingkup(
+          app: p.app,
+          child: Pembungkus(
+            app: p.app,
+            gelap: gelap,
+            child: (context) => WidgetsApp(
+              color: context.w.aksi,
+              debugShowCheckedModeBanner: false,
+              localizationsDelegates: const [LokalMaterial(), LokalWidget()],
+              supportedLocales: const [Locale('id'), Locale('en')],
+              pageRouteBuilder: <T>(s, b) => PageRouteBuilder<T>(settings: s, pageBuilder: (c, _, _) => b(c)),
+              builder: (context, anak) => Dasar(app: p.app, child: anak!),
+              home: layar,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 700));
+  await t.pump(const Duration(milliseconds: 700));
+}
+
+/// Membuang semuanya supaya pewaktu layar tidak tertinggal di akhir tes.
+Future<void> bongkar(WidgetTester t) async {
+  await t.pumpWidget(const SizedBox());
+  await t.pump(const Duration(seconds: 6));
+}

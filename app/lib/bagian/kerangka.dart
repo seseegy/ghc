@@ -167,6 +167,8 @@ class Dok extends StatelessWidget {
     final tinggi = MediaQuery.sizeOf(context).height;
     final papan = MediaQuery.viewInsetsOf(context).bottom;
     // Paling tinggi 70% layar; saat papan ketik terbuka, 70% dari yang tersisa di atasnya.
+    // Garis gestur HP menempati jarak bawah dok; tombol navigasi yang lebih tinggi mendorongnya ke atas.
+    final ruang = papan > 0 ? bawah + 14 : (bawah <= 34 ? max(17.0, bawah + 1) : bawah + 12);
     final batas = max(180.0, (tinggi - papan) * .7);
     final (warna, tebal) = switch (dok.tepi) { TepiDok.biasa => (w.garis, 1.0), TepiDok.tanya => (w.tanya, 1.5), TepiDok.gagal => (w.gagal, 1.5) };
     return FadeTransition(
@@ -177,11 +179,11 @@ class Dok extends StatelessWidget {
         curve: Gerak.geser,
         builder: (context, (Color, double) tepi, anak) => CustomPaint(painter: _PelukisDok(w.dok, tepi.$1, tepi.$2), child: anak),
         child: Padding(
-          padding: EdgeInsets.only(bottom: bawah),
+          padding: EdgeInsets.only(bottom: ruang),
           child: DokGerak(
-            awal: awal == null ? null : max(0, awal! - bawah),
+            awal: awal == null ? null : max(0, awal! - ruang),
             lama: context.lama(Gerak.dok),
-            saatTinggi: saatTinggi == null ? null : (h) => saatTinggi!(h + bawah),
+            saatTinggi: saatTinggi == null ? null : (h) => saatTinggi!(h + ruang),
             child: AnimatedSwitcher(
               duration: context.diam ? Gerak.cepat : const Duration(milliseconds: 260),
               transitionBuilder: (anak, a) => FadeTransition(opacity: a.drive(CurveTween(curve: context.diam ? Curves.linear : _Bergantian(a))), child: anak),
@@ -191,7 +193,7 @@ class Dok extends StatelessWidget {
               ),
               child: KeyedSubtree(
                 key: ValueKey(dok.kunci),
-                child: ConstrainedBox(constraints: BoxConstraints(maxHeight: batas), child: Padding(padding: const EdgeInsets.all(17), child: dok.isi)),
+                child: ConstrainedBox(constraints: BoxConstraints(maxHeight: batas), child: Padding(padding: const EdgeInsets.fromLTRB(17, 17, 17, 0), child: dok.isi)),
               ),
             ),
           ),

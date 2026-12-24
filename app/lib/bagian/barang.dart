@@ -95,6 +95,7 @@ class GambarBarang extends StatelessWidget {
           if (b.gambar > 0) Text(t.gambar(b.gambar), style: Huruf.kecil.w(w.redup)),
           if (teks.isNotEmpty) Text(teks, style: Huruf.isi.w(w.teks)),
           if (panjang) Text(t.bukaSemua, style: Huruf.kecil.copyWith(color: w.tautan, fontWeight: FontWeight.w600)),
+          if (ket != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(ket, style: Huruf.kecil.w(w.redup))),
         ],
       ),
     );
@@ -107,13 +108,7 @@ class GambarBarang extends StatelessWidget {
           skala: bisa || panjang ? .985 : 1,
           onTap: bisa ? () => aksi.pesan!(b) : (panjang ? () => aksi.tukar?.call(b.kunci) : null),
           onLongPress: aksi.salin == null ? null : () => aksi.salin!(b.teks),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (penuh) gelembung else CustomPaint(foregroundPainter: _TepiPutus(w.redup), child: gelembung),
-              if (ket != null) Padding(padding: const EdgeInsets.fromLTRB(18, 5, Letak.kanan, 0), child: Text(ket, textAlign: TextAlign.right, style: Huruf.kecil.w(w.redup))),
-            ],
-          ),
+          child: penuh ? gelembung : CustomPaint(foregroundPainter: _TepiPutus(w.redup), child: gelembung),
         ),
       ),
     );
@@ -205,10 +200,13 @@ class GambarBarang extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 7),
           child: Row(
             children: [
-              Flexible(child: Text(t.langkah(b.jumlah), style: Huruf.isi.w(w.redup))),
-              const SizedBox(width: 6),
-              RotatedBox(quarterTurns: b.terbuka ? 2 : 0, child: const GambarIkon(Ikon.bawah, ukuran: 14)),
-              const Spacer(),
+              Expanded(
+                child: Row(children: [
+                  Flexible(child: Text(t.langkah(b.jumlah), style: Huruf.isi.w(w.redup))),
+                  const SizedBox(width: 6),
+                  RotatedBox(quarterTurns: b.terbuka ? 2 : 0, child: const GambarIkon(Ikon.bawah, ukuran: 14)),
+                ]),
+              ),
               if (b.ms != null) Text(t.lama(b.ms!), style: Huruf.monoKecil.w(w.redup)),
             ],
           ),
@@ -339,10 +337,11 @@ class GambarBarang extends StatelessWidget {
     final baris = biaya.isEmpty ? const SizedBox(height: 8) : Padding(padding: const EdgeInsets.only(top: 10, bottom: 8), child: Text(biaya, style: Huruf.kecil.w(w.redup)));
     if (!kartu) return BarisRel(atas: atas, bawah: bawah, child: baris);
     final judul = [
-      if (b.berkas.isNotEmpty) t.berkasBerubah(b.berkas.length),
-      if (tes != null && tes.bersih) t.tesLulus else if (gagal) t.tesGagal,
+      if (!gagal && b.berkas.isNotEmpty) t.berkasBerubah(b.berkas.length),
+      if (tes != null && tes.bersih) t.tesLulus,
     ].join(', ');
-    final tampil = b.berkas.take(4).toList();
+    // Saat tes gagal, yang penting nama tesnya; daftar berkasnya ada di balik Tinjau.
+    final tampil = gagal ? const <Never>[] : b.berkas.take(4).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -360,8 +359,14 @@ class GambarBarang extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(judul.isEmpty ? tes!.baris : _besar(judul), style: Huruf.subjudul.w(w.teks)),
-                if (tes != null && !tes.bersih) Padding(padding: const EdgeInsets.only(top: 4), child: Text(tes.baris, style: Huruf.kecil.w(gagal ? w.gagal : w.tanya))),
-                for (final x in tes == null ? const <String>[] : tes.gagal.take(5)) Padding(padding: const EdgeInsets.only(top: 4), child: Text(x, maxLines: 2, overflow: TextOverflow.ellipsis, style: Huruf.monoKecil.w(w.redup))),
+                if (tes != null && !tes.bersih && judul.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(tes.baris, style: Huruf.kecil.w(w.tanya))),
+                if (tes != null && tes.gagal.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 11),
+                    decoration: BoxDecoration(color: w.latar, borderRadius: Sudut.diRel),
+                    child: Text(tes.gagal.take(5).join('\n'), style: Huruf.monoKecil.copyWith(color: w.redup, height: 1.7)),
+                  ),
                 for (final x in tes == null ? const <String>[] : tes.catatan) Padding(padding: const EdgeInsets.only(top: 6), child: Text(x, style: Huruf.kecil.w(w.tanya))),
                 if (tampil.isNotEmpty) const SizedBox(height: 6),
                 for (final x in tampil)
@@ -380,7 +385,7 @@ class GambarBarang extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (b.berkas.length > tampil.length) Padding(padding: const EdgeInsets.only(top: 4), child: Text(t.berkasLagi(b.berkas.length - tampil.length), style: Huruf.kecil.w(w.redup))),
+                if (!gagal && b.berkas.length > tampil.length) Padding(padding: const EdgeInsets.only(top: 4), child: Text(t.berkasLagi(b.berkas.length - tampil.length), style: Huruf.kecil.w(w.redup))),
                 if (b.terakhir && (b.berkas.isNotEmpty || gagal)) ...[
                   const SizedBox(height: 10),
                   if (gagal) ...[Tombol(t.mintaPerbaiki, jenis: JenisTombol.utama, onTap: aksi.perbaiki, tinggi: 48), if (b.berkas.isNotEmpty) const SizedBox(height: 10)],
@@ -504,7 +509,7 @@ class BlokTulisan extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ConstrainedBox(constraints: const BoxConstraints(minWidth: 18), child: Padding(padding: const EdgeInsets.only(right: 6), child: Text(tanda, style: dasar.copyWith(color: w.redup)))),
+              ConstrainedBox(constraints: const BoxConstraints(minWidth: 22), child: Padding(padding: const EdgeInsets.only(right: 6), child: Text(tanda, style: dasar.copyWith(color: w.redup)))),
               Expanded(child: TeksKaya(isi, gaya: dasar, onTautan: aksi.tautan)),
             ],
           ),

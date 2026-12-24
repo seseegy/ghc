@@ -370,7 +370,21 @@ class UraianMengalir {
       _terkunci = batas;
       kunci++;
     }
-    _ekor = uraikan(teks.substring(_terkunci));
+    _ekor = uraikan(_tutup(teks.substring(_terkunci)));
+  }
+
+  /// Tanda yang belum ada pasangannya ditutup dulu, supaya tebal dan kode tidak tampil sebagai bintang selagi ditulis.
+  static String _tutup(String s) {
+    if (s.isEmpty || _pagar.hasMatch(s.split('\n').first)) return s;
+    final i = s.lastIndexOf(RegExp(r'\n\s*\n|^\s*(```|~~~)', multiLine: true));
+    var akhir = i < 0 ? s : s.substring(i);
+    if (akhir.contains('```') || akhir.contains('~~~')) return s;
+    final depan = s.substring(0, s.length - akhir.length);
+    if ('`'.allMatches(akhir).length.isOdd) return akhir.endsWith('`') ? '$depan${akhir.substring(0, akhir.length - 1)}' : '$s`';
+    final polos = akhir.replaceAll(RegExp('`[^`]*`'), '');
+    if (polos.endsWith('*') && !polos.endsWith('**')) akhir = akhir.substring(0, akhir.length - 1);
+    if ('**'.allMatches(polos).length.isOdd) akhir = akhir.endsWith('**') ? akhir.substring(0, akhir.length - 2) : '${akhir.trimRight()}**';
+    return '$depan$akhir';
   }
 
   /// Baris kosong terakhir yang tidak berada di dalam pagar kode.

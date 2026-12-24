@@ -1,0 +1,159 @@
+/// Akar app: tema, bahasa, dan layar pertama.
+library;
+
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'aplikasi.dart';
+import 'bahasa/lokal.dart';
+import 'bahasa/teks.dart';
+import 'layar/beranda.dart';
+import 'layar/mulai.dart';
+import 'layar/rute.dart';
+import 'protokol/tautan.dart';
+import 'rupa/rupa.dart';
+
+class AppGriphub extends StatefulWidget {
+  const AppGriphub(this.app, {super.key});
+  final Aplikasi app;
+  @override
+  State<AppGriphub> createState() => _AppGriphubState();
+}
+
+class _AppGriphubState extends State<AppGriphub> {
+  final _nav = GlobalKey<NavigatorState>();
+  StreamSubscription<String>? _tautan;
+  Object? _dulu;
+
+  @override
+  void initState() {
+    super.initState();
+    _tautan = widget.app.hp.tautan.listen((s) {
+      final t = Tautan.baca(s);
+      if (t == null || widget.app.server != null) {
+        widget.app.beriTahu(t == null ? widget.app.teks.pindaiBukan : widget.app.teks.sudahTersambung);
+        return;
+      }
+      _nav.currentState
+        ?..popUntil((r) => r.isFirst)
+        ..push(ruteKe<void>(LayarPairing(t)));
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_tautan?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Lingkup(app: widget.app, child: Builder(builder: (context) => _bangun(context, Lingkup.of(context))));
+
+  Widget _bangun(BuildContext context, Aplikasi app) {
+    // Server berganti atau dicabut: semua layar di atas beranda sudah tidak berlaku.
+    final kini = app.server ?? app.dicabut;
+    if (!identical(kini, _dulu)) {
+      final perlu = _dulu != null;
+      _dulu = kini;
+      if (perlu) WidgetsBinding.instance.addPostFrameCallback((_) => _nav.currentState?.popUntil((r) => r.isFirst));
+    }
+    return Pembungkus(
+      app: app,
+      child: (context) => WidgetsApp(
+        title: 'GripHub Code',
+        navigatorKey: _nav,
+        color: context.w.aksi,
+        debugShowCheckedModeBanner: false,
+        localizationsDelegates: const [LokalMaterial(), LokalWidget()],
+        supportedLocales: const [Locale('id'), Locale('en')],
+        locale: Locale(app.teks.kode),
+        pageRouteBuilder: <T>(s, b) => PageRouteBuilder<T>(settings: s, pageBuilder: (c, _, _) => b(c), transitionDuration: Gerak.biasa),
+        builder: (context, anak) => Dasar(app: app, child: anak!),
+        home: const _Pertama(),
+      ),
+    );
+  }
+}
+
+class _Pertama extends StatelessWidget {
+  const _Pertama();
+  @override
+  Widget build(BuildContext context) {
+    final a = Lingkup.of(context);
+    if (a.server case final s?) return LayarBeranda(key: ObjectKey(s), server: s);
+    if (a.dicabut case final d?) return LayarDicabut(d);
+    return const LayarHai();
+  }
+}
+
+/// Tema, bahasa, dan kurangi gerak untuk semua di bawahnya.
+class Pembungkus extends StatelessWidget {
+  const Pembungkus({super.key, required this.app, required this.child, this.gelap});
+  final Aplikasi app;
+  final bool? gelap;
+  final WidgetBuilder child;
+  @override
+  Widget build(BuildContext context) => Rupa(
+        warna: gelap ?? app.gelap(MediaQuery.platformBrightnessOf(context)) ? Warna.malam : Warna.siang,
+        diam: app.kurangiGerak || MediaQuery.disableAnimationsOf(context),
+        child: Bahasa(teks: app.teks, child: Builder(builder: child)),
+      );
+}
+
+/// Latar, tema untuk kolom tulis, dan kabar singkat.
+class Dasar extends StatelessWidget {
+  const Dasar({super.key, required this.app, required this.child});
+  final Aplikasi app;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final w = context.w;
+    return Theme(
+      data: ThemeData(
+        brightness: w.gelap ? Brightness.dark : Brightness.light,
+        colorScheme: ColorScheme.fromSeed(seedColor: w.aksi, brightness: w.gelap ? Brightness.dark : Brightness.light, primary: w.aksi, surface: w.tombol, onSurface: w.teks),
+        fontFamily: 'Jakarta',
+        splashFactory: NoSplash.splashFactory,
+        textSelectionTheme: TextSelectionThemeData(cursorColor: w.tautan, selectionColor: w.aksi.withValues(alpha: .4), selectionHandleColor: w.aksi),
+      ),
+      child: Material(
+        color: w.latar,
+        child: DefaultTextStyle(
+          style: Huruf.isi.w(w.teks),
+          child: Stack(
+            children: [
+              Positioned.fill(child: child),
+              Positioned(
+                left: 24,
+                right: 24,
+                top: MediaQuery.viewPaddingOf(context).top + 8,
+                child: IgnorePointer(
+                  child: ValueListenableBuilder(
+                    valueListenable: app.kabar,
+                    builder: (context, s, _) => AnimatedSwitcher(
+                      duration: Gerak.cepat,
+                      child: s == null
+                          ? const SizedBox()
+                          : Center(
+                              key: ValueKey(s),
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                                  decoration: BoxDecoration(color: w.tombol, borderRadius: BorderRadius.circular(18), border: Border.all(color: w.garis)),
+                                  child: Text(s, textAlign: TextAlign.center, style: Huruf.kecil.copyWith(color: w.teks, fontWeight: FontWeight.w600)),
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

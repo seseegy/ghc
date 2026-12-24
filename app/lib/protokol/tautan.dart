@@ -35,6 +35,13 @@ class Tautan {
   /// Nama host, IPv4, atau IPv6 tanpa kurung.
   static bool alamatSah(String s) => s.length <= 253 && (_nama.hasMatch(s) || _ip6.hasMatch(s));
 
+  /// Pasangan dari `makeLink`. [benih] dalam base64url, seperti yang dikirim `pair.start`.
+  static String susun({required String alamat, required int port, required String akun, required String jenisHost, required String sidikHost, required String nama, required int sampai, required String benih}) {
+    String url(String s) => s.replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    final q = {'v': '1', 'a': alamat, 'p': '$port', 'u': akun, 'h': jenisHost, 'f': url(sidikHost), 't': '$sampai', 'k': url(benih), 'n': nama};
+    return awalTautan + q.entries.map((e) => '${e.key}=${Uri.encodeComponent(e.value)}').join('&');
+  }
+
   /// Null: bukan tautan pairing, terpotong, atau dari versi yang belum dikenal. Batas waktunya diperiksa pemanggil.
   static Tautan? baca(String teks) {
     // Terminal dan papan klip sering menyisipkan baris baru di tengah tautan panjang.

@@ -6,3 +6,7 @@ analyzer:
 
 formatter:
   page_width: 200
+
+linter:
+  rules:
+    avoid_renaming_method_parameters: false

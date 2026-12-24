@@ -211,6 +211,7 @@ final _barisChat = benda({
   'unread': boleh(yaTidak),
   'archived': boleh(yaTidak),
   'messages': boleh(bulat()),
+  'since': boleh(bulat()),
 });
 
 // --- dari layanan ----------------------------------------------------------------------------------------------------
@@ -303,6 +304,7 @@ extension type const BarisChat(Isi j) implements Object {
   int get waktu => j['at']! as int;
   bool get belumDibaca => j['unread'] == true;
   bool get arsip => j['archived'] == true;
+  int? get sejak => j['since'] as int?;
   String get namaFolder => namaTerakhir(folder);
 }
 

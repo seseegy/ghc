@@ -258,9 +258,9 @@ class _PelukisButir extends CustomPainter {
         c.drawLine(Offset(-r, -r), Offset(r, r), cat);
         c.drawLine(Offset(r, -r), Offset(-r, r), cat);
       case Butir.subagent:
-        lukisIkon(c, Ikon.subagent, Offset.zero, 15, w.tautan, tebal: 2.6);
+        lukisIkon(c, Ikon.subagent, Offset.zero, 18, w.tautan, tebal: 2.4);
       case Butir.latar:
-        lukisIkon(c, Ikon.jam, Offset.zero, 15, w.tautan, tebal: 2.4);
+        lukisIkon(c, Ikon.jam, Offset.zero, 17, w.tautan, tebal: 2.4);
       case Butir.diam:
         c.drawCircle(Offset.zero, 4, Paint()..color = w.garis);
       case Butir.putus:

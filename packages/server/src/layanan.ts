@@ -99,6 +99,8 @@ interface Chat {
 	file: string | null;
 	pick: Pilihan;
 	running: boolean;
+	/** Mulainya kerja yang sedang jalan, untuk hitungan waktu di daftar. */
+	since: number | null;
 	cut: Cut | null;
 	inbox: KotakMasuk;
 	live: Hidup | null;
@@ -364,7 +366,7 @@ export class Layanan {
 	private chat(id: string, folder: string, inbox = new KotakMasuk(join(this.p.chats, id))): Chat {
 		let c = this.chats.get(id);
 		if (!c) {
-			c = { id, folder, file: null, pick: {}, running: false, cut: null, inbox, live: null, proc: null, viewers: new Map(), outbox: [], idleSince: Date.now(), deaths: [], saved: "" };
+			c = { id, folder, file: null, pick: {}, running: false, since: null, cut: null, inbox, live: null, proc: null, viewers: new Map(), outbox: [], idleSince: Date.now(), deaths: [], saved: "" };
 			this.chats.set(id, c);
 		}
 		return c;
@@ -625,6 +627,7 @@ export class Layanan {
 				c.pick = m.live.pick;
 				c.cut = m.live.cut;
 				c.running = m.live.running;
+				c.since = m.live.running ? (c.since ?? Date.now()) : null;
 				if (m.live.running || m.live.question) c.idleSince = Date.now();
 				else if (was?.running) c.idleSince = Date.now();
 				this.save(c);
@@ -800,7 +803,7 @@ export class Layanan {
 		const watching = c?.viewers.has(s.id) === true;
 		return {
 			chat: r.id, title: (r.title || TEKS[s.lang].untitled).slice(0, 1_000), folder: r.folder, state, at: Math.max(0, Math.round(r.at)),
-			...(branch && { branch }), ...(line && { line }), ...(r.tip && { tip: r.tip }), ...(!watching && s.device && this.index.unread(r, s.device) && { unread: true }), ...(r.archived && { archived: true }), messages: r.messages,
+			...(branch && { branch }), ...(line && { line }), ...(r.tip && { tip: r.tip }), ...(!watching && s.device && this.index.unread(r, s.device) && { unread: true }), ...(r.archived && { archived: true }), messages: r.messages, ...(c?.since && { since: c.since }),
 		};
 	}
 

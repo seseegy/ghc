@@ -1,0 +1,393 @@
+library;
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../aplikasi.dart';
+import '../bagian/barang.dart';
+import '../bagian/daftar.dart';
+import '../bagian/isi_dok.dart';
+import '../bagian/kerangka.dart';
+import '../bagian/kode.dart';
+import '../bagian/kolom.dart';
+import '../bagian/rel.dart';
+import '../bagian/tombol.dart';
+import '../bahasa/teks.dart';
+import '../keadaan/chat.dart';
+import '../keadaan/server.dart';
+import '../keadaan/susunan.dart';
+import '../protokol/kode.dart';
+import '../protokol/pesan.dart';
+import '../rupa/ikon.dart';
+import '../rupa/nempel.dart';
+import '../rupa/rupa.dart';
+import 'dok_sambungan.dart';
+import 'langkah.dart';
+import 'latar.dart';
+import 'model.dart';
+import 'rute.dart';
+import 'tinjau.dart';
+
+class LayarChat extends StatefulWidget {
+  const LayarChat({super.key, required this.ruang, this.uji});
+  final RuangChat ruang;
+
+  /// Hanya untuk gambar acuan.
+  final UjiDok? uji;
+  @override
+  State<LayarChat> createState() => _LayarChatState();
+}
+
+class UjiDok {
+  const UjiDok({this.catatan, this.tahan = 0});
+  final String? catatan;
+  final double tahan;
+}
+
+class _LayarChatState extends State<LayarChat> {
+  final _daftar = GlobalKey<DaftarChatState>();
+  final _samping = <String, Samping>{};
+  RuangChat get r => widget.ruang;
+  Server get s => r.server;
+
+  @override
+  void initState() {
+    super.initState();
+    r.lihat();
+  }
+
+  @override
+  void dispose() {
+    r.tinggalkan();
+    for (final x in _samping.values) {
+      x.dispose();
+    }
+    super.dispose();
+  }
+
+  Samping _geser(String kunci) => _samping[kunci] ??= Samping();
+
+  late final _aksi = AksiChat(
+    bukaLangkah: (b) => unawaited(buka(context, LayarLangkah(ruang: r, langkah: b))),
+    tukar: (k) {
+      _daftar.currentState?.tahanDi(k);
+      r.tukar(k);
+    },
+    tinjau: (p) => unawaited(buka(context, LayarTinjau(ruang: r, awal: p))),
+    perbaiki: () => unawaited(r.kirim(context.t.perbaikiPesan)),
+    pesan: _pesan,
+    tautan: _tautan,
+    salin: _salin,
+    subagent: () => unawaited(buka(context, LayarLatar(ruang: r))),
+  );
+
+  void _salin(String x) {
+    unawaited(salinTeks(x));
+    Lingkup.baca(context).beriTahu(context.t.tersalin);
+  }
+
+  /// Alamatnya ditampilkan utuh dulu: tulisannya dari agent dan bisa berbeda dengan tujuannya.
+  void _tautan(String url) => unawaited(bukaPilihan(context, judul: context.t.bukaTautan, isi: (tutup) => [
+        KotakPerintah(url),
+        jarakDok,
+        TombolBerdua(
+          Tombol(context.t.batal, onTap: tutup),
+          Tombol(context.t.buka, jenis: JenisTombol.utama, tinggi: 48, ikon: Ikon.keluar, onTap: () {
+            tutup();
+            unawaited(Lingkup.baca(context).hp.bukaAlamat(url));
+          }),
+        ),
+      ]));
+
+  void _pesan(BarangPesan b) {
+    final t = context.t;
+    unawaited(bukaPilihan(context, judul: t.pesanAntreJudul, isi: (tutup) => [
+          if (b.keadaan == KeadaanPesan.antre || b.keadaan == KeadaanPesan.menyusul)
+            BarisMenu(ikon: Ikon.panahAtas, judul: t.bacaSekarang, onTap: () async {
+              tutup();
+              if (!await r.ubahAntrean(b.ref!, 'now')) s.saatKabar?.call(t.sudahDibaca);
+            }),
+          BarisMenu(ikon: Ikon.pensil, judul: t.ubah, onTap: () {
+            tutup();
+            unawaited(r.tarik(b, ubah: true));
+          }),
+          BarisMenu(ikon: Ikon.hapus, judul: t.hapus, warnaIkon: context.w.gagal, onTap: () {
+            tutup();
+            unawaited(r.tarik(b, ubah: false));
+          }),
+        ]));
+  }
+
+  void _menu() {
+    final t = context.t;
+    final set = r.k.setelan;
+    final hidup = r.k.subagent.values.where((a) => a.hidup).length + r.k.latar.values.where((j) => j.hidup).length;
+    unawaited(bukaPilihan(context, judul: r.judul, isi: (tutup) {
+      VoidCallback ke(Widget l) => () {
+            tutup();
+            unawaited(buka(context, l));
+          };
+      return [
+        BarisMenu(ikon: Ikon.centang, judul: t.tinjauPerubahan, onTap: r.chat == null ? null : ke(LayarTinjau(ruang: r))),
+        BarisMenu(ikon: Ikon.subagent, judul: t.subagentLatar, sub: hidup > 0 ? t.jalan(hidup) : null, onTap: r.chat == null ? null : ke(LayarLatar(ruang: r))),
+        BarisMenu(ikon: Ikon.bintang, judul: t.modelBerpikir, sub: set == null ? null : namaModel(set.model, t), onTap: ke(LayarModel(server: s, ruang: r))),
+        BarisMenu(
+            ikon: Ikon.perisai,
+            judul: t.modeIzin,
+            sub: set == null ? null : t.mode(set.mode),
+            onTap: () {
+              tutup();
+              _mode();
+            }),
+        if (set?.konteks case final k?) Padding(padding: const EdgeInsets.fromLTRB(40, 6, 0, 4), child: Text(t.konteks((k * 100).round()), style: Huruf.kecil.w(context.w.redup))),
+      ];
+    }));
+  }
+
+  void _mode() {
+    final t = context.t;
+    unawaited(bukaPilihan(context, judul: t.modeJudul, isi: (tutup) => [
+          for (final m in const ['ask_risky', 'ask_all', 'plan'])
+            BarisMenu(ikon: m == 'plan' ? Ikon.papanKlip : Ikon.perisai, judul: t.mode(m), sub: t.modeIsi(m), terpilih: r.k.setelan?.mode == m, onTap: () {
+              tutup();
+              unawaited(r.atur(mode: m));
+            }),
+        ]));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: r,
+        builder: (context, _) {
+          final t = context.t;
+          final set = r.k.setelan;
+          final ket = set?.mode == 'plan' ? t.modeKepala('plan') : (r.k.terminal ? t.dibukaTerminal : r.baris?.cabang);
+          return Kerangka(
+            kepala: Kepala(judul: r.judul, sub: [namaTerakhir(r.folder), ?ket].join(' · '), onMenu: _menu),
+            isi: _isi(context),
+            dok: _dok(context),
+          );
+        },
+      );
+
+  Widget _isi(BuildContext context) {
+    final putus = s.putusTampak;
+    if (r.hilang) return Center(child: Text(context.t.chatHilang, style: Huruf.isi.w(context.w.redup)));
+    final tetap = r.tetap, hidup = r.hidup;
+    if (tetap.isEmpty && hidup.isEmpty) return Center(child: Text(r.k.siap ? '' : context.t.bukaChat, style: Huruf.kecil.w(context.w.redup)));
+    return DaftarChat(
+      key: _daftar,
+      tetap: tetap,
+      hidup: hidup,
+      garisBawah: r.k.bekerja && !putus && r.k.tanya == null ? Garis.jalan : (putus ? Garis.putus : Garis.biasa),
+      saatAtas: () => unawaited(r.muatLama()),
+      gambar: _gambar,
+      kepala: r.k.adaLama
+          ? SizedBox(height: 48, child: Center(child: Text(r.memuatLama ? context.t.memuat : '', style: Huruf.kecil.w(context.w.redup))))
+          : const SizedBox(height: 16),
+    );
+  }
+
+  Widget _gambar(Barang b, Barang? a, Barang? z, bool baru) => GambarBarang(b, sebelum: a, sesudah: z, aksi: _aksi, samping: _geser, baru: baru, buka: r.susunan.terbuka);
+
+  // --- dok. Urutannya tetap: sambungan berhenti, pertanyaan, sebab berhenti, lalu menulis. ---
+
+  IsiDok? _dok(BuildContext context) {
+    final t = context.t, k = r.k;
+    if (r.hilang) return IsiDok('hilang', Tombol(t.kembali, onTap: () => Navigator.pop(context)));
+    final henti = dokSambungan(context, s);
+    if (henti != null) return henti;
+    if (k.tanya case final q?) return _tanya(context, q);
+    if (r.galat case final e?) return _galat(context, e);
+    if (k.terminal) {
+      return IsiDok(
+        'terminal',
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          KepalaDok(judul: t.terminalJudul, sub: Text(t.terminalIsi), ikon: Ikon.terminal),
+          jarakDok,
+          Tombol(t.salinChat, ikon: Ikon.cabang, onTap: k.ujung == null || !s.tersambung ? null : () => unawaited(_salinChat())),
+        ]),
+      );
+    }
+    if (k.hidup.fase == 'cut' && !s.putusTampak) return _terputus(context);
+    return _menulis(context);
+  }
+
+  IsiDok _tanya(BuildContext context, Tanya q) {
+    final app = Lingkup.baca(context);
+    final putus = !s.tersambung;
+    return IsiDok(
+      'tanya:${q.q}',
+      tepi: q.jenis == 'empty' ? TepiDok.biasa : TepiDok.tanya,
+      sikap: s.putusTampak ? SikapNempel.putus : SikapNempel.bertanya,
+      redup: true,
+      KartuTanya(
+        key: ValueKey(q.q),
+        tanya: q,
+        mati: putus,
+        menjawab: r.menjawab?.pilihan,
+        galat: s.putusTampak ? context.t.putusJudul : r.galatJawab,
+        siapSejakAwal: widget.uji != null,
+        awalCatatan: widget.uji?.catatan,
+        isiTahan: widget.uji?.tahan ?? 0,
+        kunciLayar: () async {
+          final ya = await app.hp.kunciLayar(context.t.sidikAlasan);
+          if (ya == null) app.beriTahu(app.teks.sidikTakAda);
+          return ya ?? false;
+        },
+        onJawab: (p, catatan) => unawaited(r.jawab(q, p, catatan: catatan)),
+      ),
+    );
+  }
+
+  IsiDok _galat(BuildContext context, GalatServer e) {
+    final t = context.t;
+    if (e.kode == Kode.folderDipakai && r.ditolak != null) {
+      final lain = e.data?['chat'] as String?;
+      return IsiDok(
+        'folder',
+        tepi: TepiDok.tanya,
+        sikap: SikapNempel.bertanya,
+        redup: true,
+        DokBerhenti(
+          judul: t.folderDipakai,
+          isi: t.folderDipakaiIsi(e.data?['title'] as String? ?? '', namaTerakhir(r.folder)),
+          tombol: [
+            TombolBerdua(
+              Tombol(t.tetapMulai, onTap: () => unawaited(r.tetapKirim())),
+              Tombol(t.bukaItu, onTap: lain == null
+                  ? null
+                  : () {
+                      final n = Navigator.of(context);
+                      r.tutupGalat();
+                      n.pushReplacement(ruteKe<void>(LayarChat(ruang: s.buka(lain))));
+                    }),
+            ),
+          ],
+        ),
+      );
+    }
+    final masuk = e.kode == Kode.masuk;
+    return IsiDok(
+      'galat:${e.kode.nama}',
+      tepi: masuk ? TepiDok.tanya : TepiDok.biasa,
+      sikap: SikapNempel.bertanya,
+      DokBerhenti(
+        judul: masuk ? t.akunJudul : t.belumTerkirim,
+        isi: masuk ? t.akunIsi : e.teks,
+        perintah: masuk ? 'griphub login' : null,
+        tombol: [Tombol(t.aTutup, onTap: r.tutupGalat)],
+      ),
+    );
+  }
+
+  IsiDok _terputus(BuildContext context) {
+    final t = context.t;
+    final p = r.k.hidup.putus;
+    return IsiDok(
+      'terputus',
+      tepi: TepiDok.tanya,
+      sikap: SikapNempel.bertanya,
+      DokBerhenti(
+        judul: t.terputusJudul,
+        isi: p == null ? null : t.terputusIsi(t.jam(DateTime.fromMillisecondsSinceEpoch(p.waktu)), p.sebab == 'restart'),
+        tombol: [
+          Tombol(t.tinjauPerubahan, onTap: () => _aksi.tinjau!(null)),
+          Tombol(t.lanjutkan, jenis: JenisTombol.utama, menunggu: r.milikku.any((p) => p.lanjut), onTap: () => unawaited(r.lanjutkan())),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _salinChat() async {
+    try {
+      final d = await s.minta('chat.fork', {'chat': r.chat, 'e': r.k.ujung}) as Isi;
+      if (!mounted) return;
+      final baru = s.buka(d['chat']! as String);
+      if (d['text'] case final String x when x.isNotEmpty) baru.tulisan.text = x;
+      await Navigator.of(context).pushReplacement(ruteKe<void>(LayarChat(ruang: baru)));
+    } on GalatServer catch (e) {
+      s.saatKabar?.call(e.teks);
+    } on Terputus {
+      s.saatKabar?.call(s.teks.putusJudul);
+    }
+  }
+
+  IsiDok _menulis(BuildContext context) {
+    final t = context.t, k = r.k;
+    final putus = s.putusTampak, jalan = k.bekerja || r.milikku.any((p) => !p.diterima && s.tersambung);
+    final set = k.setelan;
+    final pendek = MediaQuery.viewInsetsOf(context).bottom > 0 && MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom < 300;
+    final Widget? kepala;
+    if (r.ditutup case final d? when !putus) {
+      kepala = KepalaDok(judul: d.label == null || d.nama == null ? t.izinTutup : t.izinLain(d.label!, d.nama!), ikon: Ikon.laptop);
+    } else if (putus) {
+      kepala = KepalaPutus(s: s, isi: k.bekerja ? t.putusIsi : t.putusDiam);
+    } else if (jalan) {
+      kepala = _KepalaKerja(r: r);
+    } else {
+      kepala = null;
+    }
+    return IsiDok(
+      'tulis',
+      sikap: putus ? SikapNempel.putus : (jalan ? SikapNempel.bekerja : SikapNempel.tenang),
+      redup: putus,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (kepala != null) ...[kepala, jarakDok],
+          KolomTulis(
+            isi: r.tulisan,
+            fokus: r.fokus,
+            petunjuk: putus ? t.dokNanti : (k.hidup.fase == 'queued' ? t.dokTambah : (jalan ? t.dokArahkan : t.dokLanjut)),
+            onKirim: () => unawaited(r.kirim()),
+          ),
+          if (!pendek) ...[
+            const SizedBox(height: 8),
+            DeretCip([
+              if (k.bekerja) Cip(r.cara == 'steer' ? t.cipArahkan : t.cipAntre, ikon: r.cara == 'steer' ? Ikon.bawah : Ikon.jam, onTap: () {
+                r.cara = r.cara == 'steer' ? 'queue' : 'steer';
+                r.beri();
+              }),
+              if (set != null) CipModel(set.model, onTap: () => unawaited(buka(context, LayarModel(server: s, ruang: r)))),
+              if (set != null && !k.bekerja) Cip(t.mode(set.mode), ikon: Ikon.perisai, onTap: _mode),
+              if (k.latar.values.where((j) => j.hidup).length case final n when n > 0) Cip(t.cipLatar(n), ikon: Ikon.jam, onTap: () => unawaited(buka(context, LayarLatar(ruang: r)))),
+            ]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Apa yang sedang dikerjakan, sudah berapa lama, dan tombol berhenti.
+class _KepalaKerja extends StatelessWidget {
+  const _KepalaKerja({required this.r});
+  final RuangChat r;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t, k = r.k, h = k.hidup;
+    final bisa = r.server.tersambung && r.chat != null && k.bekerja;
+    if (h.fase == 'queued') {
+      return KepalaDok(judul: t.fase('queued'), sub: Text(t.antreIsi(h.tempat ?? 1)), kanan: Tombol(t.batalkan, onTap: bisa ? r.henti : null));
+    }
+    final aktif = h.langkahLangkah.where((x) => x.keadaan == 'active').firstOrNull?.teks;
+    final judul = switch (h.fase) {
+      'tools' => aktif ?? k.buka.values.lastOrNull?.judul ?? t.fase('tools'),
+      'thinking' || 'writing' || 'waiting' || 'starting' => aktif ?? t.fase(h.fase),
+      'idle' => t.pesanKirim,
+      _ => t.fase(h.fase),
+    };
+    final Widget sub;
+    if (h.coba case final c?) {
+      sub = Berjalan(c.sampai, (_) => Text(t.cobaRouter(((c.sampai - Berjalan.jam() - Berjalan.selisih) / 1000).ceil().clamp(0, 999), c.ke, c.dari)));
+    } else {
+      final awal = switch (h.langkah) { (final a, final b) => t.langkahKe(a, b), _ => h.fase == 'compacting' ? t.ringkasIsi : null };
+      final biaya = h.kredit > 0 ? t.perkiraan(t.angka(h.kredit)) : null;
+      sub = h.sejak == null ? Text([?awal, ?biaya].join(' · ')) : Berjalan(h.sejak!, (ms) => Text([?awal, t.hitungan(ms), ?biaya].join(' · ')));
+    }
+    return KepalaDok(judul: judul, sub: sub, kanan: TombolHenti(label: h.fase == 'tests' ? t.hentikanTes : null, onTap: bisa ? r.henti : null));
+  }
+}

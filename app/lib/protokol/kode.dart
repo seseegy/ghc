@@ -36,6 +36,7 @@ enum Kode {
 /// Jawaban `error` dari layanan. [teks] sudah dalam bahasa perangkat ini.
 class GalatServer implements Exception {
   const GalatServer(this.kode, this.teks, {this.ulang = false, this.jenis, this.data});
+  factory GalatServer.dari(Map<String, Object?> m) => GalatServer(Kode.baca(m['code']! as String), m['text']! as String, ulang: m['retry'] == true, jenis: m['kind'] as String?, data: switch (m['data']) { final Map d => d.cast(), _ => null });
   final Kode kode;
   final String teks;
   final bool ulang;

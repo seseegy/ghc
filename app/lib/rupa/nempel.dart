@@ -123,7 +123,7 @@ class _NempelState extends State<Nempel> with SingleTickerProviderStateMixin {
           animation: _lompat,
           builder: (_, _) {
             final t = _lompat.isAnimating ? Curves.easeOut.transform(_lompat.value) : 1.0;
-            final padam = _keTidur ? _tidurnya + (1 - _tidurnya) * t : _tidurnya * (1 - t);
+            final padam = !_lompat.isAnimating ? (widget.sikap == SikapNempel.putus ? 1.0 : 0.0) : (_keTidur ? _tidurnya + (1 - _tidurnya) * t : _tidurnya * (1 - t));
             final naik = _lompat.isAnimating ? sin(pi * _lompat.value) * _tinggi : 0.0;
             return CustomPaint(size: widget.ukuran, painter: _PelukisNempel(_piksel, w.gelap, widget.sikap == SikapNempel.bertanya ? w.tanya : null, padam, naik * (widget.besar ? 2 : 1)));
           },
@@ -168,7 +168,7 @@ class _PelukisNempel extends CustomPainter {
           final asli = k == 'T' && kutub != null ? kutub! : Color(warna[k]!);
           p.color = padam == 0 ? asli : Color.lerp(asli, _abu(k, gelap), padam)!;
           // Sedikit bertumpuk supaya tidak ada celah di layar yang kerapatannya tidak bulat.
-          canvas.drawRect(Rect.fromLTWH(x * s, y * s, n * s + .2, s + .2), p);
+          canvas.drawRect(Rect.fromLTWH(x * s, y * s, n * s + .6, s + .6), p);
         }
         x += n;
       }

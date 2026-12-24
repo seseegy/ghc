@@ -1,0 +1,263 @@
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show LicenseRegistry;
+import 'package:flutter/widgets.dart';
+
+import '../aplikasi.dart';
+import '../bagian/barang.dart' show salinTeks;
+import '../bagian/isi_dok.dart';
+import '../bagian/kerangka.dart';
+import '../bagian/tombol.dart';
+import '../bagian/tekan.dart';
+import '../bahasa/teks.dart';
+import '../keadaan/server.dart';
+import '../protokol/kode.dart';
+import '../protokol/pesan.dart';
+import '../protokol/tautan.dart';
+import '../rupa/ikon.dart';
+import '../rupa/rupa.dart';
+import 'dok_sambungan.dart';
+import 'qr.dart';
+import 'rute.dart';
+
+class LayarPengaturan extends StatefulWidget {
+  const LayarPengaturan({super.key, required this.server, this.awal, this.kini});
+  final Server server;
+
+  /// Daftar perangkat yang sudah ada, untuk gambar acuan.
+  final List<Isi>? awal;
+  final DateTime? kini;
+  @override
+  State<LayarPengaturan> createState() => _LayarPengaturanState();
+}
+
+class _LayarPengaturanState extends State<LayarPengaturan> {
+  late List<Isi>? _perangkat = widget.awal;
+  StreamSubscription<Object?>? _kabar;
+  Server get s => widget.server;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.awal == null) unawaited(_ambil());
+    _kabar = s.kabarPairing.stream.listen((x) => unawaited(_ambil()));
+  }
+
+  @override
+  void dispose() {
+    unawaited(_kabar?.cancel());
+    super.dispose();
+  }
+
+  Future<void> _ambil() async {
+    try {
+      final d = await s.minta('devices') as Isi;
+      if (mounted) setState(() => _perangkat = (d['devices']! as List).cast<Isi>().toList());
+    } catch (_) {
+      // Tanpa sambungan, bagian ini cukup menampilkan HP ini.
+    }
+  }
+
+  void _cabut(Isi d) {
+    final t = context.t, ini = d['here'] == true;
+    unawaited(bukaPilihan(context, judul: t.cabutTanya(ini ? t.hpIni : d['name']! as String), isi: (tutup) => [
+          Text(ini ? t.cabutIniIsi : t.cabutTanyaIsi, style: Huruf.isi.w(context.w.redup)),
+          jarakDok,
+          TombolBerdua(
+            Tombol(t.batal, onTap: tutup),
+            Tombol(t.cabut, jenis: JenisTombol.bahaya, onTap: () async {
+              tutup();
+              if (ini) return Lingkup.baca(context).putuskan();
+              try {
+                await s.minta('device.remove', {'device': d['id']});
+              } on GalatServer catch (e) {
+                s.saatKabar?.call(e.teks);
+              } on Terputus {
+                s.saatKabar?.call(s.teks.putusJudul);
+              }
+              await _ambil();
+            }),
+          ),
+        ]));
+  }
+
+  void _pilihSetelan(String judul, String kunci, List<(String?, String)> pilihan, String? kini, Ikon ikon) {
+    final a = Lingkup.baca(context);
+    unawaited(bukaPilihan(context, judul: judul, isi: (tutup) => [
+          for (final (v, nama) in pilihan)
+            BarisMenu(ikon: ikon, judul: nama, terpilih: v == kini, onTap: () {
+              tutup();
+              a.tulis(kunci, v);
+            }),
+        ]));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t, w = context.w, a = Lingkup.of(context);
+    final kini = widget.kini ?? DateTime.now();
+    Widget judul(String x) => Padding(padding: const EdgeInsets.fromLTRB(40, 16, 0, 4), child: Semantics(header: true, child: Text(x, style: Huruf.kecil.w(w.redup))));
+    const panah = Padding(padding: EdgeInsets.only(left: 10), child: GambarIkon(Ikon.kanan, ukuran: 18));
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) => Kerangka(
+        nempel: false,
+        kepala: Kepala(judul: t.pengaturan, sub: s.kenal.nama),
+        isi: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, Kerangka.balik + 24),
+          children: [
+            judul(t.perangkat),
+            if (_perangkat == null) BarisMenu(ikon: Ikon.hp, judul: t.hpIni, sub: s.kenal.namaHp, onTap: () => _cabut({'here': true, 'name': s.kenal.namaHp})),
+            for (final d in _perangkat ?? const <Isi>[])
+              BarisMenu(
+                ikon: Ikon.hp,
+                judul: d['here'] == true ? t.hpIni : d['name']! as String,
+                sub: d['online'] == true ? t.tersambungSekarang : (d['last'] == null ? t.belumPernah : t.terakhir(t.kapanLengkap(d['last']! as int, kini))),
+                warnaSub: d['online'] == true ? w.berhasil : null,
+                onTap: d['here'] == true ? () => _cabut(d) : null,
+                kanan: d['here'] == true ? panah : Tekan(onTap: () => _cabut(d), label: t.cabutTanya(d['name']! as String), sentuh: const Size(48, 44), child: Text(t.cabut, style: Huruf.monoKecil.w(w.gagal))),
+              ),
+            judul(t.app),
+            BarisMenu(ikon: Ikon.tema, judul: t.tema, sub: t.temaNama(a.tema), kanan: panah, onTap: () => _pilihSetelan(t.tema, 'tema', [for (final x in [null, 'gelap', 'terang']) (x, t.temaNama(x ?? 'ikut'))], a.baca('tema'), Ikon.tema)),
+            BarisMenu(ikon: Ikon.bahasa, judul: t.bahasa, sub: switch (a.baca('bahasa')) { 'id' => 'Indonesia', 'en' => 'English', _ => t.bahasaIkut }, kanan: panah, onTap: () => _pilihSetelan(t.bahasa, 'bahasa', [(null, t.bahasaIkut), ('id', 'Indonesia'), ('en', 'English')], a.baca('bahasa'), Ikon.bahasa)),
+            BarisMenu(ikon: Ikon.bintang, judul: t.kurangiGerak, sub: t.kurangiGerakIsi, onTap: () => a.tulis('gerak', a.kurangiGerak ? null : 'kurang'), kanan: ExcludeSemantics(child: Saklar(nyala: a.kurangiGerak, onUbah: (x) => a.tulis('gerak', x ? 'kurang' : null)))),
+            BarisMenu(ikon: Ikon.terminal, judul: t.faktaServer, sub: s.versi.isEmpty ? s.kenal.tujuan.alamatPort : '${s.kenal.tujuan.alamatPort} · ${t.serverIsi(s.versi, s.yangJalan)}', onTap: null, kanan: const SizedBox()),
+            BarisMenu(ikon: Ikon.papanKlip, judul: t.lisensi, sub: t.versiApp(versiApp), kanan: panah, onTap: () => unawaited(buka(context, const LayarLisensi()))),
+          ],
+        ),
+        dok: s.bisa.contains('pair') || s.versi.isEmpty
+            ? IsiDok('pengaturan', Tombol(t.tambahPerangkat, ikon: Ikon.tambah, onTap: s.tersambung ? () => unawaited(buka(context, LayarTambah(server: s))) : null))
+            : null,
+      ),
+    );
+  }
+}
+
+/// Kode QR untuk HP lain. Setelah dipindai, empat kata muncul di sini untuk disetujui.
+class LayarTambah extends StatefulWidget {
+  const LayarTambah({super.key, required this.server});
+  final Server server;
+  @override
+  State<LayarTambah> createState() => _LayarTambahState();
+}
+
+class _LayarTambahState extends State<LayarTambah> {
+  String? _tautan, _galat;
+  StreamSubscription<Object?>? _usai;
+  Server get s => widget.server;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_mulai());
+    _usai = s.kabarPairing.stream.listen((x) {
+      if (mounted) Navigator.pop(context);
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_usai?.cancel());
+    super.dispose();
+  }
+
+  Future<void> _mulai() async {
+    try {
+      final j = s.kenal.tujuan;
+      final d = await s.minta('pair.start', {'host': j.host}) as Isi;
+      final [jenis, sidik] = j.host.split(' ');
+      final x = Tautan.susun(alamat: j.alamat, port: j.port, akun: j.akun, jenisHost: jenis, sidikHost: sidik, nama: d['nama'] as String? ?? s.kenal.nama, sampai: (d['until']! as int) ~/ 1000, benih: d['seed']! as String);
+      if (mounted) setState(() => _tautan = x);
+    } on GalatServer catch (e) {
+      if (mounted) setState(() => _galat = e.teks);
+    } on Terputus {
+      if (mounted) setState(() => _galat = context.t.putusJudul);
+    }
+  }
+
+  void _salin(BuildContext context) {
+    unawaited(salinTeks(_tautan!));
+    Lingkup.baca(context).beriTahu(context.t.tersalin);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: s,
+        builder: (context, _) {
+          final t = context.t, w = context.w, p = s.pairing;
+          return Kerangka(
+            nempel: false,
+            kepala: Kepala(judul: t.tambahPerangkat, sub: s.kenal.nama),
+            isi: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, Kerangka.balik + 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(p == null ? t.tambahIsi : t.mauMasukIsi, style: Huruf.isi.w(w.redup)),
+                  const SizedBox(height: 20),
+                  if (p != null)
+                    EmpatKata(p.kata)
+                  else if (_tautan != null)
+                    Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 300), child: GambarQr(_tautan!)))
+                  else
+                    Center(child: Padding(padding: const EdgeInsets.all(40), child: Text(_galat ?? t.memuat, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup)))),
+                ],
+              ),
+            ),
+            dok: p != null
+                ? IsiDok('setuju', tepi: TepiDok.tanya, Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(t.mauMasuk(p.nama), style: Huruf.judul.w(w.teks)), jarakDok, TombolBerdua(Tombol(t.kataBeda, onTap: () => s.jawabPairing(p, false)), Tombol(t.setujui, jenis: JenisTombol.tanya, onTap: () => s.jawabPairing(p, true)))]))
+                : (_tautan == null ? null : IsiDok('salin', Tombol(t.salinTautan, ikon: Ikon.salin, onTap: () => _salin(context)))),
+          );
+        },
+      );
+}
+
+/// Lisensi semua pustaka dan huruf, dari daftar yang disusun Flutter saat app dibangun.
+class LayarLisensi extends StatefulWidget {
+  const LayarLisensi({super.key});
+  @override
+  State<LayarLisensi> createState() => _LayarLisensiState();
+}
+
+class _LayarLisensiState extends State<LayarLisensi> {
+  late final _isi = _kumpul();
+  String? _buka;
+
+  static Future<List<(String, String)>> _kumpul() async {
+    final semua = <String, StringBuffer>{};
+    await for (final l in LicenseRegistry.licenses) {
+      final teks = l.paragraphs.map((p) => p.text).join('\n\n');
+      for (final n in l.packages) {
+        (semua[n] ??= StringBuffer()).writeln('$teks\n');
+      }
+    }
+    return [for (final n in semua.keys.toList()..sort()) (n, '${semua[n]}')];
+  }
+
+  @override
+  Widget build(BuildContext context) => Kerangka(
+        nempel: false,
+        kepala: Kepala(judul: context.t.lisensi),
+        isi: FutureBuilder(
+          future: _isi,
+          builder: (context, x) => ListView.builder(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+            itemCount: x.data?.length ?? 0,
+            itemBuilder: (context, i) {
+              final (nama, isi) = x.data![i];
+              return Tekan(
+                skala: 1,
+                onTap: () => setState(() => _buka = _buka == nama ? null : nama),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(nama, style: Huruf.subjudul.w(context.w.teks)), if (_buka == nama) Padding(padding: const EdgeInsets.only(top: 8), child: Text(isi, style: Huruf.monoKecil.w(context.w.redup)))]),
+                ),
+              );
+            },
+          ),
+        ),
+        dok: null,
+      );
+}

@@ -66,6 +66,8 @@ class Teks {
   String alamatIsi(String alamat) => _('Alamat $alamat tidak menjawab. Kalau server punya alamat lain, tulis di sini.', '$alamat did not answer. If the server has another address, enter it here.');
   String get pasanganGagal => _('Belum berhasil menyambung', 'Could not connect');
 
+  String get sudahTersambung => _('HP ini sudah tersambung ke satu server. Putuskan dulu di Pengaturan.', 'This phone is already connected to a server. Disconnect it in Settings first.');
+
   // --- beranda ---
   String get tersambung => _('Tersambung', 'Connected');
   String get mencari => _('Menyambungkan…', 'Connecting…');
@@ -232,7 +234,6 @@ class Teks {
   String latarGagal(String s) => _('Kerja latar gagal: $s', 'Background work failed: $s');
   String berkasBerubah(int n) => _('$n berkas berubah', '$n ${n == 1 ? 'file' : 'files'} changed');
   String get tesLulus => _('tes lulus', 'tests passed');
-  String get tesGagal => _('Tes gagal', 'Tests failed');
   String get tinjau => _('Tinjau', 'Review');
   String get mintaPerbaiki => _('Minta agent memperbaiki', 'Ask the agent to fix it');
   String get perbaikiPesan => _('Tesnya masih gagal. Cari sebabnya, betulkan, lalu jalankan lagi.', 'The tests still fail. Find the cause, fix it, then run them again.');
@@ -240,6 +241,8 @@ class Teks {
   String get bukaSemua => _('Buka semua', 'Show all');
   String barisLagi(int n) => _('$n baris lagi', '$n more lines');
   String get salin => _('Salin', 'Copy');
+  String get bukaTautan => _('Buka tautan ini?', 'Open this link?');
+  String get buka => _('Buka', 'Open');
   String get keBawah => _('Ke bawah', 'To the bottom');
   String get kembali => _('Kembali', 'Back');
   String get menu => _('Menu chat', 'Chat menu');
@@ -278,6 +281,12 @@ class Teks {
   String get berkasBaru => _('baru', 'new');
   String get berkasDihapus => _('dihapus', 'deleted');
   String belumDitinjau(int n, int belum) => belum == 0 ? _('$n berkas, semua sudah ditinjau', '$n files, all reviewed') : _('$n berkas, $belum belum ditinjau', '$n files, $belum not reviewed');
+
+  String arahanBaris(int? n) => n == null ? _('Arahan untuk baris ini', 'Direction for this line') : _('Arahan untuk baris $n', 'Direction for line $n');
+  String get arahanIsi => _('Apa yang harus diubah di sini?', 'What should change here?');
+  String get arahanTerkirim => _('Arahan dikirim ke agent', 'Direction sent to the agent');
+  String get aTambah => _('ditambah', 'added');
+  String get aKurang => _('dihapus', 'removed');
 
   // --- menu ---
   String get tinjauPerubahan => _('Tinjau perubahan', 'Review changes');

@@ -13,8 +13,11 @@ import 'tekan.dart';
 enum JenisTombol { biasa, utama, tanya, bahaya }
 
 class Tombol extends StatelessWidget {
-  const Tombol(this.label, {super.key, required this.onTap, this.jenis = JenisTombol.biasa, this.ikon, this.tinggi, this.menunggu = false, this.warnaIkon});
+  const Tombol(this.label, {super.key, required this.onTap, this.jenis = JenisTombol.biasa, this.ikon, this.tinggi, this.menunggu = false, this.warnaIkon, this.rincian});
   final String label;
+
+  /// Baris kecil di bawah tulisannya.
+  final String? rincian;
   final VoidCallback? onTap;
   final JenisTombol jenis;
   final Ikon? ikon;
@@ -36,7 +39,7 @@ class Tombol extends StatelessWidget {
     final h = tinggi ?? (jenis == JenisTombol.utama ? 52.0 : 48.0);
     return Tekan(
       onTap: menunggu ? null : onTap,
-      label: label,
+      label: rincian == null ? label : '$label. $rincian',
       child: AnimatedOpacity(
         opacity: onTap == null && !menunggu ? .4 : 1,
         duration: Gerak.cepat,
@@ -52,7 +55,15 @@ class Tombol extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (ikon != null) ...[GambarIkon(ikon!, ukuran: 18, warna: warnaIkon ?? depan), const SizedBox(width: 10)],
-                      Flexible(child: Text(label, textAlign: TextAlign.center, style: Huruf.tombol.w(depan))),
+                      Flexible(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(label, textAlign: TextAlign.center, style: Huruf.tombol.w(depan)),
+                            if (rincian != null) Text(rincian!, textAlign: TextAlign.center, style: Huruf.kecil.w(depan.withValues(alpha: .75))),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
           ),
@@ -304,7 +315,7 @@ class Cip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (ikon != null) ...[GambarIkon(ikon!, ukuran: 14, tebal: 2.4, warna: aktif ? w.diAksi : (warnaIkon ?? w.redup)), const SizedBox(width: 7)],
-              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.kecil.copyWith(color: aktif ? w.diAksi : w.teks, fontWeight: FontWeight.w600))),
+              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.kecil.copyWith(color: aktif ? w.diAksi : w.teks, fontWeight: aktif ? FontWeight.w600 : FontWeight.w500))),
             ],
           ),
         ),

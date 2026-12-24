@@ -202,6 +202,8 @@ export const row = obj({
 	unread: opt(bool),
 	archived: opt(bool),
 	messages: opt(int()),
+	/** Kapan kerja yang sedang jalan dimulai. */
+	since: opt(int()),
 });
 export type ChatRow = Of<typeof row>;
 

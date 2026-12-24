@@ -1,0 +1,108 @@
+/// Yang diminta app dari Android: kunci di chip, kabar jaringan, kamera, tautan masuk, dan layanan pairing.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
+
+class KabarJaringan {
+  const KabarJaringan({required this.ada, this.id, this.siap = false});
+  final bool ada, siap;
+  final String? id;
+}
+
+/// Gambar kamera sebagai tekstur, dan putaran yang membuatnya tegak.
+class Kamera {
+  const Kamera(this.tekstur, this.lebar, this.tinggi);
+  final int tekstur;
+  final double lebar, tinggi;
+}
+
+abstract class Hp {
+  Future<Uint8List> kunciPublik();
+  Future<Uint8List> tanda(Uint8List data);
+  Future<void> hapusKunci();
+  Future<String> nama();
+  Future<String> folder();
+  Stream<KabarJaringan> get jaringan;
+
+  /// Tautan `griphub-code://` yang membuka app.
+  Stream<String> get tautan;
+
+  /// Menjaga proses tetap hidup selama pengguna berpindah ke terminal saat pairing.
+  Future<void> jagaPairing(bool nyala);
+  Future<void> bukaAlamat(String url);
+
+  /// Kode QR sebagai baris modul; benar berarti gelap.
+  Future<List<List<bool>>> qr(String teks);
+
+  /// Menyalakan kamera. Null kalau izinnya ditolak atau kameranya tidak bisa dipakai.
+  Future<Kamera?> bukaKamera();
+
+  /// Kode QR yang terbaca selama kamera menyala.
+  Stream<String> get pindaian;
+  Future<void> tutupKamera();
+
+  /// Null kalau HP tidak punya kunci layar.
+  Future<bool?> kunciLayar(String alasan);
+}
+
+class HpAndroid implements Hp {
+  static const _k = MethodChannel('griphub/hp');
+  static const _j = EventChannel('griphub/jaringan'), _t = EventChannel('griphub/tautan');
+
+  @override
+  Future<Uint8List> kunciPublik() async => (await _k.invokeMethod<Uint8List>('kunci'))!;
+  @override
+  Future<Uint8List> tanda(Uint8List data) async => (await _k.invokeMethod<Uint8List>('tanda', data))!;
+  @override
+  Future<void> hapusKunci() => _k.invokeMethod('hapusKunci');
+  @override
+  Future<String> nama() async => (await _k.invokeMethod<String>('nama'))!;
+  @override
+  Future<String> folder() async => (await _k.invokeMethod<String>('folder'))!;
+  @override
+  late final Stream<KabarJaringan> jaringan = _j.receiveBroadcastStream().map((x) {
+    final m = x as Map;
+    return KabarJaringan(ada: m['id'] != null, id: m['id'] as String?, siap: m['siap'] == true);
+  });
+  @override
+  late final Stream<String> tautan = _t.receiveBroadcastStream().cast<String>();
+  @override
+  Future<void> jagaPairing(bool nyala) => _k.invokeMethod('jaga', nyala);
+  @override
+  Future<void> bukaAlamat(String url) => _k.invokeMethod('buka', url);
+
+  @override
+  Future<List<List<bool>>> qr(String teks) async {
+    final b = (await _k.invokeMethod<Uint8List>('qr', teks))!;
+    final n = b.first;
+    return [for (var y = 0; y < n; y++) [for (var x = 0; x < n; x++) b[1 + y * n + x] == 1]];
+  }
+
+  @override
+  Future<Kamera?> bukaKamera() async {
+    final m = await _k.invokeMethod<Map<Object?, Object?>>('kamera');
+    return m == null ? null : Kamera(m['tekstur']! as int, (m['lebar']! as int).toDouble(), (m['tinggi']! as int).toDouble());
+  }
+
+  static const _p = EventChannel('griphub/pindaian');
+  @override
+  late final Stream<String> pindaian = _p.receiveBroadcastStream().cast<String>();
+  @override
+  Future<void> tutupKamera() => _k.invokeMethod('tutupKamera');
+
+  @override
+  Future<bool?> kunciLayar(String alasan) async {
+    final a = LocalAuthentication();
+    try {
+      if (!await a.isDeviceSupported()) return null;
+      return await a.authenticate(localizedReason: alasan);
+    } on LocalAuthException catch (e) {
+      return e.code == LocalAuthExceptionCode.noCredentialsSet ? null : false;
+    } on PlatformException {
+      return false;
+    }
+  }
+}

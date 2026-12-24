@@ -1,0 +1,382 @@
+/// Server yang tersambung: daftar chat, saldo, permintaan, dan kotak keluar. Layar hanya membaca dari sini.
+library;
+
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+import '../bagian/barang.dart' show Berjalan;
+import '../bahasa/teks.dart';
+import '../data/simpanan.dart';
+import '../protokol/kode.dart';
+import '../protokol/pesan.dart';
+import '../sambungan/penghubung.dart';
+import 'chat.dart';
+
+/// Sambungan putus sebelum jawabannya tiba.
+class Terputus implements Exception {
+  const Terputus();
+}
+
+class PermintaanPairing {
+  const PermintaanPairing(this.pairing, this.nama, this.kata);
+  final String pairing, nama;
+  final List<String> kata;
+}
+
+class Server extends ChangeNotifier {
+  Server({required this._kenal, required this.hub, required this.simpanan, required this._teks, required this.versiApp, this.saatDicabut, this.saatKabar}) {
+    hub.saatKabar = _kabar;
+  }
+
+  final Penghubung hub;
+  final Simpanan? simpanan;
+  final String versiApp;
+
+  /// Dipanggil sekali, dengan pesan yang belum sempat terkirim.
+  final void Function(List<Pesanan> tertahan, String? teks)? saatDicabut;
+
+  /// Kabar singkat untuk seluruh app, misalnya ada perangkat baru.
+  final void Function(String teks)? saatKabar;
+
+  ServerKenal _kenal;
+  ServerKenal get kenal => _kenal;
+  Teks _teks;
+  Teks get teks => _teks;
+
+  FaseSambung fase = FaseSambung.mati;
+  int? lagi;
+  String? teksFase;
+
+  /// Putus sekejap tidak ditampilkan; ini baru benar setelah 1,5 detik.
+  bool putusTampak = false;
+  Timer? _tampakPutus;
+  bool get tersambung => fase == FaseSambung.tersambung;
+
+  /// Berhenti sampai ada yang diperbaiki; dok menampilkan sebabnya.
+  bool get berhentiTotal => const {FaseSambung.layananMati, FaseSambung.identitasBeda, FaseSambung.dicabut, FaseSambung.appLama, FaseSambung.serverLama}.contains(fase);
+
+  final baris = <String, BarisChat>{};
+  bool chatLagi = false;
+  String? _chatBerikut;
+  Akun? akun;
+  String versi = '';
+  Set<String> bisa = const {};
+  PermintaanPairing? pairing;
+  final kabarPairing = StreamController<({String pairing, bool ok, String? nama})>.broadcast();
+
+  final ruang = <String, RuangChat>{};
+  final keluar = <Pesanan>[];
+  bool dimuat = false;
+
+  int _n = 0;
+  final _tunggu = <int, (Completer<Object?>, String)>{};
+  static final _acak = Random.secure();
+  static String refBaru() => 'h_${List.generate(18, (_) => 'abcdefghijklmnopqrstuvwxyz0123456789'[_acak.nextInt(36)]).join()}';
+
+  /// Membaca simpanan, lalu tersambung di belakang.
+  Future<void> mulai() async {
+    final s = simpanan;
+    if (s != null) {
+      final (c, k) = await (s.chat(), s.keluar()).wait;
+      for (final b in c) {
+        baris.putIfAbsent(b.chat, () => b);
+      }
+      keluar.insertAll(0, k);
+    }
+    dimuat = true;
+    notifyListeners();
+    hub.mulai();
+  }
+
+  /// Urutan beranda: menunggu, jalan, antre, lalu selesai menurut waktu.
+  List<BarisChat> kelompok(Set<String> keadaan) => [for (final b in baris.values) if (keadaan.contains(b.keadaan) && !b.arsip) b]..sort((a, b) => b.waktu.compareTo(a.waktu));
+  int get yangJalan => baris.values.where((b) => b.keadaan == 'running').length;
+
+  RuangChat buka(String chat) => ruang[chat] ??= RuangChat(this, chat: chat)..muat();
+
+  // --- permintaan ---
+
+  /// Selesai dengan `data`, atau melempar [GalatServer] atau [Terputus].
+  Future<Object?> minta(String t, [Isi isi = const {}]) {
+    if (!tersambung) return Future.error(const Terputus());
+    final id = ++_n;
+    final c = Completer<Object?>();
+    _tunggu[id] = (c, t);
+    hub.kirim({'t': t, 'id': id, ...isi});
+    return c.future;
+  }
+
+  void _jawab(int id, Object? data) => _tunggu.remove(id)?.$1.complete(data);
+
+  // --- kabar dari penjaga sambungan ---
+
+  void _kabar(Kabar k) {
+    switch (k) {
+      case KabarSambung():
+        _sambung(k);
+      case KabarPesan():
+        final kena = <RuangChat>{};
+        var saya = false;
+        for (final m in k.pesan) {
+          final (a, b) = _pesan(m, k);
+          saya = saya || a;
+          if (b != null) kena.add(b);
+        }
+        for (final r in kena) {
+          r.beri();
+        }
+        if (saya) notifyListeners();
+    }
+  }
+
+  void _sambung(KabarSambung k) {
+    final dulu = fase;
+    fase = k.fase;
+    lagi = k.lagi;
+    teksFase = k.teks;
+    if (fase == FaseSambung.tersambung) {
+      _tampakPutus?.cancel();
+      _tampakPutus = null;
+      putusTampak = false;
+      _susul();
+    } else {
+      if (dulu == FaseSambung.tersambung || _tunggu.isNotEmpty) {
+        final semua = _tunggu.values.toList();
+        _tunggu.clear();
+        for (final (c, _) in semua) {
+          c
+            ..future.ignore()
+            ..completeError(const Terputus());
+        }
+      }
+      if (berhentiTotal || fase == FaseSambung.memperbarui) {
+        _tampakPutus?.cancel();
+        putusTampak = true;
+      } else if (!putusTampak) {
+        _tampakPutus ??= Timer(const Duration(milliseconds: 1500), () {
+          putusTampak = true;
+          _semua();
+        });
+      }
+    }
+    _semua();
+    if (fase == FaseSambung.dicabut) saatDicabut?.call([for (final p in keluar) if (!p.diterima && !p.lanjut) p], k.teks);
+  }
+
+  void _semua() {
+    notifyListeners();
+    for (final r in ruang.values) {
+      r.beri();
+    }
+  }
+
+  void _susul() {
+    for (final r in ruang.values) {
+      if (r.dilihat && r.chat != null) unawaited(r.tonton());
+    }
+    // Yang sudah diterima juga: tahapnya bisa berubah selama putus, dan server mengenali ref yang sama.
+    for (final p in List.of(keluar)) {
+      p.dikirim = false;
+      _pos(p);
+    }
+  }
+
+  (bool, RuangChat?) _pesan(Isi m, KabarPesan k) {
+    switch (m['t']) {
+      case 'welcome':
+        versi = m['versi']! as String;
+        bisa = (m['can']! as List).cast<String>().toSet();
+        Berjalan.selisih = (m['now']! as int) - DateTime.now().millisecondsSinceEpoch;
+        final nama = m['nama']! as String;
+        if (nama != _kenal.nama) {
+          _kenal = _kenal.ganti(nama: nama);
+          unawaited(simpanan?.simpanServer(_kenal));
+        }
+        return (true, null);
+      case 'ok':
+        _jawab(m['re']! as int, m['data']);
+        return (false, null);
+      case 'error':
+        final e = GalatServer.dari(m);
+        final re = m['re'];
+        if (re is int) _tunggu.remove(re)?.$1.completeError(e);
+        return (false, null);
+      case 'chats':
+        final rows = (m['rows']! as List).cast<Isi>().map(BarisChat.new).toList();
+        // Daftar pertama berisi yang terbaru; yang seharusnya ada di rentang itu tetapi tidak disebut sudah dihapus.
+        final batas = m['more'] == true && rows.isNotEmpty ? rows.map((b) => b.waktu).reduce(min) : 0;
+        final ada = rows.map((b) => b.chat).toSet();
+        baris.removeWhere((id, b) {
+          final hilang = !ada.contains(id) && !b.arsip && (m['more'] != true || b.waktu > batas);
+          if (hilang) simpanan?.hapusChat(id);
+          return hilang;
+        });
+        rows.forEach(_catat);
+        chatLagi = m['more'] == true;
+        _chatBerikut = m['next'] as String?;
+        return (true, null);
+      case 'chat.meta':
+        final b = BarisChat(m['row']! as Isi);
+        _catat(b);
+        return (true, ruang[b.chat]);
+      case 'chat.gone':
+        final c = m['chat']! as String;
+        baris.remove(c);
+        simpanan?.hapusChat(c);
+        ruang[c]?.hilang = true;
+        return (true, ruang[c]);
+      case 'account':
+        akun = Akun(m);
+        return (true, null);
+      case 'pair.ask':
+        pairing = PermintaanPairing(m['pairing']! as String, m['name']! as String, (m['words']! as List).cast());
+        return (true, null);
+      case 'pair.over':
+        if (pairing?.pairing == m['pairing']) pairing = null;
+        kabarPairing.add((pairing: m['pairing']! as String, ok: m['ok'] == true, nama: m['name'] as String?));
+        return (true, null);
+      case 'notice' when m['chat'] == null:
+        saatKabar?.call(m['text']! as String);
+        return (false, null);
+      case 'prompt.ack':
+        return (true, _terima(m));
+    }
+    final r = ruang[m['chat']];
+    if (r == null) return (false, null);
+    r.terapkan(m, k);
+    return (false, r);
+  }
+
+  void _catat(BarisChat b) {
+    baris[b.chat] = b;
+    simpanan?.simpanBaris(b);
+  }
+
+  /// Halaman berikutnya dari daftar chat.
+  Future<void> muatLagi() async {
+    final s = _chatBerikut;
+    if (s == null) return;
+    final d = await minta('chats.list', {'after': s}) as Isi;
+    for (final x in (d['rows']! as List).cast<Isi>()) {
+      _catat(BarisChat(x));
+    }
+    chatLagi = d['more'] == true;
+    _chatBerikut = d['next'] as String?;
+    notifyListeners();
+  }
+
+  // --- kotak keluar ---
+
+  /// Disimpan dulu, baru dikirim, supaya pesan tidak hilang walau app mati saat itu juga.
+  Future<void> kirim(Pesanan p) async {
+    keluar.add(p);
+    notifyListeners();
+    ruang[p.kunciChat]?.beri();
+    await simpanan?.simpanKeluar(p);
+    _pos(p);
+  }
+
+  void _pos(Pesanan p) {
+    if (!tersambung || p.dikirim || !keluar.contains(p)) return;
+    final chat = p.chat;
+    // Chatnya sendiri belum dibuat server; dikirim setelah pesan pertamanya diterima.
+    if (chat != null && chat.startsWith('baru:')) return;
+    p.dikirim = true;
+    final isi = <String, Object?>{'ref': p.ref, 'text': p.teks, if (p.bersama) 'shared': true};
+    final f = p.lanjut
+        ? minta('chat.continue', {'chat': chat, 'ref': p.ref, if (p.bersama) 'shared': true})
+        : (chat == null
+            ? minta('chat.new', {'folder': p.folder, ...isi, 'model': ?p.model, 'thinking': ?p.berpikir, 'mode': ?p.mode})
+            : minta('prompt', {'chat': chat, ...isi, 'how': p.cara}));
+    f.then((_) {}, onError: (Object e) {
+      p.dikirim = false;
+      // Putus: tetap di kotak keluar dan dikirim lagi. Ditolak: pengguna yang memutuskan.
+      if (e is! GalatServer) return;
+      _buang(p);
+      final r = ruang[p.kunciChat];
+      r?.tolakKirim(p, e);
+      if (r == null) saatKabar?.call(e.teks);
+      notifyListeners();
+    });
+  }
+
+  void _buang(Pesanan p) {
+    keluar.remove(p);
+    unawaited(simpanan?.hapusKeluar(p.ref));
+  }
+
+  RuangChat? _terima(Isi m) {
+    final re = m['re'];
+    if (re is int) _jawab(re, m);
+    final ref = m['ref']! as String, chat = m['chat']! as String;
+    final p = keluar.where((x) => x.ref == ref).firstOrNull;
+    if (p == null) return ruang[chat]?..tahapPesan(m, null);
+    if (p.chat == null) _jadi(p, chat);
+    p.diterima = true;
+    final r = ruang[chat];
+    if (m['stage'] != 'saved') _buang(p);
+    r?.tahapPesan(m, p);
+    return r;
+  }
+
+  /// Chat baru sudah punya id: ruang yang terbuka dan pesan sesudahnya pindah ke id itu.
+  void _jadi(Pesanan p, String chat) {
+    final lama = p.kunciChat;
+    p.chat = chat;
+    unawaited(simpanan?.simpanKeluar(p));
+    final r = ruang.remove(lama);
+    if (r != null) {
+      ruang[chat] = r;
+      r.jadi(chat);
+    }
+    for (final q in keluar) {
+      if (q.chat == lama) {
+        q.chat = chat;
+        unawaited(simpanan?.simpanKeluar(q));
+        _pos(q);
+      }
+    }
+  }
+
+  /// Menarik kembali pesan yang belum sampai ke server.
+  void tarik(Pesanan p) {
+    _buang(p);
+    notifyListeners();
+    ruang[p.kunciChat]?.beri();
+  }
+
+  // --- lain-lain ---
+
+  void gantiBahasa(Teks t) {
+    if (t == _teks) return;
+    _teks = t;
+    hub.setelan(SetelanKerja(versiApp: versiApp, bahasa: t.kode));
+    // Kalimat dari server mengikuti bahasa saat menyapa, jadi perlu menyapa lagi.
+    if (tersambung) {
+      hub
+        ..berhenti()
+        ..mulai();
+    }
+  }
+
+  void jawabPairing(PermintaanPairing p, bool ok) {
+    pairing = null;
+    notifyListeners();
+    minta('pair.approve', {'pairing': p.pairing, 'ok': ok}).then((_) {}, onError: (Object e) {
+      if (e is GalatServer) saatKabar?.call(e.teks);
+    });
+  }
+
+  @override
+  void dispose() {
+    _tampakPutus?.cancel();
+    unawaited(hub.tutup());
+    unawaited(kabarPairing.close());
+    for (final r in ruang.values) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+}

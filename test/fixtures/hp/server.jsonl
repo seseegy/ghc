@@ -5,7 +5,7 @@
 {"t":"error","re":8,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","code":"router","kind":"rate_limit","text":"Router sedang penuh.","retry":true}
 {"t":"part","re":19,"i":0,"n":2,"data":"{\"lines\":["}
 {"t":"ping"}
-{"t":"chats","rows":[{"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","title":"Tambah ekspor CSV","folder":"/home/kamu/pakar","branch":"fitur/ekspor","state":"running","line":"Menjalankan npm test","at":1798033450000,"tip":"a91c03de"}],"more":false}
+{"t":"chats","rows":[{"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","title":"Tambah ekspor CSV","folder":"/home/kamu/pakar","branch":"fitur/ekspor","state":"running","line":"Menjalankan npm test","at":1798033450000,"tip":"a91c03de","since":1798033330000}],"more":false}
 {"t":"chat.meta","row":{"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","title":"Tambah ekspor CSV","folder":"/home/kamu/pakar","branch":"fitur/ekspor","state":"done","line":"Menjalankan npm test","at":1798033450000,"tip":"a91c03de","unread":true}}
 {"t":"chat.gone","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
 {"t":"snapshot","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","tip":"a91c03de","live":{"phase":"tools","step":[3,4],"since":1798033310000,"credits":0.06,"model":"glm-5","open":[{"call":"c6","title":"Menjalankan npm test","tool":"bash","at":1798033428000}],"text":"","question":null,"queue":[],"jobs":[],"agents":[]},"set":{"model":"auto","thinking":"medium","mode":"ask_risky","context":0.31}}
