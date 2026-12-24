@@ -1,5 +1,6 @@
 /** Nama kegiatan agent dalam kata-kata, tanpa bergantung pada tampilan mana pun: layar terminal, ekspor, dan HP. */
 
+import { plainText } from "@griphub-code/core";
 import type { Lang, Text } from "./text.ts";
 import { duration, seconds, tokens } from "./format.ts";
 import { visible } from "./policy-check.ts";
@@ -100,3 +101,14 @@ export function changedLines(c: { name: string; args: any; details?: any }): [nu
 	const rows = c.details.diff.split("\n") as string[];
 	return [rows.filter((l) => l.startsWith("+")).length, rows.filter((l) => l.startsWith("-")).length];
 }
+
+/** Isi yang sedang ditulis model di dalam panggilannya, untuk ditampilkan selagi panggilannya belum lengkap. */
+export function drafted(name: string, args: any): string {
+	const text = (x: unknown) => (typeof x === "string" ? x : "");
+	if (name === "write") return plainText(text(args?.content));
+	if (name === "edit") return plainText(Array.isArray(args?.edits) ? args.edits.map((e: any) => text(e?.newText)).filter(Boolean).join("\n") : text(args?.newText));
+	return "";
+}
+
+/** Panggilan yang baru ditulis sebagian sudah punya sesuatu untuk disebut: berkas, perintah, atau pola. */
+export const drafting = (args: any): boolean => typeof args === "object" && args !== null && Object.values(args).some((x) => typeof x === "string" && x.trim() !== "");

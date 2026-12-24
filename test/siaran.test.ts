@@ -119,6 +119,25 @@ test("HP yang masuk di tengah giliran melihat keadaan yang sama dengan yang meng
 	await x.b.close();
 });
 
+test("berkas yang sedang ditulis model mengalir ke HP sebagai langkah, lalu dilanjutkan oleh langkah yang sama saat dijalankan", async () => {
+	const isi = Array.from({ length: 24 }, (_, i) => `baris ${i}`).join("\n");
+	replies((c): MockReply => (conversation(c.body).rounds === 0 ? { tool: call("write", { path: "b.txt", content: isi }), paceMs: 20 } : { text: "jadi" }));
+	const x = await siaran();
+	await x.b.engine.send("tulis", [], "steer", "tulis", [{ ref: "p1" }]);
+	x.it.flush();
+	const m = x.sent.filter((s) => s.lang !== "en").map((s) => s.m as any);
+	const mulai = m.filter((k) => k.t === "step" && k.do === "start");
+	assert.equal(new Set(mulai.map((k) => k.call)).size, 1);
+	assert.match(mulai.at(-1).title, /b\.txt/);
+	const tulis = m.filter((k) => k.t === "delta" && k.k === "output");
+	assert.ok(tulis.length >= 5, String(tulis.length));
+	assert.ok(tulis.every((k) => isi.startsWith(k.set)));
+	assert.equal(m.filter((k) => k.t === "step" && k.do === "end").length, 1);
+	assert.equal(x.it.live("id").open.length, 0);
+	same(x);
+	await x.b.close();
+});
+
 test("undo memindahkan cabang: siaran mengikuti cabang yang baru", async () => {
 	replies((c): MockReply => (conversation(c.body).rounds === 0 ? { tool: call("write", { path: "b.txt", content: "x\n" }) } : { text: "jadi" }));
 	const x = await siaran();

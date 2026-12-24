@@ -269,6 +269,8 @@ interface Call {
 	details?: any;
 	tail?: string;
 	why?: string;
+	/** Panggilannya masih ditulis model. */
+	draft?: boolean;
 }
 
 /** `1 mnt 5 dtk · ~0,12 kredit`, atau keadaannya bila tidak selesai biasa. */
@@ -347,6 +349,19 @@ export class ToolBlock extends Block {
 		this.touch();
 		if (this.group?.[0] !== this) this.group?.[0]!.touch();
 	}
+	/** Panggilan yang ditulis setengah lalu terputus: tidak pernah dijalankan, jadi tidak meninggalkan jejak. */
+	drop(id: string): void {
+		const i = this.calls.findIndex((x) => x.id === id);
+		if (i < 0) return;
+		this.calls.splice(i, 1);
+		this.touch();
+	}
+	drafts(id: string): boolean {
+		return this.calls.find((x) => x.id === id)?.draft === true;
+	}
+	override get blank(): boolean {
+		return !this.calls.length;
+	}
 	state(id: string): ToolState | undefined {
 		return this.calls.find((x) => x.id === id)?.state;
 	}
@@ -393,6 +408,7 @@ export class ToolBlock extends Block {
 		}
 		const ms = (c.ended ?? this.now()) - c.started;
 		// Semua yang menunggu lama (perintah, web, server MCP) memperlihatkan bahwa ia masih berjalan.
+		if (c.state === "running" && c.draft && (c.name === "write" || c.name === "edit")) return c.output ? s.ok(`+${c.output.replace(/\n$/, "").split("\n").length}`) : "";
 		if (c.state === "running") return ms >= 1_000 ? s.accent2(duration(ms, lang)) : "";
 		if (c.name === "bash") {
 			const code = c.details?.ended === "timeout" ? t.timeout : c.details?.code ? t.code(c.details.code) : "";
@@ -433,7 +449,11 @@ export class ToolBlock extends Block {
 		} else if (c.name === "write" && open && c.state === "done") under.push(...clip(String(c.args.content ?? ""), 60, inner, s, t));
 		else if (c.state === "denied" && c.why) under.push(...wrapTextWithAnsi(s.dim(c.why), inner));
 		else if (look === "langkah" && c.state === "failed" && c.why) under.push(...clip(c.why, 4, inner, s, t, "end"));
-		else if (c.state === "failed" && c.details?.problem && t.web.failed[c.details.problem as keyof typeof t.web.failed]) under.push(...wrapTextWithAnsi(s.dim(t.web.failed[c.details.problem as keyof typeof t.web.failed]), inner));
+		// Yang sedang ditulis atau dijalankan: beberapa baris terakhirnya, setinggi tetap supaya layar tidak naik turun.
+		else if (c.state === "running" && c.output?.trim() && look !== "ringkas" && ["write", "edit", "bash"].includes(c.name)) {
+			const last = plainText(c.output).trimEnd().split("\n").slice(-(open ? 20 : 3));
+			under.push(...last.map((l) => s.dim(`${s.sym.line} ${truncateToWidth(l.replaceAll("\t", "  "), Math.max(8, inner - 2), s.sym.more)}`)));
+		} else if (c.state === "failed" && c.details?.problem && t.web.failed[c.details.problem as keyof typeof t.web.failed]) under.push(...wrapTextWithAnsi(s.dim(t.web.failed[c.details.problem as keyof typeof t.web.failed]), inner));
 		else if (c.state === "failed" && output) under.push(...clip(output, open ? 200 : brief ? 3 : 8, inner, s, t, "end"));
 		else if ((open || look === "langkah") && output && c.name !== "edit") under.push(...clip(output, open ? 60 : 3, inner, s, t));
 		const title = toolTitle(c, this.v.t(), this.v.project, s.name);

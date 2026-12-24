@@ -315,7 +315,8 @@ export class Gateway {
 					this.sentAt = performance.now();
 					this.replyAt = null;
 				}
-				const attemptOptions = { ...options, maxRetries: 0, fetch: this.fetcher(failure), apiKey: "griphub", headers: { ...options?.headers } };
+				const place = new Places();
+				const attemptOptions = { ...options, maxRetries: 0, onProviderStreamEvent: (e: unknown) => place.fix(e), fetch: this.fetcher(failure), apiKey: "griphub", headers: { ...options?.headers } };
 				let failed: AssistantMessage | null = null;
 				for await (const e of inner(model, context, attemptOptions) as AsyncIterable<AssistantMessageEvent>) {
 					if (e.type === "done") {
@@ -379,6 +380,45 @@ export class Gateway {
 				release();
 			}
 		}
+	}
+}
+
+/**
+ * pi mencocokkan setiap potongan `/v1/responses` dengan bagiannya lewat `output_index`, dan membuang yang tidak cocok: isinya
+ * baru tampil sekaligus saat bagian itu selesai. Perantara bisa menghilangkan atau salah menomorinya, jadi nomornya
+ * dibetulkan dulu dari id dan jenis bagian yang sedang terbuka.
+ */
+export class Places {
+	private readonly open = new Map<number, { id: unknown; type: unknown }>();
+	private next = 0;
+
+	fix(e: any): void {
+		if (typeof e?.type !== "string" || !e.type.startsWith("response.")) return;
+		if (e.type === "response.output_item.added") {
+			if (typeof e.output_index !== "number" || this.open.has(e.output_index)) e.output_index = this.next;
+			this.next = Math.max(this.next, e.output_index + 1);
+			this.open.set(e.output_index, { id: e.item?.id, type: e.item?.type });
+			return;
+		}
+		const done = e.type === "response.output_item.done";
+		const type = done
+			? e.item?.type
+			: /^response\.reasoning_(?:summary_text|summary_part|text)\./.test(e.type)
+				? "reasoning"
+				: /^response\.(?:output_text|refusal|content_part)\./.test(e.type)
+					? "message"
+					: e.type.startsWith("response.function_call_arguments.")
+						? "function_call"
+						: e.type.startsWith("response.custom_tool_call_input.")
+							? "custom_tool_call"
+							: null;
+		if (!type) return;
+		const id = done ? e.item?.id : e.item_id;
+		const at = [...this.open].filter(([, x]) => x.type === type);
+		const hit = at.find(([n]) => n === e.output_index) ?? at.find(([, x]) => id !== undefined && x.id === id) ?? at.at(-1);
+		if (hit) e.output_index = hit[0];
+		else if (done && typeof e.output_index !== "number") e.output_index = this.next++;
+		if (done) this.open.delete(e.output_index);
 	}
 }
 

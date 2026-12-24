@@ -496,7 +496,7 @@ function responsesEvents(model: string, text: string, r: MockReply, u: MockUsage
 		} else {
 			const args = (item as { arguments: string }).arguments;
 			out.push(ev("response.output_item.added", { output_index, item: { ...item, arguments: "", status: "in_progress" } }));
-			out.push(ev("response.function_call_arguments.delta", { output_index, item_id: item.id, delta: args }));
+			for (const delta of pieces(args)) out.push(ev("response.function_call_arguments.delta", { ...letak(output_index), item_id: item.id, delta }));
 			out.push(ev("response.function_call_arguments.done", { output_index, item_id: item.id, arguments: args }));
 		}
 		out.push(ev("response.output_item.done", { output_index, item }));

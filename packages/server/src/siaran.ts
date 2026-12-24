@@ -14,6 +14,7 @@ import { testLine } from "../../cli/src/messages.ts";
 import { visible } from "../../cli/src/policy-check.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { cleanPass } from "../../cli/src/agent/verify.ts";
+import { drafted, drafting } from "../../cli/src/titles.ts";
 import { drawBranch, type Drawn, Gambar, tail, textOf } from "./tampil.ts";
 import { TEKS } from "./teks.ts";
 
@@ -36,6 +37,8 @@ interface Buka {
 	args: any;
 	at: number;
 	out: string;
+	/** Panggilannya masih ditulis model, belum dijalankan. Isinya judul terakhir yang dikirim. */
+	draft?: string;
 }
 
 export class Siaran {
@@ -347,6 +350,20 @@ export class Siaran {
 				else if (a.type === "thinking_delta") this.add("thought", plainText(a.delta));
 				const phase: Phase | null = a.type.startsWith("text") ? "writing" : a.type.startsWith("thinking") ? "thinking" : a.type.startsWith("toolcall") ? "tools" : null;
 				if (phase && phase !== this.phase) this.setPhase(phase);
+				if (a.type === "toolcall_start" || a.type === "toolcall_delta" || a.type === "toolcall_end") this.draftOf((a.partial as any)?.content?.[a.contentIndex]);
+				return;
+			}
+			case "message_end": {
+				// Yang ditulis setengah lalu terputus tidak akan pernah dijalankan.
+				const m = ev.message as any;
+				if (m.role !== "assistant") return;
+				const left = m.stopReason === "error" || m.stopReason === "aborted" ? new Set() : new Set((m.content ?? []).map((c: any) => c.id));
+				for (const [call, c] of this.open) {
+					if (c.draft === undefined || left.has(call)) continue;
+					this.open.delete(call);
+					this.dirty.delete(`draft:${call}`);
+					if (c.draft) this.out({ t: "step", call, do: "end", ok: false, ms: 0 });
+				}
 				return;
 			}
 			case "tool_execution_start": {
@@ -384,6 +401,30 @@ export class Siaran {
 			default:
 				return;
 		}
+	}
+
+	/** Langkah tampil selagi panggilannya ditulis: nama berkas atau perintahnya, lalu isi yang sedang ditulis. */
+	private draftOf(block: any): void {
+		if (block?.type !== "toolCall" || !block.id || HIDDEN.has(block.name)) return;
+		const call = String(block.id);
+		const c: Buka = this.open.get(call) ?? { name: String(block.name), args: {}, at: Date.now(), out: "", draft: "" };
+		if (c.draft === undefined) return;
+		c.args = block.arguments ?? {};
+		if (!drafting(c.args)) return;
+		this.open.set(call, c);
+		this.soon(`draft:${call}`, () => {
+			if (this.open.get(call) !== c) return;
+			const title = this.draw.id.title(c.name, c.args);
+			const out = tail(drafted(c.name, c.args), OUT).text;
+			// Perintah yang sangat panjang tidak dikirim ulang seluruhnya untuk setiap huruf; yang utuh menyusul saat dijalankan.
+			const again = title !== c.draft && !(c.draft && title.length > 600);
+			if (again) {
+				c.draft = title;
+				for (const lang of LANGS) this.send(lang, { t: "step", call, do: "start", title: this.draw[lang].title(c.name, c.args), tool: c.name, at: c.at });
+			}
+			if (out !== c.out || (again && out)) this.send(null, { t: "delta", k: "output", call, set: out });
+			c.out = out;
+		});
 	}
 
 	private add(k: "text" | "thought", more: string): void {

@@ -33,6 +33,7 @@ import { reasons, visible } from "../policy-check.ts";
 import { mcpFiles, type Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
+import { drafted, drafting } from "../titles.ts";
 import { Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, toolTitle, TurnBlock, UserBlock, type View } from "./blocks.ts";
 import { Ask, Card, type CardSpec } from "./card.ts";
 import { COMMANDS, findCommand } from "./commands.ts";
@@ -664,6 +665,8 @@ export class App {
 			if (args?.plan) this.add(new TextBlock(this.view)).set(String(args.plan));
 			return;
 		}
+		const ready = this.tools.get(id);
+		if (ready?.drafts(id)) return ready.update(id, { args: args ?? {}, draft: false, started: Date.now(), output: "" });
 		const last = this.transcript.children.at(-1);
 		const block = last instanceof ToolBlock && (last.accepts(name) || last.has(id)) ? last : new ToolBlock(this.view);
 		if (block !== last) {
@@ -678,6 +681,14 @@ export class App {
 		}
 		if (!block.has(id)) block.start(id, name, args);
 		this.tools.set(id, block);
+	}
+
+	/** Langkah tampil selagi panggilannya ditulis model, dengan berkas atau perintah dan isi yang sedang ditulis. */
+	private toolDraft(c: { id: string; name: string; arguments: any }): void {
+		if (c.name === "todo" || c.name === "present_plan" || !drafting(c.arguments)) return;
+		if (!this.tools.has(c.id)) this.toolStart(c.id, c.name, c.arguments);
+		else if (!this.tools.get(c.id)!.drafts(c.id)) return;
+		this.tools.get(c.id)?.update(c.id, { args: c.arguments, draft: true, output: drafted(c.name, c.arguments) });
 	}
 
 	private toolEnd(id: string, result: any, isError: boolean, old = false): void {
@@ -826,10 +837,20 @@ export class App {
 					}
 					b.set(text);
 				}
+				if (ev.type === "message_end") {
+					const kept = m.stopReason === "error" || m.stopReason === "aborted" ? [] : m.content.map((c: any) => c.id);
+					for (const [id, b] of this.tools) {
+						if (!b.drafts(id) || kept.includes(id)) continue;
+						b.drop(id);
+						this.tools.delete(id);
+					}
+				}
 				this.unseen ||= !this.scroll.atEnd;
 				const last = m.content.at(-1);
 				const now = ev.type === "message_update" && last?.type === "thinking" ? this.parts.get(m.content.length - 1) : null;
 				this.flow(now instanceof ThinkingBlock ? now : null);
+				// Setelah pikirannya dilipat, supaya jarak langkahnya dihitung dari keadaan yang akan bertahan.
+				if (ev.type === "message_update") for (const c of m.content) if (c.type === "toolCall") this.toolDraft(c);
 				if (ev.type === "message_update" && last) {
 					// Pikiran yang isinya terlihat sudah punya waktunya sendiri di chat.
 					this.phase = last.type === "thinking" ? (now ? "waiting" : "thinking") : last.type === "text" ? "writing" : "tools";
@@ -841,6 +862,11 @@ export class App {
 				this.phase = "tools";
 				this.toolStart(ev.toolCallId, ev.toolName, ev.args);
 				break;
+			case "tool_execution_update": {
+				const output = ((ev as any).partialResult?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+				if (output && ev.toolName === "bash") this.tools.get(ev.toolCallId)?.update(ev.toolCallId, { output });
+				break;
+			}
 			case "tool_execution_end":
 				this.toolEnd(ev.toolCallId, ev.result, ev.isError);
 				break;
