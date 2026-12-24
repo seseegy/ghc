@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { BadShape, block, CODES, fromPhone, fromServer, isCode, LIMITS, olderThan, PHASES, readPhone, readServer } from "../src/hp/index.ts";
+import * as cermin from "../../../test/fixtures/hp/cermin.ts";
+import * as pasangan from "../../../test/fixtures/hp/pasangan.ts";
 
 const lines = (name: string) => readFileSync(new URL(`../../../test/fixtures/hp/${name}.jsonl`, import.meta.url), "utf8").trim().split("\n");
 const app = lines("app");
@@ -65,6 +67,12 @@ describe("bahasa antara layanan dan HP", () => {
 		assert.equal(m.jahat, undefined);
 		assert.throws(() => readPhone('{"t":"__proto__","id":1}'), BadShape);
 		assert.throws(() => readPhone('{"t":"constructor","id":1}'), BadShape);
+	});
+
+	test("berkas contoh untuk app sama dengan yang dihitung sekarang", () => {
+		const file = (name: string) => readFileSync(new URL(`../../../test/fixtures/hp/${name}.json`, import.meta.url), "utf8");
+		assert.equal(file("cermin"), cermin.text(), "jalankan: node test/fixtures/hp/cermin.ts");
+		assert.equal(file("pasangan"), pasangan.text(), "jalankan: node test/fixtures/hp/pasangan.ts");
 	});
 
 	test("kode galat dan versi", () => {

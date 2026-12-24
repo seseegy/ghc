@@ -1,0 +1,46 @@
+name: griphub_code
+description: "GripHub Code untuk HP: layar bagi griphub yang bekerja di servermu."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  crypto: ^3.0.7
+  # Dibungkus lib/sambungan/jalur.dart. Versinya dikunci: pustakanya masih sering berubah.
+  dartssh2: 4.5.0
+  flutter:
+    sdk: flutter
+  local_auth: ^3.0.4
+  material_ui: ^1.1.0
+  sqflite: ^2.4.8
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  sqflite_common_ffi: ^2.4.8
+
+# Hanya untuk tes di komputer: SQLite milik sistem, tanpa mengunduh yang lain. Di HP dipakai SQLite bawaan Android.
+hooks:
+  user_defines:
+    sqlite3:
+      source: system
+
+flutter:
+  fonts:
+    - family: Jakarta
+      fonts:
+        - { asset: huruf/PlusJakartaSans-Medium.ttf, weight: 500 }
+        - { asset: huruf/PlusJakartaSans-SemiBold.ttf, weight: 600 }
+        - { asset: huruf/PlusJakartaSans-Bold.ttf, weight: 700 }
+        - { asset: huruf/PlusJakartaSans-ExtraBold.ttf, weight: 800 }
+    - family: JetBrains
+      fonts:
+        - { asset: huruf/JetBrainsMono-Medium.ttf, weight: 500 }
+  assets:
+    - huruf/PlusJakartaSans-OFL.txt
+    - huruf/JetBrainsMono-OFL.txt

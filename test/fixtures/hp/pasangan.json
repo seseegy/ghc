@@ -1,0 +1,198 @@
+{
+	"words": "794ee9dd74b410bed96b3efb8554c87e549441c4a9b9f86cf9fddd6694860a41",
+	"pairs": [
+		{
+			"seed": "9fc523a32a9c6106cbc72459c5f4dd371308474610bb423e6a4c8c2c4ea4b4ac",
+			"once": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN1UeOZ4q2GwGNLEXYv5IWRMYvgGVM0KfWc+TXKZ08SP",
+			"phone": "ecdsa-sha2-nistp256 a3VuY2kgMQ==",
+			"host": "ssh-ed25519 XATN5KEsiG/1XMqsNPWuvw0+HkH/X6fAwL5H+zEJxCg",
+			"noncePhone": "69c992229039089554341ae1b845adaa6da045b16c23c728dda7aa4c0cb5b849",
+			"nonceServer": "5a468e1ce419f7a8e006bb5853e934c62297beb26e0d837e9666cd3b0ab58b42",
+			"commit": "99120712c1a9d34f2cf0a5f6d6ad54dca9195635ab0f39467032fdb39e3bc79e",
+			"words": [
+				"ekor",
+				"sulam",
+				"tempe",
+				"kaca"
+			]
+		},
+		{
+			"seed": "d847a62e86e9293292a3a9bfde71a506a24eff9899f0556c18e83aa63045165f",
+			"once": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB/kqzUlWtruNoXg48tw7LihTJju6ZfeyvMWM1R9/U4W",
+			"phone": "ecdsa-sha2-nistp256 a3VuY2kgMg==",
+			"host": "ssh-ed25519 tfddo4Y6mhlzLNoeH2Vd/CV4X4dkUA6Sd0j8cSP2Nqs",
+			"noncePhone": "e43ad444bffb9e2f139d78151b47659a5ff6db1bd099fead1ed1bb45551c0bd7",
+			"nonceServer": "5c0a9d8609ab9b733cfaa7c519e9e19dad10929210128e47a3504fff01fdc536",
+			"commit": "30ee3284e6537c3db409933b00b22f0130567d8fb0fa41d4b66628d003c3f66e",
+			"words": [
+				"huni",
+				"genta",
+				"mimpi",
+				"sekarang"
+			]
+		},
+		{
+			"seed": "b5be9dccf6f0d0538260c1d2eb364a6924a922326a5faf67b89a0e0da59b671f",
+			"once": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ9U8rmPYuJS2NEtHQRyaMtGcADXXU1LLMFJVfBL79iP",
+			"phone": "ecdsa-sha2-nistp256 a3VuY2kgMw==",
+			"host": "ssh-ed25519 HChs0JwquvMtEbFwD9qOvujyMdM2BOyFo774X4kaAWw",
+			"noncePhone": "1bfcfd379b5aa7edd7a4b9e8f901e8b3bdaa21e06507e6f8950012d5cbec889d",
+			"nonceServer": "e5bea24f16c5245fc6e7e88545d96888a40fc0a5f1bd159a5ae213d891df87af",
+			"commit": "042dd72fc78ca743ad28c1aeea420e5a55855053a6a27efc3a311ef538f72714",
+			"words": [
+				"saji",
+				"sahabat",
+				"jelas",
+				"tahun"
+			]
+		},
+		{
+			"seed": "ddad57c5c0011d8875878714fb68f92c70c24790ef11688f7c7791246fd04835",
+			"once": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIORVjWV1hQJ0zjGpi55ZbIyBEoQlsOBHXyn6pgn3at74",
+			"phone": "ecdsa-sha2-nistp256 a3VuY2kgNA==",
+			"host": "ssh-ed25519 oE+1fWwYvUhpMGhvph944XNCd27Uja1q8XXqLewZPTs",
+			"noncePhone": "425e3e6aaf8efdbf6c0c1ea4f6f383736ba11d3ddf5268d9b97f443c1c8d4e37",
+			"nonceServer": "8802813b2d63427d63dec1ae5678195311b1918d0f53eaab5f637121011808d3",
+			"commit": "2d469ec3d49cb5dcbf8e13fc9e6b2d0925f3784ddc77a34fe44461a19ec8b7f2",
+			"words": [
+				"limau",
+				"lentik",
+				"simpul",
+				"kicau"
+			]
+		},
+		{
+			"seed": "bfe5c47a6501105633fcc07256fe9d01f27f486945ef16737a23869f101af230",
+			"once": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDK5RdLtfbhi4K7w/7f8KIgrZbq4qPaTTg5FHFyZ9fta",
+			"phone": "ecdsa-sha2-nistp256 a3VuY2kgNQ==",
+			"host": "ssh-ed25519 E++Tax9JeJ6dRtIkEgxk5Ko6kI2Q+IhhI4Hq3kHGmno",
+			"noncePhone": "21bec4573eda1f34fbbf5d4c139135828fa7657c1b6a2c2fe171ac0964a381e3",
+			"nonceServer": "3f632443a25427fa85ceeb690b535ec68ebd4c95fabf5179a327684f57a4aeb1",
+			"commit": "bccd0c831dd9a55fe2787485ad5acd18482e5658e4f5512b112c5cbe26012af6",
+			"words": [
+				"pisau",
+				"stadion",
+				"tenggara",
+				"gebyar"
+			]
+		},
+		{
+			"seed": "66b2d3500d2292be4f2668ec39610b4e6015f765baaf296e9affafd670580ad6",
+			"once": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKrvA2vm6adkLaVBPgZV2WHAtmVpysMFltUO11M9Llxw",
+			"phone": "ecdsa-sha2-nistp256 a3VuY2kgNg==",
+			"host": "ssh-ed25519 f/wHM+daMzyOYZvIEO9GkCGS6G38JFVgrzxRysgUOyQ",
+			"noncePhone": "7532c8142917481c2d32d754f6e67688cb582e55c3ffc88c57fe571f55bc497d",
+			"nonceServer": "ac64be4fea623d12cda827c953c7cd5b5644f2f68285a216f57319352a201dcc",
+			"commit": "21900f16d20a41aa1a578545ed67b39e73f9a093fcadcf180ef5833bdbfe8f9c",
+			"words": [
+				"pindah",
+				"kakak",
+				"panen",
+				"titah"
+			]
+		}
+	],
+	"links": [
+		{
+			"text": "griphub-code://sambung?v=1&a=203.0.113.7&p=22&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": {
+				"address": "203.0.113.7",
+				"port": 22,
+				"user": "kamu",
+				"hostType": "ssh-ed25519",
+				"hostPrint": "jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7+oTcRC4JyPo",
+				"name": "vps utama & co",
+				"until": 1798034050,
+				"seed": "fbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfb"
+			}
+		},
+		{
+			"text": "griphub-code://sambung?v=1&a=vps.contoh.id&p=23&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": {
+				"address": "vps.contoh.id",
+				"port": 23,
+				"user": "kamu",
+				"hostType": "ssh-ed25519",
+				"hostPrint": "jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7+oTcRC4JyPo",
+				"name": "vps utama & co",
+				"until": 1798034050,
+				"seed": "fbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfb"
+			}
+		},
+		{
+			"text": "griphub-code://sambung?v=1&a=2001%3Adb8%3A%3A7&p=24&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": {
+				"address": "2001:db8::7",
+				"port": 24,
+				"user": "kamu",
+				"hostType": "ssh-ed25519",
+				"hostPrint": "jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7+oTcRC4JyPo",
+				"name": "vps utama & co",
+				"until": 1798034050,
+				"seed": "fbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfb"
+			}
+		},
+		{
+			"text": "  griphub-code://sambung?v=1&a=203.0.113.7\n&p=22&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1E\r\n  SBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co ",
+			"read": {
+				"address": "203.0.113.7",
+				"port": 22,
+				"user": "kamu",
+				"hostType": "ssh-ed25519",
+				"hostPrint": "jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7+oTcRC4JyPo",
+				"name": "vps utama & co",
+				"until": 1798034050,
+				"seed": "fbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfb"
+			}
+		},
+		{
+			"text": "griphub-code://sambung?v=1&a=203.0.113.7&p=22&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_",
+			"read": null
+		},
+		{
+			"text": "griphub-code://sambung?v=2&a=203.0.113.7&p=22&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": null
+		},
+		{
+			"text": "griphub-code://sambung?v=1&a=203.0.113.7&p=0&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": null
+		},
+		{
+			"text": "griphub-code://sambung?v=1&a=203.0.113.7&p=65536&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": null
+		},
+		{
+			"text": "griphub-code://sambung?v=1&a=-x&p=22&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": null
+		},
+		{
+			"text": "griphub-code://sambung?v=1&a=203.0.113.7&p=22&u=-l&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": null
+		},
+		{
+			"text": "griphub-code://sambung?v=1&a=203.0.113.7&p=22&u=lain&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": null
+		},
+		{
+			"text": "griphub-code://sambung?v=1&a=203.0.113.7&p=22&u=kamu&h=ssh-dss&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": null
+		},
+		{
+			"text": "griphub-code://sambung?v=1&a=203.0.113.7&p=22&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=pendek&n=vps%20utama%20%26%20co",
+			"read": null
+		},
+		{
+			"text": "https://sambung?v=1&a=203.0.113.7&p=22&u=kamu&h=ssh-ed25519&f=jgl3v6zUbvTkYKjLI7M1ESBG54TQCcv7-oTcRC4JyPo&t=1798034050&k=-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s&n=vps%20utama%20%26%20co",
+			"read": null
+		},
+		{
+			"text": "",
+			"read": null
+		},
+		{
+			"text": "griphub hp",
+			"read": null
+		}
+	],
+	"seen": "082650522e22e7ce"
+}
