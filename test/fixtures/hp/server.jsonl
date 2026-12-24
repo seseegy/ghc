@@ -1,0 +1,49 @@
+{"t":"welcome","re":1,"v":1,"versi":"0.4.0","epoch":"k3f9","nama":"vps-utama","device":"d_7fk2","lang":"id","can":["undo","commit","jobs"],"minApp":"0.1.0","now":1798033450000}
+{"t":"ok","re":2}
+{"t":"ok","re":4,"data":{"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}}
+{"t":"error","re":27,"code":"commit_failed","text":"Hook menolak commit ini.","retry":false,"data":{"output":"lint gagal"}}
+{"t":"error","re":8,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","code":"router","kind":"rate_limit","text":"Router sedang penuh.","retry":true}
+{"t":"part","re":19,"i":0,"n":2,"data":"{\"lines\":["}
+{"t":"ping"}
+{"t":"chats","rows":[{"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","title":"Tambah ekspor CSV","folder":"/home/kamu/pakar","branch":"fitur/ekspor","state":"running","line":"Menjalankan npm test","at":1798033450000,"tip":"a91c03de"}],"more":false}
+{"t":"chat.meta","row":{"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","title":"Tambah ekspor CSV","folder":"/home/kamu/pakar","branch":"fitur/ekspor","state":"done","line":"Menjalankan npm test","at":1798033450000,"tip":"a91c03de","unread":true}}
+{"t":"chat.gone","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"snapshot","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","tip":"a91c03de","live":{"phase":"tools","step":[3,4],"since":1798033310000,"credits":0.06,"model":"glm-5","open":[{"call":"c6","title":"Menjalankan npm test","tool":"bash","at":1798033428000}],"text":"","question":null,"queue":[],"jobs":[],"agents":[]},"set":{"model":"auto","thinking":"medium","mode":"ask_risky","context":0.31}}
+{"t":"snapshot","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","tip":null,"live":{"phase":"idle","open":[],"text":"","question":{"q":"q_18","kind":"permission","at":1798033450000,"card":{"title":"Jalankan perintah ini?","tone":"warn","body":[{"code":"docker compose up -d"},{"dim":"di ~/toko-kopi"}],"facts":[["Dampak","mengubah infrastruktur atau container"],["Undo","tidak bisa mengembalikan yang ini","warn"]],"options":[{"id":"once","label":"Izinkan sekali","main":true,"hold":true},{"id":"deny","label":"Tolak dan beri arahan","note":{"title":"Apa yang sebaiknya dilakukan?"}},{"id":"stop","label":"Hentikan","stop":true}]}},"queue":[{"ref":"p_01JAC","text":"Lanjut","how":"queue"}],"jobs":[{"id":2,"title":"npm run dev","state":"running","code":null,"started":1798033450000}],"agents":[{"id":"c9","title":"Cari pemakaian","profile":"read","state":"running","ms":1200,"credits":0.01,"calls":3}]},"set":{"model":"auto","thinking":"medium","mode":"ask_risky","context":0.31},"terminal":true,"older":true}
+{"t":"reset","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","tip":"77b0c1aa"}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"b20d77f1","up":"77b0c1aa","at":1798033450000,"v":[{"k":"user","text":"Tambah ekspor CSV","ref":"p_01JAB","device":"HP ini","images":[{"mime":"image/png","size":1200}]}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03de","up":"77b0c1aa","at":1798033450000,"v":[{"k":"text","md":"Tombol ekspor sudah **jadi**."},{"k":"call","call":"c5","title":"Mengubah src/ekspor.ts","tool":"edit"}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03df","up":"77b0c1aa","at":1798033450000,"v":[{"k":"result","call":"c5","ok":true,"side":"+24 -6","diff":[24,6],"tail":"","ms":40}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03e0","up":"77b0c1aa","at":1798033450000,"v":[{"k":"thought","ms":4200,"atMost":true}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03e1","up":"77b0c1aa","at":1798033450000,"v":[{"k":"turn","ms":182000,"at":1798033450000,"models":["glm-5"],"auto":true,"requests":6,"tokens":81200,"credits":0.12,"agents":0,"settled":true,"aborted":false,"changed":true,"tests":"Tes lulus · npm test · 48 tes"}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03e2","up":"77b0c1aa","at":1798033450000,"v":[{"k":"tests","status":"failed","clean":false,"line":"Tes gagal · npm test · 1 dari 48","notes":[],"failed":["ekspor > pemisah"],"tail":"AssertionError"}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03e3","up":"77b0c1aa","at":1798033450000,"v":[{"k":"undo","what":"files","files":3}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03e4","up":"77b0c1aa","at":1798033450000,"v":[{"k":"redo","what":"files","files":3}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03e5","up":"77b0c1aa","at":1798033450000,"v":[{"k":"compact","tokens":120000}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03e6","up":"77b0c1aa","at":1798033450000,"v":[{"k":"model","from":"glm-5","to":"kimi-k3"}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03e7","up":"77b0c1aa","at":1798033450000,"v":[{"k":"news","job":2,"title":"npm run build","state":"done","code":0,"ms":32000}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03e8","up":"77b0c1aa","at":1798033450000,"v":[{"k":"note","text":"Chat dipindah dari laptop."}]}
+{"t":"delta","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","k":"text","add":"Tombol ekspor sudah "}
+{"t":"delta","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","k":"output","call":"c6","set":"  lulus pemisah titik koma\n"}
+{"t":"step","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","call":"c6","do":"start","title":"Menjalankan npm test","tool":"bash","at":1798033450000}
+{"t":"step","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","call":"c6","do":"end","ok":true,"side":"14 lulus","ms":12400}
+{"t":"state","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","phase":"retrying","since":1798033450000,"retry":{"until":1798033458000,"attempt":1,"of":3,"why":"Router sedang penuh"}}
+{"t":"state","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","phase":"queued","place":2}
+{"t":"state","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","phase":"cut","cut":{"at":1798033450000,"why":"restart"}}
+{"t":"set","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","set":{"model":"auto","thinking":"medium","mode":"ask_risky","context":0.31}}
+{"t":"question","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","q":"q_18","kind":"permission","at":1798033450000,"card":{"title":"Jalankan perintah ini?","tone":"warn","body":[{"code":"docker compose up -d"},{"dim":"di ~/toko-kopi"}],"facts":[["Dampak","mengubah infrastruktur atau container"],["Undo","tidak bisa mengembalikan yang ini","warn"]],"options":[{"id":"once","label":"Izinkan sekali","main":true,"hold":true},{"id":"deny","label":"Tolak dan beri arahan","note":{"title":"Apa yang sebaiknya dilakukan?"}},{"id":"stop","label":"Hentikan","stop":true}]}}
+{"t":"question.closed","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","q":"q_18","choice":"once","label":"Izinkan sekali","by":{"device":"d_7fk2","name":"HP ini"}}
+{"t":"question.closed","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","q":"q_19","choice":null}
+{"t":"prompt.ack","re":8,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","ref":"p_01JAC","stage":"saved"}
+{"t":"prompt.ack","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","ref":"p_01JAC","stage":"read","e":"b20d77f1"}
+{"t":"prompt.ack","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","ref":"p_01JAE","stage":"returned","text":"Tunggu dulu"}
+{"t":"queue","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","items":[{"ref":"p_01JAC","text":"Nama filenya pakai bulan","how":"steer","device":"HP ini"}]}
+{"t":"agent","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","agent":{"id":"c9","title":"Cari pemakaian","profile":"read","state":"done","ms":9000,"credits":0.02,"calls":7}}
+{"t":"job","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","job":{"id":2,"title":"npm run dev","state":"stopped","code":null,"started":1798033450000,"ended":1798033450005}}
+{"t":"tests","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","state":"running","command":"npm test"}
+{"t":"tests","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","state":"done","status":"passed","clean":true,"line":"Tes lulus","more":false}
+{"t":"notice","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","code":"no_checkpoint","text":"Titik simpan tidak bisa dibuat."}
+{"t":"account","balance":812.4,"today":3.2,"daily":50,"at":1798033450000}
+{"t":"bye","why":"updating"}
+{"t":"pair.ask","pairing":"p_3k","name":"Xiaomi","words":["kopi","layar","pagi","sungai"]}
+{"t":"pair.over","pairing":"p_3k","ok":true}

@@ -1,0 +1,251 @@
+/**
+ * Semua pesan antara layanan `griphub server` dan app di HP. Satu objek JSON per baris.
+ *
+ * `t` jenis pesan, `id` nomor permintaan dari app, `re` jawaban untuk permintaan mana, `chat` id chat, dan `e` id entri
+ * di berkas chat. Setiap permintaan dijawab tepat sekali: `ok`, `error`, `prompt.ack` untuk pesan, atau `welcome` untuk
+ * `hello`.
+ */
+
+import { any, BadShape, bool, id, int, kinds, list, nullable, num, obj, type Of, one, opt, pair, type Shape, str } from "./bentuk.ts";
+import { CODES, type Code } from "./kode.ts";
+import { LIMITS } from "./versi.ts";
+
+const rid = int(0, 2 ** 53 - 1);
+const chat = id();
+const entry = id(64);
+const ref = id(64);
+const path = str(4_096, 1);
+const hex64: Shape<string> = (v, at) => {
+	const s = str(64, 64)(v, at);
+	if (!/^[0-9a-f]{64}$/.test(s)) throw new BadShape(at, "hex expected");
+	return s;
+};
+
+export const MODES_HP = ["ask_risky", "ask_all", "plan", "bypass"] as const;
+export const THINKING = ["off", "low", "medium", "high", "max"] as const;
+
+/** Gambar disebut dengan sidiknya; isinya sudah dikirim lewat `blob.put`. */
+const image = obj({ sha: hex64, mime: one("image/png", "image/jpeg", "image/webp", "image/gif") });
+
+const prompt = { ref, text: str(LIMITS.text), images: opt(list(image, LIMITS.images)) };
+
+// --- dari app ---------------------------------------------------------------------------------------------------------
+
+export const fromPhone = kinds("t", {
+	hello: { id: rid, v: int(1, 1_000), app: str(40, 1), lang: one("id", "en"), tz: opt(str(64)), can: opt(list(str(32), 64)) },
+	ping: { id: rid, bg: opt(bool) },
+	/** Jawaban untuk `ping` dari layanan. */
+	pong: {},
+	"chats.list": { id: rid, q: opt(str(200)), folder: opt(path), archived: opt(bool), after: opt(str(80)), limit: opt(int(1, 200)) },
+	"chat.new": { id: rid, folder: path, model: opt(str(200, 1)), thinking: opt(one(...THINKING)), mode: opt(one(...MODES_HP)), ...prompt, shared: opt(bool) },
+	"chat.open": { id: rid, chat, after: opt(entry), limit: opt(int(1, 1_000)) },
+	"chat.older": { id: rid, chat, before: entry, limit: opt(int(1, 1_000)) },
+	"chat.close": { id: rid, chat },
+	prompt: { id: rid, chat, ...prompt, how: one("steer", "queue"), shared: opt(bool) },
+	/** Melanjutkan giliran yang terputus, beserta pesan yang belum sempat dibaca. */
+	"chat.continue": { id: rid, chat, ref, shared: opt(bool) },
+	"queue.change": { id: rid, chat, ref, do: one("now", "remove") },
+	answer: { id: rid, chat, q: id(), choice: id(), note: opt(str(20_000)), seen: str(16, 16) },
+	stop: { id: rid, chat, what: one("turn", "job", "agent", "wrap"), which: opt(str(200, 1)) },
+	set: { id: rid, chat, model: opt(str(200, 1)), thinking: opt(one(...THINKING)), mode: opt(one(...MODES_HP)) },
+	/** `daily` untuk semua chat, `session` untuk satu chat. Nol berarti tanpa batas. */
+	"limits.set": { id: rid, daily: opt(num(0, 1_000_000)), chat: opt(chat), session: opt(num(0, 1_000_000)) },
+	output: { id: rid, chat, call: str(200, 1), from: opt(int()) },
+	diff: { id: rid, chat, path: opt(path) },
+	"diff.mark": { id: rid, chat, ids: list(str(200, 1), 5_000), on: bool },
+	"undo.plan": { id: rid, chat, e: entry },
+	undo: { id: rid, chat, e: entry, what: one("both", "files", "chat"), plan: opt(id()) },
+	/** Tanpa `plan`: menghitung dulu. Dengan `plan`: menjalankannya. */
+	redo: { id: rid, chat, plan: opt(id()) },
+	"commit.plan": { id: rid, chat },
+	"commit.title": { id: rid, chat, paths: list(path, 5_000) },
+	commit: { id: rid, chat, paths: list(path, 5_000), message: str(20_000, 1) },
+	"chat.name": { id: rid, chat, name: str(200) },
+	"chat.archive": { id: rid, chat, on: bool },
+	"chat.delete": { id: rid, chat },
+	"chat.fork": { id: rid, chat, e: entry },
+	"chat.compact": { id: rid, chat },
+	folders: { id: rid, path: opt(path), q: opt(str(200)) },
+	models: { id: rid },
+	account: { id: rid },
+	"blob.put": { id: rid, sha: hex64, size: int(1, LIMITS.image), i: int(0, 1_000), n: int(1, 1_000), data: str(Math.ceil(LIMITS.blobChunk / 3) * 4) },
+	devices: { id: rid },
+	"device.remove": { id: rid, device: id() },
+	"pair.start": { id: rid },
+	/** Persetujuan di sisi server untuk pairing yang dimulai dari app ini. */
+	"pair.approve": { id: rid, pairing: id(), ok: bool },
+	notify: { id: rid, kind: one("off", "ntfy", "apple"), token: opt(str(500)) },
+});
+export type FromPhone = Of<typeof fromPhone>;
+export type PhoneKind = FromPhone["t"];
+export type Phone<K extends PhoneKind> = Extract<FromPhone, { t: K }>;
+
+// --- isi satu entri ---------------------------------------------------------------------------------------------------
+
+const testNames = list(str(500), 200);
+export const block = kinds("k", {
+	user: { text: str(1 << 24), images: opt(list(obj({ mime: str(40), size: int() }), 100)), ref: opt(ref), device: opt(str(80)) },
+	text: { md: str(1 << 24) },
+	call: { call: str(200), title: str(4_000), tool: str(200), arg: opt(str(20_000)) },
+	result: { call: str(200), ok: bool, side: opt(str(200)), tail: opt(str(16_384)), more: opt(bool), ms: opt(int()), diff: opt(pair(int(), int())), images: opt(int()) },
+	thought: { ms: int(), atMost: opt(bool), text: opt(str(16_384)) },
+	turn: {
+		ms: int(), at: int(), models: list(str(200)), auto: bool, requests: int(), tokens: int(), credits: num(0), agents: num(0), settled: bool, aborted: bool,
+		changed: bool, unsent: opt(bool), error: opt(obj({ kind: str(40), text: str(4_000) })), tests: opt(str(4_000)),
+	},
+	tests: { status: str(20), clean: bool, line: str(4_000), notes: list(str(2_000), 20), failed: testNames, tail: opt(str(16_384)) },
+	undo: { what: one("both", "files", "chat"), files: int(), label: opt(str(200)) },
+	redo: { what: one("both", "files", "chat"), files: int() },
+	compact: { tokens: int() },
+	model: { from: opt(str(200)), to: str(200), why: opt(str(1_000)) },
+	news: { job: int(), title: str(500), state: str(20), code: nullable(int(-1_000, 1_000)), ms: int() },
+	/** Jenis yang belum dikenal app: cukup tampilkan kalimatnya. */
+	note: { text: str(4_000) },
+});
+export type Block = Of<typeof block>;
+export type BlockOf<K extends Block["k"]> = Extract<Block, { k: K }>;
+
+// --- pertanyaan -------------------------------------------------------------------------------------------------------
+
+export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty"] as const;
+export type QuestionKind = (typeof QUESTIONS)[number];
+
+const line = str(200_000);
+/** Satu baris isi kartu. Tepat satu kolom terisi. */
+const cardLine = obj({ text: opt(line), dim: opt(line), code: opt(line), md: opt(line), path: opt(line), add: opt(line), del: opt(line), warn: opt(line) });
+const fact: Shape<[string, string] | [string, string, "warn" | "bad"]> = (v, at) => {
+	if (!Array.isArray(v) || v.length < 2 || v.length > 3) throw new BadShape(at, "fact expected");
+	const base = [str(200)(v[0], `${at}[0]`), str(20_000)(v[1], `${at}[1]`)] as const;
+	return v.length === 3 ? [...base, one("warn", "bad")(v[2], `${at}[2]`)] : [...base];
+};
+const option = obj({
+	id: id(),
+	label: str(2_000, 1),
+	detail: opt(str(2_000)),
+	/** Tombol yang ditonjolkan. */
+	main: opt(bool),
+	/** Harus ditahan, bukan ditekan. */
+	hold: opt(bool),
+	/** Meminta tulisan; isinya contoh di kolomnya. */
+	note: opt(obj({ title: str(500), hint: opt(str(500)), text: opt(str(20_000)), needed: opt(bool) })),
+	/** Meminta sidik jari di app. */
+	unlock: opt(bool),
+	/** Menghentikan giliran. */
+	stop: opt(bool),
+});
+export const card = obj({ title: str(2_000, 1), tone: opt(one("warn", "bad")), body: list(cardLine, 5_000), facts: opt(list(fact, 20)), options: list(option, 12) });
+export type Card = Of<typeof card>;
+export type CardLine = Card["body"][number];
+export type CardOption = Card["options"][number];
+
+const who = obj({ device: opt(id()), name: str(200) });
+export const question = obj({ q: id(), kind: str(40, 1), at: int(), card });
+export type Question = Of<typeof question>;
+
+// --- keadaan hidup ----------------------------------------------------------------------------------------------------
+
+export const PHASES = ["idle", "starting", "waiting", "thinking", "writing", "tools", "tests", "retrying", "compacting", "queued", "cut"] as const;
+export type Phase = (typeof PHASES)[number];
+
+const state = {
+	phase: one(...PHASES),
+	/** Langkah ke berapa dari berapa, menurut daftar langkah agent. */
+	step: opt(pair(int(), int())),
+	steps: opt(list(obj({ text: str(2_000), state: one("todo", "active", "done") }), 200)),
+	since: opt(int()),
+	credits: opt(num(0)),
+	model: opt(str(200)),
+	/** Percobaan ulang ke router. */
+	retry: opt(obj({ until: int(), attempt: int(), of: int(), why: str(1_000) })),
+	/** Urutan di antrean, mulai dari 1. */
+	place: opt(int(1)),
+	/** Giliran terputus: kapan, dan apakah layanan atau proses chatnya yang mati. */
+	cut: opt(obj({ at: int(), why: one("restart", "crash") })),
+};
+export const live = obj(state);
+export type Live = Of<typeof live>;
+
+const queued = obj({ ref, text: str(1 << 24), how: one("steer", "queue"), device: opt(str(80)), images: opt(int()) });
+export type Queued = Of<typeof queued>;
+const settings = obj({ model: str(200), thinking: one(...THINKING), mode: str(20), context: opt(nullable(num(0, 1))) });
+export type ChatSettings = Of<typeof settings>;
+
+const agent = obj({ id: str(200), title: str(500), profile: str(20), state: str(20), model: opt(str(200)), ms: int(), credits: num(0), calls: int(), last: opt(str(2_000)) });
+export type AgentLine = Of<typeof agent>;
+const job = obj({ id: int(), title: str(500), state: str(20), code: nullable(int(-1_000, 1_000)), started: int(), ended: opt(int()), tail: opt(str(4_096)) });
+export type JobLine = Of<typeof job>;
+const open = obj({ call: str(200), title: str(4_000), tool: str(200), at: int(), out: opt(str(8_192)) });
+
+export const row = obj({
+	chat,
+	title: str(1_000),
+	folder: str(4_096),
+	branch: opt(str(500)),
+	state: one("waiting", "running", "queued", "cut", "done", "terminal"),
+	/** Satu baris keterangan: pertanyaannya, langkahnya, atau hasil terakhir. */
+	line: opt(str(1_000)),
+	at: int(),
+	tip: opt(entry),
+	unread: opt(bool),
+	archived: opt(bool),
+	messages: opt(int()),
+});
+export type ChatRow = Of<typeof row>;
+
+const code: Shape<Code> = one(...(Object.keys(CODES) as Code[]));
+
+// --- dari layanan -----------------------------------------------------------------------------------------------------
+
+export const fromServer = kinds("t", {
+	welcome: { re: rid, v: int(1), versi: str(40), epoch: id(), nama: str(200), device: id(), lang: one("id", "en"), can: list(str(32), 64), minApp: str(40), now: int() },
+	ok: { re: rid, data: opt(any) },
+	error: { re: opt(rid), chat: opt(chat), code, text: str(20_000), retry: bool, kind: opt(str(40)), data: opt(any) },
+	/** Potongan jawaban `ok` yang panjang: `data` digabung urut lalu dibaca sebagai JSON. */
+	part: { re: rid, i: int(), n: int(1), data: str(1 << 24) },
+	/** Tanda hidup; app membalas `pong`. */
+	ping: {},
+	chats: { rows: list(row), more: bool, next: opt(str(80)) },
+	"chat.meta": { row },
+	"chat.gone": { chat },
+	snapshot: {
+		chat, tip: nullable(entry),
+		live: obj({ ...state, open: list(open), text: str(1 << 24), thought: opt(str(1 << 24)), question: nullable(question), queue: list(queued), jobs: list(job), agents: list(agent), tests: opt(obj({ command: str(4_000), tail: opt(str(8_192)) })) }),
+		set: settings,
+		/** Hanya bisa dibaca: sedang dibuka di terminal. */
+		terminal: opt(bool),
+		/** Masih ada entri yang lebih lama dari yang pertama dikirim. */
+		older: opt(bool),
+	},
+	/** Entri terakhir milik app tidak lagi di cabang aktif: buang isi chat ini, yang baru segera datang. */
+	reset: { chat, tip: nullable(entry) },
+	entry: { chat, e: entry, up: opt(nullable(entry)), at: int(), v: list(block, 1_000), old: opt(bool) },
+	delta: { chat, k: one("text", "thought", "output", "tests"), call: opt(str(200)), add: opt(str(1 << 24)), set: opt(str(1 << 24)) },
+	step: { chat, call: str(200), do: one("start", "end"), title: opt(str(4_000)), tool: opt(str(200)), at: opt(int()), ok: opt(bool), side: opt(str(200)), ms: opt(int()) },
+	state: { chat, ...state },
+	set: { chat, set: settings },
+	question: { chat, q: id(), kind: str(40, 1), at: int(), card },
+	"question.closed": { chat, q: id(), choice: opt(nullable(id())), label: opt(str(2_000)), by: opt(who) },
+	"prompt.ack": { re: opt(rid), chat, ref, stage: one("saved", "read", "returned"), e: opt(entry), text: opt(str(1 << 24)) },
+	queue: { chat, items: list(queued) },
+	agent: { chat, agent },
+	job: { chat, job },
+	tests: { chat, state: one("running", "done"), command: opt(str(4_000)), line: opt(str(4_000)), status: opt(str(20)), clean: opt(bool), more: opt(bool) },
+	notice: { chat: opt(chat), code: id(), text: str(4_000) },
+	account: { balance: nullable(num()), today: num(0), daily: num(0), at: opt(int()) },
+	bye: { why: one("updating", "stopping", "revoked", "replaced"), text: opt(str(2_000)) },
+	/** Permintaan pairing yang menunggu persetujuan app ini. */
+	"pair.ask": { pairing: id(), name: str(200), words: list(str(40), 4) },
+	"pair.over": { pairing: id(), ok: bool },
+});
+export type FromServer = Of<typeof fromServer>;
+export type ServerKind = FromServer["t"];
+export type Server<K extends ServerKind> = Extract<FromServer, { t: K }>;
+
+/** Membaca satu baris dari HP. Melempar [BadShape] tanpa pernah menyertakan isi pesannya. */
+export function readPhone(line: string): FromPhone {
+	return fromPhone(JSON.parse(line), "");
+}
+
+export function readServer(line: string): FromServer {
+	return fromServer(JSON.parse(line), "");
+}

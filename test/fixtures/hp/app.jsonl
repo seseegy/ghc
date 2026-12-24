@@ -1,0 +1,43 @@
+{"t":"hello","id":1,"v":1,"app":"0.1.0","lang":"id","tz":"Asia/Jakarta","can":["hold","blob"]}
+{"t":"ping","id":2,"bg":true}
+{"t":"pong"}
+{"t":"chats.list","id":3,"q":"ekspor","folder":"/home/kamu/pakar","archived":false,"limit":50}
+{"t":"chat.new","id":4,"folder":"/home/kamu/pakar","model":"auto","thinking":"medium","mode":"ask_risky","ref":"p_01JAB","text":"Tambah ekspor CSV","images":[]}
+{"t":"chat.open","id":5,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","after":"77b0c1aa","limit":200}
+{"t":"chat.older","id":6,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","before":"77b0c1aa","limit":100}
+{"t":"chat.close","id":7,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"prompt","id":8,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","ref":"p_01JAC","text":"Nama filenya pakai bulan","images":[{"sha":"9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b","mime":"image/png"}],"how":"steer"}
+{"t":"chat.continue","id":9,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","ref":"p_01JAD"}
+{"t":"queue.change","id":10,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","ref":"p_01JAC","do":"now"}
+{"t":"answer","id":11,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","q":"q_18","choice":"deny","note":"Pakai npm test saja","seen":"9f31c07a2be4d815"}
+{"t":"stop","id":12,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","what":"turn"}
+{"t":"stop","id":13,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","what":"job","which":"2"}
+{"t":"set","id":14,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","model":"glm-5","thinking":"high","mode":"plan"}
+{"t":"limits.set","id":15,"daily":50}
+{"t":"limits.set","id":16,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","session":20}
+{"t":"output","id":17,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","call":"c6","from":0}
+{"t":"diff","id":18,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"diff","id":19,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","path":"src/ekspor.ts"}
+{"t":"diff.mark","id":20,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","ids":["src/ekspor.ts:1a2b"],"on":true}
+{"t":"undo.plan","id":21,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"b20d77f1"}
+{"t":"undo","id":22,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"b20d77f1","what":"both","plan":"u_1"}
+{"t":"redo","id":23,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"redo","id":24,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","plan":"u_2"}
+{"t":"commit.plan","id":25,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"commit.title","id":26,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","paths":["src/ekspor.ts"]}
+{"t":"commit","id":27,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","paths":["src/ekspor.ts"],"message":"Tambah ekspor CSV"}
+{"t":"chat.name","id":28,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","name":"Ekspor CSV"}
+{"t":"chat.archive","id":29,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","on":true}
+{"t":"chat.delete","id":30,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"chat.fork","id":31,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"b20d77f1"}
+{"t":"chat.compact","id":32,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"folders","id":33,"path":"/home/kamu"}
+{"t":"folders","id":34,"q":"pak"}
+{"t":"models","id":35}
+{"t":"account","id":36}
+{"t":"blob.put","id":37,"sha":"9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b","size":5,"i":0,"n":1,"data":"aGFsbzE="}
+{"t":"devices","id":38}
+{"t":"device.remove","id":39,"device":"d_7fk2"}
+{"t":"pair.start","id":40}
+{"t":"pair.approve","id":41,"pairing":"p_3k","ok":true}
+{"t":"notify","id":42,"kind":"off"}
