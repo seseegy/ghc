@@ -120,6 +120,9 @@ jobs:
           [ "$n" -le 20000000 ] || { echo "::error::APK lewat 20 MB"; exit 1; }
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: apk-x64, path: app/build/app/outputs/flutter-apk/app-x86_64-release.apk, if-no-files-found: error, retention-days: 7 }
+      # Untuk membaca catatan galat yang disalin dari HP.
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with: { name: simbol, path: app/build/simbol, if-no-files-found: error, retention-days: 90 }
       - if: github.ref_type == 'tag'
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: apk-arm64, path: app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk, if-no-files-found: error, retention-days: 7 }

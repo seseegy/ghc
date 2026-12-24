@@ -8,9 +8,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../aplikasi.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/susunan.dart';
 import '../keadaan/uraian.dart';
+import '../laporan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'kode.dart';
@@ -43,8 +45,28 @@ class GambarBarang extends StatelessWidget {
 
   static bool _bergaris(Barang? x) => x != null && x is! BarangPesan;
 
+  /// Kalau satu barang gagal digambar, tulisan polosnya yang tampil, bukan layar kosong.
   @override
   Widget build(BuildContext context) {
+    try {
+      return _gambar(context);
+    } catch (e, s) {
+      Lingkup.baca(context).catatGalat(e, s, 'chat');
+      return Bermasalah(teks: polos(b));
+    }
+  }
+
+  static String? polos(Barang b) => switch (b) {
+        BarangPesan() => b.teks,
+        BarangLangkah() => b.judul,
+        BarangBlok() => switch (b.blok) { Paragraf(:final isi) || Judul(:final isi) || Butiran(:final isi) => isi.map((x) => x.teks).join(), _ => null },
+        BarangKode() => b.baris.join('\n'),
+        BarangPikiran() => b.teks,
+        BarangKabar() => b.teks,
+        _ => null,
+      };
+
+  Widget _gambar(BuildContext context) {
     final b = this.b;
     if (b is BarangPesan) return _pesan(context, b);
     final biasa = putus ? Garis.putus : Garis.biasa;

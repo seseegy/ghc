@@ -76,15 +76,19 @@ class PenghubungIsolate extends Penghubung {
             hasil = await tanda(m.data);
           } catch (_) {}
           _ke?.send((n: m.n, hasil: hasil));
+        case [final Object e, final Object? s]:
+          Zone.current.handleUncaughtError(e, StackTrace.fromString('$s'));
         case null:
           // Penjaganya mati sendiri: mulai yang baru supaya app tidak diam tanpa sambungan.
           if (_tutup) return;
           _ke = null;
-          _iso = await Isolate.spawn(_jalankan, _Awal(_dari.sendPort, tujuan, titik, _setelan), onExit: _dari.sendPort);
+          await Future<void>.delayed(const Duration(seconds: 1));
+          if (_tutup) return;
+          _iso = await Isolate.spawn(_jalankan, _Awal(_dari.sendPort, tujuan, titik, _setelan), onExit: _dari.sendPort, onError: _dari.sendPort);
           mulai();
       }
     });
-    _iso = await Isolate.spawn(_jalankan, _Awal(_dari.sendPort, tujuan, titik, _setelan), onExit: _dari.sendPort);
+    _iso = await Isolate.spawn(_jalankan, _Awal(_dari.sendPort, tujuan, titik, _setelan), onExit: _dari.sendPort, onError: _dari.sendPort);
   }
 
   @override

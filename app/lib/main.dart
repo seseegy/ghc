@@ -9,6 +9,7 @@ import 'app.dart';
 import 'aplikasi.dart';
 import 'data/simpanan.dart';
 import 'hp.dart';
+import 'laporan.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,7 +26,7 @@ Future<Aplikasi> siapkan() async {
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   final hp = HpAndroid();
   final simpanan = await Simpanan.buka(databaseFactory, '${await hp.folder()}/griphub.db');
-  final app = Aplikasi(hp: hp, simpanan: simpanan, setelan: await simpanan.setelan());
+  final app = Aplikasi(hp: hp, simpanan: simpanan, setelan: await simpanan.setelan())..pasangPenangkap();
   await app.mulai();
   return app;
 }

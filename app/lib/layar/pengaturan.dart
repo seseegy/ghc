@@ -13,6 +13,7 @@ import '../bagian/tombol.dart';
 import '../bagian/tekan.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/server.dart';
+import '../laporan.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../protokol/tautan.dart';
@@ -124,6 +125,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             BarisMenu(ikon: Ikon.bahasa, judul: t.bahasa, sub: switch (a.baca('bahasa')) { 'id' => 'Indonesia', 'en' => 'English', _ => t.bahasaIkut }, kanan: panah, onTap: () => _pilihSetelan(t.bahasa, 'bahasa', [(null, t.bahasaIkut), ('id', 'Indonesia'), ('en', 'English')], a.baca('bahasa'), Ikon.bahasa)),
             BarisMenu(ikon: Ikon.bintang, judul: t.kurangiGerak, sub: t.kurangiGerakIsi, onTap: () => a.tulis('gerak', a.kurangiGerak ? null : 'kurang'), kanan: ExcludeSemantics(child: Saklar(nyala: a.kurangiGerak, onUbah: (x) => a.tulis('gerak', x ? 'kurang' : null)))),
             BarisMenu(ikon: Ikon.terminal, judul: t.faktaServer, sub: s.versi.isEmpty ? s.kenal.tujuan.alamatPort : '${s.kenal.tujuan.alamatPort} · ${t.serverIsi(s.versi, s.yangJalan)}', onTap: null, kanan: const SizedBox()),
+            if (a.laporan.isNotEmpty) BarisMenu(ikon: Ikon.ringkas, judul: t.catatanGalat, sub: t.catatanGalatSub(a.laporan.length), kanan: panah, onTap: () => unawaited(buka(context, const LayarLaporan()))),
             BarisMenu(ikon: Ikon.papanKlip, judul: t.lisensi, sub: t.versiApp(versiApp), kanan: panah, onTap: () => unawaited(buka(context, const LayarLisensi()))),
           ],
         ),

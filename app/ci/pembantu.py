@@ -54,8 +54,8 @@ def belakang(detik):
 
 
 KERJA = {
-    "pesawat": lambda m: threading.Timer(0.3, pesawat, [m["detik"]]).start(),
-    "belakang": lambda m: threading.Timer(0.3, belakang, [m["detik"]]).start(),
+    "pesawat": lambda m: threading.Timer(1, pesawat, [m["detik"]]).start(),
+    "belakang": lambda m: threading.Timer(1, belakang, [m["detik"]]).start(),
     # Tautannya dikutip untuk shell HP, karena memuat tanda &.
     "tautan": lambda m: threading.Timer(0.3, lambda: catat(adb("am", "start", "-a", "android.intent.action.VIEW", "-d", f"'{m['link']}'")[:80])).start(),
     "izin": lambda m: {"text": adb("pm", "grant", ID, m["izin"])},

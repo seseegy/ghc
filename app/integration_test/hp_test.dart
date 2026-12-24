@@ -15,7 +15,7 @@ import 'package:integration_test/integration_test.dart';
 Future<Map<String, dynamic>> minta(String apa, [Map<String, Object?> m = const {}]) async {
   final s = await Socket.connect('10.0.2.2', 8099, timeout: const Duration(seconds: 10));
   s.writeln(jsonEncode({'do': apa, ...m}));
-  final jawab = jsonDecode(await utf8.decodeStream(s)) as Map<String, dynamic>;
+  final jawab = jsonDecode(await utf8.decoder.bind(s).transform(const LineSplitter()).first) as Map<String, dynamic>;
   s.destroy();
   if (jawab['error'] != null) fail('$apa: ${jawab['error']}');
   return jawab;

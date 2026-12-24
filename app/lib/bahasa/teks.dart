@@ -344,6 +344,10 @@ class Teks {
   String get kurangiGerakIsi => _('Perpindahan menjadi pudar singkat', 'Transitions become short fades');
   String serverIsi(String versi, int n) => _('griphub $versi · $n chat jalan', 'griphub $versi · $n ${n == 1 ? 'chat' : 'chats'} running');
   String versiApp(String v) => _('Versi app $v', 'App version $v');
+  String get catatanGalat => _('Catatan galat', 'Error notes');
+  String catatanGalatSub(int n) => _('$n catatan, hanya di HP ini', '$n ${n == 1 ? 'note' : 'notes'}, on this phone only');
+  String get catatanGalatIsi => _('Kesalahan app yang terjadi di HP ini. Tidak ada yang dikirim sendiri. Periksa isinya sebelum kamu bagikan.', 'App errors that happened on this phone. Nothing is sent by itself. Check the contents before you share them.');
+  String get gagalTampil => _('Bagian ini gagal ditampilkan.', 'This part could not be shown.');
   String get lisensi => _('Lisensi', 'Licenses');
 
   // --- angka dan waktu ---
