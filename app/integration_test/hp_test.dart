@@ -35,10 +35,23 @@ void main() {
     }
 
     Future<void> tampil(String teks) => tunggu('tampil "$teks"', () => find.textContaining(teks, findRichText: true).evaluate().isNotEmpty);
+
+    /// Letak [f] setelah dok dan papan ketik berhenti bergerak.
+    Future<Offset> diam(Finder f) async {
+      var letak = Offset.zero, sama = 0;
+      await tunggu('letaknya diam: $f', () async {
+        final kini = t.getCenter(f);
+        sama = kini == letak ? sama + 1 : 0;
+        letak = kini;
+        await t.pump(const Duration(milliseconds: 100));
+        return sama >= 4;
+      });
+      return letak;
+    }
+
     Future<void> ketuk(String teks) async {
       await tampil(teks);
-      await t.pump(const Duration(milliseconds: 600));
-      await t.tap(find.textContaining(teks, findRichText: true).last);
+      await t.tapAt(await diam(find.textContaining(teks, findRichText: true).last));
       await t.pump(const Duration(milliseconds: 100));
     }
 
@@ -86,17 +99,11 @@ void main() {
     await tampil('Mau mulai di folder mana');
     await t.enterText(find.byType(EditableText), 'Hapus folder lama');
     await t.pump(const Duration(milliseconds: 300));
-    await t.tap(find.bySemanticsLabel('Kirim'));
+    await t.tapAt(await diam(find.bySemanticsLabel('Kirim')));
     await tampil('Jalankan perintah ini?');
     // Papan ketik masih menutup saat kartunya naik, jadi tunggu tombolnya aktif dan letaknya diam.
     await tunggu('tombol tahan aktif', () => t.widget<TombolTahan>(find.byType(TombolTahan)).onTahan != null);
-    var letak = Offset.zero;
-    await tunggu('kartu diam', () async {
-      final dulu = letak;
-      letak = t.getCenter(find.byType(TombolTahan));
-      await t.pump(const Duration(milliseconds: 200));
-      return dulu == letak;
-    });
+    final letak = await diam(find.byType(TombolTahan));
     final tahan = await t.startGesture(letak);
     for (var i = 0; i < 20; i++) {
       await t.pump(const Duration(milliseconds: 50));
