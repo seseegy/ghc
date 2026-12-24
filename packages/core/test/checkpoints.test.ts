@@ -178,6 +178,32 @@ test("symlink yang dibuat agent dihapus tanpa menyentuh sasarannya", async () =>
 	assert.ok(lstatSync(join(dir, "src/b.ts")).isFile());
 });
 
+test("berkas yang diubah lewat folder symlink milik pengguna dikembalikan di sasarannya, dan symlink-nya tetap", async () => {
+	for (const full of [true, false]) {
+		const dir = project(true);
+		const outside = temp("bersama");
+		writeFileSync(join(outside, "x.ts"), "asli\n");
+		mkdirSync(join(dir, "packages/docs"), { recursive: true });
+		writeFileSync(join(dir, "packages/docs/y.ts"), "asli\n");
+		symlinkSync("packages/docs", join(dir, "dokumen"));
+		symlinkSync(outside, join(dir, "bersama"));
+		const cp = new Checkpoints(temp("cp"), dir, full);
+		const before = await cp.take();
+		// Tool ubah dan tulis menyimpan berkasnya lewat path yang ditulis agent.
+		await cp.keep(before, "dokumen/y.ts");
+		await cp.keep(before, "bersama/x.ts");
+		writeFileSync(join(dir, "dokumen/y.ts"), "diubah agent\n");
+		writeFileSync(join(dir, "bersama/x.ts"), "diubah agent\n");
+		const plan = await cp.plan([{ label: "", before, after: await cp.take() }]);
+		assert.deepEqual(plan.items.map((i) => i.path).sort(), [join(outside, "x.ts"), "packages/docs/y.ts"].sort(), `full=${full}`);
+		await cp.apply(plan);
+		assert.ok(lstatSync(join(dir, "dokumen")).isSymbolicLink(), `full=${full}`);
+		assert.ok(lstatSync(join(dir, "bersama")).isSymbolicLink(), `full=${full}`);
+		assert.equal(readFileSync(join(dir, "packages/docs/y.ts"), "utf8"), "asli\n");
+		assert.equal(readFileSync(join(outside, "x.ts"), "utf8"), "asli\n");
+	}
+});
+
 test("folder bernama build milik kode sumber tetap disimpan bila tidak diabaikan", async () => {
 	const dir = temp("proyek");
 	mkdirSync(join(dir, "build"));

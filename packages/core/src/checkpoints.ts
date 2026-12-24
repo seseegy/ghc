@@ -12,8 +12,9 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { git, HEAVY, splitZ } from "./files.ts";
+import { realTarget } from "./policy/paths.ts";
 import { atomicWrite } from "./storage.ts";
 
 /** Keadaan satu berkas: isinya di repo bayangan, atau null bila berkasnya tidak ada. */
@@ -252,10 +253,23 @@ export class Checkpoints {
 	keep(point: Point, path: string): Promise<void> {
 		return this.serial(async () => {
 			await this.init();
-			const file = resolve(this.project, path);
+			const file = this.placed(path);
 			if (Object.hasOwn(point.files, file)) return;
 			point.files[file] = await this.stateOf(file);
 		});
+	}
+
+	/**
+	 * Letak sebenarnya dari folder berkas itu, nama berkasnya sendiri tidak diikuti. Folder symlink milik pengguna, misalnya
+	 * `shared -> packages/docs`, tidak boleh ada di jalur yang dipulihkan: undo akan menggantinya dengan folder biasa.
+	 */
+	private placed(path: string): string {
+		const file = resolve(this.project, path);
+		const dir = realTarget(dirname(file));
+		if (!dir) return file;
+		// Proyek sendiri bisa berada di balik symlink (`/tmp` di macOS); berkas di dalamnya tetap ditulis relatif ke proyek.
+		const rel = relative(realTarget(this.project) ?? this.project, dir);
+		return join(rel === "" || (!rel.startsWith("..") && !isAbsolute(rel)) ? join(this.project, rel) : dir, basename(file));
 	}
 
 	private async stateOf(file: string): Promise<FileState> {
