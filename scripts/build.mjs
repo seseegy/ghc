@@ -7,7 +7,7 @@ const cli = fileURLToPath(new URL("../packages/cli/", import.meta.url));
 rmSync(`${cli}dist`, { recursive: true, force: true });
 await build({
 	absWorkingDir: cli,
-	entryPoints: { griphub: "src/main.ts" },
+	entryPoints: { griphub: "src/main.ts", sambung: "../server/src/sambung.ts" },
 	outdir: "dist",
 	bundle: true,
 	splitting: true,

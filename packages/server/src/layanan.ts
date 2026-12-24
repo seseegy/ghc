@@ -18,6 +18,7 @@ import type { Services } from "../../cli/src/services.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { CHAT_KINDS, type ChatKind, type Cut, type DariChat, type Hidup, type KeChat, type Masuk, type Pilihan } from "./antar.ts";
 import { type Baris, gitBranch, Indeks } from "./indeks.ts";
+import { removeKeys } from "./kunci.ts";
 import { KotakMasuk } from "./masuk.ts";
 import { DaftarPerangkat } from "./perangkat.ts";
 import { Sambungan, type Waktu } from "./sambungan.ts";
@@ -439,6 +440,7 @@ export class Layanan {
 
 	private watch(): void {
 		const now = Date.now();
+		this.expel();
 		for (const c of this.chats.values()) {
 			const a = c.proc;
 			if (!a) continue;
@@ -790,6 +792,7 @@ export class Layanan {
 			} catch {}
 			return;
 		}
+		if (s.lines === 1 && line.startsWith('{"t":"admin"')) return void this.admin(s, line);
 		if (!s.claims) return s.close("no bridge");
 		let m: FromPhone;
 		try {
@@ -889,6 +892,9 @@ export class Layanan {
 			case "devices":
 				return s.reply(m.id, { devices: this.devices.all().map((d) => ({ id: d.id, name: d.name, made: d.made, last: d.last, here: d.id === s.device, online: [...this.conns].some((c) => c.device === d.id) })) });
 			case "device.remove":
+				return void this.after(s, m.id, async () => {
+					if (!(await this.revoke(m.device))) throw new Galat("closed", "no_device");
+				});
 			case "pair.start":
 			case "pair.approve":
 			case "notify":
@@ -926,6 +932,47 @@ export class Layanan {
 		this.lookHeld();
 		void this.index.scan().catch((e) => this.fail("scan", e));
 		if (this.s.key()) void this.refreshToday();
+	}
+
+	/** Perintah di server ini (`griphub server status`, `griphub perangkat`), lewat baris pertama soketnya. */
+	private async admin(s: Sambungan, line: string): Promise<void> {
+		try {
+			const m = JSON.parse(line);
+			if (m.do === "status") s.send({ t: "admin", ok: true, data: this.status() });
+			else if (m.do === "revoke") s.send({ t: "admin", ok: await this.revoke(String(m.device)) });
+			else s.send({ t: "admin", ok: false });
+		} catch (e) {
+			this.fail("admin", e);
+			s.send({ t: "admin", ok: false });
+		}
+		s.close("admin");
+	}
+
+	/**
+	 * Mencabut satu perangkat. Daftarnya diubah lebih dulu, jadi sambungan baru ditolak walau barisnya di
+	 * authorized_keys belum sempat dihapus; lalu sambungan yang hidup ditutup dari sisi ini.
+	 */
+	async revoke(id: string): Promise<boolean> {
+		const found = await this.devices.remove(id);
+		this.expel();
+		await removeKeys([id]);
+		if (found) {
+			this.index.forget(id);
+			this.log("revoke", { device: id });
+		}
+		return found;
+	}
+
+	/** Sambungan milik perangkat yang tidak ada lagi di daftar, dari mana pun ia dicabut. */
+	private expel(): void {
+		if (![...this.conns].some((c) => c.device)) return;
+		const known = new Set(this.devices.all().map((d) => d.id));
+		for (const c of this.conns) {
+			if (!c.device || known.has(c.device)) continue;
+			c.send({ t: "bye", why: "revoked", text: TEKS[c.lang].say.revoked });
+			c.close("revoked");
+			this.leave(c);
+		}
 	}
 
 	private leave(s: Sambungan): void {

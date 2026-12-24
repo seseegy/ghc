@@ -23,6 +23,8 @@ export const CODES = {
 	router: true,
 	crashed: true,
 	disk: true,
+	/** Pemilik server mematikan layanannya. */
+	stopped: true,
 	/** Fitur yang belum ada di layanan ini. */
 	unsupported: false,
 	/** Pairing: kode basi, sudah dipakai, atau buktinya tidak cocok. */

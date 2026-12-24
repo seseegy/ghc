@@ -1122,6 +1122,8 @@ export const COMMANDS: Record<string, Rule> = {
 	...table(infra(/^$/), "aws gcloud az doctl pulumi ansible ansible-playbook ansible-vault vagrant packer eksctl minikube kind k3d oc nomad consul vault cdk sam serverless sls supabase planetscale pscale mongorestore mongodump pg_dump pg_restore mysqldump createdb dropdb"),
 	...table(database, "psql mysql mariadb sqlite3 redis-cli mongosh mongo cqlsh clickhouse-client duckdb sqlcmd usql"),
 
+	// Layanan, perangkat, dan kunci milik pengguna: agent yang bisa memakainya bisa menyetujui permintaannya sendiri.
+	...table(reads(/^(?:help|balance|saldo|models?|doctor|policy check .*)$/), "griphub"),
 	systemctl: reads(/^(?:--(?:user|no-pager|all|failed|plain) )*(?:status|is-active|is-enabled|is-failed|is-system-running|list-units|list-timers|list-unit-files|list-dependencies)\b/),
 	service: reads(/^(?:[\w@.-]+ status|--status-all)$/),
 	crontab: reads(/^-l$/),
