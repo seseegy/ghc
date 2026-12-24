@@ -5,7 +5,7 @@
  * Judul dan angka dibuat di sini dalam bahasa perangkatnya, memakai kalimat yang sama dengan terminal.
  */
 
-import { AUTO_MODEL, failureExcerpt, plainText } from "@griphub-code/core";
+import { AUTO_MODEL, failureExcerpt, plainText, withoutNotes } from "@griphub-code/core";
 import type { Block } from "@griphub-code/link/hp";
 import type { JobDetails, Origin, PromptEntry, ResultEntry, Undone } from "../../cli/src/agent/engine.ts";
 import { ENTRY, userText } from "../../cli/src/agent/entries.ts";
@@ -41,9 +41,6 @@ export const textOf = (content: unknown): string => plainText(typeof content ===
 const PICTURE = /\n*<image-description [^>]*>[\s\S]*?<\/image-description>/g;
 /** Pesan pengguna seperti diketik: tanpa lampiran, dan tanpa gambar yang dibacakan model lain. */
 export const typed = (m: { content: unknown }): string => plainText(userText(m).replace(PICTURE, "")).trim();
-
-/** Kalimat yang ditambahkan tool untuk dibaca model; keadaannya sudah tampil di samping judulnya. */
-const cleanOutput = (s: string) => s.replace(/\n*\[This ran in a sandbox: [^\]]*\]$/, "").replace(/\n*Command (?:exited with code \d+|timed out after \d+ seconds and was stopped|stopped by the user)\.$/, "");
 
 const HIDDEN = new Set(["todo", "present_plan"]);
 
@@ -148,7 +145,7 @@ export class Gambar {
 		const images = Array.isArray(m.content) ? m.content.filter((x: any) => x.type === "image").length : 0;
 		// Isi berkas yang dibaca atau ditulis tidak ikut: panjang, dan bisa diminta lewat `output`.
 		const quiet = ok && (c.name === "read" || c.name === "write");
-		const body = quiet ? { text: "", more: true } : tail(c.name === "edit" && ok && typeof details.diff === "string" ? plainText(details.diff) : c.name === "bash" ? cleanOutput(said).trimEnd() : said.trimEnd());
+		const body = quiet ? { text: "", more: true } : tail(c.name === "edit" && ok && typeof details.diff === "string" ? plainText(details.diff) : c.name === "bash" ? withoutNotes(said).trimEnd() : said.trimEnd());
 		const side = this.side(c.name, c.args, details, ok);
 		const ms = Number(details.ms);
 		return {

@@ -48,6 +48,9 @@ How to answer:
 Platform: ${o.platform ?? process.platform}`;
 }
 
+/** Chat yang dibuka di folder kumpulan proyek: tanpa daftar ini model menelusuri seluruh folder rumah untuk mencari satu proyek. */
+export const projectsNote = (paths: string[]): string => (paths.length ? `The project folder is not a git repository itself. Git repositories inside it: ${paths.map((p) => JSON.stringify(p)).join(", ")}.` : "");
+
 export const PLAN_NOTE = `Plan mode is on. Only read and investigate: do not change files or run commands that change anything; they will be refused. When you know enough, call present_plan once with a numbered plan: what will change, in which files, and how it will be checked. If something essential is unclear, ask the user instead.`;
 
 export const PLAN_OFF_NOTE = "Plan mode is off. You may change files and run commands again.";

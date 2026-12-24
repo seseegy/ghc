@@ -332,6 +332,7 @@ describe("proses berpikir", { concurrency: 4 }, () => {
 			assert.deepEqual([...tall], [3], "cuplikan selalu tiga baris");
 			assert.ok(seen.size > 8, `cuplikannya bergerak: ${seen.size}`);
 			await u.see(/Hasilnya 3\.[\s\S]*✓ Selesai/);
+			await u.gone("│ Hasilnya cocok.");
 			let all = await u.all();
 			assert.equal(all.match(HEAD)?.length, 1, all);
 			assert.match(all, /› hitung ini\s+◆ Berpikir [\d,]+ dtk · Ctrl\+O untuk lihat\s+✓ Menjalankan echo 3/);

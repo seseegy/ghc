@@ -1,7 +1,7 @@
 /** Isi chat: pesan, satu baris per kegiatan, dan baris akhir giliran. Setiap blok menyimpan hasil gambarnya per lebar. */
 
 import { type Component, type Markdown, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { failureExcerpt, plainText } from "@griphub-code/core";
+import { failureExcerpt, plainText, withoutNotes } from "@griphub-code/core";
 import type { JobDetails, ThoughtTime, TurnSummary } from "../agent/engine.ts";
 import { credits, duration, seconds, tokens } from "../format.ts";
 import type { AgentStep, AgentView } from "../agent/subagents.ts";
@@ -147,16 +147,22 @@ export class Thought {
 }
 
 /**
- * Isi pikiran model. Selama mengalir: waktu berjalan dan beberapa baris terakhir, dengan tinggi tetap. Setelah selesai
+ * Isi pikiran model. Selama mengalir: waktu berjalan dan tiga baris yang terus bergulir, dengan tinggi tetap. Sebagian model
+ * mengirim seluruh pikirannya dalam sekejap; isinya tetap digulirkan sampai habis selagi jawabannya berjalan. Setelah itu
  * dilipat menjadi satu baris per giliran berisi lamanya; bagian lain di giliran yang sama ikut terhitung di sana.
  *
  * Tidak memakai huruf miring: di sebagian terminal HP huruf miring di kolom terakhir tidak tergambar.
  */
+/** Kecepatan bergulir dalam huruf per detik, paling lama sekian setelah modelnya selesai berpikir, lalu jeda sebelum dilipat. */
+const ROLL = { pace: 260, most: 4_000, rest: 700 };
+
 export class ThinkingBlock extends Block {
 	readonly thought: Thought;
 	private readonly message: number;
 	private readonly first: boolean;
 	private text = "";
+	/** Sudah digulirkan sampai huruf ke berapa, dan kapan terakhir maju. `null`: tidak sedang digulirkan. */
+	private roll: { shown: number; at: number; end: number | null } | null = null;
 	constructor(v: View, thought: Thought, message: number, first: boolean) {
 		super(v);
 		this.thought = thought;
@@ -164,7 +170,8 @@ export class ThinkingBlock extends Block {
 		this.first = first;
 	}
 	set(text: string): void {
-		this.text = plainText(text).trim();
+		// Judul ringkasan dari model GPT datang sebagai **tebal**.
+		this.text = plainText(text).replaceAll("**", "").trim();
 		this.touch();
 	}
 	/** Tidak ada isi pikiran: tidak tergambar, juga saat detail dibuka. */
@@ -175,11 +182,39 @@ export class ThinkingBlock extends Block {
 		return this.thought.live?.block === this;
 	}
 	override get blank(): boolean {
-		return !this.first && !this.running;
+		return !this.first;
+	}
+	/** Mulai digulirkan, dan [close] saat modelnya selesai berpikir. */
+	begin(): void {
+		this.roll ??= { shown: 0, at: Date.now(), end: null };
+		this.roll.end = null;
+	}
+	close(): void {
+		if (this.roll && this.roll.end === null) this.roll.end = Date.now() + Math.min(ROLL.most, ((this.text.length - this.roll.shown) / ROLL.pace) * 1_000);
+	}
+	/** Dilipat saat itu juga: dihentikan, atau pikiran berikutnya sudah mulai. */
+	finish(): void {
+		this.roll = null;
+		this.touch();
+	}
+	/** Masih ada yang digulirkan, atau baru saja habis dan masih sempat dibaca. */
+	get rolling(): boolean {
+		if (!this.roll) return false;
+		if (this.roll.end !== null && Date.now() >= this.roll.end + ROLL.rest) this.finish();
+		return this.roll !== null;
+	}
+	private advance(animate: boolean): string {
+		const r = this.roll!;
+		const now = Date.now();
+		const left = this.text.length - r.shown;
+		const pace = r.end === null ? Math.max(ROLL.pace, left) : left / Math.max(0.001, (r.end - r.at) / 1_000);
+		r.shown = !animate || (r.end !== null && now >= r.end) ? this.text.length : Math.min(this.text.length, r.shown + Math.max(0, (pace * (now - r.at)) / 1_000));
+		r.at = now;
+		return this.text.slice(0, Math.ceil(r.shown));
 	}
 	/** Bagian lain di giliran ini menambah lamanya, jadi yang pertama digambar ulang selama ada yang berjalan. */
 	protected override live(): boolean {
-		return this.running || this.first;
+		return this.running || this.first || this.rolling;
 	}
 
 	private title({ ms, atMost }: ThoughtTime, open: boolean, width: number, s: Style): string {
@@ -205,13 +240,15 @@ export class ThinkingBlock extends Block {
 		const own = this.thought.of(this.message);
 		const bar = (l: string, paint: (x: string) => string = s.dim) => `${p}${s.accent(s.sym.line)} ${paint(l)}`;
 		const wrapped = (text: string) => text.split("\n").flatMap((l) => wrapTextWithAnsi(l, Math.max(8, inner - 3)));
-		if (this.running) {
-			const head = p + this.title({ ms: own.ms + Date.now() - this.thought.live!.since }, open, inner, s);
+		if (this.running || (this.rolling && !open)) {
+			const head = p + this.title(this.running ? { ms: own.ms + Date.now() - this.thought.live!.since } : own, open, inner, s);
 			if (open) return [head, ...wrapped(this.text).map((l) => bar(l))];
 			const rows = this.v.rows() >= 20 ? 3 : this.v.rows() >= 14 ? 2 : 1;
 			// Paragraf dilipat dari awalnya, supaya baris yang sudah tampil tidak bergeser saat teksnya bertambah.
-			const tail = wrapped(this.text.split("\n").filter((l) => l.trim()).slice(-rows).join("\n")).slice(-rows);
-			return [head, ...Array.from({ length: rows }, (_, i) => bar(tail[i] ?? "", i === tail.length - 1 ? (x) => x : s.dim))];
+			const seen = this.roll ? this.advance(s.animate) : this.text;
+			const tail = wrapped(seen.split("\n").filter((l) => l.trim()).slice(-rows).join("\n")).slice(-rows);
+			// Selama masih ditulis tingginya tetap, supaya layar tidak naik turun. Sesudahnya yang pendek tidak perlu baris kosong.
+			return [head, ...Array.from({ length: this.running ? rows : Math.min(rows, wrapped(this.text.split("\n").filter((l) => l.trim()).join("\n")).length) }, (_, i) => bar(tail[i] ?? "", i === tail.length - 1 ? (x) => x : s.dim))];
 		}
 		if (open) return [p + this.title(own, true, inner, s), ...wrapped(this.text).map((l) => bar(l))];
 		return this.first ? [p + this.title(this.thought.total, false, inner, s)] : [];
@@ -439,7 +476,7 @@ export class ToolBlock extends Block {
 		const open = look === "utuh";
 		const brief = look === "ringkas";
 		// Kode keluar sudah tampil di kanan; kalimatnya ditulis untuk model.
-		const output = c.name === "bash" ? c.output?.replace(/\n*\[This ran in a sandbox: [^\]]*\]$/, "").replace(/\n*Command (?:exited with code \d+|timed out after \d+ seconds and was stopped)\.$/, "") : c.output;
+		const output = c.name === "bash" && c.output ? withoutNotes(c.output) : c.output;
 		if (c.name === "edit" && c.state === "done" && c.details?.diff) {
 			const d = diffLines(c.details.diff, inner, s, open);
 			right = `${s.ok(`+${d.plus}`)} ${s.bad(`${s.sym.minus}${d.minus}`)}`;

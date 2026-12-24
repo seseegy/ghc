@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
-	analyze, gitPlaces, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
+	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
 	type FolderRisk, folderRisk, isLight, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
@@ -22,7 +22,7 @@ import { ENTRY, userText } from "./entries.ts";
 import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
-import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, scriptLimits, PLAN_NOTE, PLAN_OFF_NOTE, systemPrompt } from "./prompt.ts";
+import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, scriptLimits, PLAN_NOTE, PLAN_OFF_NOTE, projectsNote, systemPrompt } from "./prompt.ts";
 import { type AgentRecord, type AgentView, type Subagent, Subagents } from "./subagents.ts";
 import { contextView } from "./context.ts";
 import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
@@ -609,6 +609,11 @@ export class Engine {
 		return catalog(models, a.book, a.modelUp, health);
 	}
 
+	/** Repo di bawah folder ini, hanya kalau foldernya sendiri bukan bagian dari sebuah repo. */
+	private async nearby(): Promise<string[]> {
+		return (await gitPlaces(this.project)).dirs.length ? [] : gitProjects(this.project);
+	}
+
 	/** Chat terakhir sedang dikerjakan layanan, jadi yang dibuka chat baru. */
 	lastWasHeld = false;
 
@@ -641,7 +646,7 @@ export class Engine {
 			noSkills: true,
 			additionalSkillPaths: [join(this.s.paths.agent, "skills"), join(homedir(), ".agents", "skills"), ...(this.o.skillDirs ?? [])].filter((d) => existsSync(d)),
 			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true, allowed: this.allowedAlways(), guide: GUIDE }),
-			appendSystemPrompt: [this.inPrompt].filter(Boolean),
+			appendSystemPrompt: [this.inPrompt, projectsNote(await this.nearby())].filter(Boolean),
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.extension(api) } as any],
 		});
 		await resourceLoader.reload();

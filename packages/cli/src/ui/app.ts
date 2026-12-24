@@ -473,11 +473,23 @@ export class App {
 
 	/** Blok pikiran yang masih mengalir, bila ada. */
 	private flowing: ThinkingBlock | null = null;
+	/** Sudah selesai ditulis model, tetapi isinya masih digulirkan. */
+	private rolling: ThinkingBlock | null = null;
 	private flow(b: ThinkingBlock | null): void {
 		if (b === this.flowing) return;
-		if (this.flowing) this.flowing.thought.live = null;
+		if (this.flowing) {
+			this.flowing.thought.live = null;
+			this.flowing.close();
+			if (this.flowing.rolling) this.rolling = this.flowing;
+		}
 		this.flowing = b;
-		if (b) b.thought.live = { block: b, since: Date.now() };
+		if (b) {
+			// Satu jendela saja di layar: yang sebelumnya dilipat.
+			if (this.rolling !== b) this.rolling?.finish();
+			this.rolling = null;
+			b.thought.live = { block: b, since: Date.now() };
+			b.begin();
+		}
 	}
 
 	note(text: string, tone: NoteTone = "info"): void {
@@ -896,8 +908,9 @@ export class App {
 	private tick(): void {
 		if (this.timer) clearInterval(this.timer);
 		const jobs = this.isReady && this.engine.jobs.active.length > 0;
-		const quick = this.busy || this.loading !== null;
-		this.timer = quick || jobs ? setInterval(() => this.render(), quick && this.style.animate ? 100 : 1_000) : null;
+		const rolling = this.rolling?.rolling === true;
+		const quick = this.busy || this.loading !== null || rolling;
+		this.timer = quick || jobs ? setInterval(() => (rolling && !this.rolling?.rolling ? this.tick() : undefined, this.render()), quick && this.style.animate ? 100 : 1_000) : null;
 	}
 
 	/** Keluar atas permintaan pengguna: pekerjaan latar yang masih jalan disebut dulu. */
@@ -907,8 +920,9 @@ export class App {
 	}
 
 	private onTurn(at: number, sum: TurnSummary): void {
-		this.setBusy(false);
 		this.flow(null);
+		if (sum.aborted || sum.unsent) this.rolling?.finish();
+		this.setBusy(false);
 		for (const b of this.tools.values()) b.stop();
 		this.tools.clear();
 		this.keepPlace(() => this.foldSteps());

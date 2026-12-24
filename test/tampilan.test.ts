@@ -322,7 +322,9 @@ describe("baris langkah", { concurrency: 3 }, () => {
 	test("pikiran tersembunyi di antara langkah tidak meninggalkan baris kosong; hasil langsung di belakang nama (92 kolom)", () =>
 		withTui(work as any, { columns: 92, rows: 40, model: "deepseek-v4.1-flash" }, async (u) => {
 			await u.say("info proyek");
-			const working = await u.see(/Menjalankan tail -80 catatan\.md/);
+			await u.see(/Menjalankan tail -80 catatan\.md/);
+			// Jendela pikiran yang terakhir habis dulu, lalu dilipat.
+			const working = await u.gone(/│ Baca catat/);
 			const live = steps(working);
 			assert.equal(live.gaps, 0, working);
 			assert.ok(live.lines.length >= 4, working);

@@ -75,3 +75,25 @@ export function pruneOutputs(dir: string, maxAgeMs = 7 * 24 * 3_600_000, now = D
 		} catch {}
 	}
 }
+
+// --- kalimat untuk model ----------------------------------------------------------------------------------------------
+
+const HIDDEN_ERRORS = "[The command hides its errors (/dev/null), so the reason is not shown. For find it is often only folders that cannot be read; for grep, code 1 also means no match.]";
+const UNREADABLE = "[Only the folders above could not be read; the rest of this result is complete.]";
+
+/** Kenapa perintahnya gagal, kalau itu tidak terbaca dari keluarannya. Tanpa ini model sering mengulang perintah yang sama. */
+export function failureNote(command: string, output: string): string {
+	if (/^\s*find\s[^;&|\n]*$/.test(command.replace(/\\;/g, ""))) {
+		const errors = output.split("\n").filter((l) => /^find: /.test(l));
+		if (errors.length && errors.every((l) => /: Permission denied$/.test(l))) return UNREADABLE;
+	}
+	const hidden = /(?:2|&)>>?\s*\/dev\/null|>\s*\/dev\/null\s+2>&1/.test(command);
+	return hidden && !/error|gagal|fail|denied|not found|no such/i.test(output) ? HIDDEN_ERRORS : "";
+}
+
+/** Keluaran perintah tanpa kalimat yang ditambahkan untuk model; keadaannya sudah tampil di samping judulnya. */
+export function withoutNotes(output: string): string {
+	let s = output.replace(/\n*\[This ran in a sandbox: [^\]]*\]$/, "").replace(/\n*Command (?:exited with code \d+|timed out after \d+ seconds and was stopped|stopped by the user)\.$/, "");
+	for (const note of [HIDDEN_ERRORS, UNREADABLE]) if (s.endsWith(note)) s = s.slice(0, -note.length).trimEnd();
+	return s;
+}

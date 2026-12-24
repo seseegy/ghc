@@ -65,6 +65,27 @@ describe("mengalir", { concurrency: 4 }, () => {
 		});
 	});
 
+	test("pikiran yang tiba sekaligus tetap digulirkan seluruhnya di tiga baris, lalu dilipat", async () => {
+		const isi = Array.from({ length: 24 }, (_, i) => `Pertimbangan nomor ${i} tentang susunan berkas dan cara memeriksanya.`).join("\n");
+		await withTui([[/timbang/, [{ thinking: isi, text: "Sudah kutimbang.", burst: true }]]], { model: "deepseek-v4.1-flash", columns: 80, rows: 40 }, async (u) => {
+			await u.say("timbang");
+			const tinggi = new Set<number>();
+			const terlihat = new Set<string>();
+			await amati(
+				u,
+				(s) => {
+					const baris = s.split("\n").filter((l) => /^ {2}│/.test(l));
+					if (baris.length) tinggi.add(baris.length);
+					for (const m of s.matchAll(/nomor (\d+)/g)) terlihat.add(m[1]!);
+					return terlihat.size;
+				},
+				(s) => /◆ Berpikir[^\n]*Ctrl\+O untuk lihat\s+Sudah kutimbang\./.test(s) && terlihat.size > 3,
+			);
+			assert.deepEqual([...tinggi], [3]);
+			assert.ok(terlihat.size >= 20 && terlihat.has("23"), `hanya ${terlihat.size} baris yang sempat terlihat`);
+		});
+	});
+
 	test("keluaran perintah terlihat selagi berjalan", async () => {
 		await withTui([[/jalan/, [{ tool: call("bash", { command: "echo pertama; sleep 1.5; echo kedua" }) }, { text: "Beres." }]]], LUNA, async (u) => {
 			await u.say("jalan");

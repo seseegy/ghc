@@ -75,8 +75,20 @@ class BarangKode extends Barang {
   final String kunciBlok;
 }
 
+/// Sejauh mana pikiran sudah digulirkan. Disimpan di luar widgetnya, karena barisnya dibuat ulang saat entrinya tiba.
+class Gulungan {
+  double tampak = 0;
+
+  /// Detik yang tersisa untuk menghabiskannya, sejak modelnya selesai berpikir.
+  double? sisa;
+  bool selesai = false;
+}
+
 class BarangPikiran extends Barang {
-  const BarangPikiran(super.kunci, this.ms, this.teks, {this.jalan = false});
+  const BarangPikiran(super.kunci, this.ms, this.teks, {this.jalan = false, this.gulungan});
+
+  /// Ada kalau pikirannya terlihat selagi ditulis. Yang dibuka dari riwayat tidak digulirkan.
+  final Gulungan? gulungan;
   final int ms;
   final String teks;
   final bool jalan;
@@ -260,7 +272,7 @@ class Susunan {
             teksAkhir = ruas.length;
             ruas.addAll(_tulisan(_nama['teks:$kunci'] ?? 'teks:$kunci', _uraian(kunci, b.md)));
           case 'thought':
-            ruas.add(BarangPikiran(_nama['pikir:$kunci'] ?? 'pikir:$kunci', b.ms ?? 0, b.teks));
+            ruas.add(BarangPikiran(_nama['pikir:$kunci'] ?? 'pikir:$kunci', b.ms ?? 0, b.teks, gulungan: _gulungan[_nama['pikir:$kunci']]));
           case 'call':
             langkah++;
             final h = hasil[b.call];
@@ -342,6 +354,7 @@ class Susunan {
   /// Tulisan yang tadi mengalir memakai nama yang sama setelah menjadi entri, supaya tidak hilang lalu muncul lagi.
   final _nama = <String, String>{};
   int _ke = 0;
+  final _gulungan = <String, Gulungan>{};
   void mendarat(Entri x) {
     var pikir = false, teks = false;
     for (final (n, b) in x.isi.indexed) {
@@ -370,7 +383,7 @@ class Susunan {
     }
     _alir.isi(teks);
     return [
-      if (k.pikiran.isNotEmpty || k.hidup.fase == 'thinking') BarangPikiran('pikir:hidup$_ke', 0, k.pikiran, jalan: teks.isEmpty),
+      if (k.pikiran.isNotEmpty || k.hidup.fase == 'thinking') BarangPikiran('pikir:hidup$_ke', 0, k.pikiran, jalan: teks.isEmpty && k.buka.isEmpty, gulungan: _gulungan['pikir:hidup$_ke'] ??= Gulungan()),
       if (teks.isNotEmpty) ...[
         ..._tulisan('alir$_ke', _alir.tetap),
         ..._tulisan('alir$_ke', _alir.ekor, mengalir: true, dari: _alir.tetap.length),

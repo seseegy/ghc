@@ -104,6 +104,31 @@ export async function listFiles(project: string, cap = 50_000): Promise<FileList
 	return { files: files.slice(0, cap), more: files.length > cap };
 }
 
+/** Repo git di bawah [root], paling dalam tiga tingkat, tanpa folder tersembunyi. Untuk chat yang dibuka di folder rumah atau folder kumpulan proyek. */
+export function gitProjects(root: string, max = 20): string[] {
+	const found: string[] = [];
+	const queue = [""];
+	const until = Date.now() + 300;
+	for (let i = 0; i < queue.length && i < 1_500 && Date.now() < until; i++) {
+		const at = queue[i]!;
+		let entries: import("node:fs").Dirent[];
+		try {
+			entries = readdirSync(join(root, at), { withFileTypes: true });
+		} catch {
+			continue;
+		}
+		if (entries.some((e) => e.name === ".git")) {
+			// Foldernya sendiri sudah sebuah proyek: tidak ada yang perlu didaftar.
+			if (!at) return [];
+			found.push(at);
+			continue;
+		}
+		if (at.split("/").length >= 3) continue;
+		for (const e of entries) if (e.isDirectory() && !e.name.startsWith(".") && !HEAVY.has(e.name)) queue.push(at ? `${at}/${e.name}` : e.name);
+	}
+	return found.sort().slice(0, max);
+}
+
 // --- mencari nama ---------------------------------------------------------------------------------------------------
 
 /** Skor kecocokan; lebih kecil lebih baik, null berarti tidak cocok. */

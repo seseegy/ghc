@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/bagian/kerangka.dart';
 import 'package:griphub_code/bagian/kolom.dart';
+import 'package:griphub_code/bagian/pikiran.dart';
 import 'package:griphub_code/bagian/tombol.dart';
 import 'package:griphub_code/layar/chat.dart';
 import 'package:griphub_code/rupa/nempel.dart';
@@ -211,6 +212,58 @@ void main() {
       expect(t.widgetList<FadeTransition>(find.ancestor(of: isi, matching: find.byType(FadeTransition))).every((f) => f.opacity.value == 1), isTrue, reason: 'gambar ke-$i');
       expect(tampak(t, teks), closeTo(y, 3));
     }
+    await bongkar(t);
+  });
+
+  testWidgets('pikiran yang tiba sekaligus digulirkan di tiga baris sampai baris terakhir, lalu jendelanya menutup', (t) async {
+    await chat(t);
+    final isi = [for (var i = 0; i < 24; i++) 'Pertimbangan nomor $i tentang susunan berkas.'].join('\n');
+    p.pesan([potong(isi, 'thought')]);
+    await t.pump();
+    final jendela = find.byType(JendelaPikiran);
+    expect(jendela, findsOneWidget);
+    final tiga = t.getSize(jendela).height;
+    // Modelnya langsung selesai: entrinya tiba, dan barisnya pindah ke bagian yang tetap.
+    lanjut((n) => n
+      ..entri([{'k': 'thought', 'text': isi, 'ms': 600}, {'k': 'text', 'md': 'Sudah kutimbang.'}])
+      ..hidup(fase: 'tools'));
+    final terlihat = <int>{};
+    var lama = 0;
+    for (var i = 0; i < 135; i++) {
+      await t.pump(const Duration(milliseconds: 33));
+      expect(jendela, findsOneWidget);
+      final tulisan = find.descendant(of: jendela, matching: find.byType(RichText));
+      if (tulisan.evaluate().isEmpty) break;
+      if (i > 20) expect(t.getSize(jendela).height, closeTo(tiga, 1), reason: 'gambar ke-$i');
+      final s = t.renderObject<RenderParagraph>(tulisan).text.toPlainText();
+      final n = [for (final m in RegExp(r'nomor (\d+) ').allMatches(s)) int.parse(m.group(1)!)];
+      if (n.isEmpty) continue;
+      expect(n.last, greaterThanOrEqualTo(lama));
+      lama = n.last;
+      terlihat.add(lama);
+      // Baris terbaru ada di dalam jendela, bukan terpotong di bawahnya.
+      final bawah = t.getBottomLeft(jendela).dy, akhir = t.renderObject(tulisan);
+      expect(MatrixUtils.transformPoint(akhir.getTransformTo(null), Offset(0, (akhir as RenderBox).size.height)).dy / t.view.devicePixelRatio, lessThan(bawah + 60));
+    }
+    expect(terlihat.length, greaterThan(20));
+    expect(lama, 23);
+    await t.pump(const Duration(seconds: 3));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(t.getSize(jendela).height, 0);
+    expect(find.text('Sudah kutimbang.', findRichText: true), findsOneWidget);
+    await bongkar(t);
+  });
+
+  testWidgets('pikiran dari riwayat tidak digulirkan, dan saat gerak dikurangi isinya langsung utuh', (t) async {
+    await chat(t, diam: true);
+    lanjut((n) => n..entri([{'k': 'thought', 'text': 'Pikiran lama.', 'ms': 2000}, {'k': 'text', 'md': 'Jawaban lama.'}]));
+    await t.pump();
+    expect(find.byType(JendelaPikiran), findsNothing);
+    p.pesan([potong('Pikiran baru yang langsung utuh.', 'thought')]);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 16));
+    await t.pump(const Duration(milliseconds: 16));
+    expect(find.text('Pikiran baru yang langsung utuh.', findRichText: true), findsOneWidget);
     await bongkar(t);
   });
 

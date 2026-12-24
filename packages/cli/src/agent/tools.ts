@@ -5,7 +5,7 @@
 
 import type { AgentView } from "./subagents.ts";
 import type { BashOperations, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { COMMAND_TIMEOUT_S, globToRegex, looksBlocked, grepFiles, headTail, listFiles, plainText, saveOutput, searchPaths } from "@griphub-code/core";
+import { COMMAND_TIMEOUT_S, failureNote, globToRegex, looksBlocked, grepFiles, headTail, listFiles, plainText, saveOutput, searchPaths } from "@griphub-code/core";
 
 type Tool = ToolDefinition<any, any, any>;
 type Pi = typeof import("@earendil-works/pi-coding-agent");
@@ -93,7 +93,7 @@ function bashTool(ops: BashOperations, h: ToolHost): Tool {
 			const status =
 				r.ended === "aborted" ? "Command stopped by the user." : r.ended === "timeout" ? `Command timed out after ${seconds} seconds and was stopped.` : r.code ? `Command exited with code ${r.code}.` : "";
 			return {
-				content: text([cut.text || (status ? "" : "(no output)"), status, blocked ? box.note : ""].filter(Boolean).join("\n\n")),
+				content: text([cut.text || (status ? "" : "(no output)"), r.ended === "exit" && r.code && !blocked ? failureNote(command, r.output) : "", status, blocked ? box.note : ""].filter(Boolean).join("\n\n")),
 				details: { code: r.code, ended: r.ended, ...(blocked && { blocked }), ms: Math.round(r.ms), lines: r.output.trimEnd() ? r.output.trimEnd().split("\n").length : 0, ...(file && { file }) },
 				isError: r.ended !== "exit" || r.code !== 0,
 			};
@@ -166,7 +166,7 @@ function findTool(h: ToolHost): Tool {
 			}
 			const shown = hits.slice(0, limit);
 			const note = hits.length > shown.length ? `\n[${hits.length - shown.length} more; narrow the pattern]` : more ? "\n[the project is very large; this list is incomplete]" : "";
-			return { content: text(shown.length ? plainText(shown.join("\n")) + note : "No files found."), details: { files: hits.length } };
+			return { content: text(shown.length ? plainText(shown.join("\n")) + note : p.pattern && /\.\*|\\\w|\\\.|\||\^|\$$/.test(p.pattern) ? "No files found. This pattern is a glob or part of a name, not a regular expression." : "No files found."), details: { files: hits.length } };
 		},
 	};
 }
