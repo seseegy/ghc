@@ -1,13 +1,15 @@
 /** Bertanya ke layanan yang sedang jalan dari perintah lain di server ini. */
 
 import { connect } from "node:net";
-import { readRunning, serverPaths, socketPlace } from "./tempat.ts";
+import { ownSocket, readRunning, serverPaths, socketPlace } from "./tempat.ts";
 
 /** Null: layanannya tidak jalan atau tidak menjawab. */
 export function admin(what: Record<string, unknown>, ms = 5_000): Promise<{ ok: boolean; data?: any } | null> {
 	const paths = serverPaths();
+	const path = readRunning(paths)?.soket ?? socketPlace(paths);
+	if (!ownSocket(path)) return Promise.resolve(null);
 	return new Promise((done) => {
-		const s = connect(readRunning(paths)?.soket ?? socketPlace(paths));
+		const s = connect(path);
 		let text = "";
 		const end = (v: { ok: boolean; data?: any } | null) => {
 			clearTimeout(t);

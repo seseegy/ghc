@@ -27,6 +27,8 @@ const id = {
   griphub models [--json]     daftar model
   griphub doctor              pemeriksaan
   griphub update              pasang versi terbaru
+  griphub server              chat tetap jalan di server dan bisa dibuka dari HP (griphub server --help)
+  griphub hp                  sambungkan HP dengan kode QR
   griphub pair                daftarkan mesin ini ke agent GripHub di server
   griphub attach              lanjutkan chat yang terbuka di server
   griphub pull, send          pindahkan chat dengan server atau HP (griphub pair --help)
@@ -729,6 +731,8 @@ const en: Text = {
   griphub models [--json]     list models
   griphub doctor              checks
   griphub update              install the latest version
+  griphub server              keep chats running on the server, open them from a phone (griphub server --help)
+  griphub hp                  connect a phone with a QR code
   griphub pair                register this machine with the GripHub agent on your server
   griphub attach              continue the chat that is open on the server
   griphub pull, send          move chats to and from the server or phone (griphub pair --help)

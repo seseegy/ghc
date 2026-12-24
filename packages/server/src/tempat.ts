@@ -1,6 +1,6 @@
 /** Letak semua berkas layanan. */
 
-import { mkdirSync, readFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { dataDir, isObject } from "@griphub-code/core";
@@ -37,6 +37,25 @@ export function socketPlace(p: Tempat, env: NodeJS.ProcessEnv = process.env): st
 
 /** Membuat folder yang hanya bisa dibuka akun ini. */
 export const privateDir = (dir: string): void => void mkdirSync(dir, { recursive: true, mode: 0o700 });
+
+/**
+ * Folder soket harus benar-benar milik akun ini dan tertutup. Di `/tmp`, akun lain bisa lebih dulu membuat folder dengan
+ * nama yang sama, lalu mengganti soketnya dengan miliknya.
+ */
+export function closedDir(dir: string): void {
+	privateDir(dir);
+	const s = lstatSync(dir);
+	if (!s.isDirectory() || (process.getuid !== undefined && s.uid !== process.getuid()) || (s.mode & 0o022) !== 0) throw new Error(`${dir} is not private to this account`);
+}
+
+/** Soketnya milik akun ini. Diperiksa sebelum apa pun dikirim ke sana. */
+export function ownSocket(path: string): boolean {
+	try {
+		return process.getuid === undefined || statSync(path).uid === process.getuid();
+	} catch {
+		return false;
+	}
+}
 
 /** Dicatat layanan yang sedang jalan, dibaca jembatan, `griphub server status`, dan `pasang.sh`. */
 export interface Berjalan {

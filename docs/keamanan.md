@@ -77,6 +77,17 @@ Hasil tool yang tampak memuat kunci, token, atau kunci privat ditahan sebelum di
 - Ingatan hanya ditulis setelah kamu setuju, disimpan di folder data dan bukan di repo, dan tidak pernah berisi rahasia yang dikenali. Ingatan bukan izin: tidak ada pertanyaan yang dilewati karenanya.
 - Ekspor menyamarkan rahasia yang dikenali dan folder home. Pengenalannya berdasarkan bentuk, jadi baca dulu sebelum dibagikan.
 
+## Layanan dan HP
+
+- HP masuk lewat SSH dengan kunci P-256 miliknya sendiri. Barisnya di `~/.ssh/authorized_keys` memakai `restrict` dan satu perintah tetap, jadi kunci itu tidak bisa membuka terminal, menjalankan perintah lain, menyalin berkas, atau meneruskan port. Baris lain di berkas itu tidak diubah.
+- HP yang tersambung bisa menyuruh agent dan menjawab pertanyaan izin, jadi perlakukan seperti terminal yang terbuka. HP hilang: `griphub perangkat cabut <nama>`. Sambungannya putus saat itu juga, kuncinya ditolak, dan kode yang sedang dibuatnya mati. HP lain yang pernah ditambahkan dari HP itu tetap terdaftar, jadi periksa daftarnya juga.
+- Kode dari `griphub hp` berlaku 10 menit dan hanya untuk satu HP. Yang mendapat tautannya saja tidak bisa masuk: perangkat baru ditambahkan setelah kamu menekan Y di server, dan persetujuan itu tidak bisa datang dari sambungan HP yang sedang mendaftar. Empat kata yang sama di dua layar membuktikan tidak ada pihak di tengah. Kalau HP-mu tidak menampilkan kata itu, tekan T.
+- Soket layanan hanya bisa dibuka akun yang sama. Program lain yang berjalan sebagai akun itu, termasuk perintah agent yang kamu izinkan tanpa sandbox, bisa memakainya seperti ia bisa membaca berkas akun itu. Sandbox menyembunyikannya, dan perintah `griphub` dari agent selalu ditanyakan tanpa pilihan "Selalu".
+- Mode Bypass tidak bisa dinyalakan dari HP.
+- Layanan tidak membuka port apa pun. Untuk mengetahui IP publik, `griphub hp` bertanya ke `api.ipify.org`, lalu `icanhazip.com` bila yang pertama tidak menjawab, hanya bila alamat sesi SSH-mu bukan alamat publik dan `--alamat` tidak dipakai. Tidak ada data yang ikut dikirim.
+- Environment dari shell pengguna (`PATH` dan variabel lain di `.bashrc`) ikut dibaca saat layanan menyala, supaya agent bekerja seperti di terminal.
+- Log layanan memuat waktu, id chat, id perangkat, jenis pesan, ukuran, dan kode galat. Isi chat, perintah, dan nama berkas tidak pernah ditulis di sana.
+
 ## Pemasang
 
 `pasang.sh` memeriksa sha256 paketnya, dan `npm ci` memeriksa setiap paket pendukung terhadap lockfile. Skrip pemasangan milik paket tidak dijalankan. Skrip dan paketnya datang dari cabang GitHub yang sama, jadi yang dipercaya adalah repo ini.

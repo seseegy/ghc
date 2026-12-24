@@ -7,7 +7,7 @@ import { hostname, uptime } from "node:os";
 import { LockTimeout, withLock } from "@griphub-code/core";
 import { openServices } from "../../cli/src/services.ts";
 import type { Lang } from "../../cli/src/text.ts";
-import { loginEnvironment } from "./lingkungan.ts";
+import { dropSession, loginEnvironment } from "./lingkungan.ts";
 import { type Aturan, Layanan } from "./layanan.ts";
 import { privateDir, readLimits, readRunning, serverPaths, socketPlace, type Tempat } from "./tempat.ts";
 
@@ -66,8 +66,10 @@ export async function runServer(o: { lang: Lang; version: string; rules?: Partia
 	dropStaleLock(paths);
 	const keeper = process.env.GRIPHUB_LAYANAN;
 	// Dari systemd, cron, atau sshd tidak ada `.bashrc`. Dibaca sebelum yang lain, karena kunci API pun bisa ada di sana.
-	if (keeper) Object.assign(process.env, await loginEnvironment());
-	delete process.env.GRIPHUB_LAYANAN;
+	if (keeper) {
+		dropSession(process.env);
+		Object.assign(process.env, await loginEnvironment());
+	}
 	try {
 		return await withLock(paths.lock, async (): Promise<Jalan> => {
 			const services = openServices(o.lang);

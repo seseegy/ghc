@@ -243,7 +243,11 @@ suite("tanpa sshd", { concurrency: 4, skip: canRunSshd() ? false : "tidak ada ss
 		const { r, s, words } = await server(t, { devices: ["d_1", "d_2"] });
 		const [a, b] = [await r.phone("d_1"), await r.phone("d_2")];
 		const asks: any[] = [];
-		const watch = (k: Klien) => (k.onMessage = (m) => void (m.t.startsWith("pair.") && asks.push([k === b ? "b" : "a", m])));
+		const told: string[] = [];
+		const watch = (k: Klien) => (k.onMessage = (m) => {
+			if (m.t.startsWith("pair.")) asks.push([k === b ? "b" : "a", m]);
+			else if (m.t === "notice" && k === b) told.push(m.text);
+		});
 		watch(a);
 		watch(b);
 		const { pairing, seed, until, nama } = await a.request({ t: "pair.start", host: HOST });
@@ -266,6 +270,8 @@ suite("tanpa sshd", { concurrency: 4, skip: canRunSshd() ? false : "tidak ada ss
 		await back.request({ t: "pair.approve", pairing, ok: true });
 		await r.until("selesai", () => p.find("pair.done") && asks.length === 3);
 		assert.deepEqual([asks[2][1].t, asks[2][1].ok, asks[2][1].name], ["pair.over", true, "Tablet"]);
+		await r.until("HP lain diberi tahu", () => told.length === 1);
+		assert.match(told[0]!, /^Tablet baru saja disambungkan/);
 		assert.equal((await b.request({ t: "devices" })).devices.length, 3);
 		// Pemulainya dicabut di tengah jalan: kodenya ikut mati.
 		const more = await back.request({ t: "pair.start", host: HOST });

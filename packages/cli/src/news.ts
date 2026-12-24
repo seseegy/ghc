@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.4.0-uji.1": {
+		id: ["Chat bisa tetap jalan di server walau terminal ditutup: griphub server", "HP disambungkan dengan kode QR dan empat kata: griphub hp. App-nya menyusul; sekarang bisa dicoba dari terminal lain dengan griphub server coba"],
+		en: ["Chats can keep running on the server after the terminal closes: griphub server", "A phone connects with a QR code and four words: griphub hp. The app comes later; try it now from another terminal with griphub server coba"],
+	},
 	"0.3.0-uji.9": {
 		id: [
 			"Nempel, tokoh kecil GripHub, menyapa di layar pembuka dan bergerak di baris kerja selagi agent bekerja",

@@ -90,6 +90,26 @@ Untuk app GripHub di HP: agent di server (VPS), atau app mode HP dengan sinkron 
 
 Yang tidak pernah ikut: kunci API, token, kunci SSH, setelan, berkas rahasia (`.env` dan sejenisnya). Rahasia di dalam chat ditanyakan dulu: kirim, samarkan, atau batal. `attach` tidak memakai kunci API mesin ini; agent di server memakai kredit seperti biasa.
 
+## Layanan untuk app GripHub Code di HP
+
+Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. App-nya belum terbit; sampai itu ada, jalurnya bisa dicoba dengan `griphub server coba`. Ini terpisah dari app GripHub di bagian sebelumnya.
+
+| Perintah | Guna |
+|---|---|
+| `griphub server` | Memasang dan menyalakan layanan. Tanpa root: dijaga systemd milik pengguna, atau crontab bila systemd tidak ada. Kalau perlu satu langkah admin supaya hidup setelah restart, perintahnya ditampilkan |
+| `griphub server status`, `log` | Versi, memori, chat yang terbuka, HP yang tersambung, galat terakhir. Lognya tidak memuat isi chat |
+| `griphub server atur [giliran\|chat\|diam] <angka>` | Giliran yang boleh bekerja bersamaan, chat yang boleh terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. Bawaannya menurut memori server |
+| `griphub server berhenti` | Mematikan layanan sampai `griphub server` dijalankan lagi, juga setelah restart |
+| `griphub server cek` | Memeriksa apakah layanan bisa jalan di sini |
+| `griphub server kembali` | Memakai lagi versi sebelumnya |
+| `griphub hp [--alamat <alamat[:port]>]` | Menyambungkan HP: menampilkan kode QR dan tautan yang berlaku 10 menit, lalu empat kata yang harus sama di HP dan di sini. Alamatnya IP publik server; ganti dengan `--alamat` untuk domain, Tailscale, atau port yang diteruskan |
+| `griphub perangkat`, `griphub perangkat cabut <nama>` | Daftar HP, dan memutus satu HP saat itu juga |
+| `griphub server coba '<tautan>'` | Klien uji di terminal, dari komputer lain atau Termux. Tautannya dari `griphub hp`. Lain kali cukup `griphub server coba` |
+
+Satu chat hanya ditulis satu tempat pada satu saat. Selama HP sedang bekerja di sebuah chat, terminal tidak bisa membukanya; begitu diam, terminal bisa, dan HP hanya bisa membaca sampai chat itu ditutup di terminal. Giliran yang terpotong karena server mati ditandai terputus dan tidak diulang sendiri: tekan Lanjutkan.
+
+`griphub update` memasang versi baru di samping yang lama. Layanan memeriksanya dulu, menunggu semua chat diam, baru berganti. Kalau pemeriksaannya gagal, layanan tetap memakai versi lama dan HP diberi tahu.
+
 ## Data
 
 - Semuanya di `~/.griphub-code`: chat, setelan, izin, ingatan, titik simpan untuk undo. Kunci di keychain bila ada, selain itu di berkas yang hanya bisa kamu baca.

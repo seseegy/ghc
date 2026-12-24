@@ -15,6 +15,11 @@ const PASSING = /^(?:SSH_.*|TMUX.*|STY|WINDOW|SHLVL|PWD|OLDPWD|_|TERM|TERM_.*|CO
 /** Yang sudah benar di sini dan tidak boleh digeser berkas shell. */
 const OURS = new Set(["HOME", "USER", "LOGNAME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "GRIPHUB_CODE_HOME"]);
 
+/** Membuang sisa sesi yang kebetulan menyalakan layanan, misalnya sambungan SSH HP yang pertama mengetuk. */
+export function dropSession(env: NodeJS.ProcessEnv): void {
+	for (const k of Object.keys(env)) if (PASSING.test(k)) delete env[k];
+}
+
 const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 /** Null bila shellnya macet, gagal, atau tidak dikenal; layanan lalu memakai environment yang ada. */

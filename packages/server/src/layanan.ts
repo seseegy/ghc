@@ -26,7 +26,7 @@ import { program } from "./program.ts";
 import { Sambungan, type Waktu } from "./sambungan.ts";
 import { Pembaruan } from "./versi.ts";
 import type { Isi } from "./siaran.ts";
-import { type Batas, type Berjalan, privateDir, readLimits, type Tempat } from "./tempat.ts";
+import { type Batas, type Berjalan, closedDir, privateDir, readLimits, type Tempat } from "./tempat.ts";
 import { Galat, hpErrorText, TEKS } from "./teks.ts";
 
 const OURS = new Set<PhoneKind>(CHAT_KINDS);
@@ -235,7 +235,7 @@ export class Layanan {
 	/** Hanya berkas soket milik layanan yang sudah mati yang disingkirkan; pemanggil sudah memegang kuncinya. */
 	private listen(): Promise<void> {
 		const path = this.o.socket;
-		privateDir(dirname(path));
+		closedDir(dirname(path));
 		rmSync(path, { force: true });
 		const server = (this.server = createServer({ highWaterMark: 256 * 1024 }, (socket) => {
 			if (this.stopping) return socket.destroy();
@@ -1068,6 +1068,8 @@ export class Layanan {
 			await this.devices.remove(made.id);
 			throw e;
 		}
+		// Semua HP yang tersambung tahu ada yang baru. Yang tidak dikenali pemiliknya bisa langsung dicabut.
+		for (const s of this.conns) if (s.device) s.send({ t: "notice", code: "device_added", text: TEKS[s.lang].say.device_added(made.name) });
 		return made;
 	}
 

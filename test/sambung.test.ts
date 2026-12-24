@@ -119,6 +119,13 @@ suite("lewat sshd asli", { concurrency: 3, skip: canRunSshd() ? false : "tidak a
 		assert.ok(k.connected);
 		const pid = JSON.parse(readFileSync(join(r.b.data, "server", "berjalan.json"), "utf8")).pid;
 		assert.notEqual(pid, r.child!.pid);
+		if (process.platform === "linux") {
+			// Yang menyalakannya sambungan SSH milik HP; sisa sesinya tidak ikut ke agent.
+			const c = await r.chat(k, { ref: "p1", text: "halo" });
+			await r.quiet(k, c);
+			const [chat] = r.pids();
+			assert.doesNotMatch(readFileSync(`/proc/${chat}/environ`, "latin1"), /(?:^|\0)SSH_/);
+		}
 		k.close();
 		process.kill(pid, "SIGTERM");
 		await r.until("berhenti", () => !existsSync(join(r.b.data, "server", "berjalan.json")));
