@@ -671,7 +671,7 @@ export class Engine {
 		this.route = null;
 		this.compaction = new CompactionGuard();
 		this.budget.startSession(sessionCredits(sm.getEntries() as any[]));
-		this.turnCosts = [];
+		this.turnCosts = turnCredits(sm.getBranch() as any[]).slice(-20);
 		this.agents.all.clear();
 		this.autoTurns = 0;
 		this.refused.clear();
@@ -2426,6 +2426,30 @@ export function sessionCredits(branch: any[]): number {
 		if (e.type === "message" && e.message.role === "assistant" && e.message.provider === PROVIDER) total += real.get(e.message.timestamp) ?? e.message.usage?.cost?.total ?? 0;
 	}
 	return total;
+}
+
+/** Biaya tiap giliran di cabang ini. Pesan yang diarahkan di tengah giliran bukan giliran baru. */
+export function turnCredits(branch: any[]): number[] {
+	const real = new Map<number, number>();
+	for (const e of branch) if (e.type === "custom" && e.customType === ENTRY.cost && e.data.message !== undefined) real.set(e.data.message, e.data.credits);
+	const out: number[] = [];
+	const refs = new Map<string, number>();
+	let open = false;
+	for (const e of branch) {
+		if (e.type === "message") {
+			const m = e.message;
+			if (m.role === "user" && !open) out.push(0);
+			else if (m.role === "assistant") {
+				open = m.stopReason === "toolUse";
+				if (out.length && m.provider === PROVIDER) out[out.length - 1]! += real.get(m.timestamp) ?? m.usage?.cost?.total ?? 0;
+			}
+		} else if (e.type === "custom" && e.customType === ENTRY.cost && e.data.message === undefined && out.length) {
+			// Yang bernama ditulis dua kali: perkiraan, lalu angka pastinya.
+			out[out.length - 1]! += e.data.credits - (refs.get(e.data.ref) ?? 0);
+			if (e.data.ref) refs.set(e.data.ref, e.data.credits);
+		}
+	}
+	return out.filter((c) => c > 0);
 }
 
 const shown = (m: Waiting): QueuedMessage => ({ text: userText({ content: m.text }), how: m.how, ...(m.from?.length && { from: m.from }), ...(m.images.length && { images: m.images.length }) });

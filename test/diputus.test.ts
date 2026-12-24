@@ -131,3 +131,24 @@ test("situs yang ditolak untuk subagent tercatat ditolak", async () => {
 	assert.deepEqual(b.events.flatMap((e) => (e.type === "decision" ? [[e.answer, e.agent === true]] : [])), [["asked", true], ["denied", true]]);
 	await b.close();
 });
+
+test("chat dibuka lagi: giliran sebelumnya tetap menjadi pembanding biaya", async () => {
+	replies((c) => {
+		const { user, rounds } = conversation(c.body);
+		return user === "mahal" && rounds === 0 ? { ...call("bash", { command: "ls" }), usage: { input: 60_000_000, output: 1_000 } } : { text: "ok" };
+	});
+	const asked: [number, number][] = [];
+	const b = await mesin({ brake: (spent: number, average: number) => (asked.push([spent, average]), Promise.resolve("stop")) });
+	for (const x of ["satu", "dua", "tiga"]) await b.engine.send(x);
+	await b.until("biayanya pasti", () => !b.engine.unsettled);
+	const before = [...(b.engine as any).turnCosts] as number[];
+	await b.engine.open({ kind: "file", path: b.engine.session.sessionManager.getSessionFile()! });
+	const after = (b.engine as any).turnCosts as number[];
+	assert.equal(after.length, 3);
+	assert.ok(after.every((x) => x > 0));
+	assert.equal(before.length, 3);
+	await b.engine.send("mahal");
+	assert.equal(asked.length, 1);
+	assert.ok(asked[0]![0] > asked[0]![1] * 5);
+	await b.close();
+});

@@ -278,8 +278,8 @@ export class Obrolan {
 		if (this.loading) await this.loading.catch(() => {});
 		this.guardTerminal();
 		if (this.engine?.isOpen && !(ask && this.unasked)) {
-			// Terminal menulis di berkas ini sejak terakhir dilepas.
-			if (this.file && !this.busy && existsSync(this.file) && statSync(this.file).size !== this.left) await this.engine.open({ kind: "file", path: this.file });
+			// Terminal menulis di berkas ini sejak terakhir dilepas. Selama biayanya belum pasti, berkasnya masih dipegang di sini.
+			if (this.file && !this.busy && !this.engine.unsettled && existsSync(this.file) && statSync(this.file).size !== this.left) await this.engine.open({ kind: "file", path: this.file });
 			return this.engine;
 		}
 		if (this.engine) await this.unload();
