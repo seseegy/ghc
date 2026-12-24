@@ -29,7 +29,10 @@ void main() {
     Future<void> tunggu(String apa, FutureOr<bool> Function() ya, {int detik = 30}) async {
       final w = Stopwatch()..start();
       while (!await ya()) {
-        if (w.elapsed.inSeconds > detik) fail('Tidak terjadi: $apa');
+        if (w.elapsed.inSeconds > detik) {
+          final teks = [for (final e in find.byType(Text).evaluate()) (e.widget as Text).data ?? (e.widget as Text).textSpan?.toPlainText()];
+          fail('Tidak terjadi: $apa. Di layar: ${teks.join(' | ')}');
+        }
         await t.pump(const Duration(milliseconds: 50));
       }
     }
@@ -97,7 +100,8 @@ void main() {
     await minta('scripts', {'list': [{'when': 'Hapus folder lama', 'steps': [{'tool': {'name': 'bash', 'arguments': {'command': 'rm -rf lama'}}}, {'text': 'Folder lama sudah dihapus.'}]}]});
     app.tulis('baru:folder', ((await minta('kabar'))['list'] as List).cast<Map<String, dynamic>>().first['project'] as String);
     await tampil('Mau mulai di folder mana');
-    await t.enterText(find.byType(EditableText), 'Hapus folder lama');
+    // enterText hanya diterima Flutter di mode debug.
+    t.widget<EditableText>(find.byType(EditableText)).controller.text = 'Hapus folder lama';
     await t.pump(const Duration(milliseconds: 300));
     await t.tapAt(await diam(find.bySemanticsLabel('Kirim')));
     await tampil('Jalankan perintah ini?');
