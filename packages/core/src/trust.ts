@@ -4,8 +4,8 @@
  * pernah dimuat, dipercaya atau tidak; keberadaannya hanya disebutkan.
  */
 
-import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describeMcp, mcpVariables, PROJECT_MCP_FILES, readMcpFile } from "./mcp.ts";
 import { isObject, readStore, type StoreSpec, updateStore } from "./storage.ts";
@@ -33,20 +33,45 @@ export interface TrustContent {
 const SKILL_DIRS = [".agents/skills", ".griphub-code/skills"];
 /** Bisa menjalankan kode di alat lain; ghc menyebutkannya supaya jelas bahwa ini tidak dipakai. */
 const UNUSED = [".griphub-code/extensions", ".griphub-code/hooks", ".pi"];
+/** Berkas yang isinya ikut sidik; sesudahnya hanya ukuran dan waktunya, supaya folder skill yang besar tetap cepat dibuka. */
 const MAX_FILES = 500;
+/** Lebih dari ini, sidiknya tidak lengkap dan dianggap selalu berubah. */
+const MAX_WALK = 20_000;
 
-function filesIn(dir: string): string[] {
+/**
+ * Semua berkas di [dir], termasuk lewat folder symlink: pi memuat skill dari sana juga. Folder yang sudah dikunjungi
+ * tidak dikunjungi lagi, supaya symlink yang melingkar tidak membuatnya berputar.
+ */
+function filesIn(dir: string): { files: string[]; complete: boolean } {
 	const out: string[] = [];
 	const queue = [dir];
-	while (queue.length && out.length < MAX_FILES) {
+	const seen = new Set<string>();
+	while (queue.length) {
 		const at = queue.shift()!;
+		let real: string;
+		try {
+			real = realpathSync(at);
+		} catch {
+			continue;
+		}
+		if (seen.has(real)) continue;
+		seen.add(real);
 		for (const e of readdirSync(at, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
 			const p = join(at, e.name);
-			if (e.isDirectory()) queue.push(p);
+			if (e.isDirectory() || (e.isSymbolicLink() && isDirectory(p))) queue.push(p);
 			else out.push(p);
+			if (out.length + queue.length > MAX_WALK) return { files: out, complete: false };
 		}
 	}
-	return out;
+	return { files: out, complete: true };
+}
+
+function isDirectory(path: string): boolean {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
 }
 
 /** null bila folder tidak berisi apa pun yang butuh kepercayaan. */
@@ -55,10 +80,15 @@ export function trustContent(project: string): TrustContent | null {
 	const items: TrustItem[] = [];
 	const skillDirs: string[] = [];
 	const root = realpathSync(project);
+	let added = 0;
 	const add = (file: string) => {
 		const st = lstatSync(file);
-		hash.update(`${relative(project, file)}\0${st.isSymbolicLink() ? "link" : st.mode & 0o111}\0`);
-		if (st.isSymbolicLink() || st.isFile()) hash.update(existsSync(file) && !st.isDirectory() ? safeRead(file) : "");
+		const link = st.isSymbolicLink();
+		hash.update(`${relative(project, file)}\0${link ? `link ${safeLink(file)}` : st.mode & 0o111}\0`);
+		if (!link && !st.isFile()) return;
+		if (++added <= MAX_FILES) return void hash.update(existsSync(file) ? safeRead(file) : "");
+		const real = safeStat(file);
+		hash.update(real ? `${real.size}\0${real.mtimeMs}\0` : "missing\0");
 	};
 	const settings = join(project, ".griphub-code", "settings.json");
 	if (existsSync(settings)) {
@@ -81,7 +111,9 @@ export function trustContent(project: string): TrustContent | null {
 		// Symlink ke luar proyek bisa berubah tanpa terlihat di repo.
 		const real = realpathSync(dir);
 		if (real !== root && !real.startsWith(root + sep)) continue;
-		const files = filesIn(dir);
+		const { files, complete } = filesIn(dir);
+		// Sidik yang tidak lengkap tidak bisa menjanjikan apa pun: ditanyakan setiap kali dibuka.
+		if (!complete) hash.update(randomBytes(16));
 		const skills = files.filter((f) => /(?:^|[\\/])SKILL\.md$/i.test(f) || relative(dir, f).split(sep).length === 1);
 		if (!skills.length) continue;
 		skillDirs.push(dir);
@@ -90,6 +122,22 @@ export function trustContent(project: string): TrustContent | null {
 	}
 	for (const u of UNUSED) if (existsSync(join(project, u))) items.push({ kind: "unused", path: u });
 	return items.some((i) => i.kind !== "unused") ? { items, skillDirs, mcpFiles, hash: hash.digest("hex") } : null;
+}
+
+function safeLink(file: string): string {
+	try {
+		return readlinkSync(file);
+	} catch {
+		return "";
+	}
+}
+
+function safeStat(file: string): import("node:fs").Stats | null {
+	try {
+		return statSync(file);
+	} catch {
+		return null;
+	}
 }
 
 function safeRead(file: string): Buffer | string {
