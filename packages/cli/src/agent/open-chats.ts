@@ -34,15 +34,20 @@ export class OpenChats {
 		return this.holder(chat) !== null;
 	}
 
-	/** Siapa yang sedang membuka chat ini di proses lain. Penanda yang ditinggalkan dibersihkan sekalian. */
+	/** Siapa yang sedang membuka chat ini di proses lain. */
 	holder(chat: string): "server" | "terminal" | null {
+		return this.all().get(chat) ?? null;
+	}
+
+	/** Semua chat yang dibuka proses lain. Penanda yang ditinggalkan dibersihkan sekalian. */
+	all(): Map<string, "server" | "terminal"> {
+		const out = new Map<string, "server" | "terminal">();
 		let names: string[];
 		try {
 			names = readdirSync(this.dir);
 		} catch {
-			return null;
+			return out;
 		}
-		let used: "server" | "terminal" | null = null;
 		for (const n of names) {
 			const file = join(this.dir, n);
 			if (file === this.mine) continue;
@@ -54,12 +59,12 @@ export class OpenChats {
 				// Setelah mesin dinyalakan ulang, nomor proses lama bisa milik program lain.
 				const live = here ? at > Date.now() - uptime() * 1000 - 5_000 && alive(v.pid) : Date.now() - at < FOREIGN_MS;
 				if (!live) rmSync(file, { force: true });
-				else if (v.chat === chat && used !== "terminal") used = v.by === "server" ? "server" : "terminal";
+				else if (typeof v.chat === "string" && out.get(v.chat) !== "terminal") out.set(v.chat, v.by === "server" ? "server" : "terminal");
 			} catch {
 				// Baru saja ditutup, atau belum selesai ditulis.
 			}
 		}
-		return used;
+		return out;
 	}
 }
 

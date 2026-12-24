@@ -1,0 +1,1172 @@
+/**
+ * Layanan induk: satu soket untuk semua HP, satu proses anak untuk setiap chat, dan yang dibagi bersama (daftar chat,
+ * kotak masuk, giliran, batas harian). Mesin agent tidak pernah dimuat di sini, jadi chat yang mati tidak membawa yang lain.
+ */
+
+import { type ChildProcess, fork } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { createServer, type Server as NetServer } from "node:net";
+import { homedir, hostname } from "node:os";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import { AUTO_MODEL, atomicWrite, isObject, RouterFailure, saveSettings, thinkingLevels, wibDay } from "@griphub-code/core";
+import { BadShape, type ChatRow, type Code, type FromPhone, HP_VERSION, HpError, LIMITS, MIN_APP, olderThan, type Phone, type PhoneKind, readPhone, SERVER_CAN, type Server, TIMES } from "@griphub-code/link/hp";
+import { OpenChats } from "../../cli/src/agent/open-chats.ts";
+import { allModels, healthWord, modelFacts, orderModels, price } from "../../cli/src/info.ts";
+import { visible } from "../../cli/src/policy-check.ts";
+import type { Services } from "../../cli/src/services.ts";
+import { type Lang, TEXT } from "../../cli/src/text.ts";
+import { CHAT_KINDS, type ChatKind, type Cut, type DariChat, type Hidup, type KeChat, type Masuk, type Pilihan } from "./antar.ts";
+import { type Baris, gitBranch, Indeks } from "./indeks.ts";
+import { KotakMasuk } from "./masuk.ts";
+import { DaftarPerangkat } from "./perangkat.ts";
+import { Sambungan, type Waktu } from "./sambungan.ts";
+import type { Isi } from "./siaran.ts";
+import { type Batas, type Berjalan, privateDir, type Tempat } from "./tempat.ts";
+import { Galat, hpErrorText, TEKS } from "./teks.ts";
+
+const OURS = new Set<PhoneKind>(CHAT_KINDS);
+const LOG_MAX = 1024 * 1024;
+const IMAGE_DAYS = 7;
+const HIDUP_VERSION = 1;
+
+export interface Aturan extends Waktu {
+	/** Proses chat yang tidak melapor selama ini dimatikan. */
+	stuck: number;
+	/** Jarak pemeriksaan proses, chat yang diam, dan berkas di disk. */
+	watch: number;
+	scan: number;
+	/** Menunggu proses chat menutup diri saat layanan berhenti. */
+	stop: number;
+	/** Yang boleh menunggu terkirim ke satu HP, dalam byte. */
+	outgoing: number;
+}
+export const ATURAN: Aturan = { hello: TIMES.hello, ping: TIMES.ping, silent: TIMES.silent, stuck: 60_000, watch: 5_000, scan: 15_000, stop: 18_000, outgoing: LIMITS.outgoing };
+
+export interface LayananOptions {
+	services: Services;
+	paths: Tempat;
+	socket: string;
+	version: string;
+	limits: Batas;
+	/** Cara menjalankan proses chat: program ini sendiri. */
+	program: { file: string; args: string[]; execArgv: string[]; env: NodeJS.ProcessEnv };
+	rules?: Partial<Aturan>;
+	/** Nama server yang tampil di HP. */
+	name?: string;
+}
+
+interface Penonton {
+	s: Sambungan;
+	/** Sudah menerima potret, jadi siaran boleh lewat. */
+	joined: boolean;
+	/** Entri terakhir yang dikirim ke sini, untuk menyusul. */
+	tip: string | null;
+	/** Antreannya penuh: siaran dibuang sampai kosong, lalu dikirim potret baru. */
+	behind: boolean;
+}
+
+interface Anak {
+	child: ChildProcess;
+	beat: number;
+	mb: number;
+	/** Sedang disuruh berhenti. */
+	closing: boolean;
+	asks: Map<number, Tunggu>;
+}
+
+/** Siapa yang menunggu jawaban proses chat, dan untuk permintaan mana. */
+interface Tunggu {
+	s: Sambungan | null;
+	re: number | null;
+	/** Aman diulang ke proses penggantinya. */
+	again?: Extract<KeChat, { t: "open" }>;
+}
+
+interface Chat {
+	id: string;
+	folder: string;
+	/** Dikabarkan prosesnya untuk chat baru; sesudahnya letaknya ada di indeks. */
+	file: string | null;
+	pick: Pilihan;
+	running: boolean;
+	cut: Cut | null;
+	inbox: KotakMasuk;
+	live: Hidup | null;
+	proc: Anak | null;
+	viewers: Map<string, Penonton>;
+	/** Pesan untuk proses berikutnya, selagi yang lama menutup diri. */
+	outbox: KeChat[];
+	idleSince: number;
+	deaths: number[];
+	saved: string;
+}
+
+/** Id chat yang urut waktu (UUID v7). */
+export function chatId(now = Date.now()): string {
+	const b = randomBytes(16);
+	b.writeUIntBE(now, 0, 6);
+	b[6] = (b[6]! & 0x0f) | 0x70;
+	b[8] = (b[8]! & 0x3f) | 0x80;
+	const h = b.toString("hex");
+	return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+const CHAT_ID = /^[\w-]{1,80}$/;
+
+export class Layanan {
+	private readonly o: LayananOptions;
+	private readonly s: Services;
+	private readonly p: Tempat;
+	private readonly rules: Aturan;
+	readonly epoch = randomBytes(4).toString("hex");
+	readonly started = Date.now();
+	private limits: Batas;
+	private server: NetServer | null = null;
+	readonly devices: DaftarPerangkat;
+	readonly index: Indeks;
+	private readonly marks: OpenChats;
+	private readonly conns = new Set<Sambungan>();
+	private readonly chats = new Map<string, Chat>();
+	/** Pesan mana yang masuk ke chat mana. */
+	private readonly refs = new Map<string, string>();
+	/** Chat yang sedang memakai giliran, dan yang mengantre. */
+	private readonly turns = new Set<string>();
+	private readonly queue: string[] = [];
+	private timers: NodeJS.Timeout[] = [];
+	private n = 0;
+	private stopping: Promise<void> | null = null;
+	/** Permintaan yang menunggu proses pengganti. */
+	private readonly later = new Map<number, Tunggu>();
+	private readonly dirty = new Set<string>();
+	private dirtyTimer: NodeJS.Timeout | null = null;
+	/** Batas harian yang dinaikkan dari kartu berlaku sampai hari itu habis; yang di setelan tidak berubah. */
+	private raised: { day: string; limit: number } | null = null;
+	/** Pemakaian sejak angka hari ini terakhir dibaca dari akun. */
+	private since = 0;
+	private lastAccount = "";
+	private accountTimer: NodeJS.Timeout | null = null;
+	private blobs = new Map<string, { n: number; got: Map<number, Buffer>; at: number }>();
+	private lastError: { at: number; code: string } | null = null;
+	private held = new Map<string, "server" | "terminal">();
+	/** Terpanggil setelah semua chat diam; dipakai saat menunggu pembaruan. */
+	onIdle: (() => void) | null = null;
+
+	constructor(o: LayananOptions) {
+		this.o = o;
+		this.s = o.services;
+		this.p = o.paths;
+		this.limits = o.limits;
+		this.rules = { ...ATURAN, ...o.rules };
+		this.devices = new DaftarPerangkat(o.paths.devices);
+		this.marks = new OpenChats(o.services.paths.cache, "server");
+		for (const d of [o.paths.dir, o.paths.run, o.paths.chats, o.paths.images, dirname(o.paths.log)]) privateDir(d);
+		this.index = new Indeks({ sessions: o.paths.sessions, store: o.paths.index });
+		this.index.onChange = (ids) => {
+			for (const id of ids) this.touch(id);
+		};
+		this.index.onError = (e) => this.fail("index", e);
+	}
+
+	// --- menyala dan berhenti -------------------------------------------------------------------------------------------
+
+	async start(): Promise<void> {
+		this.recover();
+		await this.listen();
+		atomicWrite(this.p.running, `${JSON.stringify({ versi: this.o.version, pid: process.pid, folder: dirname(dirname(realpathSync(this.o.program.file))), soket: this.o.socket, sejak: this.started } satisfies Berjalan)}\n`);
+		this.held = this.marks.all();
+		void this.index.scan().catch((e) => this.fail("scan", e));
+		const every = (ms: number, f: () => void) => {
+			const t = setInterval(() => {
+				try {
+					f();
+				} catch (e) {
+					this.fail("timer", e);
+				}
+			}, ms);
+			t.unref();
+			this.timers.push(t);
+		};
+		every(this.rules.watch, () => this.watch());
+		every(this.rules.scan, () => {
+			if (![...this.conns].some((c) => c.device)) return;
+			this.reload();
+			this.lookHeld();
+			void this.index.scan().catch((e) => this.fail("scan", e));
+		});
+		every(60_000, () => {
+			if (this.turns.size) void this.refreshToday();
+		});
+		every(3_600_000, () => this.prune());
+		this.prune();
+		this.log("start", { versi: this.o.version, pid: process.pid });
+	}
+
+	/** Hanya berkas soket milik layanan yang sudah mati yang disingkirkan; pemanggil sudah memegang kuncinya. */
+	private listen(): Promise<void> {
+		const path = this.o.socket;
+		privateDir(dirname(path));
+		rmSync(path, { force: true });
+		const server = (this.server = createServer({ highWaterMark: 256 * 1024 }, (socket) => {
+			if (this.stopping) return socket.destroy();
+			const s = new Sambungan(socket, {
+				line: (c, line) => this.line(c, line),
+				tooLong: (c) => c.send({ t: "error", code: "too_large", text: TEKS[c.lang].say.too_large, retry: false }),
+				tooMany: (c, line) => {
+					const re = idOf(line);
+					c.send({ t: "error", ...(re !== null && { re }), code: "rate", text: TEKS[c.lang].say.rate, retry: true });
+				},
+				drained: (c) => this.drained(c),
+				closed: (c, why) => this.gone(c, why),
+			}, this.rules);
+			this.conns.add(s);
+		}));
+		return new Promise((done, fail) => {
+			server.once("error", fail);
+			// Dibuat tertutup sejak awal: di antara bind dan chmod tidak boleh ada celah.
+			const mask = process.umask(0o177);
+			try {
+				server.listen(path, () => {
+					chmodSync(path, 0o600);
+					server.off("error", fail);
+					server.on("error", (e) => this.fail("socket", e));
+					done();
+				});
+			} finally {
+				process.umask(mask);
+			}
+		});
+	}
+
+	/** Keadaan yang ditinggalkan layanan sebelumnya: giliran yang terpotong ditandai, tidak ada yang diulang. */
+	private recover(): void {
+		let ids: string[] = [];
+		try {
+			ids = readdirSync(this.p.chats);
+		} catch {}
+		for (const id of ids) {
+			if (!CHAT_ID.test(id)) continue;
+			try {
+				const dir = join(this.p.chats, id);
+				let v: any = null;
+				try {
+					v = JSON.parse(readFileSync(join(dir, "hidup.json"), "utf8"));
+				} catch {}
+				if (!isObject(v) || typeof v.folder !== "string") continue;
+				const inbox = new KotakMasuk(dir);
+				for (const r of inbox.refs()) this.refs.set(r, id);
+				const old = v as any;
+				const left = inbox.unread().length > 0;
+				if (!old.running && !old.cut && !left && !old.pick) continue;
+				const c = this.chat(id, old.folder, inbox);
+				c.pick = isObject(old.pick) ? (old.pick as Pilihan) : {};
+				if (old.running) c.cut = { at: this.started, why: "restart" };
+				else if (isObject(old.cut)) c.cut = old.cut as unknown as Cut;
+				if (!this.index.get(id)) this.index.begin(id, old.folder, inbox.unread()[0]?.text ?? "");
+				this.save(c);
+			} catch (e) {
+				this.fail("recover", e);
+			}
+		}
+	}
+
+	/** Semua chat menutup diri dulu. Yang masih bekerja ditandai terputus saat layanan menyala lagi. */
+	stop(why: "updating" | "stopping" = "stopping"): Promise<void> {
+		return (this.stopping ??= (async () => {
+			this.log("stop", { why });
+			for (const t of this.timers) clearInterval(t);
+			this.server?.close();
+			for (const c of this.conns) {
+				if (c.device) c.send({ t: "bye", why });
+				c.close("stopping");
+			}
+			const all = [...this.chats.values()].flatMap((c) => (c.proc ? [{ c, a: c.proc }] : []));
+			await Promise.all(all.map(({ c, a }) => new Promise<void>((done) => {
+				const late = setTimeout(() => a.child.kill("SIGKILL"), this.rules.stop);
+				a.child.once("exit", () => {
+					clearTimeout(late);
+					done();
+				});
+				this.quit(c);
+			})));
+			for (const c of this.chats.values()) this.save(c);
+			this.index.save();
+			rmSync(this.o.socket, { force: true });
+			rmSync(this.p.running, { force: true });
+			this.log("stopped", {});
+		})());
+	}
+
+	// --- log ------------------------------------------------------------------------------------------------------------
+
+	/** Waktu, id, jenis, ukuran, dan kode. Isi pesan, perintah, dan nama berkas tidak pernah masuk ke sini. */
+	private log(what: string, data: Record<string, string | number | boolean | null | undefined>): void {
+		try {
+			try {
+				if (statSync(this.p.log).size > LOG_MAX) renameSync(this.p.log, `${this.p.log}.1`);
+			} catch {}
+			appendFileSync(this.p.log, `${new Date().toISOString()} ${what}${Object.entries(data).map(([k, v]) => ` ${k}=${String(v).replace(/\s+/g, "_").slice(0, 200)}`).join("")}\n`, { mode: 0o600 });
+		} catch {}
+	}
+
+	/** Galat yang tidak terduga. Tumpukannya masuk ke log umum griphub, bukan ke log layanan. */
+	private fail(where: string, e: unknown): string {
+		const no = `${Date.now().toString(36)}${(++this.n).toString(36)}`;
+		this.lastError = { at: Date.now(), code: `${where}:${(e as NodeJS.ErrnoException)?.code ?? (e as Error)?.name ?? "?"}` };
+		this.log("error", { no, where, code: (e as NodeJS.ErrnoException)?.code ?? (e as Error)?.name });
+		this.s.log(`server ${no}`, e);
+		return no;
+	}
+
+	/** Untuk `griphub server status`. */
+	status() {
+		return {
+			versi: this.o.version, pid: process.pid, sejak: this.started, mb: Math.round(process.memoryUsage.rss() / 1_048_576), limits: this.limits,
+			chats: [...this.chats.values()].flatMap((c) => (c.proc ? [{ chat: c.id, mb: c.proc.mb, state: this.stateOf(c), viewers: c.viewers.size }] : [])),
+			devices: [...this.conns].flatMap((c) => (c.device ? [{ device: c.device, name: this.devices.get(c.device)?.name ?? "?", since: c.since }] : [])),
+			turns: this.turns.size, queue: this.queue.length, error: this.lastError,
+		};
+	}
+
+	// --- proses chat ----------------------------------------------------------------------------------------------------
+
+	private chat(id: string, folder: string, inbox = new KotakMasuk(join(this.p.chats, id))): Chat {
+		let c = this.chats.get(id);
+		if (!c) {
+			c = { id, folder, file: null, pick: {}, running: false, cut: null, inbox, live: null, proc: null, viewers: new Map(), outbox: [], idleSince: Date.now(), deaths: [], saved: "" };
+			this.chats.set(id, c);
+		}
+		return c;
+	}
+
+	private find(id: string): Chat {
+		const c = this.chats.get(id);
+		if (c) return c;
+		const row = this.index.get(id);
+		if (!row || !CHAT_ID.test(id)) throw new Galat("no_chat", "no_chat");
+		return this.chat(id, row.folder);
+	}
+
+	/** Yang harus selamat dari layanan yang mati: apakah sedang bekerja, pilihannya, dan kapan terputus. */
+	private save(c: Chat): void {
+		const now = JSON.stringify({ version: HIDUP_VERSION, folder: c.folder, running: c.running, question: c.live?.question ?? null, cut: c.cut, pick: c.pick });
+		if (now === c.saved) return;
+		try {
+			atomicWrite(join(this.p.chats, c.id, "hidup.json"), `${now}\n`);
+			c.saved = now;
+		} catch (e) {
+			this.fail("hidup", e);
+		}
+	}
+
+	private ensure(c: Chat): Anak {
+		if (c.proc) return c.proc;
+		this.makeRoom();
+		const { file, args, execArgv, env } = this.o.program;
+		const child = fork(file, [...args, "server", "chat"], { cwd: homedir(), execArgv: [...execArgv, "--max-semi-space-size=2"], env, stdio: ["ignore", "ignore", "ignore", "ipc"], serialization: "json" });
+		const a: Anak = { child, beat: Date.now(), mb: 0, closing: false, asks: new Map() };
+		c.proc = a;
+		c.live = null;
+		c.idleSince = Date.now();
+		child.on("message", (m: DariChat) => {
+			try {
+				this.from(c, a, m);
+			} catch (e) {
+				this.fail("chat message", e);
+			}
+		});
+		child.on("error", (e) => this.fail("fork", e));
+		let over = false;
+		const exit = (code: number | null, signal: string | null) => {
+			if (over) return;
+			over = true;
+			this.exited(c, a, code, signal);
+		};
+		child.on("exit", exit);
+		child.once("error", () => child.pid === undefined && exit(null, "spawn"));
+		const waiting = new Set(c.outbox.flatMap((m) => (m.t === "prompt" ? [m.item.ref] : [])));
+		this.tell(a, {
+			t: "start", chat: c.id, folder: c.folder, file: this.index.path(c.id), pick: c.pick, left: c.inbox.unread().filter((m) => !waiting.has(m.ref)), cut: c.cut,
+			mark: randomBytes(3).toString("hex"), lang: this.s.lang, images: this.p.images, daily: this.daily(),
+		});
+		const asked = new Set(c.outbox.flatMap((m) => (m.t === "open" ? [m.v] : [])));
+		if (c.viewers.size) this.tell(a, { t: "watching", on: true });
+		for (const m of c.outbox.splice(0)) {
+			const x = "n" in m ? this.later.get(m.n) : undefined;
+			if (x && "n" in m) {
+				this.later.delete(m.n);
+				a.asks.set(m.n, x);
+			}
+			this.tell(a, m);
+		}
+		// Penonton yang sudah ada menyusul dari entri terakhir yang mereka punya.
+		for (const v of c.viewers.values()) if (!asked.has(v.s.id)) this.show(c, v);
+		this.log("open", { chat: c.id, pid: child.pid ?? 0 });
+		return a;
+	}
+
+	private tell(a: Anak, m: KeChat): void {
+		if (a.child.connected) a.child.send(m, () => {});
+	}
+
+	/** Mengirim ke proses chat, atau ke penggantinya bila yang ini sedang menutup diri. */
+	private give(c: Chat, m: KeChat): void {
+		const a = this.ensure(c);
+		if (a.closing) c.outbox.push(m);
+		else this.tell(a, m);
+	}
+
+	private quit(c: Chat): void {
+		if (!c.proc || c.proc.closing) return;
+		c.proc.closing = true;
+		this.tell(c.proc, { t: "quit" });
+	}
+
+	private idle(c: Chat): boolean {
+		return c.proc !== null && !c.proc.closing && c.live !== null && !c.live.running && c.live.question === null && c.live.jobs === 0 && c.live.state !== "queued" && !c.proc.asks.size;
+	}
+
+	/** Yang paling lama diam ditutup; yang sedang ditonton hanya bila tidak ada pilihan lain. */
+	private makeRoom(): void {
+		const open = [...this.chats.values()].filter((c) => c.proc && !c.proc.closing);
+		for (let extra = open.length + 1 - this.limits.chats; extra > 0; extra--) {
+			const idle = open.filter((c) => this.idle(c)).sort((a, b) => Number(a.viewers.size > 0) - Number(b.viewers.size > 0) || a.idleSince - b.idleSince)[0];
+			if (!idle) return;
+			this.log("room", { chat: idle.id });
+			this.quit(idle);
+		}
+	}
+
+	private watch(): void {
+		const now = Date.now();
+		for (const c of this.chats.values()) {
+			const a = c.proc;
+			if (!a) continue;
+			if (now - a.beat > this.rules.stuck) {
+				this.log("stuck", { chat: c.id });
+				a.child.kill("SIGKILL");
+			} else if (!c.viewers.size && this.idle(c) && now - c.idleSince > this.limits.idle * 60_000) this.quit(c);
+		}
+		for (const [sha, b] of this.blobs) if (now - b.at > 10 * 60_000) this.blobs.delete(sha);
+		if (this.raised && this.raised.day !== wibDay(now)) {
+			this.raised = null;
+			this.spread({ t: "daily", limit: this.daily() });
+		}
+	}
+
+	private exited(c: Chat, a: Anak, code: number | null, signal: string | null): void {
+		if (c.proc !== a) return;
+		c.proc = null;
+		this.log("exit", { chat: c.id, code, signal, asked: a.closing });
+		this.release(c.id);
+		const dying = c.deaths.filter((t) => Date.now() - t < 60_000).length + (a.closing ? 0 : 1);
+		for (const [n, x] of a.asks) {
+			if (!x.again || dying >= 3 || this.stopping || !c.viewers.has(x.again.v)) continue;
+			// Chat yang sedang dibuka saat prosesnya mati: penggantinya yang menjawab.
+			a.asks.delete(n);
+			this.later.set(n, x);
+			c.outbox.push(x.again);
+		}
+		for (const x of a.asks.values()) x.s?.send({ t: "error", ...(x.re !== null && { re: x.re }), chat: c.id, code: "crashed", text: TEKS[x.s.lang].say.crashed, retry: true });
+		for (const v of c.viewers.values()) v.joined = false;
+		if (a.closing) {
+			// Disuruh berhenti: `running` hanya masih benar bila layanannya ikut berhenti.
+			if (this.stopping) return;
+		} else {
+			const now = Date.now();
+			c.deaths = [...c.deaths.filter((t) => now - t < 60_000), now];
+			if (c.running) c.cut = { at: now, why: "crash" };
+			c.running = false;
+			this.lastError = { at: now, code: `chat:${signal ?? code}` };
+		}
+		c.live = null;
+		this.save(c);
+		const path = this.index.path(c.id) ?? c.file;
+		if (path) this.index.refresh(path);
+		this.touch(c.id);
+		if (c.outbox.length) this.ensure(c);
+		else if (!a.closing && c.viewers.size) {
+			if (c.deaths.length < 3) this.ensure(c);
+			else {
+				for (const v of c.viewers.values()) v.s.send({ t: "error", chat: c.id, code: "crashed", text: TEKS[v.s.lang].say.crashing, retry: true });
+				c.viewers.clear();
+			}
+		}
+		this.settled();
+	}
+
+	/** Mengirim isi chat ke satu penonton, mulai dari yang belum ia punya. */
+	private show(c: Chat, v: Penonton, re: number | null = null, o: { after?: string | undefined; limit?: number | undefined } = { after: v.tip ?? undefined }): void {
+		const n = ++this.n;
+		v.behind = false;
+		v.joined = false;
+		const m: Extract<KeChat, { t: "open" }> = { t: "open", v: v.s.id, lang: v.s.lang, n, ...(o.after !== undefined && { after: o.after }), ...(o.limit !== undefined && { limit: o.limit }) };
+		this.ask(c, m, { s: re === null ? null : v.s, re, again: m });
+	}
+
+	/** Mengirim permintaan yang akan dijawab prosesnya. */
+	private ask(c: Chat, m: Extract<KeChat, { n: number; t: "open" | "ask" | "limit" }>, who: Tunggu): void {
+		const a = this.ensure(c);
+		(a.closing ? this.later : a.asks).set(m.n, who);
+		if (a.closing) c.outbox.push(m);
+		else this.tell(a, m);
+	}
+
+	private pending(a: Anak, n: number) {
+		const x = a.asks.get(n);
+		a.asks.delete(n);
+		return x;
+	}
+
+	private from(c: Chat, a: Anak, m: DariChat): void {
+		a.beat = Date.now();
+		switch (m.t) {
+			case "ready":
+				return;
+			case "beat":
+				a.mb = m.mb;
+				return;
+			case "join": {
+				const v = c.viewers.get(m.v);
+				if (v) v.joined = true;
+				return;
+			}
+			case "to": {
+				const v = c.viewers.get(m.v);
+				if (v) this.deliver(c, v, m.m);
+				return;
+			}
+			case "out":
+				for (const v of c.viewers.values()) {
+					if (!v.joined || v.behind || (m.lang !== null && m.lang !== v.s.lang)) continue;
+					if (v.s.waiting > this.rules.outgoing) {
+						// Lebih murah mengirim potret baru daripada menumpuk yang sudah basi.
+						v.behind = true;
+						v.s.tellEmpty = true;
+						this.log("behind", { chat: c.id, device: v.s.device, bytes: v.s.waiting });
+					} else this.deliver(c, v, m.m);
+				}
+				return;
+			case "ok": {
+				const x = this.pending(a, m.n);
+				if (x?.s && x.re !== null) x.s.reply(x.re, m.data);
+				return;
+			}
+			case "fail": {
+				const x = this.pending(a, m.n);
+				if (x?.s) this.error(x.s, x.re, m.code, m.text, m.extra, c.id);
+				return;
+			}
+			case "stage":
+				c.inbox.stage(m.ref, m.stage, m.e);
+				if (m.stage === "returned") this.refs.delete(m.ref);
+				for (const s of this.conns) if (s.device) s.send({ t: "prompt.ack", chat: c.id, ref: m.ref, stage: m.stage, ...(m.e && { e: m.e }), ...(m.text && { text: m.text }) });
+				return;
+			case "keep":
+				if (c.inbox.get(m.item.ref)?.stage !== "saved") c.inbox.add(m.item);
+				this.refs.set(m.item.ref, c.id);
+				return;
+			case "want":
+				if (this.turns.size < this.limits.turns) {
+					this.turns.add(c.id);
+					return this.tell(a, { t: "go" });
+				}
+				if (!this.queue.includes(c.id)) this.queue.push(c.id);
+				return this.places();
+			case "taken":
+				this.turns.add(c.id);
+				return;
+			case "free":
+				return this.release(c.id);
+			case "live": {
+				const was = c.live;
+				c.live = m.live;
+				c.pick = m.live.pick;
+				c.cut = m.live.cut;
+				c.running = m.live.running;
+				if (m.live.running || m.live.question) c.idleSince = Date.now();
+				else if (was?.running) c.idleSince = Date.now();
+				this.save(c);
+				this.touch(c.id);
+				if (was?.running && !m.live.running) this.settled();
+				return;
+			}
+			case "file":
+				c.file = m.path;
+				return;
+			case "changed": {
+				c.idleSince = Date.now();
+				const path = this.index.path(c.id) ?? c.file;
+				if (path) this.index.refresh(path);
+				for (const v of c.viewers.values()) if (v.s.device) this.index.saw(c.id, v.s.device);
+				return this.touch(c.id);
+			}
+			case "made": {
+				const id = this.index.refresh(m.path);
+				if (id) this.touch(id);
+				return;
+			}
+			case "spent": {
+				this.since += m.credits;
+				const at = Date.now();
+				for (const other of this.chats.values()) if (other !== c && other.proc) this.tell(other.proc, { t: "outside", credits: m.credits, at });
+				return this.account();
+			}
+			case "daily":
+				this.raised = { day: wibDay(Date.now()), limit: m.limit };
+				this.spread({ t: "daily", limit: m.limit }, c);
+				return this.account();
+		}
+	}
+
+	private deliver(c: Chat, v: Penonton, m: Isi): void {
+		if (m.t === "entry") v.tip = m.e;
+		else if (m.t === "reset") v.tip = m.tip;
+		v.s.send({ ...m, chat: c.id });
+	}
+
+	private drained(s: Sambungan): void {
+		for (const c of this.chats.values()) {
+			const v = c.viewers.get(s.id);
+			if (v?.behind) this.show(c, v);
+		}
+	}
+
+	private spread(m: KeChat, but?: Chat): void {
+		for (const c of this.chats.values()) if (c !== but && c.proc) this.tell(c.proc, m);
+	}
+
+	// --- giliran --------------------------------------------------------------------------------------------------------
+
+	private release(id: string): void {
+		if (this.stopping) return;
+		this.turns.delete(id);
+		const i = this.queue.indexOf(id);
+		if (i >= 0) this.queue.splice(i, 1);
+		while (this.turns.size < this.limits.turns && this.queue.length) {
+			const next = this.chats.get(this.queue.shift()!);
+			if (!next?.proc) continue;
+			this.turns.add(next.id);
+			this.tell(next.proc, { t: "go" });
+		}
+		this.places();
+	}
+
+	private places(): void {
+		for (const [i, id] of this.queue.entries()) {
+			const a = this.chats.get(id)?.proc;
+			if (a) this.tell(a, { t: "place", n: i + 1 });
+		}
+	}
+
+	/** Tidak ada giliran, antrean, atau kerja latar di chat mana pun. */
+	get quiet(): boolean {
+		return !this.turns.size && !this.queue.length && ![...this.chats.values()].some((c) => c.live?.running || c.live?.question || (c.live?.jobs ?? 0) > 0);
+	}
+
+	private settled(): void {
+		if (this.onIdle && this.quiet) this.onIdle();
+	}
+
+	// --- kredit bersama -------------------------------------------------------------------------------------------------
+
+	private daily(): number {
+		return this.raised && this.raised.day === wibDay(Date.now()) ? this.raised.limit : this.s.settings.dailyLimit;
+	}
+
+	private async refreshToday(): Promise<void> {
+		const before = this.since;
+		try {
+			await Promise.all([this.s.account.refreshToday(30_000), this.s.account.refresh(30_000)]);
+			this.since = Math.max(0, this.since - before);
+			this.account();
+		} catch (e) {
+			if (!(e instanceof RouterFailure)) this.fail("account", e);
+		}
+	}
+
+	private accountNow(): Server<"account"> {
+		const a = this.s.account.snapshot();
+		const today = a.today?.day === wibDay(Date.now()) ? a.today.credits : 0;
+		return { t: "account", balance: a.account ? a.account.balance - this.since : null, today: Math.max(0, today + this.since), daily: this.daily(), ...(a.account && { at: Math.round(a.account.fetchedAt) }) };
+	}
+
+	/** Biaya berubah setiap permintaan; HP cukup diberi tahu dua kali sedetik. */
+	private account(): void {
+		this.accountTimer ??= setTimeout(() => {
+			this.accountTimer = null;
+			const m = this.accountNow();
+			const now = JSON.stringify(m);
+			if (now === this.lastAccount) return;
+			this.lastAccount = now;
+			for (const s of this.conns) if (s.device) s.send(m);
+		}, 500);
+		this.accountTimer.unref();
+	}
+
+	/** Kunci atau setelan yang diubah lewat terminal. */
+	private reload(): void {
+		const before = this.daily();
+		const r = this.s.reload();
+		if (!r.key && !r.settings) return;
+		this.spread({ t: "reload" });
+		if (this.daily() !== before) this.spread({ t: "daily", limit: this.daily() });
+		if (r.key) void this.refreshToday();
+		this.account();
+	}
+
+	// --- baris daftar chat ----------------------------------------------------------------------------------------------
+
+	private lookHeld(): void {
+		const now = this.marks.all();
+		const mine = (m: Map<string, string>) => new Set([...m].filter(([, by]) => by === "terminal").map(([f]) => f));
+		const [a, b] = [mine(this.held), mine(now)];
+		this.held = now;
+		for (const f of new Set([...a, ...b])) {
+			if (a.has(f) === b.has(f)) continue;
+			for (const r of this.index.list({ limit: 1e9 }).rows) if (this.index.path(r.id) === f) this.touch(r.id);
+		}
+	}
+
+	private stateOf(c: Chat | undefined, id = c?.id): ChatRow["state"] {
+		const path = id ? this.index.path(id) : null;
+		const live = c?.live;
+		if (live && live.state !== "idle") return live.state;
+		if (path && this.held.get(path) === "terminal") return "terminal";
+		return c && (c.cut || (!c.proc && c.inbox.unread().length)) ? "cut" : "done";
+	}
+
+	private row(r: Baris, s: Sambungan): ChatRow {
+		const c = this.chats.get(r.id);
+		const live = c?.live;
+		const state = this.stateOf(c, r.id);
+		const line = live && live.state !== "idle" ? live.line[s.lang] : this.index.line(r.id);
+		const branch = gitBranch(r.folder);
+		const watching = c?.viewers.has(s.id) === true;
+		return {
+			chat: r.id, title: (r.title || TEKS[s.lang].untitled).slice(0, 1_000), folder: r.folder, state, at: Math.max(0, Math.round(r.at)),
+			...(branch && { branch }), ...(line && { line }), ...(r.tip && { tip: r.tip }), ...(!watching && s.device && this.index.unread(r, s.device) && { unread: true }), ...(r.archived && { archived: true }), messages: r.messages,
+		};
+	}
+
+	/** Baris ini berubah; dikabarkan bersama perubahan lain yang datang berdekatan. */
+	private touch(id: string): void {
+		this.dirty.add(id);
+		this.dirtyTimer ??= setTimeout(() => {
+			this.dirtyTimer = null;
+			const ids = [...this.dirty];
+			this.dirty.clear();
+			for (const s of this.conns) {
+				if (!s.device) continue;
+				for (const one of ids) {
+					const r = this.index.get(one);
+					s.send(r ? { t: "chat.meta", row: this.row(r, s) } : { t: "chat.gone", chat: one });
+				}
+			}
+		}, 80);
+		this.dirtyTimer.unref();
+	}
+
+	private list(s: Sambungan, m: Partial<Phone<"chats.list">> = {}) {
+		const { rows, more, next } = this.index.list({ q: m.q, folder: m.folder, archived: m.archived, after: m.after, limit: m.limit });
+		return { rows: rows.map((r) => this.row(r, s)), more, ...(next && { next }) };
+	}
+
+	// --- pesan dari HP --------------------------------------------------------------------------------------------------
+
+	private error(s: Sambungan, re: number | null, code: Code, text: string, extra: Record<string, unknown> = {}, chat?: string): void {
+		const { kind, ...data } = extra;
+		const retry = new Set<Code>(["rate", "in_terminal", "running", "changed", "folder_busy", "plan_old", "login", "router", "crashed", "disk", "internal"]).has(code);
+		s.send({ t: "error", ...(re !== null && { re }), ...(chat && { chat }), code, text, retry, ...(typeof kind === "string" && { kind }), ...(Object.keys(data).length && { data }) });
+	}
+
+	private line(s: Sambungan, line: string): void {
+		const at = performance.now();
+		if (s.lines === 1 && line.startsWith('{"t":"bridge"')) {
+			// Ditulis jembatan sebelum satu huruf pun dari HP diteruskan, jadi HP tidak bisa mengaku sebagai yang lain.
+			try {
+				const v = JSON.parse(line);
+				s.claims = { ...(typeof v.device === "string" && { device: v.device }), ...(typeof v.pairing === "string" && { pairing: v.pairing }) };
+			} catch {}
+			return;
+		}
+		if (!s.claims) return s.close("no bridge");
+		let m: FromPhone;
+		try {
+			m = readPhone(line);
+		} catch (e) {
+			const re = idOf(line);
+			this.log("bad", { device: s.device, at: e instanceof BadShape ? e.at : "json", bytes: line.length });
+			return this.error(s, re, "bad_message", TEKS[s.lang].say.bad_message);
+		}
+		const re = "id" in m ? m.id : null;
+		if (!s.device && m.t !== "hello") return s.close("no hello");
+		let code: string | null = null;
+		try {
+			this.handle(s, m);
+		} catch (e) {
+			const f = this.fault(e, s.lang);
+			code = f.code;
+			this.error(s, re, f.code, f.text, f.extra, "chat" in m && typeof m.chat === "string" ? m.chat : undefined);
+		}
+		if (m.t !== "ping" && m.t !== "pong") this.log("in", { device: s.device, t: m.t, ...("chat" in m && typeof m.chat === "string" && { chat: m.chat }), bytes: line.length, ms: Math.round(performance.now() - at), ...(code && { code }) });
+	}
+
+	private fault(e: unknown, lang: Lang): { code: Code; text: string; extra?: Record<string, unknown> } {
+		if (e instanceof Galat) return { code: e.code, text: e.say(lang), extra: e.extra };
+		if (e instanceof HpError) return { code: e.code, text: e.message, extra: e.extra };
+		if (e instanceof RouterFailure) return { code: e.info.kind === "invalid_key" ? "login" : "router", text: hpErrorText(e.info, "", lang), extra: { kind: e.info.kind } };
+		if (["ENOSPC", "EDQUOT"].includes((e as NodeJS.ErrnoException)?.code ?? "")) return { code: "disk", text: TEKS[lang].say.disk };
+		return { code: "internal", text: TEKS[lang].say.internal(this.fail("request", e)) };
+	}
+
+	/** Pekerjaan yang jawabannya menyusul. */
+	private async after(s: Sambungan, re: number, work: () => Promise<unknown>): Promise<void> {
+		try {
+			s.reply(re, await work());
+		} catch (e) {
+			const f = this.fault(e, s.lang);
+			this.error(s, re, f.code, f.text, f.extra);
+		}
+	}
+
+	private handle(s: Sambungan, m: FromPhone): void {
+		if (OURS.has(m.t)) return this.pass(s, m as Phone<ChatKind>);
+		switch (m.t) {
+			case "hello":
+				return this.hello(s, m);
+			case "ping":
+				return s.reply(m.id, undefined);
+			case "pong":
+				return;
+			case "chats.list":
+				return s.reply(m.id, this.list(s, m));
+			case "chat.new":
+				return this.create(s, m);
+			case "chat.open": {
+				const c = this.find(m.chat);
+				this.needsBody(c);
+				if (!c.proc) c.deaths = [];
+				this.ensure(c);
+				const v: Penonton = { s, joined: false, tip: null, behind: false };
+				c.viewers.set(s.id, v);
+				this.give(c, { t: "watching", on: true });
+				this.show(c, v, m.id, { after: m.after, limit: m.limit });
+				this.index.saw(c.id, s.device!);
+				return this.touch(c.id);
+			}
+			case "chat.close": {
+				const c = this.chats.get(m.chat);
+				if (c) this.unwatch(c, s);
+				return s.reply(m.id, undefined);
+			}
+			case "prompt":
+				return this.prompt(s, m, { ref: m.ref, text: m.text, how: m.how, ...(m.images?.length && { images: m.images }) });
+			case "chat.continue":
+				return this.prompt(s, m, { ref: m.ref, text: "", how: "steer", resume: true });
+			case "limits.set":
+				return this.setLimits(s, m);
+			case "chat.archive":
+				this.find(m.chat);
+				this.index.archive(m.chat, m.on);
+				this.touch(m.chat);
+				return s.reply(m.id, undefined);
+			case "chat.delete":
+				return void this.after(s, m.id, () => this.erase(m.chat));
+			case "folders":
+				return s.reply(m.id, this.folders(m));
+			case "models":
+				return void this.after(s, m.id, () => this.models(s.lang));
+			case "account":
+				return void this.after(s, m.id, async () => {
+					await this.refreshToday();
+					const { t: _t, ...now } = this.accountNow();
+					const a = this.s.account.snapshot().account;
+					return { ...now, login: this.s.key() !== undefined, ...(a && { tier: a.tier ?? null, batches: a.batches.filter((b) => b.remaining > 0).slice(0, 10).map((b) => ({ left: b.remaining, expires: b.expiresAt ?? null })) }) };
+				});
+			case "blob.put":
+				return this.blob(s, m);
+			case "devices":
+				return s.reply(m.id, { devices: this.devices.all().map((d) => ({ id: d.id, name: d.name, made: d.made, last: d.last, here: d.id === s.device, online: [...this.conns].some((c) => c.device === d.id) })) });
+			case "device.remove":
+			case "pair.start":
+			case "pair.approve":
+			case "notify":
+				throw new Galat("unsupported", "unsupported");
+			default:
+				throw new Galat("bad_message", "bad_message");
+		}
+	}
+
+	private hello(s: Sambungan, m: Phone<"hello">): void {
+		s.lang = m.lang;
+		if (s.device) throw new Galat("bad_message", "bad_message");
+		const d = s.claims?.device ? this.devices.get(s.claims.device) : null;
+		if (!d) {
+			this.error(s, m.id, "revoked", TEKS[m.lang].say.revoked);
+			return s.close("revoked");
+		}
+		if (m.v !== HP_VERSION || olderThan(m.app, MIN_APP)) {
+			this.error(s, m.id, "version", TEKS[m.lang].say.version, { v: HP_VERSION, minApp: MIN_APP });
+			return s.close("version");
+		}
+		// Sambungan lama perangkat ini mungkin sudah mati tanpa pamit; yang baru selalu menang.
+		for (const old of this.conns) {
+			if (old === s || old.device !== d.id) continue;
+			old.send({ t: "bye", why: "replaced" });
+			old.close("replaced");
+			this.leave(old);
+		}
+		s.device = d.id;
+		void this.devices.saw(d.id).catch((e) => this.fail("devices", e));
+		this.reload();
+		s.send({ t: "welcome", re: m.id, v: HP_VERSION, versi: this.o.version, epoch: this.epoch, nama: this.o.name ?? hostname(), device: d.id, lang: m.lang, can: [...SERVER_CAN], minApp: MIN_APP, now: Date.now() });
+		s.send({ t: "chats", ...this.list(s) });
+		s.send(this.accountNow());
+		this.lookHeld();
+		void this.index.scan().catch((e) => this.fail("scan", e));
+		if (this.s.key()) void this.refreshToday();
+	}
+
+	private leave(s: Sambungan): void {
+		for (const c of this.chats.values()) this.unwatch(c, s);
+	}
+
+	private unwatch(c: Chat, s: Sambungan): void {
+		if (!c.viewers.delete(s.id)) return;
+		if (s.device) this.index.saw(c.id, s.device);
+		c.idleSince = Date.now();
+		if (!c.viewers.size && c.proc) this.tell(c.proc, { t: "watching", on: false });
+	}
+
+	private gone(s: Sambungan, why: string): void {
+		this.conns.delete(s);
+		this.leave(s);
+		this.log("closed", { device: s.device, why, ms: Date.now() - s.since });
+	}
+
+	/** Diteruskan ke proses chatnya; jawabannya datang dari sana. */
+	private pass(s: Sambungan, m: Phone<ChatKind>): void {
+		const c = this.find(m.chat);
+		this.needsBody(c);
+		const d = this.devices.get(s.device!);
+		this.ask(c, { t: "ask", n: ++this.n, by: { device: s.device!, name: d?.name ?? "?" }, lang: s.lang, m }, { s, re: m.id });
+	}
+
+	/** Chat yang berkasnya dihapus di luar, dan tidak punya pesan yang menunggu, sudah tidak ada. */
+	private needsBody(c: Chat): void {
+		const path = this.index.path(c.id);
+		if (path && !existsSync(path) && !c.proc) {
+			void this.index.scan();
+			throw new Galat("no_chat", "no_chat");
+		}
+	}
+
+	// --- pesan pengguna -------------------------------------------------------------------------------------------------
+
+	/** Yang bisa ditolak ditolak di sini, sebelum pesannya dinyatakan tersimpan. */
+	private check(text: string, images: { sha: string }[] | undefined): void {
+		const key = this.s.key();
+		if (!key) {
+			this.reload();
+			if (!this.s.key()) throw new Galat("login", (l) => TEKS[l].error.noKey);
+		} else if (text.includes(key)) throw new Galat("not_allowed", "key");
+		if (text.trimStart().startsWith("!")) throw new Galat("not_allowed", "shell");
+		for (const i of images ?? []) if (!existsSync(join(this.p.images, i.sha))) throw new Galat("bad_message", "image", { sha: i.sha });
+	}
+
+	/** Dua agent di folder yang sama bisa saling menimpa, jadi itu ditanyakan dulu. */
+	private checkFolder(folder: string, me: string | null, shared: boolean | undefined): void {
+		if (shared) return;
+		const other = [...this.chats.values()].find((c) => c.id !== me && c.folder === folder && c.live?.running);
+		if (other) throw new Galat("folder_busy", "folder_busy", { chat: other.id, title: this.index.get(other.id)?.title ?? "" });
+	}
+
+	private saved(s: Sambungan, re: number, chat: string, ref: string, known?: { stage: "saved" | "read" | "returned"; e?: string }): void {
+		s.send({ t: "prompt.ack", re, chat, ref, stage: known?.stage ?? "saved", ...(known?.e && { e: known.e }) });
+	}
+
+	private prompt(s: Sambungan, m: Phone<"prompt"> | Phone<"chat.continue">, item: Masuk): void {
+		const c = this.find(m.chat);
+		const known = c.inbox.get(item.ref);
+		// Kirim ulang setelah putus: cukup dijawab lagi. Yang pernah dikembalikan boleh dikirim lagi.
+		if (known && known.stage !== "returned") return this.saved(s, m.id, c.id, item.ref, known);
+		this.needsBody(c);
+		if (m.t === "prompt") {
+			if (!m.text.trim() && !m.images?.length) throw new Galat("bad_message", "bad_message");
+			this.check(m.text, m.images);
+		} else this.check("", undefined);
+		const path = this.index.path(c.id);
+		if (path && this.marks.all().get(path) === "terminal") throw new Galat("in_terminal", "in_terminal");
+		if (!c.live?.running) this.checkFolder(c.folder, c.id, m.shared);
+		const whole: Masuk = { ...item, device: s.device!, lang: s.lang };
+		c.inbox.add(whole);
+		this.refs.set(item.ref, c.id);
+		this.save(c);
+		this.saved(s, m.id, c.id, item.ref);
+		c.deaths = [];
+		// Proses yang baru dibuka akan menemukan pesan ini di kotak masuk; ia harus tahu bahwa yang ini baru dikirim.
+		if (!c.proc) c.outbox.push({ t: "prompt", item: whole });
+		if (c.proc) this.give(c, { t: "prompt", item: whole });
+		else this.ensure(c);
+	}
+
+	private create(s: Sambungan, m: Phone<"chat.new">): void {
+		const had = this.refs.get(m.ref);
+		const old = had ? this.chats.get(had) ?? (this.index.get(had) ? this.find(had) : null) : null;
+		const known = old?.inbox.get(m.ref);
+		if (old && known && known.stage !== "returned") return this.saved(s, m.id, old.id, m.ref, known);
+		if (m.mode === "bypass") throw new Galat("not_allowed", "bypass");
+		if (!m.text.trim() && !m.images?.length) throw new Galat("bad_message", "bad_message");
+		let folder: string;
+		try {
+			if (!isAbsolute(m.folder)) throw new Error("relative");
+			folder = realpathSync(m.folder);
+			if (!statSync(folder).isDirectory()) throw new Error("not a folder");
+		} catch {
+			throw new Galat("no_folder", "no_folder");
+		}
+		this.check(m.text, m.images);
+		this.checkFolder(folder, null, m.shared);
+		const c = this.chat(chatId(), folder);
+		c.pick = { ...(m.model && { model: m.model }), ...(m.thinking && { thinking: m.thinking }), ...(m.mode && { mode: m.mode }) };
+		const item: Masuk = { ref: m.ref, text: m.text, how: "steer", ...(m.images?.length && { images: m.images }), device: s.device!, lang: s.lang };
+		try {
+			c.inbox.add(item);
+		} catch (e) {
+			this.chats.delete(c.id);
+			throw e;
+		}
+		this.refs.set(m.ref, c.id);
+		this.save(c);
+		this.index.begin(c.id, folder, m.text);
+		this.saved(s, m.id, c.id, m.ref);
+		this.touch(c.id);
+		c.outbox.push({ t: "prompt", item });
+		this.ensure(c);
+	}
+
+	private setLimits(s: Sambungan, m: Phone<"limits.set">): void {
+		if (m.session !== undefined) {
+			if (m.chat === undefined) throw new Galat("bad_message", "bad_message");
+			const c = this.find(m.chat);
+			this.ask(c, { t: "limit", n: ++this.n, credits: m.session }, { s: m.daily === undefined ? s : null, re: m.id });
+			if (m.daily === undefined) return;
+		}
+		if (m.daily === undefined) return s.reply(m.id, undefined);
+		const limit = m.daily;
+		void this.after(s, m.id, async () => {
+			this.s.settings = await saveSettings(this.s.paths.settings, { dailyLimit: limit });
+			this.raised = null;
+			this.spread({ t: "daily", limit });
+			this.account();
+			return undefined;
+		});
+	}
+
+	private async erase(id: string): Promise<undefined> {
+		const c = this.find(id);
+		const path = this.index.path(id);
+		if (c.live?.running) throw new Galat("running", "running");
+		if (path && this.marks.all().get(path) === "terminal") throw new Galat("in_terminal", "in_terminal");
+		if (c.proc) {
+			const a = c.proc;
+			c.viewers.clear();
+			await new Promise<void>((done) => {
+				a.child.once("exit", () => setImmediate(done));
+				this.quit(c);
+			});
+		}
+		for (const r of c.inbox.refs()) this.refs.delete(r);
+		this.index.erase(id);
+		this.chats.delete(id);
+		rmSync(join(this.p.chats, id), { recursive: true, force: true });
+		this.touch(id);
+		return undefined;
+	}
+
+	// --- folder, model, gambar ------------------------------------------------------------------------------------------
+
+	/** Nama folder saja, tidak pernah isi berkas. */
+	private folders(m: Phone<"folders">): unknown {
+		const recent = [...this.index.folders()].sort((a, b) => b[1] - a[1]).map(([path]) => path).filter((p) => existsSync(p)).slice(0, 30);
+		const at = m.path ?? homedir();
+		let path: string;
+		let names: string[];
+		try {
+			if (!isAbsolute(at)) throw new Error("relative");
+			path = realpathSync(at);
+			names = readdirSync(path, { withFileTypes: true }).flatMap((d) => (d.isDirectory() || (d.isSymbolicLink() && isDir(join(path, d.name))) ? [d.name] : []));
+		} catch {
+			throw new Galat("no_folder", "no_folder");
+		}
+		const q = m.q?.toLowerCase() ?? "";
+		const dirs = names.filter((n) => (q.startsWith(".") || !n.startsWith(".")) && n.toLowerCase().includes(q)).sort((a, b) => a.localeCompare(b));
+		return {
+			path, parent: dirname(path) === path ? null : dirname(path), home: homedir(), git: gitBranch(path),
+			dirs: dirs.slice(0, 500).map((n) => ({ name: n, path: join(path, n), ...(existsSync(join(path, n, ".git")) && { git: true }) })), more: dirs.length > 500,
+			...(m.path === undefined && { recent: recent.filter((p) => !q || basename(p).toLowerCase().includes(q)).map((p) => ({ path: p, name: basename(p), git: gitBranch(p) })) }),
+		};
+	}
+
+	private async models(lang: Lang): Promise<unknown> {
+		await Promise.all([this.s.models.refresh(), this.s.account.refresh(5 * 60_000), this.s.models.refreshHealth()].map((p) => p.catch(() => {})));
+		const all = orderModels(allModels(this.s));
+		return {
+			auto: { id: AUTO_MODEL, name: TEKS[lang].model.auto, about: TEXT[lang].models.aboutAuto },
+			chosen: this.s.settings.model, thinking: this.s.settings.thinking, mode: this.s.settings.mode,
+			models: all.map((x) => ({ id: x.id, price: price(x, lang), credits: x.credits ?? null, health: healthWord(x, lang), down: x.down, thinking: thinkingLevels(x), vision: x.vision ?? null, facts: modelFacts(x, lang) })),
+		};
+	}
+
+	/** Potongan gambar dikumpulkan di memori, lalu ditulis setelah sidiknya cocok. */
+	private blob(s: Sambungan, m: Phone<"blob.put">): void {
+		const file = join(this.p.images, m.sha);
+		if (existsSync(file)) {
+			this.blobs.delete(m.sha);
+			utimesSync(file, new Date(), new Date());
+			return s.reply(m.id, { have: true });
+		}
+		if (m.i >= m.n || m.n !== Math.max(1, Math.ceil(m.size / LIMITS.blobChunk))) throw new Galat("bad_message", "bad_message");
+		let b = this.blobs.get(m.sha);
+		if (!b || b.n !== m.n) {
+			// Yang ditinggalkan di tengah jalan tidak boleh menumpuk di memori.
+			if (this.blobs.size >= LIMITS.images * 2) this.blobs.delete([...this.blobs].sort((x, y) => x[1].at - y[1].at)[0]![0]);
+			this.blobs.set(m.sha, (b = { n: m.n, got: new Map(), at: 0 }));
+		}
+		b.at = Date.now();
+		b.got.set(m.i, Buffer.from(m.data, "base64"));
+		if (b.got.size < b.n) return s.reply(m.id, { have: false });
+		this.blobs.delete(m.sha);
+		const whole = Buffer.concat([...b.got].sort((x, y) => x[0] - y[0]).map(([, d]) => d));
+		if (whole.length !== m.size || createHash("sha256").update(whole).digest("hex") !== m.sha) throw new Galat("bad_message", "image");
+		mkdirSync(this.p.images, { recursive: true, mode: 0o700 });
+		const tmp = `${file}.${process.pid}.tmp`;
+		writeFileSync(tmp, whole, { mode: 0o600 });
+		renameSync(tmp, file);
+		s.reply(m.id, { have: true });
+	}
+
+	private prune(): void {
+		const old = Date.now() - IMAGE_DAYS * 24 * 3_600_000;
+		for (const f of readdirSync(this.p.images)) {
+			try {
+				if (statSync(join(this.p.images, f)).mtimeMs < old) rmSync(join(this.p.images, f), { force: true });
+			} catch {}
+		}
+	}
+}
+
+const isDir = (path: string): boolean => {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
+};
+
+/** Nomor permintaan dari baris yang tidak bisa dibaca utuh, supaya jawabannya tetap bisa dicocokkan. */
+function idOf(line: string): number | null {
+	const m = /^\{"t":"[\w.]{1,40}","id":(\d{1,15})[,}]/.exec(line);
+	return m ? Number(m[1]) : null;
+}

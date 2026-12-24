@@ -38,6 +38,7 @@ const id = {
 		direction: "Apa yang sebaiknya dilakukan?",
 	},
 	model: { auto: "Otomatis (Pintar)" },
+	untitled: "Chat baru",
 	moved: (from: string, to: string) => `Chat dipindah dari ${from} ke ${to}.`,
 	shell: "Perintahmu",
 	notice: {
@@ -122,6 +123,7 @@ const en: typeof id = {
 		direction: "What should it do instead?",
 	},
 	model: { auto: "Automatic (Smart)" },
+	untitled: "New chat",
 	moved: (from, to) => `Chat moved from ${from} to ${to}.`,
 	shell: "Your command",
 	notice: {

@@ -9,8 +9,11 @@ import { syncBuiltinESMExports } from "node:module";
 import { Socket } from "node:net";
 
 const { MOCK_ORIGIN, MOCK_BLOCKED } = process.env;
-delete process.env.MOCK_ORIGIN;
-delete process.env.MOCK_BLOCKED;
+// Layanan menjalankan proses chat sendiri, yang juga harus dibelokkan.
+if (!process.env.MOCK_KEEP) {
+	delete process.env.MOCK_ORIGIN;
+	delete process.env.MOCK_BLOCKED;
+}
 const port = Number(new URL(MOCK_ORIGIN).port);
 const block = (what) => {
 	if (MOCK_BLOCKED) appendFileSync(MOCK_BLOCKED, `${what}\n`);
