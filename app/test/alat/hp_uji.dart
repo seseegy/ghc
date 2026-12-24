@@ -106,7 +106,14 @@ class HpUji {
   /// Seperti `Aplikasi.chatBaru`.
   Future<RuangChat> baru(String teks, {String? model, String? mode, String? folder, bool tunggu = true}) async {
     // Layanan menahan chat kedua di folder yang sama selama yang pertama masih merapikan gilirannya.
-    if (tunggu) await sampai('folder tidak dipakai', () => s.yangJalan == 0);
+    // Keadaannya dikabarkan tiap 80 ms, jadi giliran yang singkat bisa belum terlihat jalan. Karena itu ditunggu tenang sebentar.
+    final tenang = Stopwatch()..start();
+    if (tunggu) {
+      await sampai('folder tidak dipakai', () {
+        if (s.yangJalan > 0) tenang.reset();
+        return tenang.elapsedMilliseconds > 200;
+      });
+    }
     final x = Pesanan(ref: Server.refBaru(), teks: teks, dibuat: DateTime.now().millisecondsSinceEpoch, folder: folder ?? p.proyek, model: model, mode: mode);
     final r = s.ruang[x.kunciChat] = RuangChat(s, pertama: x)
       ..dimuat = true

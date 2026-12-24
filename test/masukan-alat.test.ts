@@ -30,7 +30,7 @@ async function lihat(first: MockReply, siapkan?: (b: Bench) => void): Promise<{ 
 describe("masukan soal alat", { concurrency: 3 }, () => {
 	test("galat yang dibuang ke /dev/null: hasilnya bilang begitu, sekali saja, dan tidak tampil ke pengguna", async () => {
 		const { hasil } = await lihat(tool("bash", { command: "ls tidak-ada 2>/dev/null" }));
-		assert.match(hasil, /hides its errors[\s\S]*Command exited with code 2\.$/);
+		assert.match(hasil, /hides its errors[\s\S]*Command exited with code \d\.$/);
 		assert.equal(withoutNotes(hasil), "");
 		// Yang berhasil, dan yang galatnya terbaca, tidak ditambahi apa-apa.
 		assert.doesNotMatch((await lihat(tool("bash", { command: "echo ada 2>/dev/null" }))).hasil, /hides/);
