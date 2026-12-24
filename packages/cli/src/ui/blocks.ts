@@ -8,9 +8,12 @@ import type { AgentStep, AgentView } from "../agent/subagents.ts";
 import { cleanPass, type TestOutcome } from "../agent/verify.ts";
 import { testLine, testNotes } from "../messages.ts";
 import { visible } from "../policy-check.ts";
+import { short, toolTitle } from "../titles.ts";
 import type { Lang, Text } from "../text.ts";
 import { makeMarkdown } from "./markdown.ts";
 import type { Style } from "./style.ts";
+
+export { shortCommand, toolTitle } from "../titles.ts";
 
 export interface View {
 	style: () => Style;
@@ -275,41 +278,6 @@ export function agentFacts(v: AgentView, t: Text, lang: Lang, s: Style): string 
 	return [state && paint(state), v.ms >= 1_000 && s.accent2(duration(v.ms, lang)), v.credits > 0 && s.dim(t.chat.cost(`${v.estimated ? "~" : ""}${credits(v.credits, lang)}`))].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
 }
 
-const short = (path: string, project: string) => {
-	const p = String(path ?? "").replace(/\/+$/, "") || String(path ?? "");
-	return visible(p === project ? "." : p.startsWith(`${project}/`) ? p.slice(project.length + 1) : p);
-};
-
-const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * Perintah seperti yang ditampilkan: folder proyek tidak ditulis lagi, karena perintah berjalan di sana.
- * `cd <proyek> &&` di depan dibuang, `<proyek>/a.md` menjadi `a.md`, dan `<proyek>` sendiri menjadi `.`.
- * Hanya selama perintahnya masih di folder proyek: sesudah pindah folder (`cd`, `pushd`, `-C` ke tempat lain)
- * atau pindah mesin (`ssh`, `docker exec`, dan sejenisnya), path asli ditulis utuh, supaya tidak terbaca
- * sebagai berkas di tempat baru. Hanya tampilan; perintah yang dijalankan, dan yang disetujui di kartu izin, tetap utuh.
- */
-export function shortCommand(command: string, project: string): string {
-	const root = project.replace(/\/+$/, "");
-	if (!root || !command.includes(root)) return command;
-	const at = escapeRe(root);
-	const start = "(^|[\\s=:'\"(])";
-	const rest = command.replace(new RegExp(`^\\s*cd\\s+(['"]?)${at}/?\\1\\s*(?:&&|;)\\s*`), "");
-	let cut = rest.length;
-	const away = new RegExp(`(?:^|[\\s;&|('"\`])(?:(?:cd|pushd|popd)(?=$|[\\s;&|)'"\`])|(?:ssh|scp|sftp|rsync|mosh|docker|podman|kubectl|chroot|nsenter|su|sudo\\s+-[iu])\\s)`);
-	const moved = away.exec(rest);
-	if (moved) cut = moved.index;
-	for (const m of rest.matchAll(/(^|\s)(?:-C|--chdir|--directory)(?:=|\s+)(['"]?)([^\s'";|&)]+)\2/g)) {
-		const to = m[3] ?? "";
-		if (to.replace(/\/+$/, "") !== root && to !== ".") cut = Math.min(cut, m.index);
-	}
-	const head = rest
-		.slice(0, cut)
-		.replace(new RegExp(`${start}${at}/(?=\\S)`, "g"), "$1")
-		.replace(new RegExp(`${start}${at}/?(?=$|[\\s'";|&)])`, "g"), "$1.");
-	return head + rest.slice(cut);
-}
-
 /**
  * Langkah dan hasilnya di satu baris, hasilnya langsung di belakang nama: `✓ Melihat isi folder ini · 218 berkas`.
  * Bila tidak muat, judulnya yang dipotong; hasilnya selalu terlihat.
@@ -341,42 +309,6 @@ export function diffLines(diff: string, width: number, s: Style, whole = false):
 		return (parts.length ? parts : [""]).map((body, i) => paint(`${(i ? "" : n!).padStart(digits)} ${s.sym.line} ${i ? " " : sign} ${body}`));
 	});
 	return { lines, plus, minus };
-}
-
-/** `Membaca src/a.ts`, `$ npm test`, dan seterusnya. Dipakai di layar dan di ekspor. */
-export function toolTitle(c: { name: string; args: any; details?: any }, text: Text, project: string, n: (x: string) => string = (x) => x): string {
-	const t = text.tool;
-	const a = c.args;
-	const p = short(a.path ?? "", project);
-	switch (c.name) {
-		case "read":
-			return t.read(n(p + (a.offset ? `:${a.offset}${a.limit ? `-${Number(a.offset) + Number(a.limit) - 1}` : ""}` : "")));
-		case "edit":
-			return t.edit(n(p));
-		case "write":
-			return t.write(n(p));
-		case "grep":
-			return t.grep(n(visible(String(a.pattern ?? ""))));
-		case "find":
-			if (a.pattern) return t.find(n(visible(String(a.pattern))));
-			return short(a.path ?? ".", project) === "." ? t.list(t.here) : t.list(n(short(a.path ?? ".", project)));
-		case "bash":
-			return t.bash(n(visible(shortCommand(String(a.command ?? "").trim(), project))));
-		case "web_search":
-			return text.web.search(n(visible(String(a.query ?? ""))));
-		case "web_fetch":
-			return text.web.fetch(n(visible(String(a.url ?? "").replace(/^https:\/\/(?:www\.)?/, "").replace(/\/$/, ""))));
-		case "job":
-			return a.action === "start" || !a.action ? text.jobs.starting(n(visible(String(a.command ?? a.title ?? "").trim()))) : a.action === "stop" ? text.jobs.stopping(String(a.id ?? "")) : text.jobs.reading(String(a.id ?? ""));
-		case "remember":
-			return `${text.memory.name} · ${n(visible(String(a.fact ?? "")))}`;
-		case "subagent":
-			return `${text.agents.name} · ${n(visible(String(a.title ?? c.details?.title ?? "")))}`;
-		default: {
-			const m = /^mcp__(.+?)__(.+)$/.exec(c.name);
-			return m ? `${visible(c.details?.server ?? m[1])} · ${n(visible(c.details?.tool ?? m[2]))}` : t.other(n(visible(c.name)));
-		}
-	}
 }
 
 /** Yang tetap terlihat setelah langkah-langkahnya dilipat: perubahan, yang disimpan, dan semua yang tidak berjalan mulus. */

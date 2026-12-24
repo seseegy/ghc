@@ -84,10 +84,12 @@ export type Phone<K extends PhoneKind> = Extract<FromPhone, { t: K }>;
 
 const testNames = list(str(500), 200);
 export const block = kinds("k", {
+	/** `device`: id perangkat pengirimnya; namanya dari `devices`. */
 	user: { text: str(1 << 24), images: opt(list(obj({ mime: str(40), size: int() }), 100)), ref: opt(ref), device: opt(str(80)) },
 	text: { md: str(1 << 24) },
 	call: { call: str(200), title: str(4_000), tool: str(200), arg: opt(str(20_000)) },
-	result: { call: str(200), ok: bool, side: opt(str(200)), tail: opt(str(16_384)), more: opt(bool), ms: opt(int()), diff: opt(pair(int(), int())), images: opt(int()) },
+	/** `state`: ditolak atau dihentikan, bukan gagal. `why`: arahan yang menyertai penolakannya. */
+	result: { call: str(200), ok: bool, state: opt(one("denied", "stopped")), why: opt(str(20_000)), side: opt(str(200)), tail: opt(str(16_384)), more: opt(bool), ms: opt(int()), diff: opt(pair(int(), int())), images: opt(int()) },
 	thought: { ms: int(), atMost: opt(bool), text: opt(str(16_384)) },
 	turn: {
 		ms: int(), at: int(), models: list(str(200)), auto: bool, requests: int(), tokens: int(), credits: num(0), agents: num(0), settled: bool, aborted: bool,

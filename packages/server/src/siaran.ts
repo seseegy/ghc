@@ -1,0 +1,405 @@
+/**
+ * Kejadian mesin menjadi pesan yang mengalir ke HP, dan keadaan hidup satu chat untuk `snapshot`. Tulisan ditahan paling
+ * lama 50 milidetik supaya tidak menjadi satu pesan per kata, dan selalu dikirim sebelum pesan lain sesudahnya.
+ */
+
+import { AUTO_MODEL, plainText } from "@griphub-code/core";
+import { type AgentLine, type ChatSettings, type FromServer, type JobLine, type Live, type Phase, type Queued, TIMES } from "@griphub-code/link/hp";
+import type { EngineEvent, QueuedMessage } from "../../cli/src/agent/engine.ts";
+import type { Job } from "../../cli/src/agent/jobs.ts";
+import type { AgentView } from "../../cli/src/agent/subagents.ts";
+import type { Step } from "../../cli/src/agent/tools.ts";
+import { plain } from "../../cli/src/format.ts";
+import { testLine } from "../../cli/src/messages.ts";
+import { visible } from "../../cli/src/policy-check.ts";
+import { type Lang, TEXT } from "../../cli/src/text.ts";
+import { cleanPass } from "../../cli/src/agent/verify.ts";
+import { Gambar, tail, textOf } from "./tampil.ts";
+import { TEKS } from "./teks.ts";
+
+const LANGS: Lang[] = ["id", "en"];
+const HIDDEN = new Set(["todo", "present_plan"]);
+/** Keluaran perintah yang mengalir; mesin mengirim 2.000 huruf terakhir. */
+const OUT = 4_000;
+
+/** Pesan tanpa id chatnya: yang mengirim menambahkannya. */
+export type Isi<T extends FromServer["t"] = FromServer["t"]> = T extends any ? Omit<Extract<FromServer, { t: T }>, "chat"> : never;
+
+export interface Sumber {
+	queue: () => QueuedMessage[];
+	jobs: () => Job[];
+	settings: () => ChatSettings;
+}
+
+interface Buka {
+	name: string;
+	args: any;
+	at: number;
+	out: string;
+}
+
+export class Siaran {
+	private readonly draw: Record<Lang, Gambar>;
+	private readonly from: Sumber;
+	private readonly send: (lang: Lang | null, m: Isi) => void;
+	private readonly project: string;
+	phase: Phase = "idle";
+	private since: number | null = null;
+	private credits = 0;
+	private steps: Step[] = [];
+	private model: string | null = null;
+	private retry: { until: number; attempt: number; of: number; kind: keyof (typeof TEXT)["id"]["why"] } | null = null;
+	private place: number | null = null;
+	cut: Live["cut"] | null = null;
+	private readonly open = new Map<string, Buka>();
+	private readonly agents = new Map<string, AgentView>();
+	private text = "";
+	private thought = "";
+	private testing: { command: string; tail: string } | null = null;
+	/** Entri terlihat terakhir di cabang aktif. */
+	tip: string | null = null;
+	private lastState = "";
+	private lastSet = "";
+	private readonly lastJobs = new Map<number, string>();
+
+	// Yang ditahan sebentar.
+	private addText = "";
+	private addThought = "";
+	private readonly dirty = new Map<string, () => void>();
+	private timer: NodeJS.Timeout | null = null;
+
+	constructor(o: { project: string; from: Sumber; send: (lang: Lang | null, m: Isi) => void }) {
+		this.project = o.project;
+		this.from = o.from;
+		this.send = o.send;
+		this.draw = { id: new Gambar("id", o.project), en: new Gambar("en", o.project) };
+	}
+
+	/** Cabang aktif dibaca ulang: setelah dibuka, diurungkan, atau pindah cabang. */
+	rebase(branch: any[]): void {
+		this.flush();
+		for (const lang of LANGS) this.draw[lang] = new Gambar(lang, this.project);
+		this.tip = null;
+		for (const e of branch) {
+			if (this.draw.id.draw(e).length) this.tip = e.id;
+			this.draw.en.draw(e);
+		}
+	}
+
+	/** Mengirim yang ditahan. */
+	flush(): void {
+		if (this.timer) clearTimeout(this.timer);
+		this.timer = null;
+		if (this.addThought) this.send(null, { t: "delta", k: "thought", add: this.addThought });
+		if (this.addText) this.send(null, { t: "delta", k: "text", add: this.addText });
+		this.addText = this.addThought = "";
+		const all = [...this.dirty.values()];
+		this.dirty.clear();
+		for (const f of all) f();
+	}
+
+	private soon(key?: string, f?: () => void): void {
+		if (key && f) this.dirty.set(key, f);
+		this.timer ??= setTimeout(() => this.flush(), TIMES.delta);
+	}
+
+	private out(m: Isi): void {
+		this.flush();
+		this.send(null, m);
+	}
+
+	private each(make: (g: Gambar) => Isi): void {
+		this.flush();
+		for (const lang of LANGS) this.send(lang, make(this.draw[lang]));
+	}
+
+	notice(code: string, text: (lang: Lang) => string): void {
+		this.each((g) => ({ t: "notice", code, text: text(g.lang) }));
+	}
+
+	// --- keadaan --------------------------------------------------------------------------------------------------------
+
+	private stateOf(lang: Lang): Omit<Isi<"state">, "t"> {
+		const done = this.steps.filter((s) => s.state === "done").length;
+		return {
+			phase: this.phase,
+			...(this.steps.length && { step: [Math.min(this.steps.length, done + (this.steps.some((s) => s.state === "active") ? 1 : 0)), this.steps.length] as [number, number], steps: this.steps }),
+			...(this.since !== null && { since: this.since }),
+			...(this.credits > 0 && { credits: this.credits }),
+			...(this.model && { model: this.model }),
+			...(this.retry && { retry: { until: this.retry.until, attempt: this.retry.attempt, of: this.retry.of, why: TEXT[lang].why[this.retry.kind] } }),
+			...(this.place !== null && { place: this.place }),
+			...(this.cut && { cut: this.cut }),
+		};
+	}
+
+	/** Mengirim keadaan bila berubah. */
+	state(): void {
+		const now = JSON.stringify(this.stateOf("id"));
+		if (now === this.lastState) return;
+		this.lastState = now;
+		this.each((g) => ({ t: "state", ...this.stateOf(g.lang) }));
+	}
+
+	settings(): void {
+		const set = this.from.settings();
+		const now = JSON.stringify(set);
+		if (now === this.lastSet) return;
+		this.lastSet = now;
+		this.out({ t: "set", set });
+	}
+
+	setPhase(phase: Phase): void {
+		this.phase = phase;
+		if (phase !== "retrying") this.retry = null;
+		if (phase !== "queued") this.place = null;
+		if (phase !== "cut") this.cut = null;
+		if (phase === "idle" || phase === "cut") {
+			this.since = null;
+			this.open.clear();
+			this.testing = null;
+		} else this.since ??= Date.now();
+		this.state();
+	}
+
+	/** Awal satu giliran. */
+	begin(): void {
+		this.credits = 0;
+		this.since = Date.now();
+		this.text = this.thought = "";
+		this.setPhase("starting");
+	}
+
+	queued(place: number): void {
+		this.setPhase("queued");
+		this.place = place;
+		this.state();
+	}
+
+	interrupted(cut: NonNullable<Live["cut"]>): void {
+		this.setPhase("cut");
+		this.cut = cut;
+		this.state();
+	}
+
+	queue(): Queued[] {
+		return this.from.queue().flatMap((m) =>
+			(m.from ?? []).slice(0, 1).map((f) => ({ ref: f.ref, text: m.text, how: m.how, ...(f.device && { device: f.device }), ...(m.images && { images: m.images }) })),
+		);
+	}
+
+	sendQueue(): void {
+		this.out({ t: "queue", items: this.queue() });
+	}
+
+	private agentLine(v: AgentView, g: Gambar): AgentLine {
+		const last = v.steps.at(-1);
+		const line = v.now ? g.title(v.now.tool, v.now.args) : last?.kind === "tool" ? g.title(last.name, last.args, last.details) : last?.kind === "text" ? tail(last.text, 300).text : "";
+		return { id: v.id, title: visible(v.title), profile: v.profile, state: v.state, ...(v.model && { model: v.model }), ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls, ...(line && { last: line.slice(0, 2_000) }) };
+	}
+
+	private jobLine(j: Job): JobLine {
+		const out = tail(plainText(j.output).trimEnd(), 2_000).text;
+		return { id: j.id, title: visible(j.title).slice(0, 500), state: j.state, code: j.code, started: j.started, ...(j.ended !== null && { ended: j.ended }), ...(out && { tail: out }) };
+	}
+
+	/** Seluruh keadaan hidup, untuk HP yang baru membuka chat ini. */
+	live(lang: Lang): Omit<Isi<"snapshot">["live"], "question"> {
+		const g = this.draw[lang];
+		const live = [...this.agents.values()].filter((v) => ["waiting", "running", "closing"].includes(v.state));
+		return {
+			...this.stateOf(lang),
+			open: [...this.open].map(([call, c]) => ({ call, title: g.title(c.name, c.args), tool: c.name, at: c.at, ...(c.out && { out: c.out }) })),
+			text: this.text,
+			...(this.thought && { thought: this.thought }),
+			queue: this.queue(),
+			jobs: this.from.jobs().map((j) => this.jobLine(j)),
+			agents: live.map((v) => this.agentLine(v, g)),
+			...(this.testing && { tests: { command: this.testing.command, ...(this.testing.tail && { tail: this.testing.tail }) } }),
+		};
+	}
+
+	// --- kejadian -------------------------------------------------------------------------------------------------------
+
+	/** [branch] hanya dipanggil saat cabang aktifnya berganti. */
+	event(e: EngineEvent, branch: () => any[]): void {
+		switch (e.type) {
+			case "session":
+				return this.session(e.event);
+			case "entry":
+				return this.entry(e.entry, e.from?.[0]);
+			case "read":
+				return this.out({ t: "prompt.ack", ref: e.from.ref, stage: "read", e: e.entry });
+			case "gateway": {
+				const g = e.event;
+				if (g.type === "retry") {
+					this.phase = "retrying";
+					this.retry = { until: Math.round(g.until), attempt: g.attempt, of: g.of, kind: g.error.kind };
+					return this.state();
+				}
+				if (g.type === "switch") this.notice("switched", (l) => TEKS[l].notice.switched(g.from, g.to, TEXT[l].why[g.error.kind]));
+				return this.setPhase("waiting");
+			}
+			case "route":
+				this.model = e.model;
+				return this.soon("state", () => this.state());
+			case "steps":
+				this.steps = e.steps;
+				return this.state();
+			case "mode":
+				return this.settings();
+			case "spent":
+				this.credits = Math.max(0, this.credits + e.credits);
+				return this.soon("state", () => this.state());
+			case "tests":
+				return this.tests(e);
+			case "turn":
+				if (e.summary.unsent) this.text = this.thought = "";
+				this.credits = e.summary.credits;
+				if (!e.summary.error && !e.summary.aborted) this.steps = [];
+				this.setPhase("idle");
+				return this.settings();
+			case "settled":
+				if (this.phase !== "idle") return;
+				this.credits = e.summary.credits;
+				return this.state();
+			case "jobs":
+				return this.jobs();
+			case "queue":
+				return this.soon("queue", () => this.send(null, { t: "queue", items: this.queue() }));
+			case "agent":
+				this.agents.set(e.agent.id, e.agent);
+				return this.soon(`agent:${e.agent.id}`, () => {
+					for (const lang of LANGS) this.send(lang, { t: "agent", agent: this.agentLine(this.agents.get(e.agent.id)!, this.draw[lang]) });
+				});
+			case "notice":
+				if (e.code === "overcounted") return this.notice(e.code, (l) => `${TEKS[l].notice.overcounted(e.model)} (${plain(e.billed, l)} / ${plain(e.sent, l)})`);
+				return this.notice(e.code, (l) => TEKS[l].notice[e.code]);
+			case "opened":
+				this.rebase(branch());
+				return this.settings();
+			case "cost":
+			case "thought":
+			case "mcp":
+			case "decision":
+			case "returned":
+				return;
+		}
+	}
+
+	private entry(e: any, from?: { ref: string; device?: string }): void {
+		this.flush();
+		const at = Date.parse(e.timestamp) || Date.now();
+		const up = this.tip;
+		const [id, en] = LANGS.map((l) => this.draw[l].draw(e, from));
+		if (id!.length) {
+			this.tip = e.id;
+			this.send("id", { t: "entry", e: e.id, up, at, v: id! });
+			this.send("en", { t: "entry", e: e.id, up, at, v: en! });
+		}
+		if (e.type === "message" && e.message.role === "assistant") {
+			// Tulisan yang tadi mengalir kini ada di entrinya. Kalau entrinya kosong, tidak ada yang menggantikannya.
+			if (!id!.length && (this.text || this.thought)) this.send(null, { t: "delta", k: "text", set: "" });
+			this.text = this.thought = "";
+		}
+		if (e.type === "model_change" || e.type === "thinking_level_change") this.settings();
+	}
+
+	private session(ev: Extract<EngineEvent, { type: "session" }>["event"]): void {
+		switch (ev.type) {
+			case "agent_start":
+				return this.setPhase("waiting");
+			case "message_start":
+				if ((ev.message as any).role === "assistant") this.text = this.thought = "";
+				return;
+			case "message_update": {
+				const a = ev.assistantMessageEvent;
+				if (a.type === "text_start" && this.text) this.add("text", "\n\n");
+				else if (a.type === "text_delta") this.add("text", plainText(a.delta));
+				else if (a.type === "thinking_start" && this.thought) this.add("thought", "\n\n");
+				else if (a.type === "thinking_delta") this.add("thought", plainText(a.delta));
+				const phase: Phase | null = a.type.startsWith("text") ? "writing" : a.type.startsWith("thinking") ? "thinking" : a.type.startsWith("toolcall") ? "tools" : null;
+				if (phase && phase !== this.phase) this.setPhase(phase);
+				return;
+			}
+			case "tool_execution_start": {
+				this.phase = "tools";
+				if (!HIDDEN.has(ev.toolName)) {
+					const c: Buka = { name: ev.toolName, args: ev.args ?? {}, at: Date.now(), out: "" };
+					this.open.set(ev.toolCallId, c);
+					this.each((g) => ({ t: "step", call: ev.toolCallId, do: "start", title: g.title(c.name, c.args), tool: c.name, at: c.at }));
+				}
+				return this.state();
+			}
+			case "tool_execution_update": {
+				const c = this.open.get(ev.toolCallId);
+				const out = tail(textOf((ev as any).partialResult?.content), OUT).text;
+				if (!c || out === c.out) return;
+				c.out = out;
+				return this.soon(`out:${ev.toolCallId}`, () => this.open.has(ev.toolCallId) && this.send(null, { t: "delta", k: "output", call: ev.toolCallId, set: c.out }));
+			}
+			case "tool_execution_end": {
+				const c = this.open.get(ev.toolCallId);
+				if (!c) return;
+				this.open.delete(ev.toolCallId);
+				const ok = !ev.isError;
+				this.each((g) => {
+					const side = g.side(c.name, c.args, ev.result?.details, ok);
+					return { t: "step", call: ev.toolCallId, do: "end", ok, ...(side && { side }), ms: Math.max(0, Date.now() - c.at) };
+				});
+				if (!this.open.size) this.setPhase("waiting");
+				return;
+			}
+			case "compaction_start":
+				return this.setPhase("compacting");
+			case "compaction_end":
+				return this.setPhase(ev.reason === "manual" ? "idle" : "waiting");
+			default:
+				return;
+		}
+	}
+
+	private add(k: "text" | "thought", more: string): void {
+		if (!more) return;
+		this[k] += more;
+		if (k === "text") this.addText += more;
+		else this.addThought += more;
+		this.soon();
+	}
+
+	private tests(e: Extract<EngineEvent, { type: "tests" }>): void {
+		if (e.state === "running") {
+			this.testing = { command: visible(e.command), tail: "" };
+			this.phase = "tests";
+			this.out({ t: "tests", state: "running", command: this.testing.command });
+			return this.state();
+		}
+		if (e.state === "output") {
+			if (!this.testing) return;
+			this.testing.tail = tail(plainText(e.tail), OUT).text;
+			return this.soon("tests", () => this.testing && this.send(null, { t: "delta", k: "tests", set: this.testing.tail }));
+		}
+		this.testing = null;
+		const o = e.outcome;
+		this.each((g) => ({ t: "tests", state: "done", ...(o.command && { command: visible(o.command) }), status: o.status, clean: cleanPass(o), line: testLine(o, g.lang), more: e.more }));
+		if (this.phase === "tests") this.setPhase("waiting");
+	}
+
+	private jobs(): void {
+		this.flush();
+		for (const j of this.from.jobs()) {
+			const line = this.jobLine(j);
+			const now = JSON.stringify(line);
+			if (this.lastJobs.get(j.id) === now) continue;
+			this.lastJobs.set(j.id, now);
+			this.send(null, { t: "job", job: line });
+		}
+	}
+
+	dispose(): void {
+		if (this.timer) clearTimeout(this.timer);
+		this.timer = null;
+	}
+}
+
+export const autoName = (lang: Lang, model: string): string => (model === AUTO_MODEL ? TEKS[lang].model.auto : model);

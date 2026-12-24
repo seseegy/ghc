@@ -11,7 +11,7 @@ import { ENTRY, type JobDetails, userText } from "./agent/engine.ts";
 import type { TestOutcome } from "./agent/verify.ts";
 import { duration } from "./format.ts";
 import type { Lang, Text } from "./text.ts";
-import { toolTitle } from "./ui/blocks.ts";
+import { toolTitle } from "./titles.ts";
 import { testLine } from "./messages.ts";
 
 export type ExportFormat = "md" | "html";

@@ -1,0 +1,233 @@
+/**
+ * Isi berkas chat menjadi pesan untuk HP. Satu entri selalu menghasilkan isi yang sama, entah dibaca dari berkas atau
+ * datang langsung dari mesin; app bisa menyusul dari entri mana pun tanpa ada yang berbeda.
+ *
+ * Judul dan angka dibuat di sini dalam bahasa perangkatnya, memakai kalimat yang sama dengan terminal.
+ */
+
+import { AUTO_MODEL, failureExcerpt, plainText } from "@griphub-code/core";
+import type { Block } from "@griphub-code/link/hp";
+import type { JobDetails, Origin, PromptEntry, ResultEntry, Undone } from "../../cli/src/agent/engine.ts";
+import { ENTRY, userText } from "../../cli/src/agent/entries.ts";
+import { cleanPass, type TestOutcome } from "../../cli/src/agent/verify.ts";
+import { testLine, testNotes } from "../../cli/src/messages.ts";
+import { visible } from "../../cli/src/policy-check.ts";
+import { type Lang, type Text, TEXT } from "../../cli/src/text.ts";
+import { changedLines, toolSide, toolTitle } from "../../cli/src/titles.ts";
+import { hpErrorText, TEKS } from "./teks.ts";
+
+const TAIL = 8 * 1024;
+const TITLE = 2_000;
+
+export interface Drawn {
+	e: string;
+	/** Entri terlihat sebelumnya; null untuk yang pertama. */
+	up: string | null;
+	at: number;
+	v: Block[];
+}
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** Akhir sebuah keluaran, dipotong di batas baris bila bisa. */
+export function tail(s: string, n = TAIL): { text: string; more: boolean } {
+	if (s.length <= n) return { text: s, more: false };
+	const end = s.slice(-n);
+	const nl = end.indexOf("\n");
+	return { text: nl >= 0 && nl < n / 2 ? end.slice(nl + 1) : end.replace(/^[\udc00-\udfff]/, ""), more: true };
+}
+
+export const textOf = (content: unknown): string => plainText(typeof content === "string" ? content : Array.isArray(content) ? content.filter((c: any) => c?.type === "text").map((c: any) => String(c.text ?? "")).join("\n") : "");
+
+const PICTURE = /\n*<image-description [^>]*>[\s\S]*?<\/image-description>/g;
+/** Pesan pengguna seperti diketik: tanpa lampiran, dan tanpa gambar yang dibacakan model lain. */
+export const typed = (m: { content: unknown }): string => plainText(userText(m).replace(PICTURE, "")).trim();
+
+/** Kalimat yang ditambahkan tool untuk dibaca model; keadaannya sudah tampil di samping judulnya. */
+const cleanOutput = (s: string) => s.replace(/\n*\[This ran in a sandbox: [^\]]*\]$/, "").replace(/\n*Command (?:exited with code \d+|timed out after \d+ seconds and was stopped|stopped by the user)\.$/, "");
+
+const HIDDEN = new Set(["todo", "present_plan"]);
+
+export class Gambar {
+	readonly lang: Lang;
+	private readonly t: Text;
+	private readonly project: string;
+	private calls = new Map<string, { name: string; args: any }>();
+	private thoughts = new Map<number, { ms: number; atMost?: boolean }>();
+	private model: string | null = null;
+	private talked = false;
+	private undone: Undone | null = null;
+
+	constructor(lang: Lang, project: string) {
+		this.lang = lang;
+		this.t = TEXT[lang];
+		this.project = project;
+	}
+
+	title(name: string, args: any, details?: any): string {
+		return cut(toolTitle({ name, args: args ?? {}, details }, this.t, this.project), TITLE);
+	}
+
+	side(name: string, args: any, details: any, ok: boolean): string {
+		return toolSide({ name, args, details, ok }, this.t, this.lang);
+	}
+
+	/** Isi satu entri; kosong bila tidak tampil. Dipanggil untuk setiap entri di cabangnya, berurutan. */
+	draw(e: any, from?: Origin): Block[] {
+		switch (e.type) {
+			case "message":
+				return this.message(e, from);
+			case "compaction":
+				return [{ k: "compact", tokens: Math.max(0, Math.round(Number(e.tokensBefore) || 0)) }];
+			case "model_change": {
+				const before = this.model;
+				this.model = String(e.modelId);
+				// Model yang dipilih sebelum pesan pertama bukan pergantian.
+				return this.talked && before !== null && before !== this.model ? [{ k: "model", from: this.nameOf(before), to: this.nameOf(this.model) }] : [];
+			}
+			case "custom_message":
+				return this.customMessage(e);
+			case "custom":
+				return this.custom(e);
+			default:
+				return [];
+		}
+	}
+
+	private nameOf(model: string): string {
+		return model === AUTO_MODEL ? TEKS[this.lang].model.auto : visible(model);
+	}
+
+	private message(e: any, from?: Origin): Block[] {
+		const m = e.message;
+		if (m.role === "user") {
+			this.talked = true;
+			const images = Array.isArray(m.content) ? m.content.filter((c: any) => c.type === "image").map((c: any) => ({ mime: String(c.mimeType ?? "image/png"), size: c.size ?? Math.floor((String(c.data ?? "").length * 3) / 4) })) : [];
+			return [{ k: "user", text: typed(m), ...(images.length && { images }), ...(from && { ref: from.ref, ...(from.device && { device: from.device }) }) }];
+		}
+		if (m.role === "assistant") {
+			const out: Block[] = [];
+			for (const c of m.content ?? []) {
+				if (c.type === "thinking" && c.thinking?.trim()) {
+					const time = this.thoughts.get(m.timestamp);
+					const old = out.find((b) => b.k === "thought");
+					// Beberapa bagian pikiran di satu jawaban punya satu lama yang sama.
+					if (old?.k === "thought") old.text = tail(`${old.text}\n\n${plainText(c.thinking).trim()}`).text;
+					else out.push({ k: "thought", ms: Math.round(time?.ms ?? 0), ...((!time || time.atMost) && { atMost: true }), text: tail(plainText(c.thinking).trim()).text });
+				} else if (c.type === "text" && c.text.trim()) out.push({ k: "text", md: plainText(c.text).trim() });
+				else if (c.type === "toolCall") {
+					this.calls.set(c.id, { name: c.name, args: c.arguments ?? {} });
+					if (c.name === "present_plan" && c.arguments?.plan) out.push({ k: "text", md: plainText(String(c.arguments.plan)).trim() });
+					else if (!HIDDEN.has(c.name)) out.push({ k: "call", call: String(c.id), title: this.title(c.name, c.arguments), tool: String(c.name) });
+				}
+			}
+			return out;
+		}
+		if (m.role === "toolResult") {
+			const c = this.calls.get(m.toolCallId) ?? { name: String(m.toolName ?? ""), args: {} };
+			return HIDDEN.has(c.name) ? [] : [{ k: "result", call: String(m.toolCallId), ...this.result(c, m) }];
+		}
+		if (m.role === "bashExecution") {
+			const out = tail(plainText(String(m.output ?? "")).trimEnd());
+			const ok = !m.cancelled && !m.exitCode;
+			return [
+				{ k: "call", call: e.id, title: cut(`$ ${visible(String(m.command ?? ""))}`, TITLE), tool: "shell" },
+				{ k: "result", call: e.id, ok, ...(m.exitCode ? { side: this.t.tool.code(m.exitCode) } : {}), ...(out.text && { tail: out.text }), ...(out.more && { more: true }) },
+			];
+		}
+		return [];
+	}
+
+	private result(c: { name: string; args: any }, m: any): Omit<Extract<Block, { k: "result" }>, "k" | "call"> {
+		const said = textOf(m.content);
+		const ok = m.isError !== true;
+		if (!ok && /^(?:Operation aborted|The user stopped the work here|This task was stopped by the user)/.test(said)) return { ok, state: "stopped" };
+		const no = ok ? null : /^(?:The user (?:denied this|stopped this repeated call|did not allow)|Refused:)(?:[^\n]*? gives this direction: ([\s\S]*))?/.exec(said);
+		if (no) return { ok, state: "denied", ...(no[1] && { why: cut(no[1], 4_000) }) };
+		const details = m.details ?? {};
+		const diff = ok ? changedLines({ ...c, details }) : null;
+		const images = Array.isArray(m.content) ? m.content.filter((x: any) => x.type === "image").length : 0;
+		// Isi berkas yang dibaca atau ditulis tidak ikut: panjang, dan bisa diminta lewat `output`.
+		const quiet = ok && (c.name === "read" || c.name === "write");
+		const body = quiet ? { text: "", more: true } : tail(c.name === "edit" && ok && typeof details.diff === "string" ? plainText(details.diff) : c.name === "bash" ? cleanOutput(said).trimEnd() : said.trimEnd());
+		const side = this.side(c.name, c.args, details, ok);
+		const ms = Number(details.ms);
+		return {
+			ok,
+			...(side && { side }),
+			...(body.text && { tail: body.text }),
+			...((body.more || details.file) && { more: true }),
+			...(Number.isFinite(ms) && ms >= 0 && { ms: Math.round(ms) }),
+			...(diff && { diff }),
+			...(images && { images }),
+		};
+	}
+
+	private customMessage(e: any): Block[] {
+		if (e.customType === "griphub.job") {
+			const j = e.details as JobDetails;
+			return [{ k: "news", job: j.id, title: cut(visible(j.title), 200), state: j.state, code: j.code, ms: Math.max(0, Math.round(j.ms)) }];
+		}
+		if (e.customType === "griphub_handoff" && e.details?.from) return [{ k: "note", text: TEKS[this.lang].moved(visible(String(e.details.from)), visible(String(e.details.to))) }];
+		return [];
+	}
+
+	private custom(e: any): Block[] {
+		switch (e.customType) {
+			case ENTRY.thought:
+				this.thoughts.set(e.data.message, e.data);
+				return [];
+			case ENTRY.result:
+				return [this.turn(e.data as ResultEntry)];
+			case ENTRY.tests:
+				return [this.tests(e.data as TestOutcome)];
+			case ENTRY.undone: {
+				const u = (this.undone = e.data as Undone);
+				return [{ k: "undo", what: u.what, files: u.files, ...(u.label && { label: cut(visible(u.label), 200) }) }];
+			}
+			case ENTRY.redo:
+				return [{ k: "redo", what: "files", files: this.undone?.files ?? 0 }];
+			default:
+				return [];
+		}
+	}
+
+	tests(o: TestOutcome): Extract<Block, { k: "tests" }> {
+		const bad = o.status === "failed" || o.status === "timeout";
+		return {
+			k: "tests", status: o.status, clean: cleanPass(o), line: testLine(o, this.lang), notes: testNotes(o, this.lang),
+			failed: bad && o.tail ? failureExcerpt(o.tail, 6).map((l) => cut(l.trim(), 300)) : [],
+			...(bad && o.tail && { tail: tail(o.tail).text }),
+		};
+	}
+
+	turn({ at, summary: u }: ResultEntry): Extract<Block, { k: "turn" }> {
+		return {
+			k: "turn", at, ms: Math.max(0, Math.round(u.ms)), models: u.models, auto: u.auto, requests: u.requests, tokens: Math.round(u.tokens), credits: Math.max(0, u.credits), agents: Math.max(0, u.agents),
+			settled: u.settled, aborted: u.aborted, changed: u.changed,
+			...(u.error && { error: { kind: u.error.code?.startsWith("limit_") ? "limit" : u.error.kind, text: cut(hpErrorText(u.error, u.models.at(-1) ?? "", this.lang), 2_000) } }),
+			...(u.tests && { tests: testLine(u.tests, this.lang) }),
+		};
+	}
+}
+
+/** `ref` setiap pesan pengguna di satu cabang, menurut entri pesannya. */
+export function origins(branch: any[]): Map<string, Origin> {
+	const out = new Map<string, Origin>();
+	for (const e of branch) {
+		if (e.type !== "custom" || e.customType !== ENTRY.prompt) continue;
+		const p = e.data as PromptEntry;
+		out.set(p.entry, { ref: p.ref, ...(p.device && { device: p.device }) });
+	}
+	return out;
+}
+
+/** Seluruh cabang aktif sebagai entri yang terlihat. */
+export function drawBranch(branch: any[], g: Gambar): Drawn[] {
+	const from = origins(branch);
+	const out: Drawn[] = [];
+	for (const e of branch) {
+		const v = g.draw(e, from.get(e.id));
+		if (v.length) out.push({ e: e.id, up: out.at(-1)?.e ?? null, at: Date.parse(e.timestamp) || 0, v });
+	}
+	return out;
+}

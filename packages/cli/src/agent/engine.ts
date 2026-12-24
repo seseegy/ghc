@@ -18,6 +18,7 @@ import {
 import { reasons, ruleText } from "../policy-check.ts";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
+import { ENTRY, userText } from "./entries.ts";
 import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
@@ -38,8 +39,7 @@ export interface ThoughtTime {
 	atMost?: true;
 }
 
-/** Jenis catatan ghc di riwayat chat. pi mengabaikannya saat menyusun konteks. */
-export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps", tests: "griphub.tests", thought: "griphub.thought", prompt: "griphub.prompt", result: "griphub.result" } as const;
+export { ENTRY, userText };
 
 /** Pesan yang datang lewat layanan: `ref` dari perangkat pengirimnya, supaya tidak pernah masuk chat dua kali. */
 export interface Origin {
@@ -166,7 +166,7 @@ export type EngineEvent =
 	| { type: "jobs" }
 	| { type: "queue" }
 	/** Satu entri baru sudah tertulis di berkas chat. */
-	| { type: "entry"; entry: any }
+	| { type: "entry"; entry: any; from?: Origin[] }
 	/** Pesan dengan `ref` ini sudah dibaca agent, sebagai entri [entry]. */
 	| { type: "read"; from: Origin; entry: string }
 	/** Pesan yang dikeluarkan lagi dari chat karena tidak pernah terjawab. */
@@ -691,9 +691,9 @@ export class Engine {
 	}
 
 	private entryWritten(sm: SessionManager, entry: any): void {
-		this.host.event({ type: "entry", entry });
-		if (entry.type !== "message" || entry.message.role !== "user") return;
-		for (const from of this.reading.shift() ?? []) {
+		const mine = entry.type === "message" && entry.message.role === "user" ? (this.reading.shift() ?? []) : [];
+		this.host.event({ type: "entry", entry, ...(mine.length && { from: mine }) });
+		for (const from of mine) {
 			sm.appendCustomEntry(ENTRY.prompt, { v: 1, ...from, entry: entry.id } satisfies PromptEntry);
 			this.host.event({ type: "read", from, entry: entry.id });
 		}
@@ -2372,18 +2372,6 @@ export function outputDir(): string {
 
 const expandHome = (p: string) => (p === "~" || p.startsWith("~/") ? homedir() + p.slice(1) : p);
 export const shorten = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-
-const ATTACHED = /\n*<attached-file [^>]*>[\s\S]*?<\/attached-file>/g;
-
-/** `/skill:nama` yang sudah diganti pi dengan isi skill-nya. */
-const SKILL = /^<skill name="([^"]+)"[^>]*>[\s\S]*?<\/skill>\s*/;
-
-/** Pesan pengguna seperti diketik, tanpa isi berkas yang dilampirkan ghc. */
-export function userText(m: { content: unknown }): string {
-	const c = m.content;
-	const text = typeof c === "string" ? c : Array.isArray(c) ? c.filter((x: any) => x.type === "text").map((x: any) => x.text).join("\n") : "";
-	return text.replace(SKILL, "/skill:$1 ").replace(ATTACHED, "").trim();
-}
 
 /** Perintah yang mengambil isi dari luar perangkat ini. */
 function outsideSource(command: string, ctx: { project: string; home: string; dataDir: string }): string | null {

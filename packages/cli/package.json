@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@griphub-code/core": "0.0.0",
-    "@griphub-code/link": "0.0.0"
+    "@griphub-code/link": "0.0.0",
+    "@griphub-code/server": "0.0.0"
   }
 }
