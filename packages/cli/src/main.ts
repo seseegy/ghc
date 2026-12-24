@@ -79,6 +79,10 @@ async function dispatch(argv: string[]): Promise<number> {
 		const link = await import("./link/command.ts");
 		if (link.isLinkCommand(argv)) return link.linkCommand(argv, usualLang());
 	}
+	{
+		const server = await import("@griphub-code/server");
+		if (server.isServerCommand(argv)) return server.serverCommand(argv, usualLang());
+	}
 	const p = parse(argv);
 	const asked = p.values.get("--lang");
 	const early: Lang = asked === "id" || asked === "en" ? asked : usualLang();

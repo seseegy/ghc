@@ -1,6 +1,7 @@
 /** Kalimat yang hanya ada di layanan. Yang juga tampil di terminal tetap diambil dari `cli/src/text.ts`. */
 
 import type { BudgetCheck, RouterError } from "@griphub-code/core";
+import { type Code, HpError } from "@griphub-code/link/hp";
 import { credits } from "../../cli/src/format.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 
@@ -48,7 +49,44 @@ const id = {
 		overcounted: (m: string) => `${m} ditagih jauh di atas yang dikirim.`,
 		update_failed: "Versi baru griphub tidak lolos pemeriksaan, jadi versi sekarang tetap dipakai.",
 		vision_no: (m: string) => `${m} tidak bisa melihat gambar, jadi pesannya belum dikirim.`,
-		attach: (list: string) => `Tidak dilampirkan: ${list}`,
+	},
+	/** Pesan yang dikirim tombol Lanjutkan setelah giliran terputus. */
+	resume: "Lanjutkan dari yang terputus.",
+	say: {
+		closed: "Pertanyaan ini sudah ditutup.",
+		changed: "Isinya sudah berubah. Baca lagi sebelum menjawab.",
+		choice: "Pilihan itu tidak ada.",
+		running: "Agent masih bekerja di chat ini. Hentikan dulu, lalu coba lagi.",
+		in_terminal: "Chat ini sedang dibuka di terminal. Tutup di sana untuk melanjutkan dari HP.",
+		no_chat: "Chat ini sudah tidak ada.",
+		no_folder: "Folder proyeknya tidak ditemukan di server.",
+		not_git: "Folder ini bukan repositori git.",
+		plan_old: "Berkasnya berubah sejak daftar ini dibuat. Periksa daftar yang baru.",
+		no_entry: "Pesan itu tidak ada lagi di chat ini.",
+		no_output: "Keluarannya sudah tidak tersimpan.",
+		nothing_to_redo: "Tidak ada undo yang bisa dibatalkan.",
+		bypass: "Mode Bypass tidak bisa dinyalakan dari HP.",
+		shell: "Perintah dengan ! hanya bisa dijalankan di terminal.",
+		key: "Pesan ini memuat API key, jadi tidak dikirim.",
+		model: (m: string) => `Model ${m} tidak ada.`,
+		git_busy: (what: string) => `Repositori ini sedang di tengah ${what}. Selesaikan dulu di server.`,
+		git_conflict: "Masih ada konflik di repositori ini. Selesaikan dulu di server.",
+		moved: "Daftar berkasnya berubah. Pilih lagi.",
+		identity: "Git di server belum tahu nama dan emailmu. Atur dengan git config, lalu coba lagi.",
+		commit: (out: string) => `Git menolak commit ini: ${out}`,
+		commit_slow: "Commit terlalu lama, jadi dihentikan.",
+		image: "Gambarnya belum sampai di server. Kirim lagi.",
+		folder_busy: "Chat lain sedang mengubah folder ini.",
+		crashed: "Chat ini berhenti tiba-tiba di server. Berkas yang sudah diubah tetap ada.",
+		crashing: "Chat ini berhenti tiga kali berturut-turut, jadi tidak dibuka lagi sendiri. Coba lagi sebentar lagi.",
+		bad_message: "Pesan dari app tidak dikenali. Mungkin app perlu diperbarui.",
+		version: "App ini perlu diperbarui supaya bisa tersambung ke server.",
+		too_large: "Terlalu besar untuk dikirim.",
+		rate: "Terlalu banyak permintaan sekaligus. Tunggu sebentar.",
+		revoked: "Perangkat ini sudah dicabut dari server.",
+		disk: "Disk di server penuh, jadi pesannya belum disimpan.",
+		unsupported: "Belum tersedia di server ini.",
+		internal: (n: string) => `Ada yang salah di server. Nomor ${n} ada di lognya.`,
 	},
 };
 
@@ -95,12 +133,59 @@ const en: typeof id = {
 		overcounted: (m) => `${m} was billed far above what was sent.`,
 		update_failed: "The new griphub version did not pass its check, so the current one stays in use.",
 		vision_no: (m) => `${m} cannot see images, so the message was not sent.`,
-		attach: (list) => `Not attached: ${list}`,
+	},
+	resume: "Continue from where it was cut off.",
+	say: {
+		closed: "This question is already closed.",
+		changed: "The content has changed. Read it again before you answer.",
+		choice: "That choice does not exist.",
+		running: "The agent is still working in this chat. Stop it first, then try again.",
+		in_terminal: "This chat is open in a terminal. Close it there to continue from the phone.",
+		no_chat: "This chat no longer exists.",
+		no_folder: "The project folder was not found on the server.",
+		not_git: "This folder is not a git repository.",
+		plan_old: "The files changed since this list was made. Check the new list.",
+		no_entry: "That message is no longer in this chat.",
+		no_output: "The output is no longer stored.",
+		nothing_to_redo: "There is no undo to take back.",
+		bypass: "Bypass mode cannot be turned on from the phone.",
+		shell: "Commands with ! can only be run in the terminal.",
+		key: "This message contains the API key, so it was not sent.",
+		model: (m) => `Model ${m} does not exist.`,
+		git_busy: (what) => `This repository is in the middle of a ${what}. Finish it on the server first.`,
+		git_conflict: "This repository still has conflicts. Resolve them on the server first.",
+		moved: "The list of files changed. Choose again.",
+		identity: "Git on the server does not know your name and email yet. Set them with git config, then try again.",
+		commit: (out) => `Git refused this commit: ${out}`,
+		commit_slow: "The commit took too long, so it was stopped.",
+		image: "The image has not reached the server. Send it again.",
+		folder_busy: "Another chat is changing this folder.",
+		crashed: "This chat stopped unexpectedly on the server. Files that were changed are still there.",
+		crashing: "This chat stopped three times in a row, so it is not reopened by itself. Try again in a moment.",
+		bad_message: "The message from the app was not recognized. The app may need an update.",
+		version: "This app needs an update before it can connect to the server.",
+		too_large: "Too large to send.",
+		rate: "Too many requests at once. Wait a moment.",
+		revoked: "This device was removed from the server.",
+		disk: "The disk on the server is full, so the message was not saved.",
+		unsupported: "Not available on this server yet.",
+		internal: (n) => `Something went wrong on the server. Number ${n} is in its log.`,
 	},
 };
 
 export const TEKS: Record<Lang, typeof id> = { id, en };
 export type Teks = typeof id;
+type Kalimat = { [K in keyof Teks["say"]]: Teks["say"][K] extends string ? K : never }[keyof Teks["say"]];
+
+/** Galat untuk HP dalam dua bahasa; perangkat yang bertanya menentukan yang mana. */
+export class Galat extends HpError {
+	readonly say: (lang: Lang) => string;
+	constructor(code: Code, say: Kalimat | ((lang: Lang) => string), extra: Record<string, unknown> = {}) {
+		const f = typeof say === "string" ? (l: Lang) => TEKS[l].say[say] : say;
+		super(code, f("id"), extra);
+		this.say = f;
+	}
+}
 
 export function hpLimitText(c: Exclude<BudgetCheck, { state: "ok" }>, lang: Lang): string {
 	const t = TEKS[lang].limit;

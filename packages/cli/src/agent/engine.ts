@@ -223,9 +223,11 @@ export interface EngineOptions {
 	maxTurns?: number;
 	settleDelays?: number[];
 	pace?: number;
+	/** Mesinnya milik layanan, bukan terminal. */
+	place?: "server";
 }
 
-export type OpenChat = { kind: "new" } | { kind: "memory" } | { kind: "last" } | { kind: "file"; path: string };
+export type OpenChat = { kind: "new"; id?: string } | { kind: "memory" } | { kind: "last" } | { kind: "file"; path: string };
 
 export interface TurnRecord {
 	id: string;
@@ -420,7 +422,7 @@ export class Engine {
 		if (o.mode === "plan") this.planNote = PLAN_NOTE;
 		this.budget = new Budget({ session: o.settings.sessionLimit, daily: o.settings.dailyLimit });
 		this.ledger = new Ledger(o.services.paths.usage);
-		this.openChats = new OpenChats(o.services.paths.cache);
+		this.openChats = new OpenChats(o.services.paths.cache, o.place);
 		this.saved = o.services.paths.permissions;
 		this.rules = [...(readStore(permissionStore(this.saved))[o.project] ?? []), ...(o.extraRules ?? [])];
 		this.guard = new RunGuard(o.maxToolCalls);
@@ -607,6 +609,9 @@ export class Engine {
 		return catalog(models, a.book, a.modelUp, health);
 	}
 
+	/** Chat terakhir sedang dikerjakan layanan, jadi yang dibuka chat baru. */
+	lastWasHeld = false;
+
 	async open(chat: OpenChat): Promise<void> {
 		const pi = this.pi;
 		await this.close();
@@ -615,8 +620,12 @@ export class Engine {
 		let sm: SessionManager;
 		if (chat.kind === "memory") sm = pi.SessionManager.inMemory(this.project);
 		else if (chat.kind === "file") sm = pi.SessionManager.open(chat.path, this.sessionDir, this.project);
-		else if (chat.kind === "last") sm = pi.SessionManager.continueRecent(this.project, this.sessionDir);
-		else sm = pi.SessionManager.create(this.project, this.sessionDir);
+		else if (chat.kind === "last") {
+			sm = pi.SessionManager.continueRecent(this.project, this.sessionDir);
+			this.lastWasHeld = this.heldByServer(sm.getSessionFile());
+			if (this.lastWasHeld) sm = pi.SessionManager.create(this.project, this.sessionDir);
+		}
+		else sm = pi.SessionManager.create(this.project, this.sessionDir, chat.id ? { id: chat.id } : undefined);
 		this.mark(sm.getSessionFile());
 		this.watchEntries(sm);
 		const settingsManager = this.piSettings();
@@ -797,6 +806,16 @@ export class Engine {
 		} catch (e) {
 			this.s.log("open", e);
 		}
+	}
+
+	/** Layanan hanya memegang chatnya selagi bekerja, supaya terminal bisa membukanya di antaranya. */
+	hold(on: boolean): void {
+		if (this._session) this.mark(on ? this._session.sessionManager.getSessionFile() : undefined);
+	}
+
+	/** Chat ini sedang dikerjakan layanan untuk HP. Dua penulis di satu berkas akan memisahkan riwayatnya. */
+	heldByServer(path: string | undefined): boolean {
+		return path !== undefined && this.openChats.holder(path) === "server";
 	}
 
 	async dispose(): Promise<void> {

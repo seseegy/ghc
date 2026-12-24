@@ -24,6 +24,7 @@ interface Terbuka {
 	seen: Set<string>;
 	take: (choice: string, note: string | undefined) => void;
 	stop: () => void;
+	end: (value: any) => void;
 }
 
 export interface TanyaHost {
@@ -71,7 +72,7 @@ export class Pertanyaan {
 				end(t.cut);
 				this.h.closed(() => ({ q, choice: null }));
 			};
-			this.now = { q, kind, at: Date.now(), cards, seen: new Set([cardSeen(cards.id), cardSeen(cards.en)]), stop, take: (choice, note) => end(t.answer(choice, note)) };
+			this.now = { q, kind, at: Date.now(), cards, seen: new Set([cardSeen(cards.id), cardSeen(cards.en)]), stop, end, take: (choice, note) => end(t.answer(choice, note)) };
 			signal?.addEventListener("abort", stop, { once: true });
 			this.h.opened({ q, kind, at: this.now.at }, cards);
 		});
@@ -102,11 +103,11 @@ export class Pertanyaan {
 		return true;
 	}
 
-	/** Menjawab atas nama pengguna yang sudah memutuskan hal yang sama di chat lain. */
-	settle(choice: string): void {
+	/** Pengguna sudah memutuskan hal yang sama di chat lain. */
+	settle(kind: QuestionKind, choice: string, value: unknown): void {
 		const o = this.now;
-		if (!o?.cards.id.options.some((x) => x.id === choice)) return;
-		o.take(choice, undefined);
+		if (o?.kind !== kind || !o.cards.id.options.some((x) => x.id === choice)) return;
+		o.end(value);
 		this.h.closed(() => ({ q: o.q, choice }));
 	}
 }

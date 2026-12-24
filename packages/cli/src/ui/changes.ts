@@ -3,8 +3,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { type Change, type CommitResult, commitDiff, findSecrets, isSecretPath, plainText, type RepoState, repoState, type ReviewItem, saveTestApproval, type SecretKind, testApproval } from "@griphub-code/core";
-import { homedir } from "node:os";
+import { type Change, type CommitResult, plainText, type RepoState, repoState, type ReviewItem, saveTestApproval, testApproval } from "@griphub-code/core";
+import { firstChoice, isSecretChange, secretsIn } from "../committing.ts";
 import { visible } from "../policy-check.ts";
 import type { App } from "./app.ts";
 import type { Option } from "./card.ts";
@@ -181,12 +181,8 @@ export async function commit(app: App): Promise<void> {
 /** Pilihan awal: yang di-stage pengguna, atau yang diubah agent di chat ini, atau semuanya. Berkas rahasia tidak pernah. */
 async function chooseFiles(app: App, repo: RepoState): Promise<string[] | null> {
 	const t = app.t.commit;
-	const secret = (c: Change) => isSecretPath(join(repo.root, c.path), { project: app.project, home: homedir(), dataDir: app.s.paths.dir });
-	const usual = repo.changes.filter((c) => !secret(c));
-	const mine = new Set((await app.during(app.t.loading.changes, () => app.engine.review()).catch(() => [])).map((i) => repo.prefix + i.path));
-	const staged = usual.filter((c) => c.staged);
-	const byAgent = usual.filter((c) => mine.has(c.path));
-	const chosen = new Set((staged.length ? staged : byAgent.length ? byAgent : usual).map((c) => c.path));
+	const secret = (c: Change) => isSecretChange(repo, c, app.project, app.s.paths.dir);
+	const chosen = firstChoice(repo, await app.during(app.t.loading.changes, () => app.engine.review()).catch(() => []), secret);
 	let at = 0;
 	for (;;) {
 		const label = (c: Change) => visible(repo.prefix && c.path.startsWith(repo.prefix) ? c.path.slice(repo.prefix.length) : c.path);
@@ -209,16 +205,6 @@ async function chooseFiles(app: App, repo: RepoState): Promise<string[] | null> 
 			if (!chosen.delete(path)) chosen.add(path);
 		}
 	}
-}
-
-async function secretsIn(repo: RepoState, paths: string[]): Promise<{ path: string; kinds: SecretKind[] }[]> {
-	const out: { path: string; kinds: SecretKind[] }[] = [];
-	for (const path of paths.slice(0, 200)) {
-		const added = (await commitDiff(repo, [path], 400_000).catch(() => "")).split("\n").filter((l) => l.startsWith("+")).join("\n");
-		const kinds = [...new Set(findSecrets(added).map((h) => h.kind))];
-		if (kinds.length) out.push({ path, kinds });
-	}
-	return out;
 }
 
 // --- tes -------------------------------------------------------------------------------------------------------------

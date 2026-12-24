@@ -50,16 +50,16 @@ export class Cermin {
 	apply(m: FromServer): void {
 		if (!("chat" in m) || m.chat !== this.chat) return;
 		switch (m.t) {
-			case "reset":
-				this.entries = [];
-				this.ready = false;
+			case "reset": {
+				const i = m.tip === null ? -1 : this.entries.findIndex((x) => x.e === m.tip);
+				this.entries = this.entries.slice(0, i + 1);
 				return;
+			}
 			case "entry": {
 				const { e, at, v } = m;
 				const one = { e, up: m.up ?? null, at, v };
 				const i = this.entries.findIndex((x) => x.e === e);
 				if (i >= 0) this.entries[i] = one;
-				else if (m.old) this.addOlder(one);
 				else {
 					if (this.entries.length && one.up !== this.tip) this.gaps++;
 					this.entries.push(one);
@@ -80,7 +80,7 @@ export class Cermin {
 				this.agents = new Map(agents.map((a) => [a.id, a]));
 				this.tests = tests ? { command: tests.command, tail: tests.tail ?? "" } : null;
 				this.terminal = m.terminal === true;
-				this.older = m.older === true;
+				if (m.older !== undefined) this.older = m.older;
 				this.ready = true;
 				return;
 			}
@@ -148,14 +148,11 @@ export class Cermin {
 		}
 	}
 
-	/** Entri lama datang dari yang terlama; semuanya sebelum yang sudah ada. */
-	private addOlder(one: CerminEntry): void {
-		const i = this.entries.findIndex((x) => x.up === one.e);
-		if (i >= 0) this.entries.splice(i, 0, one);
-		else {
-			const at = this.entries.findIndex((x) => x.e === one.up);
-			this.entries.splice(at + 1, 0, one);
-		}
+	/** Jawaban `chat.older`: entri yang lebih lama, urut dari yang terlama. */
+	prepend(older: CerminEntry[], more: boolean): void {
+		const known = new Set(this.entries.map((x) => x.e));
+		this.entries = [...older.filter((x) => !known.has(x.e)), ...this.entries];
+		this.older = more;
 	}
 
 	/** Ringkasan giliran dengan `at` yang sama: yang terakhir berlaku, di tempat yang pertama. */

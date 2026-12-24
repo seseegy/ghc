@@ -14,7 +14,7 @@ import { testLine } from "../../cli/src/messages.ts";
 import { visible } from "../../cli/src/policy-check.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { cleanPass } from "../../cli/src/agent/verify.ts";
-import { Gambar, tail, textOf } from "./tampil.ts";
+import { drawBranch, type Drawn, Gambar, tail, textOf } from "./tampil.ts";
 import { TEKS } from "./teks.ts";
 
 const LANGS: Lang[] = ["id", "en"];
@@ -56,8 +56,8 @@ export class Siaran {
 	private text = "";
 	private thought = "";
 	private testing: { command: string; tail: string } | null = null;
-	/** Entri terlihat terakhir di cabang aktif. */
-	tip: string | null = null;
+	/** Entri yang terlihat di cabang aktif, berurutan. */
+	private visible: string[] = [];
 	private lastState = "";
 	private lastSet = "";
 	private readonly lastJobs = new Map<number, string>();
@@ -75,15 +75,28 @@ export class Siaran {
 		this.draw = { id: new Gambar("id", o.project), en: new Gambar("en", o.project) };
 	}
 
-	/** Cabang aktif dibaca ulang: setelah dibuka, diurungkan, atau pindah cabang. */
-	rebase(branch: any[]): void {
+	/**
+	 * Cabang aktif dibaca ulang: setelah dibuka, diurungkan, atau pindah cabang. Dengan [tell], yang sudah menonton diberi
+	 * tahu entri mana yang tidak berlaku lagi, lalu gantinya.
+	 */
+	rebase(branch: any[], tell = false): void {
 		this.flush();
+		const before = this.visible;
 		for (const lang of LANGS) this.draw[lang] = new Gambar(lang, this.project);
-		this.tip = null;
-		for (const e of branch) {
-			if (this.draw.id.draw(e).length) this.tip = e.id;
-			this.draw.en.draw(e);
+		const [id, en] = LANGS.map((l) => drawBranch(branch, this.draw[l])) as [Drawn[], Drawn[]];
+		this.visible = id.map((x) => x.e);
+		if (!tell) return;
+		let same = 0;
+		while (same < before.length && before[same] === this.visible[same]) same++;
+		if (same < before.length) this.send(null, { t: "reset", tip: same ? before[same - 1]! : null });
+		for (let i = same; i < id.length; i++) {
+			this.send("id", { t: "entry", ...id[i]! });
+			this.send("en", { t: "entry", ...en[i]! });
 		}
+	}
+
+	get tip(): string | null {
+		return this.visible.at(-1) ?? null;
 	}
 
 	/** Mengirim yang ditahan. */
@@ -203,6 +216,18 @@ export class Siaran {
 		return { id: j.id, title: visible(j.title).slice(0, 500), state: j.state, code: j.code, started: j.started, ...(j.ended !== null && { ended: j.ended }), ...(out && { tail: out }) };
 	}
 
+	/** Satu baris tentang yang sedang dikerjakan, untuk daftar chat. */
+	now(lang: Lang): string {
+		const step = this.steps.find((s) => s.state === "active");
+		const c = [...this.open.values()].at(-1);
+		return step ? visible(step.text) : c ? this.draw[lang].title(c.name, c.args) : "";
+	}
+
+	/** Keluaran sejauh ini dari satu tool yang masih jalan. */
+	running(call: string): string | null {
+		return this.open.get(call)?.out ?? null;
+	}
+
 	/** Seluruh keadaan hidup, untuk HP yang baru membuka chat ini. */
 	live(lang: Lang): Omit<Isi<"snapshot">["live"], "question"> {
 		const g = this.draw[lang];
@@ -276,14 +301,16 @@ export class Siaran {
 				if (e.code === "overcounted") return this.notice(e.code, (l) => `${TEKS[l].notice.overcounted(e.model)} (${plain(e.billed, l)} / ${plain(e.sent, l)})`);
 				return this.notice(e.code, (l) => TEKS[l].notice[e.code]);
 			case "opened":
-				this.rebase(branch());
+				this.rebase(branch(), true);
 				return this.settings();
 			case "cost":
 			case "thought":
 			case "mcp":
 			case "decision":
-			case "returned":
 				return;
+			case "returned":
+				// Pesannya sudah dikeluarkan dari cabang aktif.
+				return this.rebase(branch(), true);
 		}
 	}
 
@@ -293,7 +320,7 @@ export class Siaran {
 		const up = this.tip;
 		const [id, en] = LANGS.map((l) => this.draw[l].draw(e, from));
 		if (id!.length) {
-			this.tip = e.id;
+			this.visible.push(e.id);
 			this.send("id", { t: "entry", e: e.id, up, at, v: id! });
 			this.send("en", { t: "entry", e: e.id, up, at, v: en! });
 		}

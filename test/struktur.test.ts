@@ -19,6 +19,12 @@ test("core tidak memakai cli, pi, atau paket luar", () => {
 	}
 });
 
+test("bahasa HP tidak memakai mesin, core, atau paket luar: app dan klien uji membacanya apa adanya", () => {
+	const files = globSync("packages/link/src/hp/*.ts", { cwd: root });
+	assert.ok(files.length > 5);
+	for (const f of files) for (const m of readFileSync(join(root, f), "utf8").matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s+"([^"]+)"/gm)) assert.ok(m[1]!.startsWith("node:") || m[1]!.startsWith("./"), `${f} memakai ${m[1]}`);
+});
+
 test("versi pi dikunci tepat, dan tidak ada skrip pemasangan", () => {
 	const cli = json("packages/cli/package.json");
 	const lock = json("package-lock.json").packages;

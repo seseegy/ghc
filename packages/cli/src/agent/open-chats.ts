@@ -14,7 +14,10 @@ const FOREIGN_MS = 24 * 3_600_000;
 export class OpenChats {
 	private readonly dir: string;
 	private readonly mine: string;
-	constructor(cacheDir: string) {
+	private readonly by: "server" | undefined;
+	/** [by]: chatnya sedang dikerjakan layanan, bukan terminal. */
+	constructor(cacheDir: string, by?: "server") {
+		this.by = by;
 		this.dir = join(cacheDir, "open");
 		this.mine = join(this.dir, `${hostname().replace(/[^\w.-]/g, "_")}.${process.pid}.json`);
 	}
@@ -23,18 +26,23 @@ export class OpenChats {
 	set(chat: string | undefined): void {
 		if (!chat) return rmSync(this.mine, { force: true });
 		mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-		writeFileSync(this.mine, JSON.stringify({ pid: process.pid, host: hostname(), chat }), { mode: 0o600 });
+		writeFileSync(this.mine, JSON.stringify({ pid: process.pid, host: hostname(), chat, ...(this.by && { by: this.by }) }), { mode: 0o600 });
 	}
 
-	/** Dibuka proses lain yang masih hidup. Penanda yang ditinggalkan dibersihkan sekalian. */
+	/** Dibuka proses lain yang masih hidup. */
 	elsewhere(chat: string): boolean {
+		return this.holder(chat) !== null;
+	}
+
+	/** Siapa yang sedang membuka chat ini di proses lain. Penanda yang ditinggalkan dibersihkan sekalian. */
+	holder(chat: string): "server" | "terminal" | null {
 		let names: string[];
 		try {
 			names = readdirSync(this.dir);
 		} catch {
-			return false;
+			return null;
 		}
-		let used = false;
+		let used: "server" | "terminal" | null = null;
 		for (const n of names) {
 			const file = join(this.dir, n);
 			if (file === this.mine) continue;
@@ -46,7 +54,7 @@ export class OpenChats {
 				// Setelah mesin dinyalakan ulang, nomor proses lama bisa milik program lain.
 				const live = here ? at > Date.now() - uptime() * 1000 - 5_000 && alive(v.pid) : Date.now() - at < FOREIGN_MS;
 				if (!live) rmSync(file, { force: true });
-				else if (v.chat === chat) used = true;
+				else if (v.chat === chat && used !== "terminal") used = v.by === "server" ? "server" : "terminal";
 			} catch {
 				// Baru saja ditutup, atau belum selesai ditulis.
 			}

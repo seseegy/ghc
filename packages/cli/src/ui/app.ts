@@ -350,6 +350,7 @@ export class App {
 		});
 		await this.engine.load(this.pi);
 		await this.engine.open(this.o.open === "last" ? { kind: "last" } : { kind: "new" });
+		if (this.engine.lastWasHeld) this.note(this.t.chats.onPhone, "warn");
 		this.handedOffNote();
 		if (this.early) this.engine.setMode(this.early);
 		if (this.settings.model !== AUTO_MODEL && this.engine.isAuto) this.note(this.t.unknownModel(this.settings.model), "warn");
@@ -1445,6 +1446,7 @@ export class App {
 
 	async openChat(chat: OpenChat): Promise<void> {
 		this.closePanel();
+		if (chat.kind === "file" && this.engine.heldByServer(chat.path)) return this.say(this.t.chats.onPhone, 8_000);
 		if (!(await more.leaveJobs(this))) return;
 		await this.during(this.t.loading.open, () => this.engine.open(chat));
 		this.steps = [];

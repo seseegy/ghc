@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { type Script, scripted } from "./fixtures/scenario.ts";
@@ -219,6 +220,34 @@ describe("hapus chat", { concurrency: 4 }, () => {
 			await yes(other);
 			await other.see("Chat dihapus.");
 			assert.equal(chats(u).length, 0);
+			await other.kill();
+			await other.exited;
+		}));
+
+	test("sedang dikerjakan lewat HP: tidak bisa dibuka sampai layanan melepasnya", () =>
+		withTui(TALK, { columns: 66, rows: 30 }, async (u) => {
+			await u.say("soal zebra");
+			await u.see("Jawaban satu.");
+			await u.see(/✓ Selesai[^~]*kredit/);
+			await u.stopKeeping();
+			const mark = join(u.bench.data, "cache", "open", "layanan.json");
+			const [chat] = chats(u);
+			writeFileSync(mark, JSON.stringify({ pid: process.pid, host: hostname(), chat: join(u.bench.data, "agent", "sessions", chat![0]), by: "server" }));
+			// Lewat `griphub -c` dibukakan chat baru, lewat daftarnya ditolak.
+			const other = u.again({ open: "last", columns: 66, rows: 30 });
+			await other.see("sedang dikerjakan lewat HP");
+			await other.say("/resume");
+			await other.see("Lanjutkan chat");
+			await wait(350);
+			other.key("enter");
+			await wait(300);
+			assert.doesNotMatch(await other.see("sedang dikerjakan lewat HP"), /Jawaban satu/);
+			writeFileSync(mark, "{}");
+			await other.say("/resume");
+			await other.see("Lanjutkan chat");
+			await wait(350);
+			other.key("enter");
+			await other.see("Jawaban satu.");
 			await other.kill();
 			await other.exited;
 		}));

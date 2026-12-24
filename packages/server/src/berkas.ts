@@ -3,7 +3,8 @@
  * pernah ditambah di belakang, jadi pembacaan berikutnya cukup melanjutkan dari letak terakhir.
  */
 
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { appendFileSync, closeSync, fstatSync, fsyncSync, openSync, readSync } from "node:fs";
 
 const CHUNK = 1 << 20;
 
@@ -85,10 +86,40 @@ export class BerkasChat {
 		return out.reverse();
 	}
 
+	/**
+	 * Menambah satu catatan kecil tanpa memuat mesin, dengan bentuk yang sama seperti tulisan pi. Hanya dipanggil saat
+	 * tidak ada proses lain yang membuka chat ini.
+	 */
+	append(entry: { type: string } & Record<string, unknown>): any {
+		this.read();
+		let id: string;
+		do id = randomBytes(4).toString("hex");
+		while (this.all.has(id));
+		const whole = { ...entry, id, parentId: this.leaf, timestamp: new Date().toISOString() };
+		// Baris terakhir yang terpotong saat listrik padam tidak boleh menyatu dengan yang baru.
+		appendFileSync(this.path, `${this.rest.length ? "\n" : ""}${JSON.stringify(whole)}\n`);
+		this.read();
+		return whole;
+	}
+
 	name(): string | null {
 		let name: string | null = null;
 		for (const e of this.all.values()) if (e.type === "session_info") name = typeof e.name === "string" && e.name.trim() ? e.name.trim() : null;
 		return name;
+	}
+}
+
+/** Memastikan yang sudah ditulis benar-benar sampai ke disk; pi sendiri tidak melakukannya. */
+export function toDisk(path: string): void {
+	try {
+		const fd = openSync(path, "r+");
+		try {
+			fsyncSync(fd);
+		} finally {
+			closeSync(fd);
+		}
+	} catch {
+		// Berkasnya belum ada, atau sistem berkasnya tidak mendukung.
 	}
 }
 

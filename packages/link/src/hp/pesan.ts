@@ -215,12 +215,12 @@ export const fromServer = kinds("t", {
 		set: settings,
 		/** Hanya bisa dibaca: sedang dibuka di terminal. */
 		terminal: opt(bool),
-		/** Masih ada entri yang lebih lama dari yang pertama dikirim. */
+		/** Masih ada entri yang lebih lama dari yang pertama dikirim. Tidak ada berarti app hanya menyusul, dan tahunya tetap. */
 		older: opt(bool),
 	},
-	/** Entri terakhir milik app tidak lagi di cabang aktif: buang isi chat ini, yang baru segera datang. */
+	/** Cabang aktifnya berganti: entri sesudah `tip` tidak berlaku lagi, dan gantinya segera datang. Null berarti semuanya. */
 	reset: { chat, tip: nullable(entry) },
-	entry: { chat, e: entry, up: opt(nullable(entry)), at: int(), v: list(block, 1_000), old: opt(bool) },
+	entry: { chat, e: entry, up: opt(nullable(entry)), at: int(), v: list(block, 1_000) },
 	delta: { chat, k: one("text", "thought", "output", "tests"), call: opt(str(200)), add: opt(str(1 << 24)), set: opt(str(1 << 24)) },
 	step: { chat, call: str(200), do: one("start", "end"), title: opt(str(4_000)), tool: opt(str(200)), at: opt(int()), ok: opt(bool), side: opt(str(200)), ms: opt(int()) },
 	state: { chat, ...state },
