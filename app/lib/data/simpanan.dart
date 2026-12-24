@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 
 import '../keadaan/uraian.dart';
@@ -223,7 +224,18 @@ class Simpanan {
 
   Future<List<Pesanan>> keluar() async => [for (final x in await _db.query('keluar', orderBy: 'dibuat, rowid')) Pesanan.dari(x)];
 
-  Future<void> simpanKeluar(Pesanan p) => _db.insert('keluar', {'ref': p.ref, 'chat': p.chat, 'dibuat': p.dibuat, 'cara': p.cara, 'teks': p.teks, 'lain': jsonEncode(p.toJson())}, conflictAlgorithm: ConflictAlgorithm.replace);
+  /// Pesan masuk kotak keluar dan hilang dari draf dalam satu tulisan: app yang mati di sini tidak kehilangan, dan tidak
+  /// pula menampilkannya dua kali.
+  Future<void> pindahKeluar(Pesanan p) async {
+    final b = _db.batch()
+      ..insert('keluar', _barisKeluar(p), conflictAlgorithm: ConflictAlgorithm.replace)
+      ..delete('setelan', where: 'kunci = ?', whereArgs: ['draf:${p.kunciChat}']);
+    await b.commit(noResult: true);
+  }
+
+  static Map<String, Object?> _barisKeluar(Pesanan p) => {'ref': p.ref, 'chat': p.chat, 'dibuat': p.dibuat, 'cara': p.cara, 'teks': p.teks, 'lain': jsonEncode(p.toJson())};
+
+  Future<void> simpanKeluar(Pesanan p) => _db.insert('keluar', _barisKeluar(p), conflictAlgorithm: ConflictAlgorithm.replace);
 
   Future<void> hapusKeluar(String ref) => _db.delete('keluar', where: 'ref = ?', whereArgs: [ref]);
 
@@ -240,6 +252,15 @@ class Simpanan {
   }
 
   void simpanDraf(String chat, String teks) => simpanSetelan('draf:$chat', teks);
+
+  /// App dimatikan sistem: yang belum ditulis hilang.
+  @visibleForTesting
+  Future<void> matikan() async {
+    _jam?.cancel();
+    _antre.clear();
+    await _tulisan.catchError((_) {});
+    await _db.close();
+  }
 
   Future<void> tutup() async {
     await siram();

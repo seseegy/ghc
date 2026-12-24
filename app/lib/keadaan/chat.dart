@@ -98,6 +98,8 @@ class RuangChat extends ChangeNotifier {
 
   Iterable<Pesanan> get milikku => [...server.keluar.where((p) => p.kunciChat == kunci), ..._singgah];
 
+  final _ditarik = <String>{};
+
   /// Sudah dibaca agent, tetapi entrinya belum tiba.
   final _singgah = <Pesanan>[];
 
@@ -229,7 +231,7 @@ class RuangChat extends ChangeNotifier {
     switch (m['stage']) {
       case 'read':
         if (!p.lanjut) _singgah.add(p);
-      case 'returned':
+      case 'returned' when !_ditarik.remove(p.ref):
         _kembalikan(p.teks);
         server.saatKabar?.call(server.teks.pesanKembali);
     }
@@ -333,7 +335,10 @@ class RuangChat extends ChangeNotifier {
     if (p != null && !p.diterima && !p.dikirim) {
       server.tarik(p);
     } else {
+      // Server ikut mengabarkan pesannya kembali; yang ditarik dari sini sudah diurus di bawah.
+      _ditarik.add(b.ref!);
       final beres = await ubahAntrean(b.ref!, 'remove');
+      if (!beres) _ditarik.remove(b.ref);
       if (!beres) return server.saatKabar?.call(server.teks.sudahDibaca);
       if (p != null) server.tarik(p);
       k.antrean = [for (final a in k.antrean) if (a.ref != b.ref) a];

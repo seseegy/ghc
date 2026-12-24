@@ -37,6 +37,8 @@ const FIRST = 200;
 const CATCH_UP = 1_000;
 const OUTPUT = 128 * 1024;
 const LOOK_MS = 1_500;
+/** Server MCP yang lebih lambat dari ini menyusul di giliran berikutnya. */
+const MCP_WAIT_MS = 8_000;
 
 
 interface Rencana {
@@ -341,7 +343,7 @@ export class Obrolan {
 		}
 		this.left = this.size();
 		engine.housekeeping();
-		void engine.mcp.start((m) => {
+		const mcp = engine.mcp.start((m) => {
 			if (m.state === "failed" || m.state === "needs_login") this.notice("mcp", (l) => TEXT[l].mcp.down(m.entry.name, m.state === "needs_login" ? TEXT[l].mcp.needsLogin : visible(m.problem)));
 		}).catch((e) => this.s.log("mcp", e));
 		if (this.s.key()) {
@@ -350,7 +352,21 @@ export class Obrolan {
 		}
 		void this.s.models.refreshRank().catch(() => {});
 		this.siaran.settings();
+		// Dari HP, pesan pertama datang bersama chatnya, jadi server MCP diberi waktu supaya alatnya ikut di giliran itu.
+		if (ask) await this.sebentar(mcp, MCP_WAIT_MS);
 		return engine;
+	}
+
+	/** Menunggu [p], paling lama [ms], atau sampai pengguna menghentikannya. */
+	private async sebentar(p: Promise<unknown>, ms: number): Promise<void> {
+		const stop = this.stopPrepare?.signal;
+		let done = () => {};
+		const over = new Promise<void>((r) => (done = r));
+		const timer = setTimeout(done, ms);
+		stop?.addEventListener("abort", done);
+		await Promise.race([p, over]);
+		clearTimeout(timer);
+		stop?.removeEventListener("abort", done);
 	}
 
 	private size(): number {

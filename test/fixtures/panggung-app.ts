@@ -4,7 +4,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { userInfo } from "node:os";
 import { join } from "node:path";
@@ -12,15 +12,17 @@ import { createInterface } from "node:readline";
 import { makeLink } from "@griphub-code/link/hp";
 import { Rumah } from "./layanan.ts";
 import type { MockReply } from "./mock-router.ts";
+import { png } from "./png.ts";
 import { conversation } from "./scenario.ts";
 import { SshdHp } from "./sshd-hp.ts";
 
 const say = (m: unknown) => void process.stdout.write(`${JSON.stringify(m)}\n`);
 /** Naskah agent: pesan yang memuat [when] dijawab berurutan; langkah berikutnya setelah hasil tool. */
-let scripts: { when: string; steps: MockReply[] }[] = [];
+let scripts: { when: string; steps: MockReply[]; /** Langkah maju di tiap permintaan, bukan di tiap hasil tool. */ each?: boolean; n?: number }[] = [];
 const reply = (body: unknown): MockReply => {
 	const { user, rounds } = conversation(body);
 	const hit = scripts.find((s) => user.includes(s.when));
+	if (hit?.each) return hit.steps[Math.min((hit.n = (hit.n ?? -1) + 1), hit.steps.length - 1)]!;
 	return hit ? hit.steps[Math.min(rounds, hit.steps.length - 1)]! : { text: `Jawaban untuk ${user.slice(0, 200)}` };
 };
 
@@ -59,6 +61,11 @@ const tasks: Record<string, (m: any) => unknown> = {
 		}),
 	approve: (m) => void term?.write(`${JSON.stringify({ ok: m.ok })}\n`),
 	scripts: (m) => void (scripts = m.list),
+	/** Setelan griphub di server; berlaku untuk chat yang proses-nya mulai sesudahnya. */
+	setting: (m) => void r.b.setting({ model: "gpt-5.6-luna", verify: false, sandbox: false, ...m.set }),
+	mcp: (m) => void r.b.put(".mcp.json", JSON.stringify({ mcpServers: { uji: { command: process.execPath, args: [join(import.meta.dirname, "mcp-server.mjs")], env: { MCP_LOG: join(r.b.root, "mcp.log"), LAIN: m.env } } } })),
+	png: (m) => void writeFileSync(join(r.b.project, m.path), png()),
+	exists: (m) => ({ ok: existsSync(join(r.b.project, m.path)) }),
 	put: (m) => void r.b.put(m.path, m.text),
 	read: (m) => ({ text: readFileSync(join(r.b.project, m.path), "utf8") }),
 	devices: () => ({ list: JSON.parse(readFileSync(join(r.b.data, "server", "perangkat.json"), "utf8")).data.devices.filter((d: any) => !d.gone) }),

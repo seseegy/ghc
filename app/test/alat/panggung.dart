@@ -51,7 +51,7 @@ class Panggung {
     return c.future.timeout(const Duration(seconds: 30));
   }
 
-  Future<void> naskah(List<(String, List<Map<String, Object?>>)> l) => minta('scripts', {'list': [for (final (w, s) in l) {'when': w, 'steps': s}]});
+  Future<void> naskah(List<(String, List<Map<String, Object?>>)> l, {bool tiap = false}) => minta('scripts', {'list': [for (final (w, s) in l) {'when': w, 'steps': s, if (tiap) 'each': true}]});
 
   Future<void> tutup() async {
     await _p.stdin.close();
@@ -62,10 +62,11 @@ class Panggung {
   }
 }
 
-Future<void> sampai(String apa, FutureOr<bool> Function() ok, {Duration batas = const Duration(seconds: 20)}) async {
+/// [apa]: kalimat, atau fungsi yang membuatnya saat gagal.
+Future<void> sampai(Object apa, FutureOr<bool> Function() ok, {Duration batas = const Duration(seconds: 20)}) async {
   final jam = Stopwatch()..start();
   while (!await ok()) {
-    if (jam.elapsed > batas) fail('menunggu terlalu lama: $apa');
+    if (jam.elapsed > batas) fail('menunggu terlalu lama: ${apa is String Function() ? apa() : apa}');
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }
 }

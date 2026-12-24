@@ -274,7 +274,7 @@ class Server extends ChangeNotifier {
     keluar.add(p);
     notifyListeners();
     ruang[p.kunciChat]?.beri();
-    await simpanan?.simpanKeluar(p);
+    await simpanan?.pindahKeluar(p);
     _pos(p);
   }
 

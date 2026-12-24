@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { suite, type TestContext, test } from "node:test";
 import { Pemotong } from "../packages/server/src/sambungan.ts";
 import { defaultLimits, readLimits, serverPaths, socketPlace } from "../packages/server/src/tempat.ts";
@@ -84,6 +85,16 @@ suite("layanan", { concurrency: 3 }, () => {
 		// Log memuat jenis pesan dan ukurannya, tidak pernah isinya.
 		assert.match(r.log(), /in device=d_1 t=chat\.new/);
 		assert.doesNotMatch(r.log(), /lama|Sudah|proyek/);
+	});
+
+	test("alat MCP proyek sudah ada di giliran pertama chat baru, begitu foldernya dipercaya", async (t) => {
+		const r = await rumah(t, (c) => (conversation(c.body).rounds === 0 ? { tool: call("mcp__uji__catat", { isi: "x" }) } : { text: "Dicatat." }));
+		r.b.put(".mcp.json", JSON.stringify({ mcpServers: { uji: { command: process.execPath, args: [fileURLToPath(new URL("./fixtures/mcp-server.mjs", import.meta.url))] } } }));
+		const a = await r.phone();
+		const c = await r.chat(a, { ref: "m1", text: "catat" });
+		await r.choose(a, c, "trust", "yes");
+		await r.choose(a, c, "mcp", "once");
+		await r.quiet(a, c);
 	});
 
 	test("soket hanya untuk akun ini, layanan kedua menolak jalan, dan yang tidak dikenal diputus", async (t) => {
