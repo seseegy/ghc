@@ -96,7 +96,8 @@ const writer: Rule = (c) => c.writes(...c.args.filter((a) => !a.startsWith("-"))
 
 /**
  * Nilai opsi pendek [short] dan panjang [long] (`-f x`, `-fx`, `-uf x`, `--file=x`, `--file x`). [takes] adalah huruf
- * opsi pendek lain yang juga memakai nilai, supaya `-dX` tidak dibaca sebagai `-d` lalu `-X`.
+ * opsi pendek lain yang juga memakai nilai, supaya `-dX` tidak dibaca sebagai `-d` lalu `-X`. Opsi panjang boleh
+ * disingkat, seperti yang diterima getopt GNU: `--fil=x` sama dengan `--file=x`.
  */
 function optionValues(args: string[], short: string, long: string[], takes = ""): string[] {
 	const out: string[] = [];
@@ -105,7 +106,7 @@ function optionValues(args: string[], short: string, long: string[], takes = "")
 		if (a === "--") break;
 		if (a.startsWith("--")) {
 			const [name, value] = a.includes("=") ? [a.slice(2, a.indexOf("=")), a.slice(a.indexOf("=") + 1)] : [a.slice(2), undefined];
-			if (long.includes(name)) out.push(value ?? args[++i] ?? "");
+			if (name && long.some((l) => l.startsWith(name))) out.push(value ?? args[++i] ?? "");
 			continue;
 		}
 		if (!/^-[^-]/.test(a)) continue;
@@ -1049,13 +1050,13 @@ export const COMMANDS: Record<string, Rule> = {
 	...table(asks("unknown", "runs_inline", false), "alias unalias trap shopt enable hash bind complete mapfile readarray let"),
 	...table(reader, "cat head tail nl tac rev cut paste join comm cmp fold fmt pr expand unexpand od hexdump hd strings column md5 md5sum sha1sum sha224sum sha256sum sha384sum sha512sum shasum b2sum cksum sum base64 base32 zcat gzcat bzcat xzcat zstdcat tr look tsort numfmt zipinfo"),
 	// Hanya jumlah yang keluar, bukan isi berkasnya.
-	wc: (c) => (c.args.some((a) => a.startsWith("--files0")) ? unknownOption(c, "--files0-from") : undefined),
+	wc: (c) => (c.args.some((a) => a.startsWith("--f")) ? unknownOption(c, "--files0-from") : undefined),
 	printf,
 	"[": testRule,
 	test: testRule,
 	hostname: (c) => (c.args.every((a) => /^-[fsidAIy]+$/.test(a)) ? undefined : c.ask("system", "system", "hostname", false)),
 	diff: diffRule,
-	date: readsOption("f", ["file"], "dIrs", (c) => (c.args.some((a) => /^-s|^--set/.test(a)) || c.args.some((a, i) => /^\d+$/.test(a) && !/^-[drvjf]/.test(c.args[i - 1] ?? "")) ? c.ask("system", "system", "date", false) : undefined)),
+	date: readsOption("f", ["file"], "dIrs", (c) => (c.args.some((a) => /^-s|^--s/.test(a)) || c.args.some((a, i) => /^\d+$/.test(a) && !/^-[drvjf]/.test(c.args[i - 1] ?? "")) ? c.ask("system", "system", "date", false) : undefined)),
 	file: readsOption("f", ["files-from"], "mFeP", readsOption("m", ["magic-file"], "fFeP")),
 	du: readsOption("\0", ["files0-from"]),
 	command: (c) => (/^-[vV]$/.test(c.args[0] ?? "") ? undefined : wrap("p", [])(c)),
