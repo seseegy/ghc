@@ -208,6 +208,23 @@ test("Selalu gugur bila skrip yang ikut dijalankan berubah, juga di baris yang s
 	});
 });
 
+test("Selalu yang disimpan sebelum proyeknya punya skrip gugur begitu skripnya ada", () => {
+	const dir = mkdtempSync(join(tmpdir(), "ghc-kosong-"));
+	try {
+		const at: PolicyContext = { project: dir, home: ctx.home };
+		const rules = checkCommand("npm install zod", at).always;
+		const see = (c: string) => checkCommand(c, at, "ask_risky", rules).decision;
+		assert.equal(see("npm install zod"), "allow");
+		assert.equal(see("echo '{}' > package.json && npm install zod"), "ask");
+		writeFileSync(join(dir, "package.json"), '{"dependencies":{}}');
+		assert.equal(see("npm install zod"), "allow");
+		writeFileSync(join(dir, "package.json"), '{"scripts":{"postinstall":"x"}}');
+		assert.equal(see("npm install zod"), "ask");
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
+});
+
 test("Selalu tetap berlaku bila yang berubah bukan skrip", () => {
 	const manifest = (extra: object) => JSON.stringify({ name: "toko", scripts: { test: "a" }, ...extra });
 	for (const c of ["npm test", "pnpm -r build", "npx turbo build", "timeout 60 npm test", "make test", "npm install zod", "pip install zod"]) {

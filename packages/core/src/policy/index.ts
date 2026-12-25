@@ -6,7 +6,7 @@
 import { analyze, Invocation, isDynamic } from "./analyze.ts";
 import { COMMANDS } from "./commands.ts";
 import { DEFINES_SCRIPTS } from "./paths.ts";
-import { type PolicyRule, ruleMatches, suggestRule } from "./rules.ts";
+import { definitionOf, type PolicyRule, ruleMatches, suggestRule } from "./rules.ts";
 import type { Analysis, Finding, PolicyContext, Unit } from "./types.ts";
 
 export { isSecretLine, isSecretName, isSecretPath, realTarget } from "./paths.ts";
@@ -50,7 +50,7 @@ export function judge(analysis: Analysis, mode: Mode, rules: PolicyRule[], proje
 	// itu tidak berlaku: `echo … > package.json && npm test`.
 	const rewritten = (u: Unit) =>
 		units.some((b, i) => b !== u && b.touches.some((t) => (t === "*" && (i < units.indexOf(u) || u.repeats)) || DEFINES_SCRIPTS.test(t) || u.argv?.some((a) => a.split(/[/=]/).at(-1) === t.split("/").at(-1))));
-	const approved = (u: Unit) => u.findings.every((f) => f.always) && rules.some((r) => r.effect === "allow" && ruleMatches(r, u, project) && !(r.definition && rewritten(u)));
+	const approved = (u: Unit) => u.findings.every((f) => f.always) && rules.some((r) => r.effect === "allow" && ruleMatches(r, u, project) && !(rewritten(u) && definitionOf(u.argv ?? [], project, u.at) !== undefined));
 	const concerns = units.filter((u) => u.findings.length > 0 && !approved(u));
 	if (!concerns.length) return { ...base, decision: "allow", concerns: [], always: [] };
 	const suggested = concerns.map((u) => suggestRule(u, project));

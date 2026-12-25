@@ -58,7 +58,8 @@ const NAMES_PACKAGES = /^(?:install|add|remove|uninstall|update|upgrade|info|sho
 
 /**
  * Sidik jari semua skrip di proyek, untuk perintah yang menjalankannya. Yang dihitung semuanya, bukan hanya yang disebut:
- * `npm test` bisa memanggil `lint`, `make`, atau paket lain di monorepo. Null bila tidak bisa dipastikan, misalnya karena
+ * `npm test` bisa memanggil `lint`, `make`, atau paket lain di monorepo. Kosong bila proyeknya belum punya
+ * skrip. Null bila tidak bisa dipastikan, misalnya karena
  * perintahnya menunjuk folder di luar proyek; perintah seperti itu tidak bisa disetujui untuk seterusnya.
  */
 export function definitionOf(argv: string[], project: string, at = ""): string | null | undefined {
@@ -83,6 +84,7 @@ export function definitionOf(argv: string[], project: string, at = ""): string |
 		if (/^(?:g?make|just|task)$/.test(name) && (value !== undefined || /^-./.test(args[i - 1] ?? "")) && existsSync(file) && statSync(file).isFile()) found.push(file);
 	}
 	const hash = createHash("sha256");
+	let empty = true;
 	const root = repoRoot(project) ?? project;
 	const many = anyUnder(project, true, (path, e) => {
 		// Hasil build yang diabaikan git datang dan pergi; hanya dihitung bila foldernya disebut.
@@ -105,9 +107,10 @@ export function definitionOf(argv: string[], project: string, at = ""): string |
 				text = JSON.stringify([scripts, tasks, wireit, nx, husky, staged]);
 			} catch {}
 		}
+		empty = false;
 		hash.update(`${relative(project, path)}\0${text}\0`);
 	}
-	return hash.digest("hex").slice(0, 16);
+	return empty ? "" : hash.digest("hex").slice(0, 16);
 }
 
 /** Aturan yang ditawarkan di pilihan "Selalu", atau null bila perintah ini tidak boleh atau tidak bisa diingat. */
@@ -140,6 +143,8 @@ function argvMatches(pattern: string[], argv: string[]): boolean {
 	return !rest || argv.slice(fixed.length).every((a) => !a.startsWith("-"));
 }
 
+const sameDefinition = (saved: string | undefined, now: string | null | undefined): boolean => now !== null && (saved ?? "") === (now ?? "");
+
 export function ruleMatches(rule: PolicyRule, unit: Unit, project: string): boolean {
 	if (!unit.argv) return false;
 	// Larangan berlaku di folder mana pun, dengan pengalihan atau environment apa pun.
@@ -150,7 +155,7 @@ export function ruleMatches(rule: PolicyRule, unit: Unit, project: string): bool
 		rule.at === unit.at &&
 		sameList(real(rule.redirects), real(unit.redirects)) &&
 		sameList(rule.env, unit.env) &&
-		rule.definition === definitionOf(unit.argv, project, unit.at)
+		sameDefinition(rule.definition, definitionOf(unit.argv, project, unit.at))
 	);
 }
 
