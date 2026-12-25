@@ -589,10 +589,14 @@ export class App {
 	 * Nempel besar di layar pembuka, atau null bila tidak digambar: terminal tanpa Unicode atau warna, terlalu sempit,
 	 * atau terlalu pendek (keyboard HP terbuka), supaya chat dan kolom tulis tidak terdorong keluar layar.
 	 */
+	private arrived: number | null = null;
 	private introArt(width: number): string[] | null {
 		const s = this.style;
 		if (!nempel.drawable(s) || width < 36 || this.terminal.rows < 20) return null;
-		return nempel.big(s, this.introMoves() ? nempel.frameAt(s, Date.now()) : 0);
+		if (!this.introMoves()) return nempel.big(s, 0);
+		// Sekali saja: /new tidak mengulanginya.
+		this.arrived ??= Date.now();
+		return nempel.opening(s, Date.now(), this.arrived);
 	}
 
 	/**
@@ -913,6 +917,7 @@ export class App {
 		this.busySince = on ? Date.now() : null;
 		this.stopping = false;
 		if (!on) this.retry = null;
+		this.shapes.reset();
 		this.tick();
 	}
 
@@ -1661,6 +1666,26 @@ export class App {
 	 * tidak bisa menggambarnya. Selagi menunggu model atau berpikir, kata yang bergiliran menggantikan "Bekerja"; yang
 	 * nyata (perintah, tes, menunggu jawaban, mencoba lagi) tetap ditulis apa adanya.
 	 */
+	private readonly shapes = new nempel.Shapes();
+	/** Bentuk Nempel untuk yang sedang berjalan. Yang sedang dicoba lagi atau dikerjakan perintah `/` tetap Nempel. */
+	private shape(now: number): nempel.Shape {
+		if (this.retry || this.taskLabel) return "nempel";
+		switch (this.phase) {
+			case "waiting":
+				return now - this.waitingSince > 10_000 ? "ring" : "nempel";
+			case "thinking":
+				return "awan";
+			case "tools":
+				return nempel.shapeOfTool([...this.tools.values()].findLast((b) => b.active)?.active?.name);
+			case "testing":
+				return "gir";
+			case "looking":
+				return "pembesar";
+			default:
+				return "nempel";
+		}
+	}
+
 	private activity(width: number, now: number): string[] {
 		const s = this.style;
 		const t = this.t.ui;
@@ -1690,7 +1715,7 @@ export class App {
 		const frame = nempel.frameAt(s, now, since);
 		if (this.terminal.rows >= 24 && width >= 36) {
 			// Dua baris: bila cara berhenti tidak muat di samping kata, ia naik ke baris atas, di samping kepala Nempel.
-			const [top, bottom] = nempel.small(s, frame, 2);
+			const [top, bottom] = this.shapes.draw(s, this.shape(now), now, since);
 			const left = `${bottom} ${text}`;
 			if (fits(left, width)) return [top!, sides(left, how, width, s.sym.more)];
 			return [sides(top!, how, width, s.sym.more), truncateToWidth(left, width, s.sym.more)];

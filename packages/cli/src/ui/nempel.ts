@@ -6,6 +6,7 @@
  * Gerak dikurangi (setelan animasi mati) membuat Nempel diam di gambar pertamanya.
  */
 import type { Style } from "./style.ts";
+import { ARRIVE, MINI, PUDDLE, RING } from "./nempel-bentuk.ts";
 import { BIG, PALETTE } from "./nempel-data.ts";
 
 export { BIG };
@@ -93,6 +94,15 @@ export const frameAt = (s: Style, now: number, since = 0): number => (s.animate 
 /** Nempel besar untuk layar pembuka: 6 baris, 14 kolom. */
 export const big = (s: Style, frame: number): string[] => cells(BIG[frame % BIG.length]!, s);
 
+/** Lama Nempel besar tersusun dari pikselnya, sekali saat griphub dibuka. */
+export const ARRIVE_MS = ARRIVE.length * FRAME_MS;
+/** Nempel besar sejak [since]: pikselnya beterbangan lalu menempel, sesudah itu gerak biasa. */
+export function opening(s: Style, now: number, since: number): string[] {
+	const ms = Math.max(0, now - since);
+	if (!s.animate || s.depth <= 16 || ms >= ARRIVE_MS) return big(s, frameAt(s, now, since + ARRIVE_MS));
+	return cells(ARRIVE[Math.floor(ms / FRAME_MS)]!, s);
+}
+
 // --- Nempel kecil ----------------------------------------------------------------------------------------------------
 
 /** Badan diwarnai dari biru di kiri atas ke ungu di kanan bawah, seperti Nempel besar. */
@@ -165,6 +175,67 @@ export const SMALL_COLUMNS = 8;
 
 /** Nempel kecil: dua baris bila [rows] 2, satu baris bila 1. */
 export const small = (s: Style, frame: number, rows: 1 | 2): string[] => cells((rows === 2 ? TALL : SHORT)[frame % 24]!, s);
+
+// --- bentuk di baris kerja -------------------------------------------------------------------------------------------
+
+/** Hanya bentuk yang terbaca di 8 × 4 piksel. Selebihnya tetap Nempel; tulisan di sampingnya yang menjelaskan. */
+export type Shape = keyof typeof MINI | "ring";
+
+const TOOL_SHAPE: Record<string, Shape> = { read: "kertas", grep: "pembesar", find: "pembesar", web_search: "pembesar", web_fetch: "pembesar", bash: "gir", job: "gir", subagent: "gir" };
+export const shapeOfTool = (name: string | undefined): Shape => (name && Object.hasOwn(TOOL_SHAPE, name) ? TOOL_SHAPE[name]! : "nempel");
+
+/** Keadaan harus bertahan selama ini sebelum bentuknya diikuti, dan setiap bentuk tampil paling sedikit selama ini. */
+const HOLD_MS = 700;
+const SHOW_MS = 1_500;
+const BLINK_MS = 3_000;
+
+/**
+ * Bentuk Nempel di baris kerja dua baris. Waktunya datang dari pemanggil, jadi tidak ada jam di sini dan tidak ada
+ * gambar tambahan yang dikirim: ia hanya menentukan isi gambar yang memang akan digambar.
+ */
+export class Shapes {
+	private shown: Shape = "nempel";
+	private from: Shape = "nempel";
+	/** Saat perpindahan mulai; sesudah tiga gambar bentuknya sudah tiba. */
+	private moved = Number.NEGATIVE_INFINITY;
+	private want: Shape = "nempel";
+	private asked = 0;
+
+	/** Kerjaan baru selalu mulai sebagai Nempel. */
+	reset(): void {
+		this.shown = this.from = this.want = "nempel";
+		this.moved = Number.NEGATIVE_INFINITY;
+	}
+
+	draw(s: Style, want: Shape, now: number, since: number): string[] {
+		return cells(this.pixels(s, want, now, since), s);
+	}
+
+	pixels(s: Style, want: Shape, now: number, since: number): readonly string[] {
+		// Cincin yang diam tidak berarti apa-apa.
+		if (want === "ring" && !s.animate) want = "nempel";
+		if (want !== this.want) {
+			this.want = want;
+			this.asked = now;
+		}
+		if (this.want !== this.shown && now - this.asked >= HOLD_MS && now - this.moved >= SHOW_MS) {
+			this.from = this.shown;
+			this.shown = this.want;
+			this.moved = now;
+		}
+		const step = Math.floor((now - this.moved) / FRAME_MS);
+		// Dengan 16 warna, genangannya hanya tampak seperti kotak: langsung berganti.
+		if (step < 3 && s.animate && s.depth > 16) {
+			const half = step === 0 ? this.from : step === 2 ? this.shown : null;
+			if (half === null || (half === "ring" && step === 0)) return PUDDLE;
+			if (half !== "ring") return MINI[half].half;
+		}
+		if (this.shown === "ring") return RING[Math.floor(now / FRAME_MS) % RING.length]!;
+		if (this.shown === "nempel") return TALL[frameAt(s, now, since)]!;
+		const still = MINI[this.shown].still;
+		return s.animate && (now - this.moved) % BLINK_MS > BLINK_MS - 200 ? still.map((r) => r.replace("WPPW", "SSSS").replace("PTTP", "TTTT")) : still;
+	}
+}
 
 // --- kata yang bergiliran ------------------------------------------------------------------------------------------
 

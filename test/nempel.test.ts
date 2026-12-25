@@ -1,11 +1,14 @@
 /** Nempel: gambar pikselnya, warnanya di setiap jenis terminal, kata yang bergiliran, dan tempatnya di layar. */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import * as nempel from "../packages/cli/src/ui/nempel.ts";
+import { ARRIVE, MINI, PUDDLE, RING } from "../packages/cli/src/ui/nempel-bentuk.ts";
 import { makeStyle } from "../packages/cli/src/ui/style.ts";
-import { withTui } from "./fixtures/tui.ts";
+import { bash, withTui } from "./fixtures/tui.ts";
 
 const style = (depth: 0 | 16 | 256 | 24, o: { unicode?: boolean; animate?: boolean; appearance?: "dark" | "light" } = {}) => makeStyle({ depth, appearance: o.appearance ?? "dark", unicode: o.unicode ?? true, animate: o.animate ?? true });
 const plain = (x: string) => x.replace(/\x1b\[[0-9;]*m/g, "");
@@ -61,6 +64,88 @@ describe("gambar Nempel", () => {
 		assert.equal(nempel.TALL[0]!.length, 4, "empat baris piksel = dua baris terminal");
 		assert.equal(nempel.SHORT[0]!.length, 2);
 		for (const set of [nempel.TALL, nempel.SHORT]) assert.ok(set.filter((f) => /W/.test(f.join("")) && /P/.test(f.join(""))).length >= 20, "matanya kelihatan, kecuali saat berkedip");
+	});
+});
+
+describe("Nempel berubah bentuk", () => {
+	/** Bentuk yang tampil, dari gambar pikselnya. */
+	const name = (px: readonly string[]) => {
+		const key = px.join("/").replace("SSSS", "WPPW");
+		for (const [k, v] of Object.entries(MINI)) if (k !== "nempel" && v.still.join("/") === key) return k;
+		return nempel.TALL.some((t) => t.join("/") === px.join("/")) ? "nempel" : RING.some((r) => r.join("/") === key) ? "ring" : "~";
+	};
+	/** Menggambar 10 kali sedetik, seperti baris kerja, dan mengembalikan yang tampil setiap gambar. */
+	const play = (steps: [nempel.Shape, number][], s = style(24)) => {
+		const shapes = new nempel.Shapes();
+		const out: string[] = [];
+		let now = 1_000_000;
+		for (const [want, ms] of steps) for (const end = now + ms; now < end; now += nempel.FRAME_MS) out.push(name(shapes.pixels(s, want, now, 1_000_000)));
+		return out;
+	};
+
+	test("data untuk app dan terminal sama dengan nempel/bentuk.json", () => {
+		execFileSync(process.execPath, [new URL("../scripts/nempel.mjs", import.meta.url).pathname, "--periksa"]);
+		const { bentuk } = JSON.parse(readFileSync(new URL("../nempel/bentuk.json", import.meta.url), "utf8"));
+		for (const [k, v] of Object.entries<{ piksel: string[]; mini?: string[] }>(bentuk)) {
+			assert.ok(v.piksel.length === 12 && v.piksel.every((r) => r.length === 14 && /^[.1-8BTGWPFcSZ]+$/.test(r)), k);
+			assert.ok(v.piksel.join("").replaceAll(".", "").length <= 124, `${k}: lebih banyak dari piksel yang bergerak`);
+			if (v.mini) assert.ok(v.mini.length === 4 && v.mini.every((r) => r.length === 8), k);
+		}
+	});
+
+	test("setiap gambar kecil dan gambar pembuka seukuran yang dijanjikan", () => {
+		for (const px of [PUDDLE, ...RING, ...Object.values(MINI).flatMap((m) => [m.still, m.half])]) assert.ok(px.length === 4 && px.every((r) => r.length === 8), px.join("/"));
+		for (const px of ARRIVE) assert.ok(px.length === 12 && px.every((r) => r.length === 14));
+		for (const px of [...RING, PUDDLE]) assert.match(px.join(""), /WPPW/, "matanya selalu utuh");
+	});
+
+	test("bentuk diikuti setelah 0,7 detik, lewat genangan, dan tampil paling sedikit 1,5 detik", () => {
+		const seen = play([["awan", 1_600], ["gir", 1_900]]);
+		assert.deepEqual(seen.slice(0, 7), Array(7).fill("nempel"));
+		assert.deepEqual(seen.slice(7, 10), ["~", "~", "~"]);
+		assert.equal(seen[10], "awan");
+		const gone = seen.findIndex((x, i) => i > 10 && x !== "awan");
+		assert.ok(gone >= 22, `awan hanya sampai gambar ke-${gone}`);
+		assert.equal(seen.at(-1), "gir");
+	});
+
+	test("langkah yang bertubi-tubi tidak membuatnya gelisah", () => {
+		const seen = play(Array.from({ length: 20 }, (_, i) => [(["kertas", "pembesar", "gir", "awan"] as const)[i % 4]!, 250] as [nempel.Shape, number]));
+		assert.deepEqual([...new Set(seen)], ["nempel"]);
+	});
+
+	test("cincin berputar selagi menunggu lama; gerak dikurangi dan 16 warna langsung berganti", () => {
+		const ring = play([["ring", 2_000]]);
+		assert.equal(ring.at(-1), "ring");
+		assert.deepEqual([...new Set(play([["ring", 2_000]], style(24, { animate: false })))], ["nempel"]);
+		assert.deepEqual([...new Set(play([["awan", 2_000]], style(24, { animate: false })))], ["nempel", "awan"]);
+		assert.deepEqual([...new Set(play([["awan", 2_000]], style(16)))], ["nempel", "awan"]);
+	});
+
+	test("alat menentukan bentuk; yang tidak dikenal tetap Nempel", () => {
+		for (const [tool, want] of [["read", "kertas"], ["grep", "pembesar"], ["web_search", "pembesar"], ["bash", "gir"], ["write", "nempel"], ["constructor", "nempel"], [undefined, "nempel"]] as const) assert.equal(nempel.shapeOfTool(tool), want, String(tool));
+	});
+
+	test("kirimannya tidak lebih besar dari Nempel biasa", () => {
+		const size = (lines: string[]) => Buffer.byteLength(lines.join("\r\n"));
+		const mean = (all: number[]) => all.reduce((a, b) => a + b, 0) / all.length;
+		for (const depth of [24, 256] as const) {
+			const s = style(depth);
+			const plainSmall = mean(nempel.TALL.map((_, i) => size(nempel.small(s, i, 2))));
+			const shapes = mean([PUDDLE, ...RING, ...Object.values(MINI).flatMap((m) => [m.still, m.half])].map((p) => size(nempel.cells(p, s))));
+			assert.ok(shapes <= plainSmall, `${depth}: ${Math.round(shapes)} > ${Math.round(plainSmall)} byte`);
+			const plainBig = mean(nempel.BIG.map((_, i) => size(nempel.big(s, i))));
+			const arrive = mean(ARRIVE.map((p) => size(nempel.cells(p, s))));
+			assert.ok(arrive <= plainBig * 1.6, `${depth}: pembuka ${Math.round(arrive)} byte, biasa ${Math.round(plainBig)}`);
+		}
+	});
+
+	test("pembuka: tersusun sekali lalu gerak biasa; tanpa gerak langsung jadi", () => {
+		const s = style(24);
+		assert.notDeepEqual(nempel.opening(s, 1_000, 1_000), nempel.big(s, 0));
+		assert.deepEqual(nempel.opening(s, 1_000 + nempel.ARRIVE_MS, 1_000), nempel.big(s, 0));
+		const still = style(24, { animate: false });
+		assert.deepEqual(nempel.opening(still, 1_000, 1_000), nempel.big(still, 0));
 	});
 });
 
@@ -188,5 +273,23 @@ describe("Nempel di layar", { concurrency: 3 }, () => {
 			const left = (await u.written()).length;
 			await sleep(600);
 			assert.equal((await u.written()).length, left, "terminal tidak difokus: Nempel diam");
+		}));
+
+	test("baris kerja mengikuti alat yang sedang jalan, dan kembali Nempel di kerjaan berikutnya", () =>
+		withTui([[/^cari/, [{ tool: bash("sleep 3") }, { text: "Sudah.", delayMs: 100 }]], [/./, [{ text: "Halo.", delayMs: 2_000 }]]] as any, { columns: 92, rows: 34 }, async (u) => {
+			const art = (m: readonly string[]) => nempel.cells(m, style(24)).map(plain).map((l) => l.trimEnd());
+			await u.see("Tulis pesan");
+			u.type("cari");
+			u.key("enter");
+			if (/Izinkan|Jalankan perintah/.test(await u.see(/Izinkan|sleep 3/))) {
+				await sleep(400);
+				u.raw("1");
+			}
+			const [head] = art(MINI.gir.still);
+			for (const end = Date.now() + 10_000; ; await sleep(40)) {
+				if ((await u.screen()).split("\n").some((l) => l.trimEnd().endsWith(head!.trimStart()) && l.trim() === head!.trim())) break;
+				assert.ok(Date.now() < end, await u.screen());
+			}
+			await u.see(/Sudah\.[\s\S]*✓ Selesai/);
 		}));
 });
