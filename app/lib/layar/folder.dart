@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kolom.dart';
+import '../bagian/memuat.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/server.dart';
@@ -101,7 +102,7 @@ class _LayarFolderState extends State<LayarFolder> {
       nempel: false,
       kepala: Kepala(judul: t.pilihFolder, sub: path == null ? '' : pendekkan(path, rumah), onKembali: () => Navigator.pop(context)),
       isi: d == null
-          ? Center(child: Text(_galat ?? t.memuat, style: Huruf.isi.w(w.redup)))
+          ? Center(child: _galat == null ? const Memuat() : Text(_galat!, style: Huruf.isi.w(w.redup)))
           : ListView.builder(controller: _gulir, padding: const EdgeInsets.only(top: 4, bottom: Kerangka.balik + 16), itemCount: isi.length, itemBuilder: (_, i) => isi[i]()),
       dok: IsiDok(
         'folder',

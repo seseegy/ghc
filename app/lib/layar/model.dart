@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../aplikasi.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kolom.dart';
+import '../bagian/memuat.dart';
 import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
@@ -137,7 +138,7 @@ class _LayarModelState extends State<LayarModel> {
                       ),
                     ),
                   ),
-                if (d == null) Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: Text(_galat ?? t.memuat, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup))),
+                if (d == null) Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: _galat == null ? const Memuat() : Text(_galat!, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup))),
                 if (semua.length > 12) Padding(padding: const EdgeInsets.only(top: 12), child: KolomSatu(isi: _cari, petunjuk: t.cariModel, ikon: Ikon.cari, onUbah: (_) => setState(() {}))),
               ],
             ),

@@ -427,7 +427,7 @@ class _LayarPairingState extends State<LayarPairing> {
     final perintah = KotakPerintah('griphub hp', latar: w.kartu);
     switch (_tahap) {
       case TahapPairing.menyambung:
-        return _Halaman(judul: t.menyambung, isi: '${_t.nama}\n${_alamat.text}', anak: const [], dok: IsiDok('menyambung', sikap: SikapNempel.bekerja, Tombol(t.batal, onTap: () => Navigator.pop(context))));
+        return _Halaman(judul: t.menyambung, isi: '${_t.nama}\n${_alamat.text}', anak: const [], dok: IsiDok('menyambung', sikap: SikapNempel.berputar, Tombol(t.batal, onTap: () => Navigator.pop(context))));
       case TahapPairing.kata || TahapPairing.menunggu:
         final tunggu = _tahap == TahapPairing.menunggu;
         return _Halaman(
@@ -439,7 +439,7 @@ class _LayarPairingState extends State<LayarPairing> {
             DaftarFakta([(t.faktaServer, _server.isEmpty ? _t.nama : _server, null), (t.faktaAkun, _t.akun, null), (t.faktaHp, t.faktaHpIsi, null)]),
           ],
           dok: tunggu
-              ? IsiDok('menunggu', sikap: SikapNempel.bekerja, KepalaDok(judul: t.kataTunggu, kanan: Tombol(t.batal, onTap: () => Navigator.pop(context))))
+              ? IsiDok('menunggu', sikap: SikapNempel.berputar, KepalaDok(judul: t.kataTunggu, kanan: Tombol(t.batal, onTap: () => Navigator.pop(context))))
               : IsiDok(
                   'kata',
                   sikap: SikapNempel.bertanya,

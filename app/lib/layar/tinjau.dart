@@ -8,6 +8,7 @@ import '../bagian/barang.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
 import '../bagian/kolom.dart';
+import '../bagian/memuat.dart';
 import '../bagian/tombol.dart';
 import '../bagian/isi_dok.dart';
 import '../bahasa/teks.dart';
@@ -131,7 +132,7 @@ class _LayarTinjauState extends State<LayarTinjau> {
   Widget build(BuildContext context) {
     final t = context.t, w = context.w, semua = _berkas;
     if (semua == null || semua.isEmpty) {
-      return Kerangka(nempel: false, kepala: Kepala(judul: t.tinjauPerubahan, sub: r.judul), isi: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_galat ?? (semua == null ? t.memuat : t.tanpaPerubahan), textAlign: TextAlign.center, style: Huruf.isi.w(w.redup)))), dok: null);
+      return Kerangka(nempel: false, kepala: Kepala(judul: t.tinjauPerubahan, sub: r.judul), isi: Center(child: Padding(padding: const EdgeInsets.all(24), child: semua == null && _galat == null ? const Memuat() : Text(_galat ?? t.tanpaPerubahan, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup)))), dok: null);
     }
     final f = semua[_i], path = f['path']! as String;
     final folder = path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
@@ -177,7 +178,7 @@ class _LayarTinjauState extends State<LayarTinjau> {
             future: _isi(semua[i]),
             builder: (context, x) {
               if (x.hasError) return Center(child: Text(switch (x.error) { final GalatServer e => e.teks, _ => t.putusJudul }, style: Huruf.isi.w(w.redup)));
-              if (x.connectionState != ConnectionState.done) return Center(child: Text(t.memuat, style: Huruf.isi.w(w.redup)));
+              if (x.connectionState != ConnectionState.done) return const Center(child: Memuat());
               final b = x.data;
               if (b == null || b.baris.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(b == null ? t.berkasBiner : t.tanpaPerubahan, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup))));
               final p = semua[i]['path']! as String;

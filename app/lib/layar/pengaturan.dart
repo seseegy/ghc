@@ -9,6 +9,7 @@ import '../aplikasi.dart';
 import '../bagian/barang.dart' show salinTeks;
 import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
+import '../bagian/memuat.dart';
 import '../bagian/tombol.dart';
 import '../bagian/tekan.dart';
 import '../bahasa/teks.dart';
@@ -204,7 +205,7 @@ class _LayarTambahState extends State<LayarTambah> {
                   else if (_tautan != null)
                     Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 300), child: GambarQr(_tautan!)))
                   else
-                    Center(child: Padding(padding: const EdgeInsets.all(40), child: Text(_galat ?? t.memuat, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup)))),
+                    Center(child: Padding(padding: const EdgeInsets.all(40), child: _galat == null ? const Memuat() : Text(_galat!, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup)))),
                 ],
               ),
             ),

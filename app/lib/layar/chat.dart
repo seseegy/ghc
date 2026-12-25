@@ -17,6 +17,7 @@ import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/chat.dart';
 import '../keadaan/server.dart';
+import '../keadaan/sikap.dart';
 import '../keadaan/susunan.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
@@ -64,6 +65,20 @@ class _LayarChatState extends State<LayarChat> {
   String? _tanyaLama;
   bool _kerjaLama = false;
 
+  /// Kerjaannya berhenti selagi layar ini terbuka.
+  bool _baruBerhenti = false;
+
+  /// Berhenti karena selesai, bukan gagal atau dihentikan: Nempel memberi centang sebentar.
+  bool get _selesaiBaik {
+    if (!_baruBerhenti || r.k.hidup.fase != 'idle') return false;
+    for (final e in r.k.entri.reversed.take(3)) {
+      for (final b in e.isi) {
+        if (b.k == 'turn') return Ringkasan(b.j).galat == null && !Ringkasan(b.j).dihentikan;
+      }
+    }
+    return false;
+  }
+
   /// Hanya dua kabar yang terasa di tangan: ada pertanyaan, dan kerjaannya selesai.
   void _getar() {
     final q = r.k.tanya?.q, kerja = r.k.bekerja;
@@ -73,6 +88,7 @@ class _LayarChatState extends State<LayarChat> {
     } else if (layarIni && _kerjaLama && !kerja && q == null) {
       unawaited(HapticFeedback.lightImpact());
     }
+    if (kerja || _kerjaLama) _baruBerhenti = !kerja;
     _tanyaLama = q;
     _kerjaLama = kerja;
   }
@@ -357,7 +373,7 @@ class _LayarChatState extends State<LayarChat> {
     }
     return IsiDok(
       'tulis',
-      sikap: putus ? SikapNempel.putus : (jalan ? SikapNempel.bekerja : SikapNempel.tenang),
+      sikap: putus ? SikapNempel.putus : (jalan ? sikapKerja(k) : (_selesaiBaik ? SikapNempel.selesai : SikapNempel.tenang)),
       redup: putus,
       Column(
         mainAxisSize: MainAxisSize.min,

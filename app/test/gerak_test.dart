@@ -7,8 +7,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/bagian/kerangka.dart';
 import 'package:griphub_code/bagian/kolom.dart';
+import 'package:griphub_code/bagian/memuat.dart';
 import 'package:griphub_code/bagian/pikiran.dart';
 import 'package:griphub_code/bagian/tombol.dart';
+import 'package:griphub_code/bahasa/teks.dart';
 import 'package:griphub_code/layar/chat.dart';
 import 'package:griphub_code/rupa/nempel.dart';
 import 'package:griphub_code/rupa/rupa.dart';
@@ -166,19 +168,60 @@ void main() {
     await bongkar(t);
   });
 
-  testWidgets('Nempel: melompat saat berganti, lalu diam; tanpa gerak ia hanya berganti gambar', (t) async {
+  testWidgets('Nempel: badannya sama cukup melompat, lalu diam; tanpa gerak ia hanya berganti gambar', (t) async {
     Widget w(SikapNempel s, {bool diam = false}) => Rupa(warna: Warna.malam, diam: diam, child: Nempel(sikap: s));
-    await t.pumpWidget(w(SikapNempel.bertanya));
+    await t.pumpWidget(w(SikapNempel.tenang));
     expect(t.binding.hasScheduledFrame, isFalse);
-    await t.pumpWidget(w(SikapNempel.putus));
+    await t.pumpWidget(w(SikapNempel.bertanya));
     expect(t.binding.hasScheduledFrame, isTrue);
-    await t.pump(const Duration(milliseconds: 200));
-    await t.pump(const Duration(milliseconds: 16));
+    // Jam geraknya mulai di gambar pertama.
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 16));
+    }
     expect(t.binding.hasScheduledFrame, isFalse);
     await t.pumpWidget(w(SikapNempel.tenang, diam: true));
     expect(t.binding.hasScheduledFrame, isFalse);
     await t.pump(const Duration(seconds: 10));
     expect(t.binding.hasScheduledFrame, isFalse);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Nempel mengikuti chat: kertas selagi membaca, centang hanya bila selesai dengan baik', (t) async {
+    SikapNempel sikap() => t.widget<Nempel>(find.byType(Nempel)).sikap;
+    await chat(t);
+    lanjut((n) => n.hidup(fase: 'tools', buka: [{'call': 'c9', 'title': 'Membaca a.ts', 'tool': 'read', 'at': 0, 'tail': ''}]));
+    await t.pump();
+    expect(sikap(), SikapNempel.membaca);
+    lanjut((n) => n.hidup(fase: 'tools', tanya: izinTahan));
+    await t.pump();
+    expect(sikap(), SikapNempel.bertanya);
+    lanjut((n) => n.hidup(fase: 'writing'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(sikap(), SikapNempel.menulis);
+    selesaikan();
+    await t.pump();
+    expect(sikap(), SikapNempel.selesai);
+    lanjut((n) => n.hidup(fase: 'thinking'));
+    await t.pump();
+    expect(sikap(), SikapNempel.berpikir);
+    // Dihentikan pengguna: tidak ada yang perlu dirayakan.
+    lanjut((n) => n
+      ..usai(henti: true)
+      ..hidup());
+    await t.pump();
+    expect(sikap(), SikapNempel.tenang);
+    await t.pump(const Duration(seconds: 1));
+    await bongkar(t);
+  });
+
+  testWidgets('memuat: yang cepat tidak menampilkan apa pun, yang lama memutar cincin', (t) async {
+    await t.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: Bahasa(teks: Teks.untuk('id'), child: const Rupa(warna: Warna.malam, diam: false, child: Center(child: Memuat())))));
+    await t.pump(const Duration(milliseconds: 150));
+    expect(find.byType(Nempel), findsNothing);
+    expect(t.binding.hasScheduledFrame, isFalse);
+    await t.pump(const Duration(milliseconds: 60));
+    expect(t.state<NempelState>(find.byType(Nempel)).tampak, 'cincin');
+    expect(t.binding.hasScheduledFrame, isTrue);
     await t.pumpWidget(const SizedBox());
   });
 

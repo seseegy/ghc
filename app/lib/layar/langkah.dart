@@ -8,6 +8,7 @@ import '../aplikasi.dart';
 import '../bagian/barang.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
+import '../bagian/memuat.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/chat.dart';
@@ -120,7 +121,7 @@ class _LayarLangkahState extends State<LayarLangkah> {
       nempel: false,
       kepala: Kepala(judul: b.judul, sub: b.samping.isEmpty ? null : b.samping),
       isi: _baris.isEmpty
-          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_memuat ? t.memuat : (_galat ?? t.tanpaKeluaran), textAlign: TextAlign.center, style: Huruf.isi.w(w.redup))))
+          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: _memuat ? const Memuat() : Text(_galat ?? t.tanpaKeluaran, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup))))
           : Container(
               margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               decoration: BoxDecoration(color: w.kartu, borderRadius: const BorderRadius.only(topLeft: Sudut.kecil, topRight: Sudut.kartu)),

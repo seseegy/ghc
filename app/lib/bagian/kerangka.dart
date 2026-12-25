@@ -106,7 +106,7 @@ class _KerangkaState extends State<Kerangka> {
                 },
               )),
             ),
-          if (dok != null && widget.nempel) LayoutId(id: _Lapis.nempel, child: IgnorePointer(child: Nempel(sikap: dok.sikap))),
+          if (dok != null && widget.nempel) LayoutId(id: _Lapis.nempel, child: Nempel(sikap: dok.sikap)),
         ],
       ),
     );
