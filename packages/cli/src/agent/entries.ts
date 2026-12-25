@@ -9,7 +9,7 @@ export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "gri
 export const MAX_INSTRUCTIONS = 8_000;
 
 /** Penutup bagiannya sendiri dibuang, supaya isinya tidak bisa menyambung sebagai aturan bawaan. */
-export const cleanInstructions = (raw: string): string => plainText(raw).replace(/<\/?\s*session_instructions[^>]*>/gi, "").trim();
+export const cleanInstructions = (raw: string): string => plainText(raw).replace(/<\s*\/?\s*session_instructions[^>]*>/gi, "").trim();
 
 /** Prompt buatan pengguna yang berlaku di satu chat. Isi berkasnya bisa datang dari mesin lain, jadi diperiksa lagi. */
 export function chosenInstructions(entries: any[]): string | null {

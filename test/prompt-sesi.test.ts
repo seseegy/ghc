@@ -130,7 +130,7 @@ test("di chat: dipasang, terlihat, disebut lagi saat dilanjutkan, lalu dihapus",
 			await v.say("/prompt");
 			await v.answer("Aturan bawaan tentang izin", "3");
 			await v.see("Prompt chat ini dihapus");
-			await v.see("dibaca ulang sekali");
+			await v.see(/dibaca ulang\s+sekali/);
 		} finally {
 			await v.stop();
 		}
