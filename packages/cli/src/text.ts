@@ -40,6 +40,7 @@ const id = {
 Pilihan
   --model <id>                model untuk kali ini (auto = Router Pintar)
   --thinking <tingkat>        off, low, medium, high, max
+  --prompt "<instruksi>"      prompt tambahan untuk chat ini, juga dengan -p
   --trust                     percayai folder ini untuk kali ini saja
   --lang id|en                bahasa
 
@@ -651,6 +652,7 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		topup: "isi saldo",
 		cost: "rincian biaya chat ini dan hari ini",
 		limit: "batas kredit chat ini atau harian",
+		prompt: "instruksimu untuk agent, hanya di chat ini",
 		undo: "kembalikan berkas dan chat",
 		redo: "batalkan undo terakhir",
 		test: "jalankan tes proyek, atau tulis tes: /test <berkas>",
@@ -757,6 +759,7 @@ const en: Text = {
 Options
   --model <id>                model for this run (auto = smart router)
   --thinking <level>          off, low, medium, high, max
+  --prompt "<instructions>"   extra prompt for this chat, also with -p
   --trust                     trust this folder for this run only
   --lang id|en                language
 
@@ -1352,6 +1355,7 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		topup: "add credits",
 		cost: "cost of this chat and today",
 		limit: "credit limit for this chat or per day",
+		prompt: "your instructions for the agent, in this chat only",
 		undo: "restore files and chat",
 		redo: "cancel the last undo",
 		test: "run the project's tests; write some: /test <file>",

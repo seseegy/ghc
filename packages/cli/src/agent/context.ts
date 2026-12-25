@@ -3,7 +3,7 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { estimate, type PriceBook, tokensOf } from "@griphub-code/core";
 
-export type PartKind = "rules" | "tools" | "mcp" | "agents_md" | "skills" | "memory" | "summary" | "user" | "answers" | "thinking" | "calls" | "results" | "images" | "other";
+export type PartKind = "rules" | "instructions" | "tools" | "mcp" | "agents_md" | "skills" | "memory" | "summary" | "user" | "answers" | "thinking" | "calls" | "results" | "images" | "other";
 
 export interface ContextPart {
 	kind: PartKind;
@@ -27,7 +27,7 @@ export interface ContextView {
 
 const IMAGE_TOKENS = 1_500;
 
-export function contextView(session: AgentSession, o: { memory: string; model: string; window: number | null; compactAt: number | null; measured: number; book: PriceBook }): ContextView {
+export function contextView(session: AgentSession, o: { memory: string; instructions: string; model: string; window: number | null; compactAt: number | null; measured: number; book: PriceBook }): ContextView {
 	const sum = new Map<PartKind, number>();
 	const add = (k: PartKind, chars: number) => chars > 0 && sum.set(k, (sum.get(k) ?? 0) + chars);
 	const files = session.resourceLoader.getAgentsFiles().agentsFiles.reduce((n, f) => n + f.content.length + f.path.length, 0);
@@ -35,7 +35,10 @@ export function contextView(session: AgentSession, o: { memory: string; model: s
 	add("agents_md", files);
 	add("skills", skills);
 	add("memory", o.memory.length);
-	add("rules", session.systemPrompt.length - files - skills - o.memory.length);
+	// pi baru memasangnya saat giliran mulai, jadi sebelum itu belum ada di promptnya.
+	const own = o.instructions.length;
+	add("instructions", own);
+	add("rules", session.systemPrompt.length - files - skills - o.memory.length - (session.systemPrompt.includes(o.instructions) ? own : 0));
 	for (const t of session.agent.state.tools) add(t.name.startsWith("mcp__") ? "mcp" : "tools", t.name.length + (t.description?.length ?? 0) + JSON.stringify(t.parameters ?? {}).length);
 	const largest: { tool: string; what: string; tokens: number }[] = [];
 	const calls = new Map<string, any>();

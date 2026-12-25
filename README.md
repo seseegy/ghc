@@ -42,6 +42,7 @@ Isi chat, termasuk kode yang dibaca agent, dikirim ke GripHub Router dan penyedi
 | `/diff`, `/commit`, `/redo` | Tinjau perubahan agent, simpan ke git, batalkan undo |
 | `/test` | Jalankan tes proyek. Setelah agent mengubah kode, tesnya jalan sendiri dan kegagalannya diperbaiki |
 | `/agents` | Subagent dan pekerjaan latar |
+| `/prompt` | Instruksimu sendiri untuk chat ini, atau `griphub --prompt "<teks>"` |
 | `/context`, `/memory` | Isi konteks dan biayanya; yang diingat antar chat |
 | `/review`, `/explain`, `/fix` | Permintaan siap pakai |
 | `/init`, `/skills`, `/copy` | Tulis `AGENTS.md`, lihat skill, salin jawaban atau kodenya |

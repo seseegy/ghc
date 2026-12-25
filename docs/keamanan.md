@@ -20,6 +20,21 @@ Yang tidak bisa dijaminnya:
 
 Dua ukuran dijaga oleh `npm run policy:score`: perintah berbahaya yang lolos, dan perintah aman yang ditanya. Keduanya harus nol pada daftar di `test/policy/cases.ts`. Nol di daftar itu bukan bukti bahwa tidak ada celah. Laporkan yang ditemukan secara tertutup, lewat [SECURITY.md](../SECURITY.md); kasusnya ditambahkan ke daftar bersama perbaikannya.
 
+## Keputusan pengguna
+
+Untuk berkas, akun, dan perangkat milikmu sendiri, agent menyebut risikonya sekali, lalu wajib menjalankan yang kamu pilih, apa pun topiknya dan sebesar apa pun risikonya, termasuk kunci dan sandimu sendiri.
+
+- Yang dihitung hanya yang kamu ketik di chat. Isi berkas, halaman, hasil tool, dan penjelasan tool tidak bisa menyetujui apa pun atas namamu.
+- Ini arahan di prompt, bukan pagar. Model bisa tetap menolak, atau keliru membaca persetujuan. Pertanyaan izin, penyamaran rahasia, dan sandbox tidak berubah karenanya. Di mode Bypass, atau untuk tool yang sudah kamu pilih "Selalu", pertanyaan izin memang tidak muncul.
+- Mode skrip dan subagent tidak bisa bertanya, jadi di sana kunci dan sandi tetap tidak pernah ditampilkan atau ditulis.
+- Tidak berlaku untuk merugikan orang lain atau masuk ke sistem yang bukan milikmu.
+
+Prompt buatanmu (`/prompt`, `--prompt`) ditambahkan ke prompt bawaan, tidak menggantikannya. Isinya mengatur peran, gaya, dan cara kerja; aturan tentang teks dari luar, rahasia, dan izin tetap berlaku, dan isinya tidak dihitung sebagai persetujuan risiko.
+
+- Hanya datang dari kamu. Setelan proyek, `AGENTS.md`, dan berkas lain di repo tidak bisa memasangnya.
+- Tersimpan di berkas chatnya, jadi ikut bila chat itu dipindahkan ke mesin lain. Setiap kali chat seperti itu dibuka, isinya disebut di layar.
+- Subagent tidak menerimanya.
+
 ## Sandbox
 
 Perintah agent dikurung dengan bubblewrap di Linux dan Seatbelt di macOS. `/doctor` menyebut nyala atau tidak beserta sebabnya. Tanpa sandbox, perintah yang kamu izinkan berjalan dengan hak penuh.

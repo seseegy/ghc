@@ -26,6 +26,8 @@ export interface RunOptions {
 	allow: string[];
 	maxCredits?: number | undefined;
 	maxTurns?: number | undefined;
+	/** Prompt tambahan untuk chat ini; kosong berarti menghapus yang terbawa. */
+	sessionPrompt?: string | undefined;
 	/** Lanjutkan chat terakhir. */
 	resume?: boolean;
 	/** Hanya untuk tes. */
@@ -207,6 +209,9 @@ export async function run(o: RunOptions): Promise<number> {
 		await engine.open(o.noSession ? { kind: "memory" } : o.resume ? { kind: "last" } : { kind: "new" });
 		// Yang ditulis di baris perintah menang atas batas yang tersimpan di chat yang dilanjutkan.
 		if (o.maxCredits !== undefined) engine.budget.setLimit("session", o.maxCredits);
+		if (o.sessionPrompt !== undefined) {
+			if (o.sessionPrompt !== (engine.instructions ?? "")) engine.setInstructions(o.sessionPrompt || null);
+		} else if (engine.instructions) say(t.sessionPrompt.carried);
 		emit({ type: "session.started", session: engine.session.sessionId, model: settings.model, mode: "deny_risky", credit_limit: engine.budget.limit("session") });
 		if (engine.budget.limit("daily") > 0) await engine.refreshToday(0);
 		const a = await attach(pi, project, s.paths.dir, o.prompt);

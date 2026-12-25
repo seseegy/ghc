@@ -2,10 +2,11 @@
 
 import { readFileSync } from "node:fs";
 import { dataPaths, readSettings, type Thinking } from "@griphub-code/core";
+import { cleanInstructions, MAX_INSTRUCTIONS } from "./agent/entries.ts";
 import { type Lang, systemLang, TEXT } from "./text.ts";
 
 const FLAGS = new Set(["--json", "--help", "-h", "--version", "-v", "--no-session", "--trust", "-c", "--continue", "-r", "--resume"]);
-const VALUES = new Set(["--mode", "--cwd", "--lang", "--model", "--thinking", "--max-credits", "--max-turns", "-p", "--print"]);
+const VALUES = new Set(["--mode", "--cwd", "--lang", "--model", "--thinking", "--max-credits", "--max-turns", "-p", "--print", "--prompt"]);
 const MANY = new Set(["--allow"]);
 const PRINT_ONLY = ["--json", "--no-session", "--allow", "--max-credits", "--max-turns"];
 const LEVELS: Thinking[] = ["off", "low", "medium", "high", "max"];
@@ -118,6 +119,11 @@ async function dispatch(argv: string[]): Promise<number> {
 	if (thinking !== undefined && !LEVELS.includes(thinking)) return misuse(t.badThinking);
 	const model = p.values.get("--model");
 	const { version } = manifest();
+	const ownPrompt = p.values.get("--prompt");
+	const sessionPrompt = ownPrompt === undefined ? undefined : cleanInstructions(ownPrompt);
+	if (sessionPrompt !== undefined && sessionPrompt.length > MAX_INSTRUCTIONS) return misuse(t.sessionPrompt.tooLong(sessionPrompt.length, MAX_INSTRUCTIONS));
+	const key = sessionPrompt ? sv.key() : null;
+	if (key && sessionPrompt!.includes(key)) return misuse(t.keyInArgs);
 
 	if (printing !== undefined) {
 		if (first) return misuse(t.unknownCommand(first));
@@ -134,6 +140,7 @@ async function dispatch(argv: string[]): Promise<number> {
 			allow: p.many.get("--allow") ?? [],
 			maxCredits: number("--max-credits"),
 			maxTurns: number("--max-turns"),
+			sessionPrompt,
 			resume: p.flags.has("-c") || p.flags.has("--continue"),
 		});
 	}
@@ -168,6 +175,7 @@ async function dispatch(argv: string[]): Promise<number> {
 		services: sv,
 		version,
 		prompt: p.words.length ? p.words.join(" ") : undefined,
+		sessionPrompt,
 		open: p.flags.has("-c") || p.flags.has("--continue") ? "last" : p.flags.has("-r") || p.flags.has("--resume") ? "pick" : "new",
 		model,
 		thinking,

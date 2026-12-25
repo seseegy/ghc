@@ -8,7 +8,7 @@
 import { AUTO_MODEL, failureExcerpt, plainText, withoutNotes } from "@griphub-code/core";
 import type { Block } from "@griphub-code/link/hp";
 import type { JobDetails, LimitEntry, Origin, PromptEntry, ResultEntry, Undone } from "../../cli/src/agent/engine.ts";
-import { ENTRY, userText } from "../../cli/src/agent/entries.ts";
+import { chosenInstructions, ENTRY, userText } from "../../cli/src/agent/entries.ts";
 import { cleanPass, type TestOutcome } from "../../cli/src/agent/verify.ts";
 import { credits } from "../../cli/src/format.ts";
 import { testLine, testNotes } from "../../cli/src/messages.ts";
@@ -183,6 +183,10 @@ export class Gambar {
 				if (!start) return [];
 				const [t, n] = [TEKS[this.lang].limit, (v: number) => credits(v, this.lang)];
 				return [{ k: "note", text: balance !== undefined && balance > 0 && balance <= limit ? t.startAll(n(limit), n(balance)) : t.start(n(limit)) }];
+			}
+			case ENTRY.instructions: {
+				const [t, own] = [TEKS[this.lang].prompt, chosenInstructions([e])];
+				return [{ k: "note", text: own ? t.set(cut(visible(own), 300)) : t.removed }];
 			}
 			case ENTRY.undone: {
 				const u = (this.undone = e.data as Undone);

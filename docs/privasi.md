@@ -15,7 +15,7 @@ Semua permintaan model menuju `https://griphubrouter.web.id`. Router meneruskann
 | Pesanmu, jawaban sebelumnya, dan ringkasannya | Setiap permintaan |
 | Isi berkas, hasil pencarian, dan keluaran perintah yang dibaca agent, juga lewat subagent | Setelah agent membacanya, lalu ikut di permintaan berikutnya selama masih di konteks |
 | Berkas dan gambar yang kamu lampirkan, dan keluaran `!perintah` (`!!perintah` tidak dikirim) | Saat kamu mengirimnya |
-| `AGENTS.md` atau `CLAUDE.md`, ingatan yang kamu setujui, dan daftar skill | Setiap permintaan di chat |
+| `AGENTS.md` atau `CLAUDE.md`, instruksimu dari `/prompt`, ingatan yang kamu setujui, dan daftar skill | Setiap permintaan di chat |
 | Letak folder proyek, yang bisa memuat nama akunmu, dan jenis sistem operasi | Setiap permintaan di chat |
 | Perubahan kode, nama berkas, beberapa judul commit, dan pesan terakhirmu | Saat meminta pesan commit lewat `/commit` |
 | Kata pencarian | Saat agent mencari di web |
@@ -28,7 +28,7 @@ Saldo, pemakaian, daftar model, dan pengumuman juga dibaca dari router.
 
 - Berkas rahasia seperti `.env` dan `~/.ssh` ditanyakan sebelum dibaca agent. Mode skrip menolaknya, dan mode Bypass semua tidak bertanya.
 - Isi berkas, keluaran perintah agent, dan hasil MCP yang tampak memuat kunci atau token ditanyakan sebelum dikirim. Mode skrip menyamarkannya. Untuk pesan commit, rahasia yang dikenali disamarkan.
-- Pengenalannya berdasarkan bentuk, jadi bisa meleset. Yang kamu ketik sendiri, keluaran `!perintah`, dan isi `AGENTS.md` tidak disaring seperti itu.
+- Pengenalannya berdasarkan bentuk, jadi bisa meleset. Yang kamu ketik sendiri (termasuk `/prompt`), keluaran `!perintah`, dan isi `AGENTS.md` tidak disaring seperti itu.
 
 Cara paling pasti supaya sebuah berkas tidak dikirim: jangan simpan di folder yang dibuka agent. Batas lainnya ada di [batas keamanan](keamanan.md).
 
