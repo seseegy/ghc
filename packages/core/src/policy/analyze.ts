@@ -555,6 +555,11 @@ export class Invocation {
 		return this.az.units.filter((u) => u !== this.unit).flatMap((u) => u.touches);
 	}
 
+	/** Perintah sebelumnya di baris ini membuat repo git baru. */
+	startsRepo(): boolean {
+		return this.az.units.some((u) => u !== this.unit && u.argv?.[0] === "git" && u.argv.includes("init"));
+	}
+
 	/** Folder kerja ini baru saja disalin atau dipindah ke sini oleh perintah sebelumnya. */
 	copiedHere(): boolean {
 		const here = this.cwd === null ? "" : this.show(this.cwd);

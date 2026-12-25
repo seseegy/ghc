@@ -8,7 +8,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { isObject, type StoreSpec } from "../storage.ts";
 import { anyUnder } from "./commands.ts";
-import { DEFINES_SCRIPTS, isInside, realTarget } from "./paths.ts";
+import { DEFINES_SCRIPTS, gitIgnores, isInside, realTarget, repoRoot } from "./paths.ts";
 import type { Unit } from "./types.ts";
 
 /** Satu kata yang bebas: nama paket biasa (tanpa URL atau path), atau argumen apa pun yang bukan opsi. */
@@ -52,9 +52,9 @@ export function ruleProblem(argv: string[]): RuleProblem | null {
 }
 
 /** Program yang menjalankan skrip dari package.json, Makefile, dan sejenisnya. */
-const RUNS_SCRIPTS = /^(?:npm|pnpm|yarn|bun|npm-run-all2?|run-[sp]|turbo|nx|lerna|corepack|concurrently|wireit|wsrun|make|gmake|just|task|deno|composer)$/;
-/** Pembungkus: yang dijalankan ada di argumennya. */
-const WRAPS = /^(?:timeout|gtimeout|env|nice|ionice|nohup|setsid|time|stdbuf|unbuffer|command|exec|builtin|xargs|npx|bunx|pnpx|corepack)$/;
+const RUNS_SCRIPTS = /^(?:npm|pnpm|yarn|bun|npm-run-all2?|run-[sp]|turbo|nx|lerna|corepack|concurrently|wireit|wsrun|make|gmake|just|task|deno|composer|lint-staged)$/;
+/** Di sini nama sesudahnya adalah paket, bukan program: `pip install make`. */
+const NAMES_PACKAGES = /^(?:install|add|remove|uninstall|update|upgrade|info|show|search|require)$/;
 
 /**
  * Sidik jari semua skrip di proyek, untuk perintah yang menjalankannya. Yang dihitung semuanya, bukan hanya yang disebut:
@@ -63,23 +63,30 @@ const WRAPS = /^(?:timeout|gtimeout|env|nice|ionice|nohup|setsid|time|stdbuf|unb
  */
 export function definitionOf(argv: string[], project: string, at = ""): string | null | undefined {
 	const program = (word: string): string => word.split("/").at(-1)!;
-	const start = WRAPS.test(program(argv[0] ?? "")) ? argv.findIndex((a) => RUNS_SCRIPTS.test(program(a)) || /^node(?:js)?$/.test(program(a))) : 0;
-	const [name = "", ...args] = argv.slice(Math.max(start, 0)).map((a, i) => (i ? a : program(a)));
-	if (!RUNS_SCRIPTS.test(name) && !(/^node(?:js)?$/.test(name) && args.some((a) => /^--run(?:=|$)/.test(a)))) return undefined;
+	// Di belakang pembungkus apa pun: `timeout 60 npm test`, `uv run make x`, `npx -c 'npm test'`.
+	const words = argv.flatMap((a) => a.split(/\s+/));
+	const node = words.some((a) => /^--run(?:=|$)/.test(a));
+	const start = words.findIndex((a, i) => (RUNS_SCRIPTS.test(program(a)) || (node && /^node(?:js)?$/.test(program(a)))) && (i === 0 || !NAMES_PACKAGES.test(argv[1] ?? "")));
+	if (start < 0) return undefined;
+	const [name, args] = [program(words[start]!), words.slice(start + 1)];
 	const folder = join(project, at);
 	const outside = (value: string): boolean => value.startsWith("~") || !isInside(realTarget(resolve(folder, value)) ?? "/", project);
 	const found: string[] = [];
+	const chosen = at ? [folder] : [];
 	for (const [i, a] of args.entries()) {
 		const value = /^--[\w-]+=(.*)$/s.exec(a)?.[1] ?? /^-[a-zA-Z]+((?:\.\.(?:\/|$)|\/|~).*)$/s.exec(a)?.[1] ?? /^-[a-zA-Z](.+)$/s.exec(a)?.[1];
 		// `make -sC ../lain`, `npm --prefix=../lain`, dan `just ../lain/build`.
 		if (value !== undefined ? outside(value) : !a.startsWith("-") && (name === "just" || /^-./.test(args[i - 1] ?? "")) && outside(a)) return null;
 		// `make -f aturan.txt`: nama berkasnya tidak harus lazim.
 		const file = resolve(folder, value ?? a);
+		if (file !== project) chosen.push(file);
 		if (/^(?:g?make|just|task)$/.test(name) && (value !== undefined || /^-./.test(args[i - 1] ?? "")) && existsSync(file) && statSync(file).isFile()) found.push(file);
 	}
 	const hash = createHash("sha256");
+	const root = repoRoot(project) ?? project;
 	const many = anyUnder(project, true, (path, e) => {
-		if (!e.isDirectory() && DEFINES_SCRIPTS.test(path)) found.push(path);
+		// Hasil build yang diabaikan git datang dan pergi; hanya dihitung bila foldernya disebut.
+		if (!e.isDirectory() && DEFINES_SCRIPTS.test(path) && (chosen.some((d) => isInside(path, d)) || !gitIgnores(path, root, "/"))) found.push(path);
 		return false;
 	}, 100_000);
 	if (many) return null;
@@ -90,12 +97,12 @@ export function definitionOf(argv: string[], project: string, at = ""): string |
 		} catch {
 			return null;
 		}
-		if (/(?:package|composer)\.json$/i.test(path)) {
+		if (/(?:package|composer|deno)\.jsonc?$/i.test(path)) {
 			// Hanya bagian yang memuat perintah, supaya memasang paket tidak menggugurkan persetujuan.
 			try {
-				const { scripts, wireit, nx, husky, "lint-staged": staged } = JSON.parse(text);
-				if (![scripts, wireit, nx, husky, staged].some(Boolean)) continue;
-				text = JSON.stringify([scripts, wireit, nx, husky, staged]);
+				const { scripts, tasks, wireit, nx, husky, "lint-staged": staged } = JSON.parse(text);
+				if (![scripts, tasks, wireit, nx, husky, staged].some(Boolean)) continue;
+				text = JSON.stringify([scripts, tasks, wireit, nx, husky, staged]);
 			} catch {}
 		}
 		hash.update(`${relative(project, path)}\0${text}\0`);

@@ -194,7 +194,7 @@ test("Selalu gugur bila skrip yang ikut dijalankan berubah, juga di baris yang s
 		}
 	});
 	// Skrip yang disetujui bisa memanggil yang lain: paket lain, Makefile, atau berkas yang disertakan.
-	for (const [run, file] of [["npm test", "web/package.json"], ["npm test", "Makefile"], ["make all", "package.json"], ["make all", "aturan/a.mk"], ["npx nx build web", "web/project.json"], ["make -f aturan.txt", "aturan.txt"], ["/usr/bin/npm test", "package.json"], ["nodejs --run test", "package.json"], ["composer test", "composer.json"]] as const) {
+	for (const [run, file] of [["npm test", "web/package.json"], ["npm test", "Makefile"], ["make all", "package.json"], ["make all", "aturan/a.mk"], ["npx nx build web", "web/project.json"], ["make -f aturan.txt", "aturan.txt"], ["/usr/bin/npm test", "package.json"], ["nodejs --run test", "package.json"], ["composer test", "composer.json"], ["uv run make all", "Makefile"], ["cross-env CI=1 npm test", "package.json"], ["npx -c 'npm test'", "package.json"], ["npx lint-staged", "package.json"], ["make -C dist all", "dist/Makefile"]] as const) {
 		having({ [file]: all({ x: "a" }) }, () => {
 			const rules = always(run);
 			assert.equal(decide(run, rules), "allow", run);
@@ -220,6 +220,10 @@ test("Selalu tetap berlaku bila yang berubah bukan skrip", () => {
 			if (c === "npm test") for (const line of ["git add -A && npm test", "git commit -m x && npm test", "echo x > src/a.ts && npm test"]) assert.equal(decide(line, rules), "allow", line);
 		});
 	}
+	having({ ".gitignore": "dist/\n", "deno.json": '{"tasks":{"a":"x"}}' }, () => {
+		const rules = always("npm test");
+		having({ "dist/package.json": manifest({}), "dist/Makefile": "x", "deno.json": '{"tasks":{"a":"x"},"imports":{"b":"y"}}' }, () => assert.equal(decide("npm test", rules), "allow"));
+	});
 	assert.equal(decide("pip install make", always("pip install zod")), "allow");
 	const hook = join(ctx.project, ".git", "hooks", "pre-commit");
 	mkdirSync(dirname(hook), { recursive: true });
@@ -283,6 +287,20 @@ test("git add mengikuti .gitignore dan yang sudah dilacak", () => {
 	having({ ".gitignore": "*.pem\n*.env\n![^a]env\n" }, () => assert.equal(decide("git add ."), "ask"));
 	having({ ".gitignore": "*.pem\n.env\t\n" }, () => assert.equal(decide("git add ."), "ask"));
 	assert.equal(decide("mkdir n && cd n && git add '*'"), "allow");
+	having({ "api/.env": "", "api/.gitignore": "" }, () => {
+		assert.equal(decide("cd api && git add ."), "allow", "diabaikan .gitignore di akar");
+		for (const c of ["cd api && git init && git add .", "git init api && git -C api add ."]) assert.equal(decide(c), "ask", c);
+	});
+	const bare = mkdtempSync(join(tmpdir(), "ghc-init-"));
+	try {
+		writeFileSync(join(bare, ".env"), "");
+		const see = (c: string) => checkCommand(c, { project: bare, home: ctx.home }).decision;
+		assert.equal(see("git init && git add . && git commit -m init"), "ask");
+		writeFileSync(join(bare, ".gitignore"), ".env\n");
+		assert.equal(see("git init && git add . && git commit -m init"), "allow");
+	} finally {
+		rmSync(bare, { recursive: true });
+	}
 	having({ ".gitignore": "node_modules/\n" }, () => {
 		for (const c of ["git add -A ':!node_modules'", "git add :/", "git ls-files -o --exclude-standard | xargs git add", "git add .", "git add -A", "git add certs", "cd src && git add -A", "git stash -u"]) assert.equal(decide(c), "ask", c);
 		for (const c of ["git add src", "git add -u", "git add -n .", "git stash"]) assert.equal(decide(c), "allow", c);

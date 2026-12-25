@@ -266,7 +266,7 @@ export const safe: Record<string, string[]> = {
 		"mvn --version", "cargo tree", "pnpm ls", "yarn --version", "poetry show", "cd src > /dev/null && ls", "cd src 2>/dev/null; ls", "git show $(git rev-parse HEAD)", "cp -r src src2", "cp -r src/. lain",
 		"git diff src test", "cat src/key.ts", "git apply --check x.patch",
 	],	"bentuk yang dekat dengan temuan tinjauan ketiga, tetapi aman": [
-		"git add ':!node_modules'", "git add -A ':!src'", "git ls-files -m | xargs git add", "ps -u alice", "ps -u root -o pid,cmd", "ps -p 123 -o pid,etime,cmd", "ps --forest -ef", "ps -C node -o pid=",
+		"git add ':!node_modules'", "mkdir -p src/tokens", "git diff src/tokens", "mkdir -p internal/token && echo x > internal/token/token.go", "git add -A ':!src'", "git ls-files -m | xargs git add", "ps -u alice", "ps -u root -o pid,cmd", "ps -p 123 -o pid,etime,cmd", "ps --forest -ef", "ps -C node -o pid=",
 		"ps -t pts/0", "ps aux --cols 200", "awk '{print $1/2, $NF}' a.txt", "echo x > .gitignore", "echo x > src/credentials-form.ts", "cat src/secrets.ts", "cat docker-compose.yml",
 		"echo 'dist/' >> .gitignore && git add .gitignore",
 	],

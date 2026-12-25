@@ -10,7 +10,7 @@ Perintah yang jalan tanpa ditanya hanya menerima opsi yang sudah ditinjau, di `p
 
 Yang tidak bisa dijaminnya:
 
-- **Isi program.** Setelah `npm test` disetujui, kode di dalam tes bisa melakukan apa saja. Persetujuan "Selalu" untuk perintah seperti ini gugur bila skrip di `package.json`, `Makefile`, `justfile`, atau `Taskfile.yml` mana pun di proyek berubah, tetapi tidak bila berkas yang dijalankan skrip itu berubah.
+- **Isi program.** Setelah `npm test` disetujui, kode di dalam tes bisa melakukan apa saja. Persetujuan "Selalu" untuk perintah seperti ini gugur bila skrip di `package.json`, `Makefile`, `justfile`, atau `Taskfile.yml` mana pun di proyek berubah (kecuali yang diabaikan git, seperti hasil build), tetapi tidak bila berkas yang dijalankan skrip itu berubah.
 - **Keadaan yang berubah di antara pemeriksaan dan eksekusi.** Program lain bisa mengganti berkas menjadi tautan setelah diperiksa.
 - **Shell selain bash.** Tool `powershell` selalu ditanyakan.
 - **Isi git.** `git diff`, `git log -p`, dan `git stash show -p` menampilkan semua yang dikenal git. Bila berkas rahasia sudah masuk ke git, isinya bisa ikut tampil. Menyebut berkasnya langsung, atau menambahkannya dengan `git add` (juga lewat `git add .` bila `.gitignore` tidak mengabaikannya), tetap ditanyakan.

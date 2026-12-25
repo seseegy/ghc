@@ -1443,8 +1443,8 @@ const inBareRepo = (c: Invocation): boolean => {
 /** Folder yang ditambahkan ke git memuat berkas rahasia yang belum dilacak dan tidak diabaikan. */
 const addsSecrets = (c: Invocation, operands: string[], flag: boolean): void => {
 	// ghc bisa dibuka di subfolder repo, sedangkan `git add -A` mencakup seluruh repo.
-	const root = repoRoot(c.cwd ?? c.project);
-	if (!root) return;
+	const here = c.cwd ?? c.project;
+	const root = c.startsRepo() ? here : (repoRoot(here) ?? here);
 	// `.gitignore` yang baru diubah di baris ini belum terbaca.
 	const force = flag || c.touched().some((t) => /(?:^|\/)\.gitignore$/.test(t));
 	for (const x of operands.length ? operands : [root]) {

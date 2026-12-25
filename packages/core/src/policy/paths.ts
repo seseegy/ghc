@@ -67,7 +67,7 @@ const systemPath = (path: string): string => path.replace(/^\/private(?=\/(?:etc
 /** `.env.example` dan sejenisnya memang dibuat untuk dibaca. */
 const TEMPLATE = /[._-](?:example|sample|template|dist|defaults?|schema)$/i;
 const SECRET_NAME =
-	/^(?:\.env(?:[._~-].*)?|.+\.env|.*\.(?:pem|key|ovpn|p12|pfx|jks|keystore|ppk|kdbx|tfstate|tfstate\.backup|auto\.tfvars)|.+\.tfvars(?:\.json)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_.*)?|credentials(?:\.(?:json|ya?ml|toml|ini|txt|csv))?|(?:client_secret|service[-_]?account).*\.json|secrets?\.(?:json|ya?ml|toml|env|ini|txt)|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.git-credentials|\.htpasswd|\.envrc|auth\.json|\.dev\.vars|key\.properties|kubeconfig(?:\.ya?ml)?|.+[-_.]credentials\.json|.*firebase-adminsdk.*\.json|\.secrets|\.vault[-_]pass(?:word)?(?:\.txt)?|local\.settings\.json|\.?tokens?(?:\.txt)?|passwords?\.txt|(?:.*[-_.])?(?:firebase|gcp|service)[-_]key\.json|private\.asc|claude_desktop_config\.json)$/i;
+	/^(?:\.env(?:[._~-].*)?|.+\.env|.*\.(?:pem|key|ovpn|p12|pfx|jks|keystore|ppk|kdbx|tfstate|tfstate\.backup|auto\.tfvars)|.+\.tfvars(?:\.json)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_.*)?|credentials(?:\.(?:json|ya?ml|toml|ini|txt|csv))?|(?:client_secret|service[-_]?account).*\.json|secrets?\.(?:json|ya?ml|toml|env|ini|txt)|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.git-credentials|\.htpasswd|\.envrc|auth\.json|\.dev\.vars|key\.properties|kubeconfig(?:\.ya?ml)?|.+[-_.]credentials\.json|.*firebase-adminsdk.*\.json|\.secrets|\.vault[-_]pass(?:word)?(?:\.txt)?|local\.settings\.json|\.tokens?|tokens?\.txt|passwords?\.txt|(?:.*[-_.])?(?:firebase|gcp|service)[-_]key\.json|private\.asc|claude_desktop_config\.json)$/i;
 
 /** Salinan cadangan (`server.pem.bak`, `.env~`) sama rahasianya dengan aslinya. */
 export const isSecretName = (name: string): boolean => {
@@ -202,20 +202,32 @@ export function gitWouldAdd(path: string, root: string, home: string, force: boo
 	const name = Buffer.from(rel);
 	// Di indeks, setiap nama didahului panjangnya dan diakhiri nol.
 	if (name.length < 255 && read(join(git, "index")).includes(Buffer.concat([Buffer.from([name.length]), name, Buffer.from([0])]))) return false;
-	if (force) return true;
-	const parts = rel.split(sep);
+	return force || !gitIgnores(path, root, home);
+}
+
+/** Apakah `.gitignore` membuat git melewati berkas ini. */
+export function gitIgnores(path: string, root: string, home: string): boolean {
+	const read = (file: string) => {
+		try {
+			return readFileSync(file, "utf8");
+		} catch {
+			return "";
+		}
+	};
+	const git = gitFolder(root);
+	const parts = relative(root, path).split(sep);
 	const sources = [
 		{ base: "", file: join(home, ".config", "git", "ignore") },
 		{ base: "", file: join(git, "info", "exclude") },
 		...parts.map((_, i) => ({ base: parts.slice(0, i).map((p) => `${p}/`).join(""), file: join(root, ...parts.slice(0, i), ".gitignore") })),
-	].map((s) => ({ base: s.base, rules: read(s.file).toString("utf8").split("\n").map(ignorePattern) }));
+	].map((s) => ({ base: s.base, rules: read(s.file).split("\n").map(ignorePattern) }));
 	for (let k = 1; k <= parts.length; k++) {
 		const target = parts.slice(0, k).join("/");
 		let ignored = false;
 		for (const { base, rules } of sources) for (const r of rules) if (r && target.startsWith(base) && (!r.folder || k < parts.length) && r.re.test(target.slice(base.length))) ignored = !r.not;
-		if (ignored) return false;
+		if (ignored) return true;
 	}
-	return true;
+	return false;
 }
 
 /** Alamat di setelan git yang berlaku di sini memuat token atau kata sandi, termasuk `insteadOf` di setelan pengguna. */
