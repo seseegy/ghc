@@ -1,0 +1,256 @@
+{
+	"penjelasan": "Sumber semua bentuk Nempel. Satu huruf satu piksel, titik kosong. B = badan, diwarnai biru ke ungu oleh scripts/nempel.mjs; huruf lain ada di palet nempel-data.ts. mini = baris kerja terminal, 8 x 4. Setelah mengubah: npm run nempel.",
+	"bentuk": {
+		"nempel": {
+			"untuk": "diam",
+			"piksel": [
+				"..............",
+				"..............",
+				"..............",
+				"..TTT....TTT..",
+				"..TTT....TTT..",
+				"..223....567..",
+				"..2234455667..",
+				"..2WP4455PW7..",
+				"..2WW4556WW7..",
+				"..3344PP6778..",
+				"...44556677...",
+				"...FF...FF...."
+			],
+			"mini": [
+				".TT..TT.",
+				"BBBBBBBB",
+				"BWPBBWPB",
+				".F....F."
+			]
+		},
+		"awan": {
+			"untuk": "berpikir",
+			"piksel": [
+				"..............",
+				".....BBBB.....",
+				"...BBBBBBBB...",
+				"..BBBBBBBBBBB.",
+				".BBBWPBBPWBBB.",
+				"BBBBWWBBWWBBBB",
+				"BBBBBBPPBBBBBB",
+				".BBBBBBBBBBBB.",
+				"..............",
+				"..TT..........",
+				"..TT..........",
+				"c............."
+			],
+			"mini": [
+				"..BBBB..",
+				".BWPPWBB",
+				"BBBBBBBB",
+				"T......."
+			]
+		},
+		"pembesar": {
+			"untuk": "mencari",
+			"piksel": [
+				"...BBBBBB.....",
+				"..BGGGGGGB....",
+				".BGGGGGGGGB...",
+				".BGWPGGPWGB...",
+				".BGWWGGWWGB...",
+				".BGGGPPGGGB...",
+				"..BGGGGGGB....",
+				"...BBBBBBBB...",
+				".........BBB..",
+				"..........BBB.",
+				"...........BBB",
+				"............BB"
+			],
+			"mini": [
+				".BBBB...",
+				"BWPPWB..",
+				".BGGB...",
+				"....BBB."
+			]
+		},
+		"kertas": {
+			"untuk": "membaca",
+			"piksel": [
+				"..TTTTTTTS....",
+				"..TTTTTTTSS...",
+				"..TBBBBTTSSS..",
+				"..TTTTTTTTTT..",
+				"..TPPTTTTPPT..",
+				"..TPPTTTTPPT..",
+				"..TTTTPPTTTT..",
+				"..TTTTTTTTTT..",
+				"..TBBBBBBBBT..",
+				"..TTTTTTTTTT..",
+				"..TBBBBBTTTT..",
+				"..TTTTTTTTTT.."
+			],
+			"mini": [
+				".TTTTSS.",
+				".TPTTPT.",
+				".TBBBTT.",
+				".TTTTTT."
+			]
+		},
+		"pensil": {
+			"untuk": "menulis",
+			"piksel": [
+				".....cccc.....",
+				".....cccc.....",
+				".....SSSS.....",
+				"....BBBBBB....",
+				"....WPBBPW....",
+				"....WWBBWW....",
+				"....BBPPBB....",
+				"....BBBBBB....",
+				"....BBBBBB....",
+				".....TTTT.....",
+				"......TT......",
+				"......GG......"
+			]
+		},
+		"gir": {
+			"untuk": "menjalankan",
+			"piksel": [
+				".....BBBB.....",
+				"..BB.BBBB.BB..",
+				"..BBBBBBBBBB..",
+				"...BBBBBBBB...",
+				"BBBBWPBBPWBBBB",
+				"BBBBWWBBWWBBBB",
+				"BBBBBBPPBBBBBB",
+				"BBBBBBBBBBBBBB",
+				"...BBBBBBBB...",
+				"..BBBBBBBBBB..",
+				"..BB.BBBB.BB..",
+				".....BBBB....."
+			],
+			"mini": [
+				"B.BBBB.B",
+				".BWPPWB.",
+				".BBBBBB.",
+				"B.BBBB.B"
+			]
+		},
+		"jam": {
+			"untuk": "antre",
+			"piksel": [
+				"..TTTTTTTTTT..",
+				"...BBBBBBBB...",
+				"...BWPBBPWB...",
+				"...BWWBBWWB...",
+				"....BccccB....",
+				".....BccB.....",
+				".....BccB.....",
+				"....B.cc.B....",
+				"...B..cc..B...",
+				"...BccccccB...",
+				"...BBBBBBBB...",
+				"..TTTTTTTTTT.."
+			]
+		},
+		"centang": {
+			"untuk": "selesai",
+			"piksel": [
+				"............BB",
+				"...........BBB",
+				"..........BBBB",
+				".........BBBB.",
+				"BB......BBBB..",
+				"BBB....BBBB...",
+				"BBBB..BBBB....",
+				".BBBBBBBB.....",
+				"..WPBPWB......",
+				"..WWBWWB......",
+				"...BBBB.......",
+				"....BB........"
+			]
+		},
+		"colokan": {
+			"untuk": "putus",
+			"piksel": [
+				"...TT....TT...",
+				"...TT....TT...",
+				"...TT....TT...",
+				".BBBBBBBBBBBB.",
+				".BBBBBBBBBBBB.",
+				".BBPPBBBBPPBB.",
+				".BBBBBPPBBBBB.",
+				".BBBBBBBBBBBB.",
+				"..BBBBBBBBBB..",
+				"....BBBBBB....",
+				"......FF......",
+				"......FF......"
+			]
+		},
+		"hati": {
+			"untuk": "ketukan",
+			"piksel": [
+				"..............",
+				"..BBB....BBB..",
+				".BBBBB..BBBBB.",
+				".BBBBBBBBBBBB.",
+				".BBWPBBBBPWBB.",
+				".BBWWBBBBWWBB.",
+				".BBBBBPPBBBBB.",
+				"..BBBBBBBBBB..",
+				"...BBBBBBBB...",
+				"....BBBBBB....",
+				".....BBBB.....",
+				"......BB......"
+			]
+		},
+		"hantu": {
+			"untuk": "ketukan",
+			"piksel": [
+				"....TTTTTT....",
+				"...TTTTTTTT...",
+				"..TTTTTTTTTT..",
+				"..TPPTTTTPPT..",
+				"..TPPTTTTPPT..",
+				"..TcTTPPTTcT..",
+				"..TTTTPPTTTT..",
+				"..TTTTTTTTTT..",
+				"..SSSSSSSSSS..",
+				"..BBBBBBBBBB..",
+				"..BB.BBBB.BB..",
+				"..B...BB...B.."
+			]
+		},
+		"roket": {
+			"untuk": "ketukan",
+			"piksel": [
+				"......TT......",
+				".....TTTT.....",
+				"....BBBBBB....",
+				"....BBBBBB....",
+				"....WPBBPW....",
+				"....WWBBWW....",
+				"....BBPPBB....",
+				"..BBBBBBBBBB..",
+				".BBBBBBBBBBBB.",
+				".BB..FFFF..BB.",
+				".....GGGG.....",
+				"......cc......"
+			]
+		},
+		"kucing": {
+			"untuk": "ketukan",
+			"piksel": [
+				"..BB......BB..",
+				"..BcB....BcB..",
+				"..BBBBBBBBBB..",
+				"..BBBBBBBBBB..",
+				"..BWPBBBBPWB..",
+				"TTBWWBBBBWWBTT",
+				"..BBBBccBBBB..",
+				"TTBBBPPPPBBBTT",
+				"..BBBBBBBBBB..",
+				"...BBBBBBBB...",
+				"...FF....FF...",
+				".............."
+			]
+		}
+	}
+}
