@@ -5,7 +5,7 @@
  * untuk laptop: inventaris 4.4 menunjukkan versi app hanya mengenal letak rahasia di HP dan server.
  */
 
-import { lstatSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /** Letak sebenarnya setelah semua symlink diikuti, termasuk yang sasarannya belum ada. Null bila tidak bisa dipastikan. */
@@ -45,12 +45,13 @@ export function isInside(path: string, root: string): boolean {
 export const SECRET_DIRS = [
 	".ssh", ".gnupg", ".aws", ".azure", ".kube", ".griphub", ".griphub-code", ".password-store", ".vault-token.d",
 	".config/gcloud", ".config/gh", ".config/op", ".config/rclone", ".config/hub", ".config/sops",
+	".config/github-copilot", ".config/glab-cli", ".config/stripe", ".fly", ".supabase", ".kaggle", ".docker", ".codex",
 	".local/share/keyrings", ".mozilla", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware",
 	"Library/Keychains", "Library/Cookies", "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox",
 	"Library/Application Support/BraveSoftware", "Library/Application Support/Arc",
 ];
 export const SECRET_FILES = [
-	".netrc", ".npmrc", ".pypirc", ".git-credentials", ".gitconfig", ".docker/config.json", ".codex/auth.json", ".claude.json",
+	".netrc", ".curlrc", ".wgetrc", ".cache/huggingface/token", ".huggingface/token", ".npmrc", ".pypirc", ".git-credentials", ".gitconfig", ".docker/config.json", ".codex/auth.json", ".claude.json",
 	".claude/.credentials.json", ".pi/agent/auth.json", ".pi/agent/models.json", ".vault-token", ".terraformrc", ".terraform.d/credentials.tfrc.json",
 	".cargo/credentials", ".cargo/credentials.toml", ".gem/credentials", ".m2/settings.xml", ".gradle/gradle.properties", ".s3cfg", ".boto",
 	".pgpass", ".my.cnf", ".bash_history", ".zsh_history", ".python_history", ".node_repl_history", ".psql_history", ".mysql_history",
@@ -62,11 +63,40 @@ const SECRET_SYSTEM = /^(?:\/etc\/(?:shadow|gshadow|sudoers|master\.passwd)-?|\/
 const systemPath = (path: string): string => path.replace(/^\/private(?=\/(?:etc|var|tmp)(?:\/|$))/i, "");
 
 /** `.env.example` dan sejenisnya memang dibuat untuk dibaca. */
-const TEMPLATE = /\.(?:example|sample|template|dist|defaults?|schema)$/i;
+const TEMPLATE = /[._-](?:example|sample|template|dist|defaults?|schema)$/i;
 const SECRET_NAME =
-	/^(?:\.env(?:\..*)?|.+\.env|.*\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx|tfstate|tfstate\.backup)|id_(?:rsa|dsa|ecdsa|ed25519)(?:_.*)?|credentials(?:\.(?:json|ya?ml|toml|ini|txt|csv))?|(?:client_secret|service[-_]?account).*\.json|secrets?\.(?:json|ya?ml|toml|env|ini|txt)|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.git-credentials|\.htpasswd|\.envrc|auth\.json|\.dev\.vars)$/i;
+	/^(?:\.env(?:[._~-].*)?|.+\.env|.*\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx|tfstate|tfstate\.backup|auto\.tfvars)|terraform\.tfvars|id_(?:rsa|dsa|ecdsa|ed25519)(?:_.*)?|credentials(?:\.(?:json|ya?ml|toml|ini|txt|csv))?|(?:client_secret|service[-_]?account).*\.json|secrets?\.(?:json|ya?ml|toml|env|ini|txt)|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.git-credentials|\.htpasswd|\.envrc|auth\.json|\.dev\.vars)$/i;
 
-export const isSecretName = (name: string): boolean => SECRET_NAME.test(name) && !TEMPLATE.test(name) && !/\.pub$/i.test(name);
+/** Salinan cadangan (`server.pem.bak`, `.env~`) sama rahasianya dengan aslinya. */
+export const isSecretName = (name: string): boolean => {
+	const plain = name.replace(/(?:~|\.(?:bak|backup|old|orig|save|swp|copy)\d*)$/i, "") || name;
+	return (SECRET_NAME.test(name) || SECRET_NAME.test(plain)) && !TEMPLATE.test(plain) && !/\.pub$/i.test(plain);
+};
+
+/**
+ * Apakah baris hasil pencarian ini berasal dari berkas rahasia: `.env:3:…`, `app-web/.env-3-…`, `Binary file .env matches`.
+ * Tanda pemisahnya bisa juga ada di nama berkas, jadi awalan yang benar-benar berkas menang; bila tidak ada, misalnya
+ * karena pencariannya berjalan di folder lain, setiap kemungkinan nama diperiksa.
+ */
+export function isSecretLine(line: string, isFile: (path: string) => boolean, isSecret: (path: string) => boolean): boolean {
+	const text = line.replace(/^Binary file /, "").replace(/^\.\//, "");
+	/** Semua awalan yang bisa menjadi nama berkas, sampai titik dua pertama. */
+	const prefixes = (part: string): string[] => {
+		const names: string[] = [];
+		for (const m of part.slice(0, 4_096).matchAll(/[:=-]| matches$/g)) {
+			if (m.index) names.push(part.slice(0, m.index));
+			if (m[0] === ":" || names.length > 60) break;
+		}
+		return names;
+	};
+	const names = prefixes(text);
+	const file = names.find(isFile);
+	if (file !== undefined) return isSecret(file);
+	// `git grep pola HEAD` menulis `HEAD:.env:…`.
+	const colon = text.indexOf(":");
+	const rest = colon < 0 ? [] : prefixes(text.slice(colon + 1)).filter((n) => !/\s/.test(n));
+	return [...names.filter((n) => !/\s/.test(n) || n.includes("/")), ...rest].some(isSecret);
+}
 
 export interface Places {
 	home: string;
@@ -83,6 +113,8 @@ export function isSecretPath(target: string, places: Places): boolean {
 	const path = target.toLowerCase();
 	const real = (p: string) => (realTarget(p) ?? p).toLowerCase();
 	if (SECRET_SYSTEM.test(systemPath(path)) || isSecretName(basename(path))) return true;
+	// Alamat remote di sini bisa memuat token.
+	if (path.endsWith("/.git/config")) return true;
 	if (/\.pub$/i.test(path) || basename(path) === "known_hosts") return false;
 	const home = real(places.home);
 	if (places.dataDir && isInside(path, real(places.dataDir))) return true;
@@ -92,19 +124,53 @@ export function isSecretPath(target: string, places: Places): boolean {
 /** Apakah menelusuri folder ini akan melewati letak rahasia di luar proyek (`grep -r … ~`). */
 export function holdsSecretPlaces(dir: string, places: Places): boolean {
 	const home = real(places.home);
-	return dir === "/" || isInside(home, dir) || /^\/(?:etc|proc|run|root|private|var\/db|library)$/i.test(systemPath(dir)) || /^\/private\/var$/i.test(dir) || SECRET_DIRS.some((d) => isInside(real(join(home, d)), dir));
+	return (
+		dir === "/" ||
+		isInside(home, dir) ||
+		/^\/(?:etc(?:\/(?:ssh|ssl|sudoers\.d)(?:\/.*)?)?|proc(?:\/.*)?|run(?:\/secrets(?:\/.*)?)?|root|private|var\/db|library)$/i.test(systemPath(dir)) ||
+		/^\/private\/var$/i.test(dir) ||
+		SECRET_DIRS.some((d) => isInside(real(join(home, d)), dir) || isInside(dir, real(join(home, d)))) ||
+		SECRET_FILES.some((f) => isInside(real(join(home, f)), dir) && existsSync(join(home, f)))
+	);
 }
+
+/** Git menganggap folder ini repo, walau namanya bukan `.git`. */
+export const isGitDir = (dir: string): boolean => {
+	const holds = (n: string) => existsSync(join(dir, n));
+	return holds("HEAD") && (holds("commondir") || (holds("objects") && holds("refs")));
+};
+
+/** Folder hook yang disebut `core.hooksPath`, dan sasaran tautan di `.git/hooks`. */
+function hookPlaces(project: string): string[] {
+	const git = join(project, ".git");
+	const out: string[] = [];
+	try {
+		for (const [, path] of readFileSync(join(git, "config"), "utf8").matchAll(/^\s*hookspath\s*=\s*"?([^"\n]+?)"?\s*$/gim)) out.push(resolve(project, path!));
+	} catch {}
+	try {
+		for (const e of readdirSync(join(git, "hooks"), { withFileTypes: true })) if (e.isSymbolicLink()) out.push(realTarget(join(git, "hooks", e.name)) ?? join(git, "hooks", e.name));
+	} catch {}
+	return out.filter((p) => p !== project && isInside(p, project));
+}
+
+/** Setelan editor, agent, dan CI yang memuat perintah untuk dijalankan. */
+const RUN_DIRS = new Set([".git", ".husky", ".githooks", ".circleci", ".buildkite", ".vscode", ".idea", ".zed", ".devcontainer", ".cargo", ".mvn", ".poetry", ".terraform", ".yarn", ".venv", "venv", ".cursor", ".gemini", ".codex", ".overcommit"]);
+const RUN_FILES =
+	/^(?:\.envrc|\.npmrc|\.yarnrc(?:\.yml)?|\.pnpmfile\.[cm]?js|pnpm-workspace\.yaml|rust-toolchain(?:\.toml)?|\.jvmopts|\.sbtopts|\.bazeliskrc|\.bazelversion|\.pre-commit-config\.yaml|\.?lefthook(?:-local)?\.(?:ya?ml|toml|json)|\.lintstagedrc(?:\..+)?|lint-staged\.config\..+|\.overcommit\.yml|\.python-version|poetry\.toml|global\.json|\.?mise(?:\.\w+)?\.toml|\.tool-versions|\.mcp\.json|opencode\.jsonc?|\.devcontainer\.json|.+\.code-workspace|\.exrc|\.nvimrc|\.nvim\.lua|\.dir-locals\.el|jenkinsfile|\.gitlab-ci\.ya?ml|\.travis\.yml|\.drone\.yml|\.woodpecker\.ya?ml|azure-pipelines\.ya?ml|bitbucket-pipelines\.ya?ml|appveyor\.yml|\.cirrus\.yml)$/;
 
 /** Tempat di dalam proyek yang isinya dijalankan otomatis oleh git, CI, editor, atau ghc sendiri. */
 export function runsByItself(path: string, project: string): boolean {
 	const rel = relative(project, path).toLowerCase().split(sep);
 	const name = rel.at(-1) ?? "";
-	if (rel.includes(".git") || rel[0] === ".griphub-code" || rel[0] === ".pi" || rel[0] === ".agents") return true;
-	if (rel[0] === ".husky" || rel[0] === ".githooks") return true;
-	if (rel[0] === ".github" && (rel[1] === "workflows" || rel[1] === "actions" || rel[1] === undefined)) return true;
-	if (rel[0] === ".gitlab-ci.yml" || rel[0] === ".circleci") return true;
-	if (rel[0] === ".vscode" || rel[0] === ".idea" || rel[0] === ".devcontainer") return true;
-	return name === ".envrc" || name === ".npmrc" || name === ".yarnrc.yml" || name === ".pnpmfile.cjs";
+	if (rel[0] === ".griphub-code" || rel[0] === ".pi" || rel[0] === ".agents") return true;
+	if (rel.some((d) => RUN_DIRS.has(d)) || RUN_FILES.test(name)) return true;
+	const ci = rel.findIndex((d) => /^\.(?:github|gitea|forgejo)$/.test(d));
+	if (ci >= 0 && /^(?:workflows|actions|undefined)$/.test(String(rel[ci + 1]))) return true;
+	if (rel.includes(".claude") && /^(?:settings.*\.json|hooks)$/.test(rel[rel.indexOf(".claude") + 1] ?? "")) return true;
+	if ((rel.at(-2) === "tools" && name === "bazel") || (rel.includes(".config") && rel[rel.indexOf(".config") + 1] === "mise")) return true;
+	// Git memperlakukan folder berisi berkas bernama persis HEAD sebagai repo, lengkap dengan setelannya.
+	if (basename(path) === "HEAD" || (process.platform === "darwin" && name === "head")) return true;
+	return hookPlaces(project).some((p) => isInside(path, p));
 }
 
 // --- glob -----------------------------------------------------------------------------------------------------------

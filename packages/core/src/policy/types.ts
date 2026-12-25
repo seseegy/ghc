@@ -84,6 +84,8 @@ export interface PolicyContext {
 	cwd?: string;
 	home: string;
 	dataDir?: string;
+	/** Environment yang diwarisi perintah; bawaannya milik proses ini. */
+	env?: Record<string, string | undefined>;
 	/** Untuk tes: dipanggil dengan setiap perintah yang diperkirakan akan dijalankan. */
 	trace?: (argv: string[]) => void;
 }

@@ -8,7 +8,7 @@ import { COMMANDS } from "./commands.ts";
 import { type PolicyRule, ruleMatches, suggestRule } from "./rules.ts";
 import type { Analysis, Finding, PolicyContext, Unit } from "./types.ts";
 
-export { isSecretName, isSecretPath, realTarget } from "./paths.ts";
+export { isSecretLine, isSecretName, isSecretPath, realTarget } from "./paths.ts";
 export * from "./rules.ts";
 export type * from "./types.ts";
 

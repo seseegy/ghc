@@ -12,7 +12,7 @@ import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } fr
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
 	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
-	type FolderRisk, folderRisk, isLight, type Level, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
+	type FolderRisk, folderRisk, isLight, type Level, isSecretLine, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
 } from "@griphub-code/core";
 import { reasons, ruleText } from "../policy-check.ts";
@@ -1321,9 +1321,22 @@ export class Engine {
 
 	private withoutSecretLines(text: string): string {
 		let hidden = 0;
+		const seen = new Map<string, boolean>();
+		const isFile = (path: string): boolean => {
+			const file = resolve(this.project, path);
+			let found = seen.get(file);
+			if (found === undefined) {
+				try {
+					found = statSync(file).isFile();
+				} catch {
+					found = false;
+				}
+				seen.set(file, found);
+			}
+			return found;
+		};
 		const out = text.split("\n").filter((line) => {
-			const m = /^(?:Binary file )?(?:\.\/)?([^\s:]+?)(?::|-\d+-|-| matches)/.exec(line);
-			const secret = m ? this.isSecret(m[1]!) : false;
+			const secret = isSecretLine(line, isFile, (path) => this.isSecret(path));
 			if (secret) hidden++;
 			return !secret;
 		});

@@ -66,9 +66,9 @@ export interface FuzzResult {
  */
 function matches(predicted: string[], ran: string[], cwd: string): boolean {
 	const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	const unknown = /[\ue004-\ue006]/;
+	const unknown = /[\ue004-\ue00a]/;
 	const words = predicted.map((w) => {
-		if (unknown.test(w)) return w.split(/\ue002[^\ue003]*\ue003|[\ue000-\ue006]/).map(escape).join("[\\s\\S]*");
+		if (unknown.test(w)) return w.split(/\ue002[^\ue003]*\ue003|[\ue000-\ue00a]/).map(escape).join("[\\s\\S]*");
 		if (!hasGlob(w)) return escape(w);
 		if (w.startsWith("/dev/fd/")) return "[\\s\\S]*";
 		const one = `(?:${[...(expandGlob(w, cwd) ?? []), plainGlob(w)].map(escape).join("|")})`;

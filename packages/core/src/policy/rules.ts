@@ -51,19 +51,21 @@ export function ruleProblem(argv: string[]): RuleProblem | null {
 }
 
 /** Isi skrip yang akan dijalankan `npm run x` atau `make x`, sebagai sidik jari. */
-export function definitionOf(argv: string[], project: string): string | undefined {
+export function definitionOf(argv: string[], project: string, at = ""): string | undefined {
 	const hash = (v: string) => createHash("sha256").update(v).digest("hex").slice(0, 16);
-	const [name, sub, third] = argv;
+	const [name, sub] = argv;
+	const third = argv.slice(2).find((a) => !a.startsWith("-"));
+	const folder = join(project, at);
 	if (/^(?:npm|pnpm|yarn|bun)$/.test(name ?? "")) {
 		const script = /^run(?:-script)?$/.test(sub ?? "") ? third : sub === "t" || sub === "tst" ? "test" : sub;
-		const all = packageScripts(project);
+		const all = packageScripts(folder) ?? packageScripts(project);
 		if (!script || !all) return undefined;
-		return hash(JSON.stringify([`pre${script}`, script, `post${script}`].map((s) => all[s] ?? null)));
+		return hash(JSON.stringify([`pre${script}`, script, `post${script}`, ...(script === "pack" ? ["prepare"] : [])].map((s) => all[s] ?? null)));
 	}
 	if (/^(?:make|gmake|just)$/.test(name ?? "")) {
 		for (const file of name === "just" ? ["justfile", "Justfile"] : ["GNUmakefile", "makefile", "Makefile"]) {
 			try {
-				return hash(readFileSync(join(project, file), "utf8"));
+				return hash(readFileSync(join(folder, file), "utf8"));
 			} catch {}
 		}
 	}
@@ -78,7 +80,7 @@ export function suggestRule(unit: Unit, project: string): PolicyRule | null {
 	// `npm install zod` ditawarkan sebagai `npm install <paket>`; bentuk lain tepat sama.
 	const adds = /^(?:npm (?:install|i|add)|(?:pnpm|yarn|bun|cargo|uv|poetry|composer) (?:add|require)|(?:pip|pip3) install)$/.test(`${name} ${sub}`);
 	if (adds && argv.length === 3 && PACKAGE_NAME.test(pkg!)) argv = [name!, sub!, PACKAGE];
-	const definition = definitionOf(argv, project);
+	const definition = definitionOf(argv, project, unit.at);
 	return { effect: "allow", argv, redirects: real(unit.redirects), env: unit.env, at: unit.at, ...(definition && { definition }) };
 }
 
@@ -109,7 +111,7 @@ export function ruleMatches(rule: PolicyRule, unit: Unit, project: string): bool
 		rule.at === unit.at &&
 		sameList(real(rule.redirects), real(unit.redirects)) &&
 		sameList(rule.env, unit.env) &&
-		rule.definition === definitionOf(unit.argv, project)
+		rule.definition === definitionOf(unit.argv, project, unit.at)
 	);
 }
 

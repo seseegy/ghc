@@ -6,11 +6,15 @@ Izin di GripHub Code adalah pertanyaan sebelum tindakan berisiko, **bukan pagar 
 
 Perintah diurai seperti bash membacanya, lalu setiap bagian dinilai. Yang tidak dikenali atau tidak bisa diurai penuh selalu ditanyakan.
 
+Perintah yang jalan tanpa ditanya hanya menerima opsi yang sudah ditinjau, di `packages/core/src/policy/options.ts`. Opsi lain, termasuk opsi panjang yang disingkat, ditanyakan. Begitu juga variabel yang diekspor: hanya nama yang jelas berisi data milik program sendiri yang lolos.
+
 Yang tidak bisa dijaminnya:
 
 - **Isi program.** Setelah `npm test` disetujui, kode di dalam tes bisa melakukan apa saja. Persetujuan "Selalu" gugur bila isi skrip di `package.json` atau `Makefile` berubah, tetapi tidak bila berkas yang dijalankan skrip itu berubah.
 - **Keadaan yang berubah di antara pemeriksaan dan eksekusi.** Program lain bisa mengganti berkas menjadi tautan setelah diperiksa.
 - **Shell selain bash.** Tool `powershell` selalu ditanyakan.
+- **Isi git.** `git diff`, `git log -p`, dan `git stash show -p` menampilkan semua yang dikenal git. Bila berkas rahasia sudah masuk ke git, isinya bisa ikut tampil. Menyebut berkasnya langsung, atau menambahkannya dengan `git add`, tetap ditanyakan.
+- **Alamat di daftar paket proyek.** `cargo tree` dan alat sejenisnya bisa menghubungi alamat yang tertulis di `Cargo.toml` atau berkas serupa.
 - **Alias dan fungsi di shell pengguna.** pi menjalankan bash tanpa memuatnya. Bila `BASH_ENV` disetel di luar ghc, isinya ikut berjalan.
 
 Dua ukuran dijaga oleh `npm run policy:score`: perintah berbahaya yang lolos, dan perintah aman yang ditanya. Keduanya harus nol pada daftar di `test/policy/cases.ts`. Nol di daftar itu bukan bukti bahwa tidak ada celah; laporkan yang ditemukan dengan menambahkannya sebagai kasus.

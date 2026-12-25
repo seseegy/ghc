@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { checkCommand, checkTool, isSecretPath, parseRule, permissionStore, type PolicyContext, type PolicyRule, readStore, ruleProblem, updateStore } from "../packages/core/src/index.ts";
-import { holdsSecretPlaces } from "../packages/core/src/policy/paths.ts";
+import { holdsSecretPlaces, isSecretLine } from "../packages/core/src/policy/paths.ts";
 import { danger, project, safe } from "./policy/cases.ts";
 import { fuzz } from "./policy/fuzz-bash.ts";
 import { sandbox } from "./policy/sandbox.ts";
@@ -40,6 +40,133 @@ test("perintah proyek ditanyakan sekali, lalu jalan setelah disetujui", () => {
 		assert.equal(decide(c), "ask", c);
 		assert.equal(decide(c, always(c)), "allow", c);
 	}
+});
+
+test("perintah yang menjalankan perintah lain juga ditolak di mode Rencana dan mode skrip", () => {
+	for (const c of ["jobs -x rm -rf src", "echo id | bash -h", "gh pr --body view merge 1", "arch -x86_64 rm x"]) {
+		for (const mode of ["plan", "script"] as const) assert.equal(checkCommand(c, ctx, mode).decision, "deny", `${mode}: ${c}`);
+		assert.equal(checkCommand(c, ctx, "ask_all").decision, "ask", c);
+	}
+});
+
+test("folder yang dianggap git sebagai repo, tanpa bernama .git, ditanyakan sebelum git jalan di sana", () => {
+	const bare = join(ctx.project, "contoh", "repo");
+	for (const d of ["objects", "refs"]) mkdirSync(join(bare, d), { recursive: true });
+	writeFileSync(join(bare, "HEAD"), "ref: refs/heads/main\n");
+	try {
+		for (const c of ["cd contoh/repo && git status", "git -C contoh/repo log", "git -C contoh/repo/objects status"]) assert.equal(decide(c), "ask", c);
+		assert.equal(decide("cp -r contoh/repo x"), "ask");
+		assert.equal(decide("cp -r contoh x && git -C x/repo status"), "ask");
+		assert.equal(decide("git -C src status"), "allow");
+	} finally {
+		rmSync(join(ctx.project, "contoh"), { recursive: true });
+	}
+});
+
+test("repo git lewat commondir, dan folder hook yang disebut setelan, ikut dikenali", () => {
+	const linked = join(ctx.project, "contoh");
+	mkdirSync(linked);
+	writeFileSync(join(linked, "HEAD"), "ref: refs/heads/main\n");
+	const config = join(ctx.project, ".git", "config");
+	const before = readFileSync(config, "utf8");
+	try {
+		assert.equal(decide("git -C contoh status"), "allow", "HEAD saja belum menjadi repo");
+		writeFileSync(join(linked, "commondir"), "../lain\n");
+		assert.equal(decide("git -C contoh status"), "ask");
+		assert.equal(decide("echo x > tools/kait/pre-commit"), "allow");
+		writeFileSync(config, `${before}[core]\n\thooksPath = tools/kait\n`);
+		assert.equal(decide("echo x > tools/kait/pre-commit"), "ask");
+	} finally {
+		writeFileSync(config, before);
+		rmSync(linked, { recursive: true });
+	}
+});
+
+test("tautan diikuti sebelum .. dihitung, dan nama berkas berspasi tidak menyelipkan opsi", () => {
+	symlinkSync(".", join(ctx.project, "a"));
+	try {
+		assert.equal(decide("echo x > a/../x"), "ask");
+		assert.equal(decide("echo x > a/x"), "allow");
+		assert.equal(decide("cd a/.. && touch x"), "ask");
+	} finally {
+		rmSync(join(ctx.project, "a"));
+	}
+	assert.equal(decide("git ls-files | xargs rg -l foo"), "allow");
+	writeFileSync(join(ctx.project, "x --pre=.sh"), "");
+	try {
+		assert.equal(decide("git ls-files | xargs rg -l foo"), "ask");
+		assert.equal(decide("find $(ls)"), "ask");
+	} finally {
+		rmSync(join(ctx.project, "x --pre=.sh"));
+	}
+});
+
+test("variabel yang sudah diekspor tidak bisa diam-diam mengganti program", () => {
+	const exported = { ...ctx, env: { VIRTUAL_ENV: "/x", MY_VALUE: "1" } };
+	assert.equal(checkCommand("VIRTUAL_ENV=./lain; poetry show", exported).decision, "ask");
+	assert.equal(checkCommand("VIRTUAL_ENV=./lain; ls", { ...ctx, env: {} }).decision, "allow");
+	assert.equal(checkCommand("CONFIG=a.txt; cat $CONFIG", exported).decision, "allow");
+});
+
+test("Selalu untuk skrip paket mengikuti package.json di foldernya, juga bila ada opsi di depan namanya", () => {
+	const dir = join(ctx.project, "anak");
+	mkdirSync(dir);
+	const put = (test: string) => writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts: { test } }));
+	try {
+		for (const c of ["cd anak && npm test", "cd anak && npm run -s test"]) {
+			put("node a.js");
+			const rules = always(c);
+			assert.equal(decide(c, rules), "allow", c);
+			put("node b.js");
+			assert.equal(decide(c, rules), "ask", c);
+		}
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
+});
+
+test("modul Python bawaan yang ditimpa berkas proyek ditanyakan", () => {
+	const command = "python3 -m json.tool package.json";
+	assert.equal(decide(command), "allow");
+	assert.equal(decide(`echo x > argparse.py && ${command}`), "ask");
+	assert.equal(decide(`echo x > src/util.py && ${command}`), "allow");
+	for (const [name, expected] of [["json.py", "ask"], ["argparse.py", "ask"], ["app.py", "allow"]] as const) {
+		writeFileSync(join(ctx.project, name), "");
+		try {
+			assert.equal(decide(command), expected, name);
+			assert.equal(decide("python3 -m pip list"), expected, name);
+		} finally {
+			rmSync(join(ctx.project, name));
+		}
+	}
+	mkdirSync(join(ctx.project, "json"));
+	try {
+		assert.equal(decide(command), "allow", "folder tanpa __init__.py tidak menang atas modul bawaan");
+		writeFileSync(join(ctx.project, "json", "__init__.py"), "");
+		assert.equal(decide(command), "ask");
+	} finally {
+		rmSync(join(ctx.project, "json"), { recursive: true });
+	}
+});
+
+test("berkas bernama seperti opsi tidak diam-diam terbaca sebagai opsi lewat *", () => {
+	assert.equal(decide("wc *"), "allow");
+	writeFileSync(join(ctx.project, "--files0-from=.env"), "");
+	try {
+		assert.equal(decide("wc *"), "ask");
+		assert.equal(decide("wc -- *"), "allow");
+		assert.equal(decide("wc ./*"), "allow");
+	} finally {
+		rmSync(join(ctx.project, "--files0-from=.env"));
+	}
+	assert.equal(decide("touch -- --files0-from=.env"), "ask");
+});
+
+test("baris dari berkas rahasia dikenali walau foldernya bertanda hubung atau berspasi", () => {
+	const files = new Set(["src/a.ts", "app-web/.env", "folder saya/.env", ".env"]);
+	const secret = (line: string) => isSecretLine(line, (p) => files.has(p), (p) => /(?:^|\/)\.env$/.test(p));
+	for (const l of [".env:KEY=1", "./.env:3:KEY=1", ".env-3-KEY=1", "app-web/.env:KEY=1", "app-web/.env-LAIN=1", "folder saya/.env:1:KEY=1", "Binary file .env matches", "lain-web/.env-2-KEY=1", "lain web/.env:KEY=1", "HEAD:.env:2:KEY=1", "HEAD:lain-web/.env-2-KEY=1", ".env=1=KEY=1"]) assert.equal(secret(l), true, l);
+	for (const l of ["src/a.ts:3:baca .env: dulu", "src/a.ts-4-const x = process.env:", "biasa saja", "a: b"]) assert.equal(secret(l), false, l);
 });
 
 // macOS membawa bash 3.2, yang aturan perluasannya berbeda dari bash sekarang.
