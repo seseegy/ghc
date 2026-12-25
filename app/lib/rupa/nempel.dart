@@ -172,6 +172,8 @@ class NempelState extends State<Nempel> with TickerProviderStateMixin {
   void didUpdateWidget(Nempel lama) {
     super.didUpdateWidget(lama);
     if (lama.sikap == widget.sikap) return;
+    // Setelannya bisa berganti di pembaruan yang sama, dan baru sampai ke didChangeDependencies sesudah ini.
+    _diam = Rupa.baca(context).diam;
     _jamStabil?.cancel();
     _jamCincin?.cancel();
     _ingin = _tuju(widget.sikap);
