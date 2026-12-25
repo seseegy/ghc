@@ -79,7 +79,7 @@ describe("griphub -p --json", { concurrency: 4 }, () => {
 			const { system } = conversation(b.mock.calls[0]!.body);
 			assert.match(system, /exactly these commands: `node --test`\. You may add 2>&1/);
 			assert.match(system, /Never print API keys, passwords or tokens, and do not write them into files\./);
-			assert.doesNotMatch(system, /Once they confirm/);
+			assert.doesNotMatch(system, /After the user confirms/);
 			assert.match(conversation(b.mock.calls.at(-1)!.body).results.join("\n"), /Nobody can approve it in this run, and another form[\s\S]*allowed exactly as written: `node --test`/);
 			await json(b, ["-p", "cek"]);
 			assert.match(conversation(b.mock.calls.at(-1)!.body).system, /work without approval\. Any other command/);

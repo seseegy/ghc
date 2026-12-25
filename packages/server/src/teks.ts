@@ -24,6 +24,7 @@ const id = {
 		request: "GripHub menolak permintaan ini.",
 	},
 	stopped: "Dihentikan",
+	prompt: { set: (text: string) => `Prompt untuk chat ini: ${text}`, removed: "Prompt untuk chat ini dihapus." },
 	limit: {
 		over: (scope: string, used: string, limit: string, next: string) => `Permintaan berikutnya (~${next} kredit) akan melewati batas ${scope}: terpakai ~${used} dari ${limit} kredit.`,
 		start: (limit: string) => `Batas chat ini ${limit} kredit. Agent bertanya di 90% dan berhenti di batasnya.`,
@@ -124,6 +125,7 @@ const en: typeof id = {
 		request: "GripHub refused this request.",
 	},
 	stopped: "Stopped",
+	prompt: { set: (text) => `Prompt for this chat: ${text}`, removed: "The prompt for this chat was removed." },
 	limit: {
 		over: (scope, used, limit, next) => `The next request (~${next} credits) would pass the ${scope} limit: ~${used} of ${limit} credits used.`,
 		start: (limit) => `This chat's limit is ${limit} credits. The agent asks at 90% and stops at the limit.`,

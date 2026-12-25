@@ -4,8 +4,9 @@ import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { atomicWrite, backupOf, changeFact, cleanFact, isObject, MAX_FACT, type MemoryScope, plainText, readFacts, readStore, type StoreSpec, updateStore } from "@griphub-code/core";
+import { atomicWrite, backupOf, changeFact, cleanFact, isObject, MAX_FACT, type MemoryScope, plainText, readFacts, readStore, type StoreSpec, tokensOf, updateStore } from "@griphub-code/core";
 import type { ContextView } from "../agent/context.ts";
+import { cleanInstructions, MAX_INSTRUCTIONS } from "../agent/entries.ts";
 import type { Job } from "../agent/jobs.ts";
 import { exportItems, exportTarget, toHtml, toMarkdown, writeExport } from "../export.ts";
 import { bytes, credits, date, duration, tokens } from "../format.ts";
@@ -109,6 +110,57 @@ export async function memory(app: App, args: string): Promise<void> {
 }
 
 const tilde = (p: string) => (p.startsWith(`${homedir()}/`) ? `~${p.slice(homedir().length)}` : p);
+
+// --- prompt buatan pengguna ------------------------------------------------------------------------------------------
+
+/** Memasang, mengganti, atau (dengan teks kosong) menghapus prompt untuk chat yang terbuka. */
+export function usePrompt(app: App, raw: string): void {
+	const t = app.t.sessionPrompt;
+	const e = app.engine;
+	const text = cleanInstructions(raw);
+	const key = app.s.key();
+	if (key && text.includes(key)) return app.say(app.t.ui.keyInMessage, 8_000);
+	if (text.length > MAX_INSTRUCTIONS) return app.say(t.tooLong(text.length, MAX_INSTRUCTIONS), 8_000);
+	if (text === (e.instructions ?? "")) return app.say(text ? t.same : t.nothing, 5_000);
+	e.setInstructions(text || null);
+	// Prompt berubah berarti simpanan router untuk isi chat ini tidak terpakai sekali.
+	const fresh = e.prompts().length ? e.context().carry?.fresh : undefined;
+	const reread = fresh === undefined ? "" : ` ${t.reread(credits(fresh, app.lang))}`;
+	app.note(`${text ? t.set(tokens(tokensOf(text.length), app.lang)) : t.removed}${reread}`, "ok");
+}
+
+/** Prompt yang terbawa di chat yang dibuka selalu disebut: berkas chat bisa berasal dari perangkat lain. */
+export function promptNote(app: App): void {
+	const now = app.engine.instructions;
+	if (now) app.note(app.t.sessionPrompt.active(short(visible(now))));
+}
+
+const short = (text: string) => (text.length > 160 ? `${text.slice(0, 160)}…` : text);
+
+export async function prompt(app: App, args: string): Promise<void> {
+	const t = app.t.sessionPrompt;
+	if (/^(?:hapus|off|clear)$/i.test(args)) return usePrompt(app, "");
+	if (args) return usePrompt(app, args);
+	const now = app.engine.instructions;
+	const pick = await app.card<"write" | "editor" | "remove">({
+		title: t.title,
+		body: (width, s) => {
+			if (!now) return wrap(s.dim(t.none), width);
+			const lines = now.split("\n").flatMap((l) => wrap(visible(l), width));
+			return [...lines.slice(0, 12), ...(lines.length > 12 ? [s.dim(app.t.chat.moreLines(lines.length - 12))] : []), "", ...wrap(s.dim(t.rules), width)];
+		},
+		options: [{ label: now ? t.replace : t.write, value: "write" }, { label: t.editor, value: "editor" }, ...(now ? [{ label: t.remove, value: "remove" as const }] : [])],
+	});
+	if (pick === "remove") return usePrompt(app, "");
+	if (pick === "editor") {
+		const text = app.editText(now ?? "");
+		if (text !== null) usePrompt(app, text);
+	} else if (pick === "write") {
+		// Kolomnya satu baris; yang berbaris-baris diubah di editor.
+		const v = await app.ask({ title: t.title, placeholder: t.example, ...(now && !now.includes("\n") && { initial: now }), check: (x) => (x.length > MAX_INSTRUCTIONS ? t.tooLong(x.length, MAX_INSTRUCTIONS) : null) });
+		if (v) usePrompt(app, v);
+	}
+}
 
 // --- isi konteks -----------------------------------------------------------------------------------------------------
 

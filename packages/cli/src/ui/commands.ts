@@ -75,6 +75,7 @@ export const COMMANDS: Command[] = [
 		},
 	},
 	{ name: "limit", aliases: ["batas"], needs: "ready", run: (app, args) => cards.limit(app, args) },
+	{ name: "prompt", aliases: ["instruksi"], needs: "ready", run: (app, args) => more.prompt(app, args) },
 	{ name: "undo", aliases: ["urungkan"], needs: "idle", switches: true, run: (app) => cards.undo(app) },
 	{ name: "redo", aliases: [], needs: "idle", run: (app) => changes.redo(app) },
 	{ name: "diff", aliases: ["perubahan"], needs: "idle", run: (app) => changes.diff(app) },

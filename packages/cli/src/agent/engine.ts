@@ -18,11 +18,11 @@ import {
 import { reasons, ruleText } from "../policy-check.ts";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
-import { ENTRY, userText } from "./entries.ts";
+import { chosenInstructions, ENTRY, userText } from "./entries.ts";
 import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
-import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, scriptLimits, PLAN_NOTE, PLAN_OFF_NOTE, projectsNote, systemPrompt } from "./prompt.ts";
+import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, INSTRUCTIONS, scriptLimits, sessionInstructions, PLAN_NOTE, PLAN_OFF_NOTE, projectsNote, systemPrompt } from "./prompt.ts";
 import { type AgentRecord, type AgentView, type Subagent, Subagents } from "./subagents.ts";
 import { contextView } from "./context.ts";
 import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
@@ -59,6 +59,12 @@ export interface ResultEntry {
 	v: 1;
 	at: number;
 	summary: TurnSummary;
+}
+
+/** Prompt buatan pengguna untuk satu chat; null berarti dihapus. */
+export interface InstructionsEntry {
+	v: 1;
+	text: string | null;
 }
 
 /** Batas chat ini. [start]: hanya kabar batas bawaan saat chatnya dibuat, bukan pilihan pengguna. */
@@ -630,6 +636,16 @@ export class Engine {
 		return chosenLimit(this.session.sessionManager.getEntries() as any[]);
 	}
 
+	/** Prompt buatan pengguna untuk chat ini, atau null. Hanya dari `/prompt` dan `--prompt`, tidak pernah dari berkas proyek. */
+	get instructions(): string | null {
+		return chosenInstructions(this.session.sessionManager.getEntries() as any[]);
+	}
+
+	/** Dipakai mulai giliran berikutnya, dan ikut chatnya saat dilanjutkan di mana pun. */
+	setInstructions(text: string | null): void {
+		this.session.sessionManager.appendCustomEntry(ENTRY.instructions, { v: 1, text } satisfies InstructionsEntry);
+	}
+
 	/** Batas bawaan ditulis di awal chat baru, untuk layar yang tidak punya baris status. */
 	announceLimit(): void {
 		const credits = this.budget.limit("session");
@@ -983,7 +999,9 @@ export class Engine {
 	private extension(pi: ExtensionAPI): void {
 		this.api = pi;
 		pi.on("cache_warming_decision", () => ({ action: "stop" as const }));
-		pi.on("before_agent_start", () => {
+		pi.on("before_agent_start", (event) => {
+			const own = this.instructions;
+			if (own) event.systemPromptOptions.sections[INSTRUCTIONS] = sessionInstructions(own);
 			const content = this.planNote;
 			if (!content) return undefined;
 			// Mode rencana diingatkan di setiap pesan; catatan "selesai" cukup sekali.
@@ -1634,7 +1652,7 @@ export class Engine {
 	/** Untuk `/context`. */
 	context() {
 		const m = this.limitsModel();
-		return contextView(this.session, { memory: this.inPrompt, model: m?.id ?? this.currentModel(), window: m?.contextWindow ?? null, compactAt: this.compactsAt(), measured: this.contextTokens(), book: this.s.account.snapshot().book });
+		return contextView(this.session, { memory: this.inPrompt, instructions: this.instructions ?? "", model: m?.id ?? this.currentModel(), window: m?.contextWindow ?? null, compactAt: this.compactsAt(), measured: this.contextTokens(), book: this.s.account.snapshot().book });
 	}
 
 	/** Jumlah token saat chat ini diringkas sendiri. */
@@ -2322,12 +2340,15 @@ export class Engine {
 		const text = this.prompts().find((p) => p.entry === entry)?.text ?? null;
 		const file = sm.getSessionFile();
 		const parent = sm.getEntry(entry)?.parentId;
+		const own = this.instructions;
 		if (!parent || !file) await this.open({ kind: file ? "new" : "memory" });
 		else {
 			const copy = this.pi.SessionManager.open(file, this.sessionDir, this.project);
 			const branch = copy.createBranchedSession(parent);
 			await this.open(branch ? { kind: "file", path: branch } : { kind: "new" });
 		}
+		// Cabang melanjutkan chat yang sama, juga bila promptnya baru dipasang setelah titik cabangnya.
+		if (this.instructions !== own) this.setInstructions(own);
 		return text;
 	}
 

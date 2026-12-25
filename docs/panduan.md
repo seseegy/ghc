@@ -12,7 +12,7 @@ GripHub Code (perintah `griphub`) adalah agent coding di terminal yang memakai G
 | `griphub -p "pesan"` | Sekali jalan tanpa layar, untuk skrip. Pilihan: `--json`, `--allow "<perintah>"`, `--max-credits <n>`, `--max-turns <n>`, `--no-session` |
 | `griphub login`, `griphub logout` | Simpan atau hapus kunci. Kunci juga dibaca dari `GRIPHUB_API_KEY` |
 | `griphub key rotate` | Ganti kunci. Kunci lama mati di semua perangkat |
-| `griphub balance`, `griphub models` | Saldo dan daftar model. `models` juga menyebut kemampuan setiap model: gambar, berpikir, tool, PDF, dan cari web. Tambahkan `--json` untuk skrip |
+| `griphub balance`, `griphub models` | Saldo dan daftar model. `models` juga menyebut kemampuannya. `--json` untuk skrip |
 | `griphub mcp list`, `add`, `remove` | Server MCP. Contoh: `griphub mcp add dokumen -- npx -y nama-paket`, atau `--url https://…` |
 | `griphub skill list`, `add`, `update`, `remove` | Skill dari GitHub. Contoh: `griphub skill add pemilik/repo/folder` |
 | `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak |
@@ -24,7 +24,8 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 
 | Perintah | Guna |
 |---|---|
-| `/model`, `/thinking` | Model dan tingkat berpikir. `Tab` di pemilih model mengganti urutan: rekomendasi, termurah, tercepat, terpopuler. `←` menyaring yang bisa membaca gambar. Kemampuan, konteks, tarif, dan keadaan model yang disorot tampil di bawah daftarnya |
+| `/model`, `/thinking` | Model dan tingkat berpikir. `Tab` di pemilih model mengganti urutan: rekomendasi, termurah, tercepat, terpopuler. `←` menyaring yang bisa membaca gambar. |
+| `/prompt` | Instruksimu sendiri untuk chat ini, seperti peran atau gaya. `/prompt <teks>` memasang, `/prompt hapus` menghapus; dari terminal `--prompt "<teks>"`. |
 | `/mode`, `/plan` | Kapan agent bertanya; mode rencana membaca dulu dan mengubah setelah disetujui |
 | `/balance`, `/topup`, `/cost`, `/limit` | Saldo, isi saldo, rincian biaya, batas kredit per chat atau harian |
 | `/diff`, `/undo`, `/redo`, `/commit` | Tinjau, kembalikan, batalkan undo, dan simpan perubahan ke git |
@@ -32,7 +33,7 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 | `/review`, `/explain`, `/fix` | Permintaan siap pakai untuk meninjau, menjelaskan, dan memperbaiki |
 | `/init` | Menulis atau memperbarui `AGENTS.md` dari isi proyek |
 | `/skills` | Skill yang terpasang dan cara memakainya |
-| `/copy` | Salin jawaban terakhir; `/copy code` hanya blok kode terakhirnya. Berfungsi juga lewat SSH bila terminalnya mengizinkan |
+| `/copy` | Salin jawaban terakhir; `/copy code` hanya blok kode terakhirnya. |
 | `/agents` | Subagent dan pekerjaan latar: buka untuk melihat langkah dan laporannya, juga setelah selesai, atau hentikan |
 | `/queue` | Pesan yang menunggu: ubah, hapus, kirim sekarang |
 | `/context`, `/compact` | Isi konteks dan biaya membawanya; ringkas sekarang |

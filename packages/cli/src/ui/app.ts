@@ -52,6 +52,8 @@ export interface AppOptions {
 	version: string;
 	/** Dikirim begitu siap. */
 	prompt?: string | undefined;
+	/** Prompt tambahan untuk chat ini (`--prompt`); kosong berarti menghapus yang terbawa. */
+	sessionPrompt?: string | undefined;
 	open: "new" | "last" | "pick";
 	model?: string | undefined;
 	thinking?: Thinking | undefined;
@@ -353,6 +355,10 @@ export class App {
 		await this.engine.open(this.o.open === "last" ? { kind: "last" } : { kind: "new" });
 		if (this.engine.lastWasHeld) this.note(this.t.chats.onPhone, "warn");
 		this.handedOffNote();
+		// Sebelum siap, supaya pesan yang sudah diketik ikut memakainya.
+		const own = this.o.sessionPrompt;
+		if (own !== undefined && this.o.open !== "pick") more.usePrompt(this, own);
+		else more.promptNote(this);
 		if (this.early) this.engine.setMode(this.early);
 		if (this.settings.model !== AUTO_MODEL && this.engine.isAuto) this.note(this.t.unknownModel(this.settings.model), "warn");
 		this.isReady = true;
@@ -360,7 +366,10 @@ export class App {
 		this.engine.housekeeping();
 		void this.startMcp();
 		void this.engine.risk.then((r) => r && this.note(this.t.ui.risk[r], "warn"));
-		if (this.o.open === "pick") await cards.resume(this);
+		if (this.o.open === "pick") {
+			await cards.resume(this);
+			if (own !== undefined) more.usePrompt(this, own);
+		}
 		if (this.o.prompt) await this.submit(this.o.prompt, "steer");
 		this.render();
 	}
@@ -1503,6 +1512,7 @@ export class App {
 		this.steps = [];
 		this.queued = [];
 		this.handedOffNote();
+		more.promptNote(this);
 	}
 
 	/** Chat yang sudah diserahkan ke server atau HP (`griphub send`): pesan baru di sini tidak sampai ke sana. */
