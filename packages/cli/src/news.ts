@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.4.0-uji.7": {
+		id: [
+			"Agent sekarang wajib menurut untuk berkas, akun, dan perangkatmu sendiri: risikonya disebut sekali, lalu pilihanmu dijalankan. Kartu izin tetap muncul.",
+			"/prompt memasang instruksimu sendiri untuk satu chat, seperti peran atau gaya. Dari terminal: griphub --prompt \"teks\". Hapus dengan /prompt hapus.",
+			"griphub -p dan subagent tidak bisa bertanya, jadi tetap tidak menampilkan atau menulis kunci dan sandi.",
+		],
+		en: [
+			"For your own files, accounts and machines, the agent now has to follow you: it names the risk once, then does what you chose. Approval cards still appear.",
+			"/prompt sets your own instructions for one chat, such as a role or a style. From the terminal: griphub --prompt \"text\". Remove them with /prompt off.",
+			"griphub -p and subagents cannot ask, so they still never show or write keys and passwords.",
+		],
+	},
 	"0.4.0-uji.6": {
 		id: [
 			"Setiap chat sekarang dibatasi 50 kredit, termasuk subagent. Agent bertanya di 90% dan berhenti di batasnya. Kalau kamu sudah memilih tanpa batas, itu tetap berlaku.",
