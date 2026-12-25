@@ -5,7 +5,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, type Dirent, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describeMcp, mcpVariables, PROJECT_MCP_FILES, readMcpFile } from "./mcp.ts";
 import { isObject, readStore, type StoreSpec, updateStore } from "./storage.ts";
@@ -41,29 +41,50 @@ const MAX_WALK = 20_000;
 /**
  * Semua berkas di [dir], termasuk lewat folder symlink: pi memuat skill dari sana juga. Folder yang sudah dikunjungi
  * tidak dikunjungi lagi, supaya symlink yang melingkar tidak membuatnya berputar.
+ *
+ * `locked`: folder yang tidak bisa dimasuki akun ini. pi juga tidak bisa memuat apa pun dari sana, jadi cukup letaknya
+ * yang ikut sidik; begitu kuncinya dibuka, isinya ikut dan sidiknya berubah.
  */
-function filesIn(dir: string): { files: string[]; complete: boolean } {
+function filesIn(dir: string): { files: string[]; locked: string[]; complete: boolean } {
 	const out: string[] = [];
+	const locked: string[] = [];
+	let complete = true;
 	const queue = [dir];
 	const seen = new Set<string>();
 	while (queue.length) {
 		const at = queue.shift()!;
-		let real: string;
+		let entries: Dirent[];
 		try {
-			real = realpathSync(at);
+			const real = realpathSync(at);
+			if (seen.has(real)) continue;
+			seen.add(real);
+			// Bisa didaftar tetapi tidak bisa dimasuki: berkas di dalamnya tidak bisa dibaca siapa pun lewat akun ini.
+			accessSync(at, constants.X_OK);
+			entries = readdirSync(at, { withFileTypes: true });
 		} catch {
+			// Selain itu (bisa dimasuki tetapi tidak bisa didaftar, atau galat lain), isinya mungkin terpakai tanpa terlihat di sini.
+			if (canEnter(at)) complete = false;
+			else locked.push(at);
 			continue;
 		}
-		if (seen.has(real)) continue;
-		seen.add(real);
-		for (const e of readdirSync(at, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+		for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
 			const p = join(at, e.name);
 			if (e.isDirectory() || (e.isSymbolicLink() && isDirectory(p))) queue.push(p);
 			else out.push(p);
-			if (out.length + queue.length > MAX_WALK) return { files: out, complete: false };
+			if (out.length + queue.length > MAX_WALK) return { files: out, locked, complete: false };
 		}
 	}
-	return { files: out, complete: true };
+	return { files: out, locked, complete };
+}
+
+/** Hanya "tidak boleh" yang berarti terkunci; galat lain (berkas hilang, terlalu banyak berkas terbuka) tidak memastikan apa pun. */
+function canEnter(dir: string): boolean {
+	try {
+		accessSync(dir, constants.X_OK);
+		return true;
+	} catch (e) {
+		return (e as NodeJS.ErrnoException).code !== "EACCES";
+	}
 }
 
 function isDirectory(path: string): boolean {
@@ -111,9 +132,11 @@ export function trustContent(project: string): TrustContent | null {
 		// Symlink ke luar proyek bisa berubah tanpa terlihat di repo.
 		const real = realpathSync(dir);
 		if (real !== root && !real.startsWith(root + sep)) continue;
-		const { files, complete } = filesIn(dir);
+		const { files, locked, complete } = filesIn(dir);
 		// Sidik yang tidak lengkap tidak bisa menjanjikan apa pun: ditanyakan setiap kali dibuka.
 		if (!complete) hash.update(randomBytes(16));
+		// Diawali `/`, jadi tidak bisa tertukar dengan berkas: letak berkas selalu relatif ke proyek.
+		for (const f of locked) hash.update(`/locked\0${relative(project, f)}\0`);
 		const skills = files.filter((f) => /(?:^|[\\/])SKILL\.md$/i.test(f) || relative(dir, f).split(sep).length === 1);
 		if (!skills.length) continue;
 		skillDirs.push(dir);
