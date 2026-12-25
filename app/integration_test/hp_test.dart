@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/app.dart';
 import 'package:griphub_code/bagian/tombol.dart';
 import 'package:griphub_code/main.dart';
+import 'package:griphub_code/rupa/nempel.dart';
 import 'package:griphub_code/sambungan/penghubung.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -131,6 +132,30 @@ void main() {
     await tunggu('izin terkirim', () async => (await minta('exists', {'path': 'lama'}))['ok'] == false);
     await tampil('Folder lama sudah dihapus.');
     await tunggu('selesai', () => s.baris.values.single.keadaan == 'done');
+
+    // --- Nempel berubah bentuk: enam ketukan, masing-masing satu perpindahan penuh ---
+    Future<List<int>> ukur(Future<void> Function() f) async {
+      // Laporan waktunya datang berkelompok, paling lambat satu detik.
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      final awal = bangun.length;
+      await f();
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      return bangun.sublist(awal)..sort();
+    }
+
+    final letakNempel = await diam(find.byType(Nempel));
+    final bentuk = await ukur(() async {
+      for (var i = 0; i < 6; i++) {
+        await t.tapAt(letakNempel);
+        for (var g = 0; g < 55; g++) {
+          await t.pump(const Duration(milliseconds: 16));
+        }
+      }
+    });
+    expect(t.state<NempelState>(find.byType(Nempel)).pergantian, greaterThanOrEqualTo(6));
+    // ignore: avoid_print
+    print('HASIL| Nempel berubah bentuk, ${bentuk.length} gambar: tengah ${bentuk[bentuk.length ~/ 2] / 1000} ms, p99 ${bentuk[bentuk.length * 99 ~/ 100] / 1000} ms');
+    expect(bentuk[bentuk.length ~/ 2], lessThan(8000));
 
     // --- mode pesawat ---
     final lama = <int>[];
