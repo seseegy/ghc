@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.4.0-uji.5": {
+		id: [
+			"Lebih aman: opsi perintah yang belum dikenal sekarang ditanyakan, dan lebih banyak nama berkas rahasia dikenali.",
+			"Izin \"Selalu\" gugur bila skrip di package.json, Makefile, justfile, atau Taskfile berubah. Izin lama untuk skrip proyek ditanyakan sekali lagi.",
+			"/undo mengembalikan berkas di balik folder symlink, chat yang kepanjangan lebih sering pulih sendiri, dan tempelan sangat besar ditanyakan dulu.",
+		],
+		en: [
+			"Safer: command options that are not known yet are now asked about, and more secret file names are recognized.",
+			"\"Always\" lapses when scripts in package.json, a Makefile, justfile or Taskfile change. Older approvals for project scripts are asked once more.",
+			"/undo restores files behind a symlinked folder, chats that got too long recover by themselves more often, and very large pastes are confirmed first.",
+		],
+	},
 	"0.4.0-uji.4": {
 		id: ["Panduan menjelaskan app Android GripHub Code dan cara menyambungkannya."],
 		en: ["The guide covers the GripHub Code Android app and how to connect it."],
