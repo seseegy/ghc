@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.4.0-uji.6": {
+		id: [
+			"Setiap chat sekarang dibatasi 50 kredit, termasuk subagent. Agent bertanya di 90% dan berhenti di batasnya. Kalau kamu sudah memilih tanpa batas, itu tetap berlaku.",
+			"/limit berlaku untuk chat itu saja dan ikut saat chatnya dilanjutkan. Chat lama yang sudah lewat 50 kredit bertanya dulu. Bawaannya diubah di /settings.",
+			"griphub -p langsung berhenti di batas itu; pakai --max-credits untuk memberi lebih banyak.",
+		],
+		en: [
+			"Every chat now has a limit of 50 credits, subagents included. The agent asks at 90% and stops at the limit. If you had chosen no limit, that stays.",
+			"/limit applies to that chat only and stays with it when it is resumed. Older chats already past 50 credits ask first. Change the default in /settings.",
+			"griphub -p stops right at that limit; use --max-credits to allow more.",
+		],
+	},
 	"0.4.0-uji.5": {
 		id: [
 			"Lebih aman: opsi perintah yang belum dikenal sekarang ditanyakan, dan lebih banyak nama berkas rahasia dikenali.",
