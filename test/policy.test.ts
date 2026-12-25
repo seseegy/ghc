@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { checkCommand, checkTool, isSecretPath, parseRule, permissionStore, type PolicyContext, type PolicyRule, readStore, ruleProblem, updateStore } from "../packages/core/src/index.ts";
 import { holdsSecretPlaces, isSecretLine } from "../packages/core/src/policy/paths.ts";
@@ -125,6 +125,183 @@ test("Selalu untuk skrip paket mengikuti package.json di foldernya, juga bila ad
 	}
 });
 
+/** Menjalankan [work] dengan berkas tambahan di proyek contoh, lalu mengembalikan proyeknya. */
+function having(files: Record<string, string>, work: () => void): void {
+	const before = new Map(Object.keys(files).map((f) => [f, existsSync(join(ctx.project, f)) ? readFileSync(join(ctx.project, f)) : null]));
+	const made: string[] = [];
+	for (const [f, text] of Object.entries(files)) {
+		const dir = mkdirSync(dirname(join(ctx.project, f)), { recursive: true });
+		if (dir) made.push(dir);
+		writeFileSync(join(ctx.project, f), text);
+	}
+	try {
+		work();
+	} finally {
+		for (const [f, text] of before) if (text) writeFileSync(join(ctx.project, f), text);
+			else rmSync(join(ctx.project, f), { force: true });
+		for (const d of made) rmSync(d, { recursive: true, force: true });
+	}
+}
+
+test("Selalu untuk paket lain di monorepo, Makefile lain, dan opsi di depan berakhir saat skripnya berubah", () => {
+	const scripts = (test: string) => JSON.stringify({ scripts: { test, start: test, stop: "x" } });
+	const cases: [string, string, (text: string) => string][] = [
+		...["npm --prefix web test", "npm test -w web", "npm test --workspaces", "pnpm --filter web test", "pnpm -r test", "pnpm -C web test", "yarn workspace web test", "yarn --cwd web test", "bun run --filter web test", "cd web/src && npm test", "node --run test --prefix web"].map((c) => [c, "web/package.json", scripts] as [string, string, (t: string) => string]),
+		...["npm --silent test", "npm -s run test", "npm restart"].map((c) => [c, "package.json", scripts] as [string, string, (t: string) => string]),
+		...["make -C web test", "make -Cweb test", "make --directory=web test"].map((c) => [c, "web/Makefile", (t: string) => `test:\n\t${t}\n`] as [string, string, (t: string) => string]),
+		["make -f lain.mk test", "lain.mk", (t) => `test:\n\t${t}\n`],
+		["task test", "Taskfile.yml", (t) => `tasks: { test: ${t} }\n`],
+	];
+	for (const [command, file, text] of cases) {
+		having({ "web/src/x.ts": "", [file]: text("node a.js") }, () => {
+			const rules = always(command);
+			assert.equal(rules.length, 1, command);
+			assert.equal(decide(command, rules), "allow", command);
+			writeFileSync(join(ctx.project, file), text("node b.js"));
+			assert.equal(decide(command, rules), "ask", command);
+		});
+	}
+	for (const c of ["npm --prefix ../lain test", "make -C ../lain test", "make -f a.mk -f b.mk"]) assert.equal(always(c).length, 0, c);
+});
+
+test("Selalu gugur bila skrip yang ikut dijalankan berubah, juga di baris yang sama", () => {
+	const all = (scripts: Record<string, string>) => JSON.stringify({ name: "toko", scripts: { test: "npm run lint", ...scripts } });
+	for (const c of ["npm test", "npm ci", "npm install", "yarn", "npm run --loglevel error test", "timeout 60 npm test", "env CI=1 npm test", "npx npm-run-all lint", "corepack pnpm test"]) {
+		having({ "package.json": all({ lint: "a", postinstall: "a" }) }, () => {
+			const rules = always(c);
+			assert.equal(decide(c, rules), "allow", c);
+			writeFileSync(join(ctx.project, "package.json"), all({ lint: "b", postinstall: "b" }));
+			assert.equal(decide(c, rules), "ask", c);
+		});
+	}
+	const inside = { "web/package.json": all({}), "web/Makefile": "all:\n", "Taskfile.yml": "x\n", ".justfile": "x\n", "build.mk": "all:\n" };
+	having(inside, () => {
+		for (const [change, run] of [
+			["sed -i s/x/y/ web/package.json", "npm test --workspaces"], ["echo x > web/package.json", "npm --prefix web test"], ["echo x > web/Makefile", "make -C web all"],
+			["echo x > Taskfile.yml", "task build"], ["echo x > .justfile", "just build"], ["echo x > build.mk", "make -f build.mk all"],
+		]) {
+			assert.equal(decide(run!, always(run!)), "allow", run);
+			assert.equal(decide(`${change} && ${run}`, always(run!)), "ask", `${change} && ${run}`);
+		}
+		const rules = always("npm test");
+		assert.equal(decide("for i in 1 2; do npm test; echo '{}' > package.json; done", rules), "ask");
+		assert.equal(decide("echo x > src/a.ts && npm test && git add -A", rules), "allow");
+		// Opsi yang digabung tetap menunjuk Makefile yang benar.
+		for (const c of ["make -sC web all", "make -kCweb"]) {
+			const saved = always(c);
+			writeFileSync(join(ctx.project, "web", "Makefile"), `all: ${c}\n`);
+			assert.equal(decide(c, saved), "ask", c);
+		}
+	});
+	for (const c of ["make --dir=web", "just web/build", "just web::build"]) assert.equal(always(c).length, 0, c);
+});
+
+test("token di worktree dan di setelan git pengguna juga membuat alamat remote ditanyakan", () => {
+	const root = mkdtempSync(join(tmpdir(), "ghc-wt-"));
+	try {
+		const put = (f: string, text: string) => {
+			mkdirSync(dirname(join(root, f)), { recursive: true });
+			writeFileSync(join(root, f), text);
+		};
+		put("utama/.git/config", '[remote "origin"]\n\turl = https://u:kunci@x.example/b.git\n');
+		put("utama/.git/worktrees/w/commondir", "../..\n");
+		put("w/.git", `gitdir: ${join(root, "utama/.git/worktrees/w")}\n`);
+		put("biasa/.git/config", "");
+		const see = (project: string, home: string) => checkCommand("git remote -v", { project: join(root, project), home: join(root, home) }).decision;
+		assert.equal(see("w", "h"), "ask");
+		assert.equal(see("biasa", "h"), "allow");
+		put("h/.gitconfig", '[url "https://x:kunci@x.example/"]\n\tinsteadOf = https://x.example/\n');
+		assert.equal(see("biasa", "h"), "ask");
+	} finally {
+		rmSync(root, { recursive: true });
+	}
+});
+
+test("alat yang memuat program dari proyek ditanyakan bila berkasnya ada", () => {
+	const cases: [string, string, string[]][] = [
+		[".yarnrc.yml", "yarnPath: ./x.cjs\n", ["yarn --version", "yarn why x"]],
+		[".pnpmfile.cjs", "", ["pnpm ls", "pnpm --version", "cd src && pnpm why x"]],
+		[".poetry/plugins/x.py", "", ["poetry --version", "poetry show"]],
+		[".cargo/config.toml", "[build]\nrustc-wrapper = './x'\n", ["cargo tree", "cargo metadata"]],
+		[".venv/bin/python", "", ["poetry show", "uv tree --frozen"]],
+		[".mvn/jvm.config", "", ["mvn --version"]],
+		["package.json", JSON.stringify({ packageManager: "yarn@https://x.example/y.js" }), ["yarn --version"]],
+	];
+	for (const [file, text, commands] of cases) {
+		for (const c of commands) assert.equal(decide(c), "allow", c);
+		having({ [file]: text }, () => {
+			for (const c of commands) assert.equal(decide(c), "ask", `${file}: ${c}`);
+		});
+	}
+	having({ ".yarnrc.yml": "nodeLinker: node-modules\n", ".cargo/config.toml": "[net]\nretry = 3\n", "package.json": JSON.stringify({ packageManager: "pnpm@9.0.0" }) }, () => {
+		for (const c of ["yarn --version", "cargo tree", "pnpm --version"]) assert.equal(decide(c), "allow", c);
+	});
+});
+
+test("git add mengikuti .gitignore dan yang sudah dilacak", () => {
+	having({ ".gitignore": "*.pem\n*.env\n![^a]env\n" }, () => assert.equal(decide("git add ."), "ask"));
+	having({ ".gitignore": "node_modules/\n" }, () => {
+		for (const c of ["git add -A ':!node_modules'", "git add :/", "git ls-files -o --exclude-standard | xargs git add", "git add .", "git add -A", "git add certs", "cd src && git add -A", "git stash -u"]) assert.equal(decide(c), "ask", c);
+		for (const c of ["git add src", "git add -u", "git add -n .", "git stash"]) assert.equal(decide(c), "allow", c);
+	});
+	having({ ".gitignore": ".env\n/certs/*.pem\n!server.pem\n" }, () => {
+		assert.equal(decide("git add ."), "ask");
+		const git = (...a: string[]) => assert.equal(spawnSync("git", a, { cwd: ctx.project }).status, 0);
+		git("add", "certs/server.pem");
+		try {
+			assert.equal(decide("git add ."), "allow");
+			assert.equal(decide("git add -f certs"), "allow");
+		} finally {
+			git("rm", "-q", "--cached", "certs/server.pem");
+		}
+	});
+});
+
+test("isi proyek menentukan apakah pencarian, salinan, dan alamat remote ditanyakan", () => {
+	const search = ["find . -name '*.sh' -exec cat {} +", "grep -rh KEY --include='*.sh' .", "rg --hidden -I KEY -t sh"];
+	for (const c of search) assert.equal(decide(c), "allow", c);
+	having({ ".env.sh": "KEY=1\n" }, () => {
+		for (const c of search) assert.equal(decide(c), "ask", c);
+	});
+	const listed = "find . -name '*.ts' | xargs cat";
+	having({ "src/logo baru.png": "" }, () => assert.equal(decide(listed), "allow"));
+	having({ "x .env y.ts": "" }, () => assert.equal(decide(listed), "ask"));
+	having({ "tpl/.git/config": "" }, () => {
+		for (const c of ["cp -r tpl/. .", "cp -rT tpl .", "mv tpl/.git x"]) assert.equal(decide(c), "ask", c);
+	});
+	having({ "tpl/a.txt": "" }, () => assert.equal(decide("cp -r tpl/. ."), "allow"));
+	const config = join(ctx.project, ".git", "config");
+	const plain = readFileSync(config, "utf8");
+	for (const [url, expected] of [["https://github.com/a/b.git", "allow"], ["https://u@x.example/a/b.git", "allow"], ["git@github.com:a/b.git", "allow"], ["https://u:kunci@x.example/b.git", "ask"], ["https://abcdefghij0123456789abcd@x.example/b.git", "ask"]] as const) {
+		writeFileSync(config, `${plain}[remote "origin"]\n\turl = ${url}\n`);
+		try {
+			for (const c of ["git remote -v", "git remote get-url origin", "git config --get remote.origin.url"]) assert.equal(decide(c), expected, `${url}: ${c}`);
+		} finally {
+			writeFileSync(config, plain);
+		}
+	}
+});
+
+test("rg membaca berkas tersembunyi yang disebut di berkas abaikan, dan git diff membandingkan folder di luar repo", () => {
+	const dir = mkdtempSync(join(tmpdir(), "ghc-rg-"));
+	try {
+		const at: PolicyContext = { project: dir, home: ctx.home };
+		mkdirSync(join(dir, "isi"));
+		writeFileSync(join(dir, ".env"), "KEY=1\n");
+		const see = (c: string) => checkCommand(c, at).decision;
+		assert.equal(see("rg -I KEY"), "allow");
+		writeFileSync(join(dir, ".ignore"), "!.env.example\n!*/\n");
+		assert.equal(see("rg -I KEY"), "allow");
+		writeFileSync(join(dir, ".ignore"), "!.env\n");
+		assert.equal(see("rg -I KEY"), "ask");
+		writeFileSync(join(dir, "isi", "server.pem"), "");
+		mkdirSync(join(dir, "kosong"));
+		assert.equal(see("git diff kosong isi"), "ask");
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
+});
+
 test("modul Python bawaan yang ditimpa berkas proyek ditanyakan", () => {
 	const command = "python3 -m json.tool package.json";
 	assert.equal(decide(command), "allow");
@@ -163,7 +340,7 @@ test("berkas bernama seperti opsi tidak diam-diam terbaca sebagai opsi lewat *",
 });
 
 test("baris dari berkas rahasia dikenali walau foldernya bertanda hubung atau berspasi", () => {
-	const files = new Set(["src/a.ts", "app-web/.env", "folder saya/.env", ".env"]);
+	const files = new Set(["src/a.ts", "app", "app-web/.env", "folder saya/.env", ".env"]);
 	const secret = (line: string) => isSecretLine(line, (p) => files.has(p), (p) => /(?:^|\/)\.env$/.test(p));
 	for (const l of [".env:KEY=1", "./.env:3:KEY=1", ".env-3-KEY=1", "app-web/.env:KEY=1", "app-web/.env-LAIN=1", "folder saya/.env:1:KEY=1", "Binary file .env matches", "lain-web/.env-2-KEY=1", "lain web/.env:KEY=1", "HEAD:.env:2:KEY=1", "HEAD:lain-web/.env-2-KEY=1", ".env=1=KEY=1"]) assert.equal(secret(l), true, l);
 	for (const l of ["src/a.ts:3:baca .env: dulu", "src/a.ts-4-const x = process.env:", "biasa saja", "a: b"]) assert.equal(secret(l), false, l);

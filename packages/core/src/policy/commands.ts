@@ -9,7 +9,7 @@ import { type Invocation, isDynamic, shown, SPLIT, UNKNOWN } from "./analyze.ts"
 import {
 	DOCKER, DOCKER_LOGS, DU, FD, FILE, GH, GH_API, GIT_OPTIONS, HELM, JOURNALCTL, JQ, KUBECTL, type Options, PYTHON_MODULES, READERS, SHOWS, SYSTEMCTL, TEE, TIME, TOOLS, TREE, TRUNCATE, UNIQ, WC, YQ,
 } from "./options.ts";
-import { hasGlob, holdsSecretPlaces, isGitDir, isInside, isSecretName, isSecretPath, plainGlob, realTarget, runsByItself } from "./paths.ts";
+import { gitWouldAdd, hasGlob, holdsSecretPlaces, isGitDir, isInside, isSecretName, isSecretPath, plainGlob, realTarget, remoteHoldsSecret, runsByItself } from "./paths.ts";
 import type { Command, Word } from "./shell.ts";
 import type { Category, Reason } from "./types.ts";
 
@@ -43,7 +43,7 @@ interface Parsed {
  * boleh menempel (`-M50`). [long]: sama untuk opsi panjang. Awalan opsi panjang yang disingkat (`--delet`) tidak ditebak:
  * hasilnya opsi tidak dikenal.
  */
-function parse(args: string[], short: string, long: string[] = [], opts: { permute?: boolean } = {}): Parsed {
+export function parse(args: string[], short: string, long: string[] = [], opts: { permute?: boolean } = {}): Parsed {
 	const out: Parsed = { flags: new Set(), values: new Map(), operands: [], open: [], unknown: [] };
 	const shorts = new Map([...short.matchAll(/([^:?])([:?]?)/g)].map((m) => [m[1]!, m[2]!]));
 	const longs = new Map(long.map((l) => [l.replace(/[:?]$/, ""), l.endsWith(":")]));
@@ -226,8 +226,11 @@ const diffRule: Rule = (c) => {
 
 const SKIP_DIRS = new Set(["node_modules", ".git", ".dart_tool", "target", ".gradle", ".venv", "venv"]);
 
-/** Apakah ada isi folder ini yang memenuhi [test]. Folder yang terlalu besar untuk diperiksa dianggap ada. */
-function anyUnder(dir: string, hidden: boolean, test: (path: string, entry: import("node:fs").Dirent) => boolean): boolean {
+/**
+ * Apakah ada isi folder ini yang memenuhi [test]. Folder yang terlalu besar untuk diperiksa dianggap ada. Folder yang
+ * dilewati tetap ditanyakan namanya, karena `.git` dan `.venv` sendiri sudah berarti.
+ */
+export function anyUnder(dir: string, hidden: boolean, test: (path: string, entry: import("node:fs").Dirent) => boolean, limit = 20_000): boolean {
 	const queue = [dir];
 	let seen = 0;
 	while (queue.length) {
@@ -239,10 +242,11 @@ function anyUnder(dir: string, hidden: boolean, test: (path: string, entry: impo
 			continue;
 		}
 		for (const e of entries) {
-			if (++seen > 20_000) return true;
+			if (++seen > limit) return true;
 			if (!hidden && e.name.startsWith(".")) continue;
 			if (e.isDirectory()) {
 				if (!SKIP_DIRS.has(e.name)) queue.push(join(d, e.name));
+				else if (test(join(d, e.name), e)) return true;
 			} else if (test(join(d, e.name), e)) return true;
 		}
 	}
@@ -270,7 +274,16 @@ const keepsLines = (c: Command): boolean => {
 	return operands.length <= (/grep|^rg$/.test(name) && !args.includes("-e") ? 1 : 0);
 };
 /** Hanya jumlah yang keluar, jadi tidak ada baris berkas yang tersisa. */
-const onlyCounts = (c: Command): boolean => c.t === "simple" && ((nameOf(c) === "wc" && !c.words.some((w) => textOf(w).startsWith("--files"))) || (/^(?:e|f)?grep$|^rg$/.test(nameOf(c)) && c.words.slice(1).map(textOf).some((a) => /^-(?:[a-zA-Z]*[cq][a-zA-Z]*|-count|-quiet)$/.test(a) && !/[ef]/.test(a))));
+const onlyCounts = (c: Command): boolean => {
+	if (c.t !== "simple") return false;
+	const name = nameOf(c);
+	if (name === "wc") return !c.words.some((w) => textOf(w).startsWith("--files"));
+	if (!/^(?:[ef]?grep|rg)$/.test(name)) return false;
+	// Diurai, karena `-v -- -c` dan `rg -tc` bukan opsi `-c`.
+	const args = c.words.slice(1).map(textOf);
+	const p = name === "rg" ? parse(args, RG_SHORT, RG_LONG) : parse(args, GREP_SHORT, GREP_LONG);
+	return !p.unknown.length && ["c", "q", "count", "quiet"].some((f) => p.flags.has(f));
+};
 /** Setiap baris hasil pencarian sampai ke hasil tool dengan nama berkasnya di depan, sehingga baris rahasia bisa disaring. */
 const staysNamed = (c: Invocation): boolean => {
 	for (const x of c.pipe.after) {
@@ -299,7 +312,8 @@ export function printsNumber(commands: Command[]): boolean {
 	if (name === "date") return args.length === 1 && /^\+(?:%[sYmdHMSNjuVw])+$/.test(args[0]!);
 	if (name !== "git") return false;
 	const [sub, ...rest] = args;
-	if (rest.some((a) => /[:\s]/.test(a))) return false;
+	// `rev-parse .env` mencetak namanya kembali.
+	if (rest.some((a) => /[:\s]/.test(a) || namesSecret(a))) return false;
 	if (sub === "rev-list") return rest.includes("--count");
 	if (sub === "merge-base") return rest.every((a) => !a.startsWith("-"));
 	if (sub === "describe") return rest.every((a) => !a.startsWith("-") || /^--(?:tags|always|dirty|abbrev=\d+|exact-match|long)$/.test(a));
@@ -364,7 +378,7 @@ const linksOutside = (dir: string, project: string): boolean => anyUnder(dir, tr
  * hasilnya, dan itu hanya mungkin selama nama berkasnya masih ada di awal baris.
  */
 function searchTree(c: Invocation, roots: string[], opts: { hidden: boolean; named: boolean; only?: string[]; follow?: boolean }): void {
-	if (!opts.follow && opts.only?.length && opts.only.every(safePattern)) return;
+	if (!opts.follow && opts.only?.length && opts.only.every(safePattern) && !secretWithEnding(c, roots, opts.only.map(ending))) return;
 	for (const root of roots) {
 		const targets = c.targets(root);
 		if (!targets) {
@@ -386,6 +400,10 @@ function searchTree(c: Invocation, roots: string[], opts: { hidden: boolean; nam
 
 /** Akhiran kode dan dokumen. Untuk yang lain, `*.local` atau `*.production` bisa cocok dengan `.env.local`. */
 const ORDINARY = /^(?:[cm]?[jt]sx?|py|pyi|rs|go|java|kts?|swift|[ch](?:pp|xx|c|h)?|cs|m|mm|dart|rb|php|lua|sh|bash|sql|r|scala|ex|exs|erl|hs|clj|vue|svelte|astro|html?|s?css|less|svg|md|mdx|rst|adoc|tex|json[5c]?|ya?ml|toml|xml|gradle|txt|csv|tsv|log|lock|graphql|proto|snap|map|png|jpe?g|gif|webp|ico|pdf)$/i;
+const ending = (pattern: string): string => plainGlob(pattern).slice(plainGlob(pattern).lastIndexOf(".")).toLowerCase();
+/** `.env.ts` cocok dengan `*.ts`, dan symlink bernama `x.ts` bisa menuju berkas rahasia. */
+const secretWithEnding = (c: Invocation, roots: string[], endings: string[]): boolean =>
+	roots.some((r) => c.targets(r)?.some((t) => anyUnder(t, true, (path, e) => endings.some((x) => e.name.toLowerCase().endsWith(x)) && (isSecretName(e.name) || (e.isSymbolicLink() && isSecretPath(linkTarget(path), c.places))))) ?? true);
 /** Pola nama (`*.ts`) yang tidak mungkin cocok dengan berkas rahasia. */
 function safePattern(pattern: string): boolean {
 	const m = /^[^/]*\.([A-Za-z0-9]+)$/.exec(plainGlob(pattern));
@@ -433,6 +451,15 @@ const RG_LONG = [
 	"files", "json", "stats", "trim", "vimgrep", "null", "text", "follow", "no-messages", "no-config", "version", "type-list", "passthru", "crlf", "pretty", "debug", "one-file-system", "byte-offset", "sort-files", "auto-hybrid-regex",
 	"glob:", "iglob:", "type:", "type-not:", "max-count:", "max-depth:", "maxdepth:", "max-filesize:", "max-columns:", "max-columns-preview", "after-context:", "before-context:", "context:", "context-separator:", "regexp:", "file:", "color:", "colors:", "sort:", "sortr:", "replace:", "threads:", "encoding:", "engine:", "regex-size-limit:", "dfa-size-limit:", "ignore-file:", "no-require-git",
 ];
+/** `!.env` di berkas abaikan membuat rg membaca berkas itu walau tersembunyi. */
+const unhides = (c: Invocation): boolean =>
+	[c.project, c.cwd ?? c.project].flatMap((d) => [".ignore", ".rgignore", ".gitignore"].map((f) => join(d, f))).some((file) => {
+		try {
+			return readFileSync(file, "utf8").split("\n").some((l) => l.startsWith("!") && !l.trimEnd().endsWith("/") && (/(?:^!|\/)\*+\s*$/.test(l) || namesSecret(l.slice(1).trim())));
+		} catch {
+			return false;
+		}
+	});
 const RG_SHORT = "iSsnNlcvwxFPUoqHI.uz0apLhVbg:t:T:m:d:A:B:C:e:f:M:r:j:E:";
 const rg: Rule = (c) => {
 	// `--pre` menjalankan program untuk setiap berkas: tidak ada di daftar, jadi ditanyakan.
@@ -449,10 +476,11 @@ const rg: Rule = (c) => {
 	const silent = !p.flags.has("json") && ["l", "c", "q", "files", "files-with-matches", "files-without-match", "count", "count-matches", "quiet", "type-list", "version"].some((f) => p.flags.has(f));
 	const only = vals("g", "glob", "iglob").filter((g) => !g.startsWith("!"));
 	const types = vals("t", "type");
-	const typed = types.length > 0 && !only.length && types.every((t) => /^(?:ts|js|py|rust|go|java|kotlin|swift|c|cpp|css|html|md|dart|ruby|php|sh|vue|svelte)$/.test(t));
+	const code = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "vue", "py", "pyi", "rs", "go", "java", "kt", "kts", "swift", "c", "h", "cpp", "hpp", "cc", "css", "scss", "html", "htm", "md", "dart", "rb", "php", "sh", "bash", "zsh", "svelte"].map((x) => `.${x}`);
+	const typed = types.length > 0 && !only.length && !secretWithEnding(c, dirs, code) && types.every((t) => /^(?:ts|js|py|rust|go|java|kotlin|swift|c|cpp|css|html|md|dart|ruby|php|sh|vue|svelte)$/.test(t));
 	// Baris baru di teks pengganti memisahkan isinya dari nama berkasnya.
 	const splits = vals("r", "replace").some((r) => /\n/.test(r) || isDynamic(r));
-	if (!silent && !typed) searchTree(c, dirs, { hidden: p.flags.has("hidden") || p.flags.has(".") || p.flags.has("u") || p.flags.has("unrestricted"), named: !breaksNames(p) && !splits, only, follow: p.flags.has("L") || p.flags.has("follow") });
+	if (!silent && !typed) searchTree(c, dirs, { hidden: ["hidden", ".", "u", "unrestricted"].some((f) => p.flags.has(f)) || p.values.has("ignore-file") || unhides(c), named: !breaksNames(p) && !splits, only, follow: p.flags.has("L") || p.flags.has("follow") });
 };
 
 const FIND_TESTS = /^-(?:name|iname|path|ipath|wholename|iwholename|regex|iregex|type|xtype|size|mtime|atime|ctime|mmin|amin|cmin|newer|anewer|cnewer|newer[aBcm][aBcmt]|maxdepth|mindepth|user|group|uid|gid|perm|links|inum|samefile|fstype|regextype|printf|used)$/;
@@ -485,9 +513,7 @@ function findIsSafe(c: Invocation, args: string[]): boolean {
 	}
 	const line = tokens.join("").replace(/\(N(?:\|N)*\)/g, "N");
 	if (/[()]/.test(line) || !line.split("|").every((branch) => /^[^E]*N/.test(branch))) return false;
-	// `x.ts` bisa saja symlink ke berkas rahasia.
-	const extensions = names.map((n) => plainGlob(n).slice(plainGlob(n).lastIndexOf(".")).toLowerCase());
-	return !roots.some((r) => c.targets(r)!.some((t) => anyUnder(t, true, (path, e) => e.isSymbolicLink() && extensions.some((x) => e.name.toLowerCase().endsWith(x)) && isSecretPath(linkTarget(path), c.places))));
+	return !secretWithEnding(c, roots, names.map(ending));
 }
 
 const find: Rule = (c) => {
@@ -498,6 +524,8 @@ const find: Rule = (c) => {
 		else if (FIND_TESTS.test(x)) i++;
 		else if (x === "-delete") c.ask("delete", "deletes", "find -delete", false);
 		else if (/^-(?:exec|execdir|ok|okdir)$/.test(x)) {
+			// `-execdir` berjalan di folder setiap berkas yang ditemukan, jadi path di dalamnya tidak bisa diperiksa dari sini.
+			if (x.endsWith("dir")) unknownOption(c, x);
 			let end = i + 1;
 			while (end < a.length && a[end] !== ";" && !(a[end] === "+" && a[end - 1] === "{}")) end++;
 			const found = findIsSafe(c, a) ? UNKNOWN.found : UNKNOWN.names;
@@ -593,6 +621,8 @@ const sed: Rule = (c) => {
 	if (inPlace) c.writes(...files);
 };
 
+/** Yang tidak boleh ada di program awk bila isinya tidak bisa dibaca dengan pasti. */
+const AWK_RISKY = /system|getline|>|@|ENVIRON|PROCINFO|SYMTAB|FUNCTAB|ARG[VC]|(?:^|[^|])\|(?!\|)/;
 /** Program awk tanpa isi teks dan regex. Dibaca berurutan, karena `/` bisa berarti bagi dan `"` bisa ada di dalam regex. */
 function awkCode(program: string): string | null {
 	let out = "";
@@ -600,6 +630,8 @@ function awkCode(program: string): string | null {
 		const c = program[i]!;
 		// Sesudah kata kunci seperti `print`, `/` membuka regex, bukan pembagian.
 		const regex = c === "/" && (!/[\w)\]$"]\s*$/.test(out) || /(?:^|[^\w$])(?:print|printf|return|in|else|do|getline|delete|exit|case)\s*$/.test(out));
+		// Sesudah `)`, `++`, atau baris baru, `/` bisa berarti bagi dan bisa membuka regex, tergantung versi awk.
+		if (c === "/" && /(?:[)$]|\+\+|--|\n)\s*$/.test(out) && AWK_RISKY.test(program)) return null;
 		if (c === "\\" && program[i + 1] === "\n") i++;
 		else if (c === "#") while (i + 1 < program.length && program[i + 1] !== "\n") i++;
 		else if (c === '"' || regex) {
@@ -627,7 +659,7 @@ const awk: Rule = (c) => {
 	const program = plainGlob(p.operands[0] ?? "");
 	// `|`, `system()`, `getline`, dan `print > berkas` menjalankan perintah atau menyentuh berkas lain.
 	const code = awkCode(program);
-	const plain = p.unknown.length === 0 && !p.values.has("f") && p.operands.length > 0 && !isDynamic(program) && code !== null && !/\||\bsystem\b|\bgetline\b|\bARG[VC]\b|\bENVIRON\b|\bPROCINFO\b|\bSYMTAB\b|\bFUNCTAB\b|@|\bprintf?\b[^;}\n]*>/.test(code.replace(/([,{(]|&&|\|\||\bdo|\belse)\s*\n/g, "$1 ").replaceAll("||", " "));
+	const plain = p.unknown.length === 0 && !p.values.has("f") && p.operands.length > 0 && !isDynamic(program) && code !== null && !/\||\bsystem\b|\bgetline\b|\bARG[VC]\b|\bENVIRON\b|\bPROCINFO\b|\bSYMTAB\b|\bFUNCTAB\b|@|\bprintf?\b[^;}\n]*>/.test(code.replace(/([,{(?:]|&&|\|\||\bdo|\belse)\s*\n/g, "$1 ").replaceAll("||", " "));
 	if (!plain) c.ask("unknown", "unknown_option", c.name);
 	c.reads(...p.operands.slice(1).filter((o) => !/^[A-Za-z_]\w*=/.test(o)));
 };
@@ -710,13 +742,13 @@ const touch: Rule = (c) => {
  * Letak sebenarnya dari yang dipindah atau disalin: di dalam folder tujuan, dengan nama aslinya. Isi foldernya ikut dinilai,
  * karena `mv t/.husky .` sama dengan menulis `.husky/pre-commit`.
  */
-function landsOn(c: Invocation, from: string[], to: string[]): void {
+function landsOn(c: Invocation, from: string[], to: string[], replaces = false): void {
 	const isDir = (t: string) => existsSync(t) && statSync(t).isDirectory();
 	const fresh = c.touched();
 	for (const dest of to.flatMap((t) => c.targets(t) ?? [])) {
 		for (const f of from) {
 			for (const src of c.targets(f) ?? []) {
-				const inside = isDir(dest) || from.length > 1;
+				const inside = !replaces && (isDir(dest) || from.length > 1);
 				const merges = /(?:^|\/)\.\/*$/.test(plainGlob(f));
 				const at = inside && !merges ? join(dest, basename(src)) : dest;
 				if (at !== dest) c.writes(at);
@@ -733,14 +765,14 @@ function landsOn(c: Invocation, from: string[], to: string[]): void {
 }
 
 const copy: Rule = (c) => {
-	const p = parse(c.args, "rRfinpavuTHLPdlsxt:S:", ["recursive", "force", "interactive", "no-clobber", "verbose", "archive", "update", "no-target-directory", "preserve", "dereference", "no-dereference", "parents", "backup", "target-directory:"]);
+	const p = parse(c.args, "rRfinpavuTHLPdlsxt:S:", ["recursive", "force", "interactive", "no-clobber", "verbose", "archive", "update", "no-target-directory", "preserve", "dereference", "no-dereference", "backup", "target-directory:"]);
 	for (const u of p.unknown) unknownOption(c, u);
 	const into = p.values.get("t") ?? p.values.get("target-directory");
 	const from = into ? p.operands : p.operands.slice(0, -1);
 	const to = into ?? p.operands.slice(-1);
 	if (!from.length || !to.length) return c.ask("unknown", "unknown_option", c.name);
 	c.writes(...to);
-	landsOn(c, from, to);
+	landsOn(c, from, to, p.flags.has("T") || p.flags.has("no-target-directory"));
 	// Folder berisi HEAD, objects, dan refs dianggap repo oleh git, dan setelan di dalamnya bisa menjalankan program.
 	if (from.some((f) => c.targets(f)?.some((t) => basename(t) === "HEAD" || isGitDir(t)))) c.ask("outside", "self_running", from.map(plainGlob).join(" "));
 	const whole = c.name === "mv" || ["r", "R", "a", "recursive", "archive"].some((f) => p.flags.has(f));
@@ -840,11 +872,15 @@ const xargs: Rule = (c) => {
 		if (nameOf(source) === "find" && findIsSafe(c, args)) found = UNKNOWN.found;
 		// `git ls-files '*.ts'`: aturan yang sama dengan `find . -name '*.ts'`.
 		if (nameOf(source) === "git" && args[0] === "ls-files" && args.length > 1 && args.slice(1).every((a) => !a.startsWith("-")) && findIsSafe(c, args.slice(1).flatMap((a, i) => (i ? ["-o", "-name", a] : ["-name", a])))) found = UNKNOWN.found;
+		// Tanpa `-0`, `x .env y.ts` pecah menjadi tiga nama, dan yang di tengah rahasia.
+		if (found === UNKNOWN.found && !nul && anyUnder(c.project, true, (path) => /[\s'"\\]/.test(path.slice(c.project.length)) && path.slice(c.project.length + 1).split(/[\s'"\\]+/).some((x) => isSecretName(basename(x))))) found = UNKNOWN.names + SPLIT;
 	}
+	// Perintah di dalamnya membaca /dev/null, bukan pipa ini.
+	const alone = { before: [], redirected: true, input: undefined };
 	const hole = p.values.get("I")?.[0] ?? p.values.get("J")?.[0] ?? p.values.get("replace")?.[0] ?? (p.flags.has("replace") ? "{}" : undefined);
-	if (hole) c.inner(inner.map((a) => a.replaceAll(hole, found)));
+	if (hole) c.inner(inner.map((a) => a.replaceAll(hole, found)), false, alone);
 	// `-n` dan `-L` bisa membatalkan `-I`, sehingga masukannya ditambahkan di belakang.
-	if (!hole || ["n", "L", "max-args", "max-lines"].some((n) => p.values.has(n) || p.flags.has(n))) c.inner([...inner, found]);
+	if (!hole || ["n", "L", "max-args", "max-lines"].some((n) => p.values.has(n) || p.flags.has(n))) c.inner([...inner, found], false, alone);
 };
 
 // --- menjalankan kode ----------------------------------------------------------------------------------------------------------------
@@ -938,7 +974,44 @@ const pythonModule = (c: Invocation, [module, ...rest]: string[]): void => {
 };
 
 /** Alat tes, build, dan lint: menjalankan kode atau setelan dari proyek, jadi disetujui sekali per proyek. */
+const LOADS: Record<string, { files: string[]; when?: RegExp }[]> = {
+	yarn: [{ files: [".yarnrc", ".yarnrc.yml"], when: /yarn-?path|plugins/i }],
+	pnpm: [{ files: [".pnpmfile.cjs", ".pnpmfile.mjs", ".pnpmfile.js"] }, { files: ["pnpm-workspace.yaml", ".npmrc"], when: /pnpmfile|configDependencies|script-shell/i }],
+	poetry: [{ files: [".poetry"] }],
+	cargo: [{ files: [".cargo/config.toml", ".cargo/config"], when: /rustc|wrapper|credential|registr|source|\[env\]/i }],
+	mvn: [{ files: [".mvn"] }],
+};
+/** Alat ini memuat program dari proyek bahkan untuk perintah yang hanya membaca, misalnya `yarnPath` di `.yarnrc.yml`. */
+function loadsProject(c: Invocation): void {
+	const found = (dir: string): boolean => {
+		const holds = (file: string, when?: RegExp) => {
+			const path = join(dir, file);
+			if (!existsSync(path)) return false;
+			try {
+				return !when || when.test(readFileSync(path, "utf8"));
+			} catch {
+				return true;
+			}
+		};
+		// `packageManager` boleh menunjuk alamat unduhan sendiri.
+		if (/^(?:yarn|pnpm)$/.test(c.name) && holds("package.json", /"packageManager"\s*:\s*"[^"]*:\/\//)) return true;
+		if (/^(?:poetry|uv)$/.test(c.name)) {
+			const python = join(dir, ".venv", "bin", "python");
+			// Venv sungguhan menunjuk Python sistem; yang isinya ada di proyek adalah program proyek.
+			if (existsSync(python) && isInside(linkTarget(python), c.project)) return true;
+		}
+		return (LOADS[c.name] ?? []).some((l) => l.files.some((f) => holds(f, l.when)));
+	};
+	let dir = c.cwd ?? c.project;
+	while (isInside(dir, c.project)) {
+		if (found(dir)) return c.ask("project", "runs_project", c.name);
+		if (dir === c.project) return;
+		dir = dirname(dir);
+	}
+}
+
 const projectTool: Rule = (c) => {
+	if (c.name === "mvn") loadsProject(c);
 	// Bantuan dan versi alat ini pun memuat plugin atau `conftest.py` dari proyek.
 	const loads = /^(?:flake8|tox|nox|sbt|gradlew|mvnw|rspec|mocha|ava|prisma|bazel)$/.test(c.name) || (/^(?:pytest|pylint|rubocop|alembic|django-admin)$/.test(c.name) && !(c.args.length === 1 && /^(?:--version|-V)$/.test(c.args[0]!)));
 	if (!loads && onlyVersion(c.args)) return;
@@ -975,6 +1048,7 @@ interface Verbs {
 function verbs(v: Verbs, extra?: (c: Invocation, sub: string, rest: string[]) => boolean): Rule {
 	const is = (p: string | undefined, sub: string) => p !== undefined && new RegExp(`^(?:${p})$`).test(sub);
 	return (c) => {
+		if (!(c.name === "cargo" && onlyVersion(c.args))) loadsProject(c);
 		// `composer --help` memuat plugin dari vendor.
 		const version = c.name === "composer" ? /^(?:--version|-V)$/.test(c.args.join(" ")) : onlyVersion(c.args);
 		if (version || (SHORT_VERSION.test(c.name) && c.args.length === 1 && c.args[0] === "-v")) return;
@@ -1048,7 +1122,7 @@ const npm = verbs(
 		}
 		if (sub === "config" || sub === "c" || sub === "get") {
 			const keys = (sub === "get" ? rest : rest.slice(1)).filter((a) => !a.startsWith("-"));
-			if ((sub === "get" || rest[0] === "get") && keys.length && !keys.some((k) => /auth|token|password|email|cert|^key/i.test(k))) {
+			if ((sub === "get" || rest[0] === "get") && keys.length && !keys.some((k) => /auth|token|password|email|cert|proxy|^key/i.test(k))) {
 				known(c, TOOLS.npm!, true, rest, `${sub} `);
 				return true;
 			}
@@ -1073,9 +1147,12 @@ const npm = verbs(
 );
 
 export function packageScripts(project: string): Record<string, string> | undefined {
+	const scripts = packageField(project, "scripts");
+	return scripts && typeof scripts === "object" ? (scripts as Record<string, string>) : undefined;
+}
+export function packageField(project: string, field: string): unknown {
 	try {
-		const scripts = JSON.parse(readFileSync(join(project, "package.json"), "utf8"))?.scripts;
-		return scripts && typeof scripts === "object" ? scripts : undefined;
+		return JSON.parse(readFileSync(join(project, "package.json"), "utf8"))?.[field];
 	} catch {
 		return undefined;
 	}
@@ -1137,8 +1214,9 @@ const gitRemotes = (c: Invocation, sub: string, args: string[]): void => {
 /** Berkas yang akan ditulis tambalan ini dinilai seperti ditulis langsung. Isinya dari berkas atau heredoc. */
 function patches(c: Invocation, p: Parsed): void {
 	const texts: (string | null)[] = [];
-	if (!p.operands.length) texts.push(c.pipe.redirected && c.pipe.input !== undefined ? c.pipe.input : null);
+	if (!p.operands.length || p.operands.includes("-")) texts.push(c.pipe.redirected && c.pipe.input !== undefined ? c.pipe.input : null);
 	for (const f of p.operands) {
+		if (f === "-") continue;
 		const targets = c.touched().some((t) => t === "*" || c.targets(f)?.some((x) => c.show(x) === t)) ? null : c.targets(f);
 		if (!targets) texts.push(null);
 		for (const t of targets ?? []) {
@@ -1150,8 +1228,8 @@ function patches(c: Invocation, p: Parsed): void {
 			}
 		}
 	}
-	const strip = Number(p.values.get("p")?.[0] ?? 1);
-	const under = p.values.get("directory")?.[0];
+	const strip = Number(p.values.get("p")?.at(-1) ?? 1);
+	const under = p.values.get("directory")?.at(-1);
 	for (const text of texts) {
 		// Badan surat yang disandikan baru terbaca setelah diurai git.
 		if (text === null || /^content-transfer-encoding:\s*(?:base64|quoted)/im.test(text) || isDynamic(text) || !Number.isInteger(strip)) {
@@ -1159,13 +1237,16 @@ function patches(c: Invocation, p: Parsed): void {
 			continue;
 		}
 		if (/^(?:new file mode|new mode|index \S+) 120000/m.test(text)) c.ask("outside", "outside_write", "git apply");
+		if (/^deleted file mode|^\+\+\+ \/dev\/null/m.test(text)) c.ask("delete", "deletes", "git apply", false);
+		// `copy from server.pem` membuat salinan dengan nama yang tidak lagi terlihat rahasia.
+		for (const [, path] of text.matchAll(/^(?:copy|rename) from +([^\t\r\n]+)/gm)) c.reads(under ? `${under}/${path}` : path!);
 		for (const [, path] of text.matchAll(/^(?:\+\+\+|---|rename (?:from|to)|copy to|diff --git \S+) +([^\t\r\n]+)/gm)) {
 			if (path === "/dev/null") continue;
 			// Nama berkutip memuat escape; tidak ditebak.
 			if (path!.startsWith('"')) c.ask("unknown", "dynamic_path", "git apply", false);
-			const parts = path!.split("/");
-			const named = /^[ab]\//.test(path!) || strip !== 1 ? parts.slice(strip).join("/") : path!;
-			if (named) c.writes(under ? `${under}/${named}` : named);
+			// Awalannya bisa `a/`, `w/`, atau tidak ada; waktu di belakang nama bukan bagian namanya.
+			const plain = path!.replace(/\s+\d{4}-\d\d-\d\d[\s\d:.+-]*$/, "");
+			for (const named of new Set([plain, plain.split("/").slice(strip).join("/")])) if (named) c.writes(under ? `${under}/${named}` : named);
 		}
 	}
 }
@@ -1184,6 +1265,9 @@ const GIT: Record<string, (c: Invocation, args: string[]) => void> = {
 	},
 	stash: (c, a) => {
 		if (/^(?:drop|clear)$/.test(a[0] ?? "")) gitDiscards(c, `stash ${a[0]}`);
+		// `-a` memindahkan juga yang diabaikan git, seperti `.env` dan node_modules.
+		else if (!/^(?:list|show|pop|apply|branch)$/.test(a[0] ?? "") && has(a, "-a", "--all")) gitDiscards(c, "stash --all");
+		else if (!/^(?:list|show|pop|apply|branch)$/.test(a[0] ?? "") && has(a, "-u", "--include-untracked")) addsSecrets(c, [], false);
 		else if (a[0] === undefined || /^(?:list|show|push|save|pop|apply|branch|-.*)$/.test(a[0])) c.changesProject();
 		else c.ask("unknown", "unknown_command", "git stash");
 	},
@@ -1228,6 +1312,7 @@ const GIT: Record<string, (c: Invocation, args: string[]) => void> = {
 	gc: (c) => gitDiscards(c, "gc"),
 	prune: (c) => gitDiscards(c, "prune"),
 	remote: (c, a) => {
+		if (a.length && remoteHoldsSecret(c.places)) c.ask("secret", "secret_read", "git remote");
 		const rest = /^(?:-v|--verbose)$/.test(a[0] ?? "") ? a.slice(1) : a;
 		if (rest.length === 0 || (/^(?:show|get-url)$/.test(rest[0]!) && rest.slice(1).every((x) => plainRemote(x) || /^(?:-n|--all|--push)$/.test(x)))) return;
 		c.ask("unknown", "git_config", `git remote ${plainGlob(a[0]!)}`);
@@ -1238,7 +1323,7 @@ const GIT: Record<string, (c: Invocation, args: string[]) => void> = {
 		const p = parse(a, "z", ["local", "get", "get-all", "type:", "bool", "int", "default:", "global", "system"]);
 		const keys = p.operands[0] === "get" ? p.operands.slice(1) : p.operands;
 		const key = keys[0];
-		if (p.unknown.length || !key || !plainRef(key) || /extraheader|credential|token|password|insteadof/i.test(key)) return c.ask("secret", "secret_read", "git config");
+		if (p.unknown.length || !key || !plainRef(key) || /extraheader|credential|token|password|insteadof|proxy/i.test(key) || (/url$/i.test(key) && remoteHoldsSecret(c.places))) return c.ask("secret", "secret_read", "git config");
 		if (keys.length === 1) return;
 		if (p.flags.has("global") || p.flags.has("system") || !c.insideProject(".")) return c.ask("outside", "outside_write", "git config --global");
 		if (/^branch\..*\.remote$/i.test(key) && !plainRemote(keys[1]!)) return c.ask("network", "network", `git config ${key}`);
@@ -1268,7 +1353,7 @@ const GIT: Record<string, (c: Invocation, args: string[]) => void> = {
 		c.changesProject();
 		gitRemotes(c, "pull", a);
 	},
-	rebase: (c, a) => (has(a, "-x", "--exec", "-i", "--interactive", "--strategy", "-s") ? c.ask("unknown", "unknown_option", "git rebase --exec") : c.changesProject()),
+	rebase: (c, a) => (has(a, "--skip") ? gitDiscards(c, "rebase --skip") : has(a, "-x", "--exec", "-i", "--interactive", "--strategy", "-s") ? c.ask("unknown", "unknown_option", "git rebase --exec") : c.changesProject()),
 	worktree: (c, a) => {
 		if (a[0] === "list") return;
 		if (a[0] === "add") {
@@ -1317,7 +1402,9 @@ const GIT_READ = /^(?:status|diff|log|rev-parse|rev-list|blame|annotate|ls-files
 const GIT_NAMES = /^(?:status|ls-files|ls-tree|check-ignore|check-attr|rev-parse|describe|merge-base|show-ref|for-each-ref|name-rev|symbolic-ref)$/;
 /** Dua folder yang salah satunya di luar repo dibandingkan isinya, seperti `diff -r`. */
 const gitDiffFolders = (c: Invocation, args: string[]): void => {
-	const folders = args.filter((a) => !a.startsWith("-") && c.targets(a)?.some((t) => !isInside(t, c.project) && existsSync(t) && statSync(t).isDirectory()));
+	// Di luar repo git, folder di dalam proyek pun dibandingkan isinya.
+	const bare = !existsSync(join(c.project, ".git"));
+	const folders = args.filter((a) => !a.startsWith("-") && c.targets(a)?.some((t) => (bare || !isInside(t, c.project)) && existsSync(t) && statSync(t).isDirectory()));
 	if (folders.length) searchTree(c, folders, { hidden: true, named: false });
 };
 /**
@@ -1334,6 +1421,20 @@ const inBareRepo = (c: Invocation): boolean => {
 		if (d === dirname(d)) break;
 	}
 	return false;
+};
+/** Folder yang ditambahkan ke git memuat berkas rahasia yang belum dilacak dan tidak diabaikan. */
+const addsSecrets = (c: Invocation, operands: string[], flag: boolean): void => {
+	// `.gitignore` yang baru diubah di baris ini belum terbaca.
+	const force = flag || c.touched().some((t) => /(?:^|\/)\.gitignore$/.test(t));
+	for (const x of operands.length ? operands : [c.project]) {
+		// Pola pathspec (`'*'`) dibaca git sendiri, dari folder kerja ke bawah.
+		// `:/`, `:!folder`, dan nama yang baru diketahui saat berjalan bisa berarti seluruh proyek.
+		const targets = isDynamic(x) || x.startsWith(":") ? [c.project] : c.exists(x) ? c.targets(x) : /[*?[]/.test(plainGlob(x)) ? c.targets(".") : [];
+		for (const t of targets ?? []) {
+			let first = "";
+			if (statSync(t).isDirectory() && anyUnder(t, true, (path, e) => e.isFile() && isSecretName(e.name) && gitWouldAdd(path, c.places, force) && !!(first = path), 100_000)) c.ask("secret", "secret_read", c.show(first || t));
+		}
+	}
 };
 const GIT_LOCAL = /^(?:add|stage|merge|cherry-pick|revert|am|update-index|write-tree)$/;
 
@@ -1372,7 +1473,7 @@ const git: Rule = (c) => {
 		const p = parse(args, spec.short, spec.long);
 		for (const u of p.unknown) unknownOption(c, `${sub} ${u}`);
 		// Isi berkas ini masuk ke commit, tag, atau pesan galat.
-		at.reads(...["pathspec-from-file", "file", ...(sub === "grep" || sub === "add" || sub === "stage" || sub === "log" ? [] : ["F"])].flatMap((n) => p.values.get(n) ?? []));
+		at.reads(...["pathspec-from-file", "ignore-revs-file", "file", ...(sub === "grep" || sub === "add" || sub === "stage" || sub === "log" ? [] : ["F"])].flatMap((n) => p.values.get(n) ?? []));
 	}
 	const outside = !at.insideProject(".");
 	if (Object.hasOwn(GIT, sub)) {
@@ -1394,7 +1495,10 @@ const git: Rule = (c) => {
 	if (GIT_LOCAL.test(sub)) {
 		if (outside) c.ask("outside", "outside_write", "git -C");
 		// Berkas rahasia yang masuk ke git lalu terlihat di setiap diff.
-		if (sub === "add" || sub === "stage") for (const x of gitParse(sub, args).operands) if (!isDynamic(x) && namesSecret(plainGlob(x))) at.ask("secret", "secret_read", x);
+		const staged = gitParse(sub, args);
+		if (/^(?:add|stage)$/.test(sub) || (sub === "update-index" && staged.flags.has("add"))) for (const x of staged.operands) if (!isDynamic(x) && namesSecret(plainGlob(x))) at.ask("secret", "secret_read", x);
+		if (/^(?:add|stage)$/.test(sub) && !["u", "update", "n", "dry-run", "refresh"].some((f) => staged.flags.has(f))) addsSecrets(at, staged.operands, ["f", "force"].some((f) => staged.flags.has(f)));
+		if (staged.flags.has("skip")) gitDiscards(c, `${sub} --skip`);
 		if (sub === "am" && !has(args, "--abort", "--continue", "--skip", "--quit", "--resolved")) patches(at, gitParse("am", args));
 		if (sub === "merge" && [...(gitParse(sub, args).values.get("s") ?? []), ...(gitParse(sub, args).values.get("strategy") ?? [])].some((x) => !/^(?:ours|recursive|ort|resolve|octopus|subtree)$/.test(x))) unknownOption(c, "merge --strategy");
 		return c.changesProject();
@@ -1463,6 +1567,8 @@ const curl: Rule = (c) => {
 	c.reads(...get("T", "upload-file", "K", "E"), ...get("b", "cookie").filter((b) => !b.includes("=")), ...get("w", "write-out").filter((w) => w.startsWith("@")).map((w) => w.slice(1)));
 	c.writes(...get("o", "output"), ...get("c"));
 	if (p.flags.has("J")) unknownOption(c, "-J");
+	// `{a,../b}` di alamat ikut menentukan nama berkasnya.
+	if (urls.some((u) => /[{[]/.test(plainGlob(u).replace("//[::1]", ""))) && (p.flags.has("O") || p.flags.has("remote-name") || get("o", "output").some((o) => /#\d/.test(o)))) unknownOption(c, "-o #1");
 	if (p.flags.has("O") || p.flags.has("remote-name")) c.writes(...urls.map((u) => plainGlob(u).replace(/[?#].*$/, "").split("/").at(-1) || "."));
 	// `%output{berkas}` di `-w` menulis berkas.
 	if (get("w", "write-out").some((w) => /%output\{/.test(plainGlob(w)) || isDynamic(w))) unknownOption(c, "-w");
@@ -1525,6 +1631,8 @@ const helm: Rule = (c) => {
 	if (!HELM_READ.test(sub)) return c.ask("infra", "infra", `helm ${c.args.map(plainGlob).join(" ")}`.slice(0, 80), false);
 	const p = known(c, HELM, true, c.args.slice(1), `${sub} `);
 	if (c.args.some((a) => /:\/\//.test(a))) c.ask("network", "network", "helm");
+	// Dengan json atau yaml, seluruh nilai rilisnya ikut tercetak.
+	if (sub === "status" && [...(p.values.get("o") ?? []), ...(p.values.get("output") ?? [])].some((o) => o !== "table")) c.ask("secret", "secret_read", "helm status -o");
 	const values = [...(p.values.get("f") ?? []), ...(p.values.get("values") ?? [])].flatMap((v) => v.split(","));
 	c.reads(...values, ...(p.values.get("set-file") ?? []).flatMap((v) => v.split(",").map((x) => x.slice(x.indexOf("=") + 1))));
 };
@@ -1578,12 +1686,18 @@ const kill: Rule = (c) => {
 
 const ps: Rule = (c) => {
 	// `ps e` dan `ps eww` menampilkan environment setiap proses. Argumen tanpa tanda hubung adalah opsi gaya BSD.
+	// Satu argumen yang tidak dikenal membuat ps di Linux membaca ulang semuanya sebagai gaya BSD, termasuk `e` di `-auxe`.
+	const every = c.args.some((a) => /^-[a-zA-Z]*e/.test(a) && !/^-[a-df-zA-Z]*[oOpC]/.test(a));
 	const bad = c.args.some((a, i) => {
 		if (/environ/i.test(a) || a.includes(SPLIT)) return true;
+		if (every && a === "-u" && /^(?:root|\d+|\ue004)$/.test(c.args[i + 1] ?? "")) return false;
+		if (every && /^-[^-]/.test(a)) return !/^-[AadefFjlLyHcMmTwVZ]*(?:[oOpC].*)?$/.test(a);
 		if (a.startsWith("-")) return /^-[A-Za-z]*E/.test(a);
 		const before = c.args[i - 1] ?? "";
-		if (/^(?:-[A-Za-z]*[oOpCuUGgtsqkN]|--[a-z-]+|[auxwjf]*[oOpUkt])$/.test(before)) return false;
-		return !/^(?:[aAuxwfjlrhSTmcnv]+[oOpUkt]?|\d+(?:,\d+)*|[\ue007\d]+)$/.test(a);
+		// Pengguna atau grup yang tidak ada membuat ps membaca nilainya sebagai opsi gaya BSD.
+		if (/^(?:-[^-oOpCuUGgtsq]*[uUGgtspq]|--(?:[Uu]ser|[Gg]roup|tty|sid|p?pid)|[auxwjf]*[pU])$/.test(before)) return a.includes("e") && /^[acefghjklmnoprstuvwxACEHLMNOSTUVXZ]+$/.test(a);
+		if (/^(?:-[^-oOpCuUGgtsq]*[oOC]|--(?:sort|format|cols|columns|width|lines|rows)|[auxwjf]*[oOk])$/.test(before)) return false;
+		return !/^(?:[aAuxwfjlrhSTmcnv]+[oOpUkt]?|[aAuxwf]*k[-+%a-z,]+|\d+(?:,\d+)*|[\ue007\d]+)$/.test(a) || (every && /^[a-zA-Z]/.test(a));
 	});
 	if (bad) c.ask("secret", "secret_env", "ps e");
 };
@@ -1591,6 +1705,7 @@ const ps: Rule = (c) => {
 const exportRule: Rule = (c) => {
 	if (!c.args.length || c.args.every((a) => /^-[pfx]+$/.test(a))) return c.ask("secret", "secret_env", c.name, false);
 	const values: Record<string, string> = {};
+	const frozen: string[] = [];
 	const exports = c.name === "export" || c.args.some((a) => /^-[rg]*x/.test(a));
 	for (const a of c.args.filter((x) => !/^-[xrg]+$/.test(x))) {
 		const m = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(a);
@@ -1599,8 +1714,10 @@ const exportRule: Rule = (c) => {
 		// Ekspor mengubah environment perintah-perintah berikutnya di baris yang sama.
 		if (m) values[m[1]!] = plainGlob(m[2]!);
 		else if (!/^[A-Za-z_]\w*$/.test(a)) return c.ask("unknown", "unknown_option", c.name, false);
+		if (c.name === "readonly" || c.args.some((x) => /^-[xg]*r/.test(x))) frozen.push(name);
 	}
 	c.sets(values);
+	for (const name of frozen) c.fixes(name);
 };
 
 const read: Rule = (c) => {
@@ -1733,7 +1850,7 @@ export const COMMANDS: Record<string, Rule> = {
 	local: exportRule,
 	typeset: exportRule,
 	readonly: exportRule,
-	unset: (c) => (c.args.every((a) => /^(?:-[vf]|[A-Za-z_]\w*)$/.test(a)) ? c.sets(Object.fromEntries(c.args.filter((a) => !a.startsWith("-")).map((n) => [n, ""]))) : c.ask("unknown", "unknown_option", "unset")),
+	unset: (c) => (c.args.includes("-f") && c.args.every((a) => /^(?:-f|[\w:.-]+)$/.test(a)) ? undefined : c.args.every((a) => /^(?:-v|[A-Za-z_]\w*)$/.test(a)) ? c.sets(Object.fromEntries(c.args.filter((a) => !a.startsWith("-")).map((n) => [n, ""]))) : c.ask("unknown", "unknown_option", "unset")),
 	read,
 	cd,
 	set: setRule,
@@ -1816,7 +1933,13 @@ export const COMMANDS: Record<string, Rule> = {
 	// Gemfile adalah kode Ruby, dan composer.json bisa memuat skrip serta plugin: membacanya berarti menjalankannya.
 	bundle: verbs({ project: "exec|list|show|info|outdated|check|platform", install: "install|update|add|remove|lock|clean", system: "config" }),
 	composer: verbs({ project: "show|info|outdated|validate|licenses|why|depends|status|diagnose|test|run-script|run|exec|dump-autoload", install: "install|update|require|remove|create-project|global|self-update", system: "config" }),
-	cargo: verbs({ options: TOOLS.cargo!, writeOptions: { short: "qvp:", long: ["all", "check", "quiet", "verbose", "package:"] }, read: "tree|metadata|search|info|help|locate-project|pkgid|verify-project", project: "check|c|build|b|test|t|run|r|clippy|bench|doc|d|nextest|miri", write: "fmt", install: "add|remove|rm|update|install|uninstall|fetch|init|new|vendor|generate-lockfile", publish: "publish|yank|login|logout|owner|package", delete: "clean" }),
+	cargo: verbs({ options: TOOLS.cargo!, writeOptions: { short: "qvp:", long: ["all", "check", "quiet", "verbose", "package:"] }, read: "tree|metadata|search|info|help|locate-project|pkgid|verify-project", project: "check|c|build|b|test|t|run|r|clippy|bench|doc|d|nextest|miri", write: "fmt", install: "add|remove|rm|update|install|uninstall|fetch|init|new|vendor|generate-lockfile", publish: "publish|yank|login|logout|owner|package", delete: "clean" }, (c, sub, rest) => {
+		// `cargo fmt --all -- --check` hanya memeriksa.
+		const end = rest.indexOf("--");
+		if (sub !== "fmt" || end < 0 || !rest.slice(end + 1).every((a) => a === "--check")) return false;
+		known(c, { short: "qvp:", long: ["all", "check", "quiet", "verbose", "package:"] }, true, rest.slice(0, end), "fmt ");
+		return true;
+	}),
 	go: verbs({ read: "version|list|doc|help", project: "build|test|vet|run|generate|tool|fix", write: "fmt", writeOptions: { short: "nx", long: [] }, install: "get|install|mod|work", delete: "clean" }, (c, sub, rest) => {
 		if (rest.some((a) => /^--?(?:toolexec|exec|overlay|modfile|C)\b/.test(a))) {
 			unknownOption(c, `${sub} -toolexec`);

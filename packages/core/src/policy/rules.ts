@@ -4,10 +4,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { isObject, type StoreSpec } from "../storage.ts";
-import { packageScripts } from "./commands.ts";
+import { anyUnder, packageField, packageScripts, parse } from "./commands.ts";
+import type { Options } from "./options.ts";
+import { isInside } from "./paths.ts";
 import type { Unit } from "./types.ts";
 
 /** Satu kata yang bebas: nama paket biasa (tanpa URL atau path), atau argumen apa pun yang bukan opsi. */
@@ -50,26 +52,67 @@ export function ruleProblem(argv: string[]): RuleProblem | null {
 	return null;
 }
 
-/** Isi skrip yang akan dijalankan `npm run x` atau `make x`, sebagai sidik jari. */
-export function definitionOf(argv: string[], project: string, at = ""): string | undefined {
-	const hash = (v: string) => createHash("sha256").update(v).digest("hex").slice(0, 16);
-	const [name, sub] = argv;
-	const third = argv.slice(2).find((a) => !a.startsWith("-"));
+/** Subperintah atau opsi yang memilih paket lain di dalam proyek, bukan yang ada di folder kerja. */
+const OTHER_PACKAGE = /^(?:-C|-w|-F|-r|-ws|--(?:prefix|dir|cwd|workspaces?|recursive|filter|filter-prod))(?:=|$)|^-[CwF]./;
+const JS = /^(?:npm|pnpm|yarn|bun)$/;
+/** Menjalankan skrip dari package.json mana pun yang cocok. */
+const JS_RUNNER = /^(?:npm-run-all2?|run-[sp]|turbo|nx|lerna|corepack|concurrently|wireit|wsrun)$/;
+const MAKE: Options = { short: "BdeiknpqrRsStvwC:f:I:j?l?o:W:", long: ["always-make", "directory:", "environment-overrides", "file:", "makefile:", "ignore-errors", "include-dir:", "jobs", "keep-going", "load-average", "just-print", "dry-run", "recon", "no-builtin-rules", "no-builtin-variables", "silent", "quiet", "no-silent", "touch", "trace", "version", "print-directory", "no-print-directory", "output-sync", "warn-undefined-variables", "debug"] };
+const RECIPES: Record<string, { files: string[]; options: Options; file: string[]; dir: string[] }> = {
+	make: { files: ["GNUmakefile", "makefile", "Makefile"], options: MAKE, file: ["f", "file", "makefile"], dir: ["C", "directory"] },
+	just: { files: ["justfile", "Justfile", ".justfile"], options: { short: "nqvyf:d:", long: ["dry-run", "quiet", "verbose", "yes", "justfile:", "working-directory:", "list", "summary"] }, file: ["f", "justfile"], dir: ["d", "working-directory"] },
+	task: { files: ["Taskfile.yml", "taskfile.yml", "Taskfile.yaml", "taskfile.yaml", "Taskfile.dist.yml", "taskfile.dist.yml", "Taskfile.dist.yaml", "taskfile.dist.yaml"], options: { short: "abcfnpsvwyt:d:o:C:", long: ["taskfile:", "dir:", "force", "dry", "parallel", "silent", "verbose", "watch", "yes", "list", "list-all", "output:", "concurrency:"] }, file: ["t", "taskfile"], dir: ["d", "dir"] },
+};
+RECIPES.gmake = RECIPES.make!;
+const runner = (word: string): string => word.split("/").at(-1)!;
+
+/**
+ * Isi skrip yang akan dijalankan `npm run x` atau `make x`, sebagai sidik jari. Null bila perintahnya menjalankan skrip
+ * yang letaknya tidak bisa dipastikan: perintah seperti itu tidak bisa disetujui untuk seterusnya.
+ */
+export function definitionOf(argv: string[], project: string, at = ""): string | null | undefined {
+	const hash = (v: unknown) => createHash("sha256").update(typeof v === "string" ? v : JSON.stringify(v)).digest("hex").slice(0, 16);
+	// `timeout 60 npm test` dan `env CI=1 make x` menjalankan yang di dalamnya.
+	const start = argv.findIndex((a) => JS.test(a) || JS_RUNNER.test(runner(a)) || Object.hasOwn(RECIPES, a) || a === "node");
+	if (start < 0) return undefined;
+	const [name = "", ...args] = argv.slice(start);
+	const sub = args[0] ?? "";
 	const folder = join(project, at);
-	if (/^(?:npm|pnpm|yarn|bun)$/.test(name ?? "")) {
-		const script = /^run(?:-script)?$/.test(sub ?? "") ? third : sub === "t" || sub === "tst" ? "test" : sub;
-		const all = packageScripts(folder) ?? packageScripts(project);
-		if (!script || !all) return undefined;
-		return hash(JSON.stringify([`pre${script}`, script, `post${script}`, ...(script === "pack" ? ["prepare"] : [])].map((s) => all[s] ?? null)));
-	}
-	if (/^(?:make|gmake|just)$/.test(name ?? "")) {
-		for (const file of name === "just" ? ["justfile", "Justfile"] : ["GNUmakefile", "makefile", "Makefile"]) {
-			try {
-				return hash(readFileSync(join(folder, file), "utf8"));
-			} catch {}
+	const above = (dir: string): string[] => (dir === project || !isInside(dir, project) ? [project] : [dir, ...above(dirname(dir))]);
+	if (name === "node" && !args.some((a) => /^--run(?:=|$)/.test(a))) return undefined;
+	if (!Object.hasOwn(RECIPES, name)) {
+		const nearest = above(folder).find((d) => existsSync(join(d, "package.json")));
+		const shared = existsSync(join(project, "pnpm-workspace.yaml")) || existsSync(join(project, "lerna.json")) || packageField(project, "workspaces") !== undefined;
+		// `npm ci` di akar monorepo juga menjalankan skrip pemasangan setiap paketnya.
+		const installs = !sub || /^(?:i|in|ins|inst|insta|instal|install|isntall.*|install-.*|ci|cit|it|clean-install.*|ic|add|a|rebuild|rb|update|up|upgrade|dedupe|ddp|prune|link|ln)$/.test(sub);
+		if (JS_RUNNER.test(runner(name)) || sub.startsWith("-") || /^workspaces?$/.test(sub) || args.some((a) => OTHER_PACKAGE.test(a)) || (shared && installs)) {
+			if (args.some((a) => /^(?:-[a-zA-Z]|[^=]*=)?(?:\/|~|\.\.(?:\/|$))/.test(a))) return null;
+			// Paket mana yang dipakai tergantung opsinya, jadi perubahan skrip di paket mana pun membuatnya ditanyakan lagi.
+			const all: [string, unknown][] = [];
+			const many = anyUnder(project, true, (path, e) => {
+				if (e.name === "package.json") all.push([relative(project, path), packageScripts(dirname(path)) ?? null]);
+				return false;
+			}, 100_000);
+			return many ? null : hash(all.sort(([a], [b]) => (a < b ? -1 : 1)));
 		}
+		// Seluruh skripnya, bukan hanya yang disebut: `test` bisa memanggil `lint`, dan `install` memanggil `postinstall`.
+		return nearest === undefined ? undefined : hash(packageScripts(nearest) ?? {});
 	}
-	return undefined;
+	const recipe = RECIPES[name]!;
+	const p = parse(args, recipe.options.short, recipe.options.long);
+	const one = (names: string[]): string[] => names.flatMap((n) => p.values.get(n) ?? []);
+	const [dirs, files] = [one(recipe.dir), one(recipe.file)];
+	// `just web/build` dan `just web::build` memakai justfile lain.
+	if (p.unknown.length || dirs.length > 1 || files.length > 1 || (name === "just" && p.operands.some((o) => !o.includes("=") && /\/|::/.test(o)))) return null;
+	const base = resolve(folder, dirs[0] ?? ".");
+	const places = files.length ? [resolve(name === "make" || name === "gmake" ? base : folder, files[0]!)] : (/make$/.test(name) ? [base] : above(base)).flatMap((d) => recipe.files.map((f) => join(d, f)));
+	for (const path of places) {
+		if (!isInside(path, project)) return null;
+		try {
+			return hash(readFileSync(path, "utf8"));
+		} catch {}
+	}
+	return files.length || dirs.length ? null : undefined;
 }
 
 /** Aturan yang ditawarkan di pilihan "Selalu", atau null bila perintah ini tidak boleh atau tidak bisa diingat. */
@@ -81,6 +124,7 @@ export function suggestRule(unit: Unit, project: string): PolicyRule | null {
 	const adds = /^(?:npm (?:install|i|add)|(?:pnpm|yarn|bun|cargo|uv|poetry|composer) (?:add|require)|(?:pip|pip3) install)$/.test(`${name} ${sub}`);
 	if (adds && argv.length === 3 && PACKAGE_NAME.test(pkg!)) argv = [name!, sub!, PACKAGE];
 	const definition = definitionOf(argv, project, unit.at);
+	if (definition === null) return null;
 	return { effect: "allow", argv, redirects: real(unit.redirects), env: unit.env, at: unit.at, ...(definition && { definition }) };
 }
 

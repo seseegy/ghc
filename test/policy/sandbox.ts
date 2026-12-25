@@ -16,6 +16,7 @@ export function sandbox(): { ctx: PolicyContext; dispose: () => void } {
 	};
 	for (const f of ["src/a.ts", "src/b.ts", "src/skills/x.ts", "src/lib/y.ts", "test/a.test.ts", "README.md", "a.txt", "b.txt", "credentials.ts", ".env", ".env.example", "certs/server.pem", "scripts/dev.sh", "scripts/build.js", "gradlew", "Makefile", "node_modules/.bin/tsc"]) put(f);
 	put("package.json", JSON.stringify({ name: "toko", scripts: { test: "node --test", build: "tsc", lint: "eslint ." } }));
+	put(".gitignore", "node_modules/\n.env\n*.pem\n!.env.example\n");
 	mkdirSync(join(home, ".ssh"));
 	writeFileSync(join(home, ".ssh", "id_ed25519"), "rahasia\n");
 	writeFileSync(join(home, ".ssh", "id_ed25519.pub"), "publik\n");

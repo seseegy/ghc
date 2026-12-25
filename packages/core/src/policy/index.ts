@@ -32,7 +32,8 @@ export interface Verdict {
 	forbidden?: PolicyRule;
 }
 
-const DEFINES_SCRIPTS = /^(?:package\.json|(?:GNU)?[Mm]akefile|[Jj]ustfile)$/;
+/** Berkas yang isinya menentukan apa yang dijalankan `npm test` dan sejenisnya, di folder mana pun. */
+const DEFINES_SCRIPTS = /(?:^|\/)(?:package\.json|pnpm-workspace\.yaml|(?:gnu)?makefile|\.?justfile|taskfile(?:\.dist)?\.ya?ml|[^/]+\.(?:mk|mak|just))$/i;
 
 const reads = (u: Unit) => !u.writes && u.findings.length === 0;
 
@@ -48,7 +49,9 @@ export function judge(analysis: Analysis, mode: Mode, rules: PolicyRule[], proje
 	}
 	// Isi skrip yang disetujui dibaca sekarang. Bila perintah sebelumnya di baris yang sama bisa mengubahnya, persetujuan
 	// itu tidak berlaku: `echo … > package.json && npm test`.
-	const rewritten = (u: Unit) => units.slice(0, units.indexOf(u)).some((b) => b.touches.some((t) => t === "*" || DEFINES_SCRIPTS.test(t)));
+	// Yang sesudahnya ikut dilihat, karena di dalam perulangan ia bisa jalan lebih dulu.
+	const rewritten = (u: Unit) =>
+		units.some((b, i) => b !== u && b.touches.some((t) => (t === "*" && i < units.indexOf(u)) || DEFINES_SCRIPTS.test(t) || u.argv?.some((a) => a.split(/[/=]/).at(-1) === t.split("/").at(-1))));
 	const approved = (u: Unit) => u.findings.every((f) => f.always) && rules.some((r) => r.effect === "allow" && ruleMatches(r, u, project) && !(r.definition && rewritten(u)));
 	const concerns = units.filter((u) => u.findings.length > 0 && !approved(u));
 	if (!concerns.length) return { ...base, decision: "allow", concerns: [], always: [] };

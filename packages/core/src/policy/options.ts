@@ -127,7 +127,7 @@ export const TOOLS: Record<string, Options> = {
 	// Tanpa `--userconfig`, `--browser`, `--viewer`, `--git`, `--node-options`, `--script-shell`: menentukan program.
 	npm: o("alpgDPrsqdw:", "all long parseable json global depth: prod production dev only: omit: include: silent quiet link recursive filter: workspace: workspaces no-workspaces include-workspace-root latest compatible color? no-color no-progress offline prefer-offline prefer-online no-unicode unicode audit-level: package-lock-only pattern: loglevel: only-projects lockfile-only dry-run ignore-scripts"),
 	// Tanpa `--python` (menjalankan program itu) dan `--log` (menulis berkas).
-	pip: o("ouletvqf", "outdated uptodate local user editable exclude-editable include-editable pre format: not-required verbose quiet files all disable-pip-version-check no-color no-input exclude:"),
+	pip: o("ouletvqf", "outdated uptodate local user editable exclude-editable include-editable pre format: not-required verbose quiet files all disable-pip-version-check no-color no-input exclude: path:"),
 	uv: o("d:qv", "frozen depth: package: prune: invert no-dedupe outdated all-groups group: no-dev only-dev universal quiet verbose short output-format: color:"),
 	poetry: o("toalTnqv", "tree outdated latest top-level all only: with: without: why no-ansi no-interaction no-truncate lock strict format: quiet verbose"),
 	pipenv: o("", "bare json json-tree reverse"),
@@ -160,8 +160,8 @@ export const GIT_OPTIONS: Record<string, Options> = {
 	...each("log show whatchanged rev-list reflog range-diff diff-tree diff-index diff-files", LOG),
 	diff: DIFF,
 	shortlog: join(LOG, o("sew?", "numbered summary email group:")),
-	// Tanpa `--contents`, `--ignore-revs-file`, dan `-S`: ketiganya membaca berkas lain.
-	...each("blame annotate", o(`cbltpfenswL:M?C?${DIGITS}`, "root no-root show-stats progress no-progress score-debug show-name show-number porcelain line-porcelain show-email ignore-rev: color-lines color-by-age minimal abbrev: date: encoding: since: first-parent")),
+	// Tanpa `--contents` dan `-S`, yang membaca berkas lain. Berkas `--ignore-revs-file` diperiksa seperti dibaca.
+	...each("blame annotate", o(`cbltpfenswL:M?C?${DIGITS}`, "root no-root show-stats progress no-progress score-debug show-name show-number porcelain line-porcelain show-email ignore-rev: ignore-revs-file: color-lines color-by-age minimal abbrev: date: encoding: since: first-parent")),
 	"rev-parse": o("q", "abbrev-ref? short? verify quiet symbolic symbolic-full-name all branches? tags? remotes? glob: git-dir absolute-git-dir git-common-dir git-path show-toplevel show-prefix show-cdup show-superproject-working-tree is-inside-git-dir is-inside-work-tree is-bare-repository is-shallow-repository path-format: default: revs-only no-revs flags no-flags not since: until: after: before: disambiguate: show-object-format? end-of-options"),
 	"ls-files": o("zcdomikstuvfx:", "cached deleted others modified ignored killed stage unmerged resolve-undo directory no-empty-directory eol deduplicate exclude: exclude-standard error-unmatch with-tree: full-name recurse-submodules abbrev? sparse format:"),
 	"ls-tree": o("drtlz", "long name-only name-status object-only full-name full-tree abbrev? format:"),

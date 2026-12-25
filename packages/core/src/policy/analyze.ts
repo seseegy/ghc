@@ -43,13 +43,13 @@ const SAFE_VAR =
 const LOADER_VAR =
 	/^(?:PATH|IFS|OPTIND|RANDOM|SRANDOM|HISTCMD|SECONDS|LINENO|BASHPID|BASH_\w+|EPOCH\w+|TEXTDOMAIN\w*|ENV|BASH_ENV|SHELLOPTS|BASHOPTS|PS[0-4]|PROMPT_COMMAND|CDPATH|GLOBIGNORE|HOME|LD_\w+|DYLD_\w+|NODE_(?:OPTIONS|PATH|EXTRA_CA_CERTS|TLS_REJECT_UNAUTHORIZED)|PYTHON(?:PATH|STARTUP|HOME|INSPECT|BREAKPOINT)|PERL\w*|RUBY(?:OPT|LIB)|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS|MAVEN_OPTS|GRADLE_\w+|GIT_\w+|SSH_\w+|\w*EDITOR|VISUAL|\w*PAGER|LESS\w*|RIPGREP_CONFIG_PATH|GREP_OPTIONS|\w*_(?:proxy|PROXY)|npm_config_\w+|NPM_CONFIG_\w+|PIP_\w+|UV_\w+|CARGO_\w+|RUSTC\w*|RUSTFLAGS|GOFLAGS|GOPROXY|CC|CXX|MAKEFLAGS|XDG_\w+|DOCKER_HOST|KUBECONFIG|AWS_\w+|GRIPHUB\w*|PI_\w+)$/;
 /** Awalan `NAMA=nilai perintah` yang lazim dan tidak mengubah program yang dijalankan. */
-const HARMLESS_PREFIX = /^(?:NODE_ENV|CI|TZ|LANG|LC_\w+|TERM|COLUMNS|LINES|FORCE_COLOR|NO_COLOR|CLICOLOR(?:_FORCE)?|DEBUG|VERBOSE|PORT|HOST|RUST_(?:BACKTRACE|LOG)|PYTHON(?:UNBUFFERED|DONTWRITEBYTECODE|HASHSEED|UTF8)|HUSKY|VITEST\w*|JEST_\w+|DOTENV_CONFIG_QUIET)$/;
+const HARMLESS_PREFIX = /^(?:NODE_ENV|CI|TZ|LANG|LC_\w+|TERM|COLUMNS|LINES|FORCE_COLOR|NO_COLOR|CLICOLOR(?:_FORCE)?|DEBUG|VERBOSE|PORT|HOST|RUST_(?:BACKTRACE|LOG)|PYTHON(?:UNBUFFERED|DONTWRITEBYTECODE|HASHSEED|UTF8)|HUSKY|DOCKER_BUILDKIT|BUILDKIT_PROGRESS|VITEST\w*|JEST_\w+|DOTENV_CONFIG_QUIET)$/;
 
 /** Keluarga alat yang membaca environment untuk menentukan program, berkas, atau alamat yang dipakainya. */
 const TOOL_VAR =
-	/^(?:NODE_|NPM|PYTHON|PYENV|PIP|UV_|VIRTUAL_ENV|CONDA|POETRY|RUST|CARGO|GO[A-Z]|PHP|RUBY|GEM_|BUNDLE_|RBENV|PERL|LUA|JAVA_|JDK_|MAVEN|GRADLE|DOTNET|COMPOSER|YARN|PNPM|BUN_|DENO_|COREPACK|NVM_|GIT|GH_|GLAB|SSH|DOCKER|BUILDX|BUILDKIT|COMPOSE_|PODMAN|CONTAINER|KUBE|HELM|TF_|TERRAFORM|ANSIBLE|AWS_|HOMEBREW|APT_|DPKG|SYSTEMD|DBUS|LD_|DYLD_|GCONV|LOCPATH|NLSPATH|TEXTDOMAIN|TERM|TAR_|GZIP|BZIP|XZ_|ZSTD_|UNZIP|ZIPINFO|MAN|LESS|BAT_|RIPGREP|FD_|JQ_|CURL|WGET|OPENSSL|SSL|MISE|ASDF|DIRENV|GRIPHUB|PI_|XDG_)/i;
+	/^(?:NODE_|NPM|PYTHON|PYENV|PIP|UV_|VIRTUAL_ENV|CONDA|POETRY|RUST|CARGO|GO[A-Z]|PHP|RUBY|GEM_|BUNDLE_|RBENV|PERL|LUA|JAVA_|JDK_|MAVEN|GRADLE|DOTNET|COMPOSER|YARN|PNPM|BUN_|DENO_|COREPACK|NVM_|GIT|GH_|GLAB|SSH|DOCKER|BUILDX|BUILDKIT|COMPOSE_|PODMAN|CONTAINER|KUBE|HELM|TF_|TERRAFORM|ANSIBLE|AWS_|HOMEBREW|APT_|DPKG|SYSTEMD|DBUS|LD_|DYLD_|GCONV|LOCPATH|NLSPATH|TEXTDOMAIN|TERM|TAR_|GZIP|BZIP|XZ_|ZSTD_|UNZIP|ZIPINFO|MAN|LESS|BAT_|RIPGREP|FD_|JQ_|CURL|WGET|OPENSSL|SSL|FLUTTER|PUB_|ANDROID|NODENV|NUGET|PLAYWRIGHT|PUPPETEER|CYPRESS|ELECTRON|TURBO_|NX_|VAULT_|CLOUDSDK|MISE|ASDF|DIRENV|GRIPHUB|PI_|XDG_)/i;
 /** Nama yang lazim dipakai program sendiri untuk data, bukan setelan alat yang dikenal. */
-const DATA_VAR = /^(?:FOO|BAR|BAZ|VERSION|TAG|NAME|BRANCH|STAGE|ENVIRONMENT|USERNAME|EMAIL|DOMAIN|(?:\w+_)?(?:URL|URI|HOST|PORT|KEY|SECRET|TOKEN|ID|USER|NAME|PASSWORD|EMAIL|ENV|MODE|LEVEL|VERSION|TAG|BRANCH|DATE|COUNT|ENABLED|DISABLED|DEBUG|TIMEOUT|DIR|FILE|REGION|BUCKET|DB|SCHEMA))$/;
+const DATA_VAR = /^(?:FOO|BAR|BAZ|VERSION|TAG|NAME|BRANCH|STAGE|ENVIRONMENT|USERNAME|EMAIL|DOMAIN|(?:\w+_)?(?:URL|URI|HOST|PORT|KEY|SECRET|TOKEN|ID|USER|NAME|PASSWORD|EMAIL|ENV|MODE|LEVEL|VERSION|TAG|BRANCH|DATE|COUNT|ENABLED|DISABLED|DEBUG|TIMEOUT|DIR|FILE|REGION|BUCKET|DB|SCHEMA)|(?:VITE|REACT_APP|NEXT_PUBLIC|NUXT_PUBLIC|EXPO_PUBLIC|MY|APP|API|SKIP|ENABLE|DISABLE|USE|BUILD|TEST|FEATURE)_\w+|PG(?:HOST|PORT|USER|DATABASE)|MSG|[A-Z])$/;
 /**
  * Boleh diekspor tanpa ditanya. Daftarnya daftar izin: variabel yang tidak dikenal bisa saja dibaca program berikutnya,
  * misalnya `GREP` oleh zgrep. Nama berhuruf kecil jarang dipakai program, kecuali keluarga di atas dan proxy.
@@ -63,6 +63,8 @@ class Analyzer {
 	redact = false;
 	/** Tautan yang dibuat di baris ini: letak di baliknya belum bisa diperiksa. */
 	readonly links = new Set<string>();
+	/** Variabel `readonly`: pengisian berikutnya gagal, jadi nilai lamanya masih mungkin. */
+	readonly fixed = new Set<string>();
 	/** Perintah yang menerima keluaran dari kelompok di luar perintah ini, dan apakah keluarannya ditampung di tempat lain. */
 	private outer: Command[] = [];
 	private captured = false;
@@ -96,7 +98,10 @@ class Analyzer {
 	}
 
 	private pipeline(p: Pipeline, from: State): { ok: State; fail: State } {
-		if (p.commands.length === 1) return this.command(p.commands[0]!, from, null, null);
+		if (p.commands.length === 1) {
+			const r = this.command(p.commands[0]!, from, null, null);
+			return p.negated ? { ok: r.fail, fail: r.ok } : r;
+		}
 		// Setiap bagian pipa berjalan di subshell: perubahannya tidak terbawa keluar.
 		p.commands.forEach((c, i) => this.command(c, from, p.commands.slice(0, i), p.commands.slice(i + 1)));
 		return { ok: from, fail: from };
@@ -210,6 +215,11 @@ class Analyzer {
 		else if (exported ? !mayExport(name) : !this.mayAssign(name)) add(unit, "unknown", "env_override", name, true);
 	}
 
+	/** Isi variabel sesudah diisi [values]. */
+	bound(name: string, values: string[], s: State): string[] {
+		return this.fixed.has(name) ? [...new Set([...(s.vars.get(name) ?? [UNKNOWN.env]), ...values])] : values;
+	}
+
 	// --- kata -----------------------------------------------------------------------------------------------------------
 
 	/** Perintah di dalam `$(…)`, `<(…)`, dan sejenisnya dinilai seperti perintah lain. */
@@ -321,7 +331,7 @@ class Analyzer {
 				const values = tilde ? [UNKNOWN.output] : this.resolve(a.value, from).map((args) => args.join(" ").replaceAll(SPLIT, ""));
 				// `pids+=" $!"`: awalnya kosong, atau berisi nilai dari luar.
 				const numbers = a.append && [...values, ...(from.vars.get(a.name) ?? [])].every((v) => NUMBERS.test(v));
-				next.vars.set(a.name, numbers ? [from.vars.has(a.name) ? UNKNOWN.number : UNKNOWN.env] : a.append || values.length > MAX_ALTERNATIVES ? [UNKNOWN.output] : values.map(plainGlob));
+				next.vars.set(a.name, numbers ? [from.vars.has(a.name) ? UNKNOWN.number : UNKNOWN.env] : a.append || values.length > MAX_ALTERNATIVES ? [UNKNOWN.output] : this.bound(a.name, values.map(plainGlob), from));
 			}
 			return { ok: next, fail: next };
 		}
@@ -359,6 +369,8 @@ class Analyzer {
 			if (!argv.length) continue;
 			next = this.run(argv, from, unit, pipe) ?? next;
 		}
+		// `cd src < tidak-ada`: pengalihan yang gagal membuat perintahnya tidak jalan sama sekali.
+		if (next.fail !== from && c.redirects.some(opensFile)) next = { ok: next.ok, fail: merge(from, next.fail) };
 		return next;
 	}
 
@@ -413,9 +425,9 @@ interface Pipe {
 	input?: string;
 }
 
+const opensFile = (r: Redirect): boolean => /^(?:<|>|>>|>\||&>|&>>|<>)$/.test(r.op) && r.target.parts.map((p) => (p.t === "text" ? p.v : "\0")).join("") !== "/dev/null";
 /** Ada pengalihan keluaran ke berkas sungguhan. */
-const storesOutput = (redirects: Redirect[]): boolean =>
-	redirects.some((r) => /^(?:>|>>|>\||&>|&>>|<>)$/.test(r.op) && r.target.parts.map((p) => (p.t === "text" ? p.v : "\0")).join("") !== "/dev/null");
+const storesOutput = (redirects: Redirect[]): boolean => redirects.some((r) => r.op !== "<" && opensFile(r));
 
 /** Satu pemanggilan perintah dengan argumen yang sudah dihitung; dipakai aturan tiap perintah di commands.ts. */
 export class Invocation {
@@ -544,9 +556,9 @@ export class Invocation {
 	 * Menjalankan perintah lain dengan argumen ini (`env`, `timeout`, `xargs`). [here]: di shell yang sama, sehingga `cd` dan
 	 * variabelnya terbawa; pembungkus lain adalah proses sendiri.
 	 */
-	inner(argv: string[], here = false): void {
+	inner(argv: string[], here = false, pipe: Partial<Pipe> = {}): void {
 		if (!argv.length) return;
-		const next = this.az.run(argv, this.s, this.unit, this.pipe);
+		const next = this.az.run(argv, this.s, this.unit, { ...this.pipe, ...pipe });
 		if (here && next) this.next = next;
 	}
 
@@ -587,9 +599,14 @@ export class Invocation {
 		const s = copy(this.s);
 		for (const [name, v] of Object.entries(values)) {
 			this.az.assigns(this.unit, name, false);
-			s.vars.set(name, [v]);
+			s.vars.set(name, this.az.bound(name, [v], this.s));
 		}
 		this.next = { ok: s, fail: s };
+	}
+
+	/** Variabel ini tidak bisa diisi lagi. */
+	fixes(name: string): void {
+		this.az.fixed.add(name);
 	}
 
 	exports(name: string): void {

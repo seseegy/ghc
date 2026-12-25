@@ -54,6 +54,8 @@ export type Command =
 
 export interface Pipeline {
 	commands: Command[];
+	/** `! perintah`: berhasil dan gagalnya tertukar. */
+	negated?: boolean;
 }
 /** `a && b || c`: [ops][i] menghubungkan bagian i dan i+1. */
 export interface AndOr {
@@ -182,10 +184,13 @@ class Parser {
 
 	private pipeline(): Pipeline {
 		this.blanks();
+		let negated = false;
 		for (;;) {
 			const w = this.bare();
-			if (w === "!") this.i++;
-			else if (w === "time") {
+			if (w === "!") {
+				negated = !negated;
+				this.i++;
+			} else if (w === "time") {
 				this.i += 4;
 				this.blanks();
 				if (this.bare() === "-p") this.i += 2;
@@ -195,7 +200,7 @@ class Parser {
 		const commands = [this.command()];
 		for (;;) {
 			this.blanks();
-			if (this.peek() !== "|" || this.peek(1) === "|") return { commands };
+			if (this.peek() !== "|" || this.peek(1) === "|") return negated ? { commands, negated } : { commands };
 			this.i += this.peek(1) === "&" ? 2 : 1;
 			this.separators();
 			commands.push(this.command());
