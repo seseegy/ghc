@@ -22,6 +22,23 @@ test("setelan: nilai salah kembali ke bawaan satu per satu, dan yang tidak diken
 	await assert.rejects(saveSettings(file, { mode: "bypass" as never }));
 });
 
+test("batas per chat: 50 kredit bila belum pernah diatur, dan pilihan pengguna sendiri tetap berlaku", async () => {
+	const file = join(temp(), "settings.json");
+	const write = (data: object) => writeFileSync(file, JSON.stringify({ version: 1, data }));
+	assert.equal(readSettings(file).sessionLimit, 50);
+	// Pemakai lama yang tidak pernah menyentuhnya: kuncinya tidak ada di berkas.
+	write({ language: "id", dailyLimit: 20 });
+	assert.equal(readSettings(file).sessionLimit, 50);
+	await saveSettings(file, { theme: "dark" });
+	assert.ok(!("sessionLimit" in JSON.parse(readFileSync(file, "utf8")).data), "bawaan tidak pernah tertulis sebagai pilihan");
+	// "Tanpa batas" yang dipilih sendiri tersimpan sebagai 0.
+	for (const own of [0, 5, 200]) {
+		write({ sessionLimit: own });
+		assert.equal(readSettings(file).sessionLimit, own);
+		assert.equal((await saveSettings(file, { theme: "dark" })).sessionLimit, own);
+	}
+});
+
 test("setelan proyek tidak bisa mengatur alamat, kunci, penyedia, atau mode izin, dan hanya memperketat batas", () => {
 	const dir = temp();
 	assert.equal(readProjectSettings(dir), null);
@@ -32,7 +49,10 @@ test("setelan proyek tidak bisa mengatur alamat, kunci, penyedia, atau mode izin
 	assert.deepEqual(p.ignored.sort(), ["apiKey", "baseUrl", "blockedModels", "mode", "provider", "shellPath"]);
 	assert.equal(withProject({ ...DEFAULTS, sessionLimit: 10 }, p.settings).sessionLimit, 10);
 	assert.equal(withProject(DEFAULTS, p.settings).sessionLimit, 50);
-	assert.equal(withProject(DEFAULTS, { sessionLimit: 0 }).sessionLimit, 0);
+	assert.equal(withProject({ ...DEFAULTS, sessionLimit: 0 }, { sessionLimit: 0 }).sessionLimit, 0);
+	// Repo tidak bisa mematikan atau melonggarkan batas bawaan.
+	assert.equal(withProject(DEFAULTS, { sessionLimit: 0 }).sessionLimit, 50);
+	assert.equal(withProject(DEFAULTS, { sessionLimit: 500 }).sessionLimit, 50);
 	writeFileSync(join(dir, ".griphub-code/settings.json"), "{rusak");
 	assert.deepEqual(readProjectSettings(dir), { settings: {}, ignored: ["settings.json"] });
 });

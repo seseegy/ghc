@@ -13,7 +13,7 @@ import type { TestAnswer } from "../agent/verify.ts";
 import { agentFacts, ToolBlock, wrapFacts } from "./blocks.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
 import { allModels, canOpenBrowser, healthWord, modelFacts, openBrowser, orderModels, type SortBy, sortModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
-import { raisedLimit } from "../messages.ts";
+import { balanceText, raisedLimit, raiseLabel } from "../messages.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
 import { TEXT } from "../text.ts";
 import type { App } from "./app.ts";
@@ -248,9 +248,9 @@ export async function budget(app: App, c: Exclude<BudgetCheck, { state: "ok" }>,
 		tone: "warn",
 		careful: true,
 		armMs: 300,
-		body: (width) => [...wrap(t.body(n(c.used), n(c.limit)) + (balance === undefined ? "" : ` ${t.balance(n(balance))}`), width), ...(c.state === "over" ? wrap(t.next(n(c.next)), width) : [])],
+		body: (width) => [...wrap(t.body(n(c.used), n(c.limit)) + (balance === undefined ? "" : ` ${balanceText(c, to, balance, app.lang)}`), width), ...(c.state === "over" ? wrap(t.next(n(c.next)), width) : [])],
 		options: [
-			{ label: t.raise(n(to - c.limit)), detail: t.raiseTo(n(to)), value: { action: "raise", to } },
+			{ label: raiseLabel(c, to, app.lang), detail: t.raiseTo(n(to)), value: { action: "raise", to } },
 			...(c.state === "warn" ? [{ label: t.continue, value: { action: "continue" } as const }] : []),
 			...(cheaper ? [{ label: t.cheaper(cheaper), value: { action: "cheaper" } as const }] : []),
 			{ label: t.stop, value: { action: "stop" } },
@@ -431,8 +431,9 @@ function ceilingNote(app: App): string {
 
 export async function setLimit(app: App, scope: Scope, value: number): Promise<void> {
 	const t = app.t.limits;
-	app.engine.budget.setLimit(scope, value);
-	if (scope === "daily") {
+	if (scope === "session") app.engine.setChatLimit(value);
+	else {
+		app.engine.budget.setLimit(scope, value);
 		await app.saveSetting({ dailyLimit: value });
 		// Tanpa jawabannya batas tetap berlaku; yang sudah terpakai hari ini terbaca sebelum giliran berikutnya.
 		if (value > 0) await app.fetching(app.t.loading.today, () => app.engine.refreshToday(0)).catch((e) => app.note(app.failure(e), "warn"));
@@ -830,7 +831,7 @@ export async function settings(app: App): Promise<void> {
 			const v = await app.ask({ title: t.names[k], body: (w) => wrap(app.t.limits.askBody, w), placeholder: "50", check: (x) => (parseLimit(x) ? null : app.t.limits.usage) });
 			if (v) await setLimit(app, "daily", parseLimit(v)!.value);
 		} else if (k === "sessionLimit") {
-			const v = await app.ask({ title: t.names[k], body: (w) => wrap(t.sessionDefault, w), placeholder: "20", check: (x) => (parseLimit(x) ? null : app.t.limits.usage) });
+			const v = await app.ask({ title: t.names[k], body: (w) => wrap(t.sessionDefault, w), placeholder: String(DEFAULTS[k]), check: (x) => (parseLimit(x) ? null : app.t.limits.usage) });
 			if (v) await app.saveSetting({ sessionLimit: parseLimit(v)!.value });
 		} else if (k === "agentCredits" || k === "agentMinutes") {
 			const v = await app.ask({ title: t.names[k], body: (w) => wrap(k === "agentCredits" ? app.t.agents.askCredits : app.t.agents.askMinutes, w), placeholder: String(DEFAULTS[k]), check: (x) => (parseLimit(x) && VALID[k](parseLimit(x)!.value) ? null : app.t.limits.usage) });

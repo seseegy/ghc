@@ -559,6 +559,9 @@ export class App {
 			// Isi pembuka hanya untuk chat kosong: hilang begitu ada pesan atau `!perintah`, dan kembali di chat baru.
 			const begun = this.transcript.children.some((b) => b instanceof UserBlock || b instanceof ShellBlock);
 			if (!begun && (this.isReady || (this.o.open === "new" && !this.o.prompt))) {
+				const limit = this.engine?.isOpen ? this.engine.budget.limit("session") : this.settings.sessionLimit;
+				// Isi saldo terkecil sama dengan batas bawaannya, jadi yang habis lebih dulu bisa saldonya.
+				if (limit > 0) out.push(...wrapTextWithAnsi(s.dim(a && a.balance > 0 && a.balance <= limit ? t.limits.introAll(credits(limit, this.lang), credits(a.balance, this.lang)) : t.limits.intro(credits(limit, this.lang))), width));
 				out.push("");
 				if (this.recent.length) out.push(s.dim(t.ui.recent), ...this.recent.map((c) => `  ${sides(visible(c.title), s.dim(ago(c.at, this.lang)), width - 2, s.sym.more)}`), s.dim(t.ui.resumeWith));
 				else out.push(s.dim(t.ui.examples), ...t.ui.exampleList.map((e) => truncateToWidth(`  ${e}`, width, s.sym.more)));

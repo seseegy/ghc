@@ -46,7 +46,7 @@ Pilihan
 Hanya dengan -p (pesan "-" dibaca dari masukan)
   --json                      satu peristiwa JSON per baris
   --allow "<perintah>"        izinkan satu pola perintah, bisa diulang
-  --max-credits <n>           batas kredit
+  --max-credits <n>           batas kredit chat ini (bawaan 50)
   --max-turns <n>             batas langkah
   --no-session                jangan simpan chat
 
@@ -105,6 +105,7 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		loop: "Dihentikan: perintah yang sama dijalankan 5 kali tanpa hasil baru.",
 		budget: "Batas kredit tercapai.",
 	},
+	limitHint: "Untuk memakai lebih banyak di chat ini: --max-credits <jumlah>. Batas bawaan setiap chat diubah di /settings.",
 	cost: (credits: string, real: boolean) => (real ? `Biaya ${credits} kredit.` : `Biaya ~${credits} kredit (perkiraan).`),
 	costUnknown: "Biaya belum diketahui.",
 	bug: (log: string) => `Terjadi kesalahan. Detailnya ada di ${log}.`,
@@ -332,8 +333,10 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		title: { warn: (s: string) => `Batas ${s} hampir tercapai`, over: (s: string) => `Permintaan berikutnya melewati batas ${s}`, stop: (s: string) => `Batas ${s} tercapai` },
 		body: (used: string, limit: string) => `Terpakai ~${used} dari ${limit} kredit.`,
 		balance: (n: string) => `Saldo ${n}.`,
+		balanceShort: (n: string) => `Saldo ${n}, jadi saldo habis sebelum batas barunya.`,
 		next: (n: string) => `Permintaan berikutnya diperkirakan ~${n} kredit.`,
 		raise: (n: string) => `Tambah ${n} kredit`,
+		raiseOver: "Lanjut dengan batas lebih tinggi",
 		raiseTo: (n: string) => `batas menjadi ${n}`,
 		continue: "Lanjut sampai batasnya",
 		cheaper: (m: string) => `Lanjut dengan model lebih murah (${m})`,
@@ -359,6 +362,8 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		now: (used: string, limit: string) => `terpakai ${used} dari ${limit}`,
 		none: "tanpa batas",
 		askBody: "Tulis jumlah kredit, atau 0 untuk tanpa batas.",
+		intro: (n: string) => `Batas chat ini ${n} kredit: agent bertanya di 90% dan berhenti di batasnya. Ubah dengan /limit.`,
+		introAll: (n: string, balance: string) => `Batas chat ini ${n} kredit dan saldomu ${balance}, jadi satu chat bisa memakai seluruh saldomu. Ubah dengan /limit.`,
 		usage: "Contoh: /limit 20 untuk chat ini, /limit harian 50 untuk per hari, /limit 0 untuk tanpa batas.",
 		set: {
 			session: (n: string, used: string) => `Batas chat ini ${n} kredit (terpakai ${used}). Agent bertanya di 90% dan berhenti di batasnya.`,
@@ -756,7 +761,7 @@ Options
 Only with -p (a "-" message is read from input)
   --json                      one JSON event per line
   --allow "<command>"         allow one command pattern, can be repeated
-  --max-credits <n>           credit limit
+  --max-credits <n>           credit limit for this chat (default 50)
   --max-turns <n>             step limit
   --no-session                do not save the chat
 
@@ -814,6 +819,7 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		loop: "Stopped: the same command ran 5 times without a new result.",
 		budget: "Credit limit reached.",
 	},
+	limitHint: "To use more in this chat: --max-credits <number>. The default limit for every chat is changed in /settings.",
 	cost: (credits, real) => (real ? `Cost ${credits} credits.` : `Cost ~${credits} credits (estimate).`),
 	costUnknown: "Cost not known yet.",
 	bug: (log) => `Something went wrong. Details are in ${log}.`,
@@ -1038,8 +1044,10 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		title: { warn: (s) => `The ${s} limit is almost reached`, over: (s) => `The next request passes the ${s} limit`, stop: (s) => `The ${s} limit is reached` },
 		body: (used, limit) => `~${used} of ${limit} credits used.`,
 		balance: (n) => `Balance ${n}.`,
+		balanceShort: (n) => `Balance ${n}, so the balance runs out before the new limit.`,
 		next: (n) => `The next request is estimated at ~${n} credits.`,
 		raise: (n) => `Add ${n} credits`,
+		raiseOver: "Continue with a higher limit",
 		raiseTo: (n) => `limit becomes ${n}`,
 		continue: "Continue up to the limit",
 		cheaper: (m) => `Continue with a cheaper model (${m})`,
@@ -1065,6 +1073,8 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		now: (used, limit) => `${used} of ${limit} used`,
 		none: "no limit",
 		askBody: "Write a number of credits, or 0 for no limit.",
+		intro: (n) => `This chat's limit is ${n} credits: the agent asks at 90% and stops at the limit. Change it with /limit.`,
+		introAll: (n, balance) => `This chat's limit is ${n} credits and your balance is ${balance}, so one chat can use your whole balance. Change it with /limit.`,
 		usage: "Examples: /limit 20 for this chat, /limit daily 50 per day, /limit 0 for no limit.",
 		set: {
 			session: (n, used) => `Limit for this chat: ${n} credits (${used} used). The agent asks at 90% and stops at the limit.`,

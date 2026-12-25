@@ -7,9 +7,10 @@
 
 import { AUTO_MODEL, failureExcerpt, plainText, withoutNotes } from "@griphub-code/core";
 import type { Block } from "@griphub-code/link/hp";
-import type { JobDetails, Origin, PromptEntry, ResultEntry, Undone } from "../../cli/src/agent/engine.ts";
+import type { JobDetails, LimitEntry, Origin, PromptEntry, ResultEntry, Undone } from "../../cli/src/agent/engine.ts";
 import { ENTRY, userText } from "../../cli/src/agent/entries.ts";
 import { cleanPass, type TestOutcome } from "../../cli/src/agent/verify.ts";
+import { credits } from "../../cli/src/format.ts";
 import { testLine, testNotes } from "../../cli/src/messages.ts";
 import { visible } from "../../cli/src/policy-check.ts";
 import { type Lang, type Text, TEXT } from "../../cli/src/text.ts";
@@ -177,6 +178,12 @@ export class Gambar {
 				return [this.turn(e.data as ResultEntry)];
 			case ENTRY.tests:
 				return [this.tests(e.data as TestOutcome)];
+			case ENTRY.limit: {
+				const { start, credits: limit, balance } = e.data as LimitEntry;
+				if (!start) return [];
+				const [t, n] = [TEKS[this.lang].limit, (v: number) => credits(v, this.lang)];
+				return [{ k: "note", text: balance !== undefined && balance > 0 && balance <= limit ? t.startAll(n(limit), n(balance)) : t.start(n(limit)) }];
+			}
 			case ENTRY.undone: {
 				const u = (this.undone = e.data as Undone);
 				return [{ k: "undo", what: u.what, files: u.files, ...(u.label && { label: cut(visible(u.label), 200) }) }];

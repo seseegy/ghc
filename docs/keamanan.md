@@ -53,7 +53,7 @@ Titik simpan mencakup berkas di folder proyek. Paket yang dipasang, folder build
 
 ## Batas kredit
 
-Diperiksa sebelum setiap permintaan, dengan pemakaian yang dihitung router. Permintaan yang sudah terkirim tidak bisa ditarik, jadi batas bisa terlewati oleh satu permintaan. Batas ini dihitung di perangkat ini; untuk batas yang tidak bisa dilewati siapa pun, pakai kunci dengan batas dari portal.
+Bawaannya 50 kredit per chat, bisa diubah atau dimatikan pengguna; setelan dari repo hanya bisa memperketatnya. Diperiksa sebelum setiap permintaan, dengan pemakaian yang dihitung router. Permintaan yang sudah terkirim tidak bisa ditarik, jadi batas bisa terlewati oleh satu permintaan. Batas ini dihitung di perangkat ini; untuk batas yang tidak bisa dilewati siapa pun, pakai kunci dengan batas dari portal.
 
 ## Isi folder proyek
 

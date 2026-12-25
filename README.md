@@ -35,7 +35,7 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 
 | Di dalam chat | |
 |---|---|
-| `/limit 5` | Batas kredit chat ini: bertanya di 90%, berhenti di batasnya |
+| `/limit 5` | Batas kredit chat ini: bertanya di 90%, berhenti di batasnya. Bawaannya 50 kredit per chat; `/limit 0` untuk tanpa batas |
 | `/undo` atau `Esc Esc` | Kembalikan berkas, chat, atau keduanya |
 | `/diff`, `/commit`, `/redo` | Tinjau perubahan agent, simpan ke git, batalkan undo |
 | `/test` | Jalankan tes proyek. Setelah agent mengubah kode, tesnya jalan sendiri dan kegagalannya diperbaiki |

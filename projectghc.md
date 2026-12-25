@@ -834,7 +834,7 @@ griphub -p "Perbaiki lint" --allow "npm run lint" --max-credits 5 --json
 | 130 / 143 | Dihentikan |
 
 ```json
-{"v":1,"type":"session.started","session":"…","model":"auto","mode":"deny_risky"}
+{"v":1,"type":"session.started","session":"…","model":"auto","mode":"deny_risky","credit_limit":50}
 {"v":1,"type":"tool.completed","tool":"shell","command":"npm publish","status":"denied","reason":"publikasi"}
 {"v":1,"type":"turn.completed","status":"completed_with_denials","credits":0.42,"credits_source":"estimate"}
 ```

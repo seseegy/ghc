@@ -13,7 +13,7 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import {
 	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
 	type FolderRisk, folderRisk, isLight, type Level, isSecretLine, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
-	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, type Verdict,
+	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, VALID, type Verdict,
 } from "@griphub-code/core";
 import { reasons, ruleText } from "../policy-check.ts";
 import type { Services } from "../services.ts";
@@ -59,6 +59,15 @@ export interface ResultEntry {
 	v: 1;
 	at: number;
 	summary: TurnSummary;
+}
+
+/** Batas chat ini. [start]: hanya kabar batas bawaan saat chatnya dibuat, bukan pilihan pengguna. */
+export interface LimitEntry {
+	v: 1;
+	credits: number;
+	start?: true;
+	/** Saldo saat itu, hanya bersama [start]. */
+	balance?: number;
 }
 
 export interface CostEntry {
@@ -611,6 +620,23 @@ export class Engine {
 		this.settings = { ...next, model, thinking, sessionLimit, sandbox: sandbox && next.sandbox };
 	}
 
+	/** Pilihan pengguna untuk chat ini. Tersimpan di riwayatnya, jadi tetap berlaku saat chatnya dilanjutkan, juga dari HP. */
+	setChatLimit(credits: number): void {
+		this.budget.setLimit("session", credits);
+		this.session.sessionManager.appendCustomEntry(ENTRY.limit, { v: 1, credits } satisfies LimitEntry);
+	}
+
+	get chosenLimit(): number | undefined {
+		return chosenLimit(this.session.sessionManager.getEntries() as any[]);
+	}
+
+	/** Batas bawaan ditulis di awal chat baru, untuk layar yang tidak punya baris status. */
+	announceLimit(): void {
+		const credits = this.budget.limit("session");
+		const balance = this.s.account.snapshot().account?.balance;
+		if (credits > 0) this.session.sessionManager.appendCustomEntry(ENTRY.limit, { v: 1, credits, start: true, ...(balance !== undefined && { balance }) } satisfies LimitEntry);
+	}
+
 	catalog(): CatalogEntry[] {
 		const { models, health } = this.s.models.snapshot();
 		const a = this.s.account.snapshot();
@@ -683,6 +709,8 @@ export class Engine {
 		this.router = START;
 		this.route = null;
 		this.compaction = new CompactionGuard();
+		// Batas milik chatnya: yang dinaikkan atau dimatikan di chat sebelumnya tidak terbawa ke chat ini.
+		this.budget.setLimit("session", chosenLimit(sm.getEntries() as any[]) ?? this.settings.sessionLimit);
 		this.budget.startSession(sessionCredits(sm.getEntries() as any[]));
 		this.turnCosts = turnCredits(sm.getBranch() as any[]).slice(-20);
 		this.agents.all.clear();
@@ -1739,12 +1767,17 @@ export class Engine {
 			const check = this.budget.check(next + this.inflight);
 			if (check.state === "ok") break;
 			const cheaper = this.cheaper();
+			// Kartunya menyebut saldo; yang tersimpan bisa dari sebelum giliran ini.
+			if (!this.o.script) await Promise.race([this.s.account.refresh(5_000).catch(() => {}), new Promise((r) => setTimeout(r, 2_000))]);
 			if (signal?.aborted) throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
 			// Selama mengantre, pertanyaan yang sama mungkin sudah dijawab di sini atau di chat lain.
 			const answer = await this.ask<BudgetAnswer | null>(async () => (this.budget.check(next + this.inflight).state === "ok" ? null : this.host.budget(check, cheaper, signal)), signal, () => ({ action: "stop" }));
 			if (signal?.aborted) throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
 			if (!answer) continue;
-			if (answer.action === "raise") this.budget.setLimit(check.scope, answer.to);
+			if (answer.action === "raise") {
+				if (check.scope === "session") this.setChatLimit(answer.to);
+				else this.budget.setLimit(check.scope, answer.to);
+			}
 			else if (answer.action === "cheaper" && cheaper) {
 				this.budget.accept(check.scope);
 				if (main) await this.setModel(cheaper);
@@ -2455,6 +2488,12 @@ function outsideSource(command: string, ctx: { project: string; home: string; da
 function loneRow(p: Spent, rows: RequestRow[], used: ReadonlySet<number>): RequestRow | undefined {
 	const hits = rows.filter((r) => r.model === p.model && r.credits !== null && r.credits > 0 && !used.has(r.id) && r.at >= p.started - 5_000 && r.at <= p.at + 30_000);
 	return hits.length === 1 ? hits[0] : undefined;
+}
+
+/** Batas yang terakhir dipilih pengguna di satu chat; undefined bila ia memakai bawaannya. */
+export function chosenLimit(entries: any[]): number | undefined {
+	const e = entries.findLast((x) => x.type === "custom" && x.customType === ENTRY.limit && x.data?.start !== true && VALID.sessionLimit(x.data?.credits));
+	return e?.data.credits;
 }
 
 /** Biaya yang tercatat di satu chat: angka log bila ada, selain itu perkiraannya. */

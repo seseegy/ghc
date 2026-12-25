@@ -51,7 +51,10 @@ Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sa
 - Setiap permintaan ditagih yang lebih besar antara tarif token dan minimum model, lalu dipotong diskon tier.
 - Angka dengan `~` masih perkiraan; tanpa `~` sudah dari log router.
 - Otomatis (Pintar) memilih model termurah yang sanggup untuk setiap pesan, menghitung juga model yang tesnya sering gagal, dan naik kelas bila gagal. Kelas tertingginya di `/settings`. "lanjut" atau "gas" memakai kelas pekerjaan sebelumnya. Alasan pilihannya tampil di bawah baris Selesai setelah `Ctrl+O`.
-- `/limit 5` membatasi chat ini, `/limit harian 50` membatasi seluruh akun per hari WIB. Agent bertanya di 90% dan berhenti di batasnya. Satu permintaan yang sudah terkirim bisa melewati batas.
+- Setiap chat dibatasi 50 kredit, termasuk yang dipakai subagent, dan batasnya tertulis di awal chat. Agent bertanya di 90% dan berhenti di batasnya; dari pertanyaan itu batasnya bisa dinaikkan. Satu permintaan yang sudah terkirim bisa melewati batas.
+- `/limit 5` mengganti batas chat ini dan `/limit 0` mematikannya. Pilihan itu ikut chatnya, juga saat dilanjutkan nanti. Bawaan untuk semua chat baru ada di `/settings`, "Batas per chat". `/limit harian 50` membatasi seluruh akun per hari WIB.
+- Isi saldo terkecil juga 50 kredit, jadi satu chat bisa memakai semuanya. Kalau saldo habis lebih dulu, agent berhenti dan menawarkan isi saldo.
+- `griphub -p` memakai batas yang sama dan tidak bisa bertanya, jadi langsung berhenti di batasnya dengan kode keluar 5. `--max-credits <n>` menggantinya untuk kali itu. Dengan `-c`, pemakaian chat itu sebelumnya ikut dihitung.
 - Pesan sangat besar (±20 ribu token) ditanyakan dulu beserta perkiraan kreditnya.
 - `konteks 40%` di baris bawah dihitung ke titik ringkas otomatis (bawaannya 120 ribu token), bukan ke jendela model. Di 100% chat diringkas sendiri.
 - Bila satu giliran melewati 5 kali rata-rata, agent berhenti dan bertanya.

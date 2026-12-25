@@ -26,6 +26,8 @@ const id = {
 	stopped: "Dihentikan",
 	limit: {
 		over: (scope: string, used: string, limit: string, next: string) => `Permintaan berikutnya (~${next} kredit) akan melewati batas ${scope}: terpakai ~${used} dari ${limit} kredit.`,
+		start: (limit: string) => `Batas chat ini ${limit} kredit. Agent bertanya di 90% dan berhenti di batasnya.`,
+		startAll: (limit: string, balance: string) => `Batas chat ini ${limit} kredit dan saldomu ${balance}, jadi satu chat bisa memakai seluruh saldomu.`,
 		reached: (scope: string, used: string, limit: string) => `Batas ${scope} tercapai: terpakai ~${used} dari ${limit} kredit.`,
 		short: { limit_session: "Batas kredit chat ini tercapai.", limit_daily: "Batas kredit harian tercapai.", limit_agent: "Batas kredit subagent tercapai." } as Record<string, string>,
 	},
@@ -124,6 +126,8 @@ const en: typeof id = {
 	stopped: "Stopped",
 	limit: {
 		over: (scope, used, limit, next) => `The next request (~${next} credits) would pass the ${scope} limit: ~${used} of ${limit} credits used.`,
+		start: (limit) => `This chat's limit is ${limit} credits. The agent asks at 90% and stops at the limit.`,
+		startAll: (limit, balance) => `This chat's limit is ${limit} credits and your balance is ${balance}, so one chat can use your whole balance.`,
 		reached: (scope, used, limit) => `The ${scope} limit is reached: ~${used} of ${limit} credits used.`,
 		short: { limit_session: "This chat's credit limit is reached.", limit_daily: "The daily credit limit is reached.", limit_agent: "The subagent credit limit is reached." },
 	},

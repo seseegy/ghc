@@ -205,7 +205,9 @@ export async function run(o: RunOptions): Promise<number> {
 	try {
 		await engine.load(pi);
 		await engine.open(o.noSession ? { kind: "memory" } : o.resume ? { kind: "last" } : { kind: "new" });
-		emit({ type: "session.started", session: engine.session.sessionId, model: settings.model, mode: "deny_risky" });
+		// Yang ditulis di baris perintah menang atas batas yang tersimpan di chat yang dilanjutkan.
+		if (o.maxCredits !== undefined) engine.budget.setLimit("session", o.maxCredits);
+		emit({ type: "session.started", session: engine.session.sessionId, model: settings.model, mode: "deny_risky", credit_limit: engine.budget.limit("session") });
 		if (engine.budget.limit("daily") > 0) await engine.refreshToday(0);
 		const a = await attach(pi, project, s.paths.dir, o.prompt);
 		for (const p of a.problems) say(t.attachProblem(visible(p.path), p.why));
@@ -224,6 +226,7 @@ export async function run(o: RunOptions): Promise<number> {
 		if (signal) return close("interrupted", cost, signal);
 		if (engine.stopped === "budget") {
 			say(sum?.error?.text ?? "");
+			if (sum?.error?.code === "limit_session") say(t.limitHint);
 			return close("credits_exhausted", { ...cost, reason: "credit_limit" });
 		}
 		if (engine.stopped) {

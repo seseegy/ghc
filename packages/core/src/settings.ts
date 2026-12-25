@@ -27,7 +27,7 @@ export interface Settings {
 	mode: "ask_all" | "ask_risky";
 	/** Kredit per hari WIB untuk seluruh akun; 0 = tanpa batas. */
 	dailyLimit: number;
-	/** Kredit per chat; 0 = tanpa batas. */
+	/** Kredit per chat; 0 = tanpa batas. Bawaannya tidak ditulis ke berkas, jadi 0 di sana selalu pilihan pengguna. */
 	sessionLimit: number;
 	compaction: "saver" | "balanced" | "detail" | "off";
 	theme: "auto" | "light" | "dark" | "terminal";
@@ -59,7 +59,7 @@ export const DEFAULTS: Settings = {
 	blockedModels: [],
 	mode: "ask_risky",
 	dailyLimit: 0,
-	sessionLimit: 0,
+	sessionLimit: 50,
 	compaction: "balanced",
 	theme: "auto",
 	animation: true,

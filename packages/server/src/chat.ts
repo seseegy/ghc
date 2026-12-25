@@ -280,16 +280,30 @@ export class Obrolan {
 		if (this.engine?.isOpen && !(ask && this.unasked)) {
 			// Terminal menulis di berkas ini sejak terakhir dilepas. Selama biayanya belum pasti, berkasnya masih dipegang di sini.
 			if (this.file && !this.busy && !this.engine.unsettled && existsSync(this.file) && statSync(this.file).size !== this.left) await this.engine.open({ kind: "file", path: this.file });
+			this.keepLimit(this.engine);
 			return this.engine;
 		}
 		if (this.engine) await this.unload();
 		this.loading = this.load(ask);
 		try {
-			return await this.loading;
+			const engine = await this.loading;
+			this.keepLimit(engine);
+			return engine;
 		} finally {
 			this.loading = null;
 			this.report();
 		}
+	}
+
+	/**
+	 * Batas yang diatur dari HP pindah ke berkas chatnya begitu chat ini dipegang lagi di sini. Sebelum itu berkasnya mungkin
+	 * sedang ditulis terminal, jadi hanya dicatat di [pick].
+	 */
+	private keepLimit(engine: Engine): void {
+		const { limit, ...rest } = this.pick;
+		if (limit === undefined) return;
+		if (engine.chosenLimit !== limit) engine.setChatLimit(limit);
+		if (existsSync(this.file ?? "")) this.pick = rest;
 	}
 
 	private async load(ask: boolean): Promise<Engine> {
@@ -321,12 +335,13 @@ export class Obrolan {
 			...(this.tune.pace !== undefined && { pace: this.tune.pace }),
 			...(this.tune.settleDelays && { settleDelays: this.tune.settleDelays }),
 		});
-		if (this.pick.limit !== undefined) engine.budget.setLimit("session", this.pick.limit);
 		if (this.o.daily !== null) engine.budget.setLimit("daily", this.o.daily);
 		await engine.load(this.pi);
 		this.engine = engine;
 		try {
-			await engine.open(this.file && existsSync(this.file) ? { kind: "file", path: this.file } : { kind: "new", id: this.o.chat });
+			const old = this.file && existsSync(this.file) ? this.file : null;
+			await engine.open(old ? { kind: "file", path: old } : { kind: "new", id: this.o.chat });
+			if (!old && this.pick.limit === undefined) engine.announceLimit();
 			engine.hold(false);
 			if (this.pick.model) await engine.setModel(this.pick.model).catch((e) => this.s.log("model", e));
 			if (this.pick.thinking) engine.setThinking(this.pick.thinking);
@@ -436,6 +451,7 @@ export class Obrolan {
 		if (!u.unsent) this.handed.clear();
 		if (u.unsent && u.error && !outOfCredits(u.error)) this.notice("unsent", (l) => hpErrorText(u.error!, u.models.at(-1) ?? engine.currentModel(), l));
 		if (this.file) toDisk(this.file);
+		this.keepLimit(engine);
 		const { model: _m, thinking: _t, ...rest } = this.pick;
 		// Sejak ada pesan pertama, model dan tingkat berpikirnya tersimpan di berkas chat sendiri.
 		if (existsSync(this.file ?? "")) this.pick = rest;

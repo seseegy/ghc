@@ -9,7 +9,7 @@ import type { Card, CardLine, CardOption } from "@griphub-code/link/hp";
 import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../../cli/src/agent/engine.ts";
 import type { TestAnswer } from "../../cli/src/agent/verify.ts";
 import { credits } from "../../cli/src/format.ts";
-import { raisedLimit } from "../../cli/src/messages.ts";
+import { balanceText, raisedLimit, raiseLabel } from "../../cli/src/messages.ts";
 import { reasons, ruleText, visible } from "../../cli/src/policy-check.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { TEKS } from "./teks.ts";
@@ -119,9 +119,9 @@ export function budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string
 			return {
 				title: t.title[c.state](all.limit.scope[c.scope]),
 				tone: "warn",
-				body: [{ text: t.body(n(c.used), n(c.limit)) + (balance === null ? "" : ` ${t.balance(n(balance))}`) }, ...(c.state === "over" ? [{ text: t.next(n(c.next)) }] : [])],
+				body: [{ text: t.body(n(c.used), n(c.limit)) + (balance === null ? "" : ` ${balanceText(c, to, balance, lang)}`) }, ...(c.state === "over" ? [{ text: t.next(n(c.next)) }] : [])],
 				options: [
-					{ id: "raise", label: t.raise(n(to - c.limit)), detail: t.raiseTo(n(to)), main: true, unlock: true },
+					{ id: "raise", label: raiseLabel(c, to, lang), detail: t.raiseTo(n(to)), main: true, unlock: true },
 					...(c.state === "warn" ? [{ id: "continue", label: t.continue }] : []),
 					...(cheaper ? [{ id: "cheaper", label: t.cheaper(visible(cheaper)) }] : []),
 					{ id: "stop", label: t.stop, stop: true },

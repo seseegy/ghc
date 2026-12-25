@@ -1,6 +1,6 @@
 /** Galat dan batas dalam kalimat: apa yang terjadi, apa yang aman, apa yang bisa dilakukan (rancangan 5.12). */
 
-import type { BudgetCheck, Rejection, RouterError } from "@griphub-code/core";
+import { type BudgetCheck, type Rejection, type RouterError, WARN_AT } from "@griphub-code/core";
 import { credits } from "./format.ts";
 import { type Lang, TEXT } from "./text.ts";
 import { visible } from "./policy-check.ts";
@@ -44,12 +44,26 @@ export function limitText(c: Exclude<BudgetCheck, { state: "ok" }>, lang: Lang):
 	return t.reached(t.scope[c.scope], n(c.used), n(c.limit));
 }
 
-/** Batas baru yang ditawarkan: naik per [step], sampai benar-benar memberi ruang untuk permintaan berikutnya. */
+/**
+ * Batas baru yang ditawarkan: naik per [step], atau per batasnya sendiri bila itu lebih kecil. Naiknya sampai ada ruang
+ * untuk permintaan berikutnya dan tidak langsung bertanya lagi di 90%, juga di chat lama yang pemakaiannya jauh di atas batas.
+ */
 export function raisedLimit(c: Exclude<BudgetCheck, { state: "ok" }>, step: number): number {
-	const by = step > 0 ? step : c.limit;
-	let to = c.limit + by;
-	while (to <= c.used + c.next) to += by;
-	return to;
+	const by = step > 0 ? Math.min(step, c.limit) : c.limit;
+	const need = Math.max(c.used + c.next, c.used / WARN_AT);
+	return c.limit + by * Math.max(1, Math.floor((need - c.limit) / by) + 1);
+}
+
+/** Di chat yang sudah lewat batas, selisih batasnya bukan ruang yang didapat, jadi hanya batas barunya yang disebut. */
+export function raiseLabel(c: Exclude<BudgetCheck, { state: "ok" }>, to: number, lang: Lang): string {
+	const t = TEXT[lang].budget;
+	return c.used > c.limit ? t.raiseOver : t.raise(credits(to - c.limit, lang));
+}
+
+/** Kalimat saldo di kartu batas. Saldo yang habis sebelum batas barunya disebut, supaya tambahannya tidak terbaca sebagai saldo. */
+export function balanceText(c: Exclude<BudgetCheck, { state: "ok" }>, to: number, balance: number, lang: Lang): string {
+	const t = TEXT[lang].budget;
+	return (balance < to - c.used ? t.balanceShort : t.balance)(credits(balance, lang));
 }
 
 export function noModelText(rejected: Partial<Record<Rejection, number>>, lang: Lang): string {

@@ -62,7 +62,9 @@ test("satu giliran selesai di proses tanpa terminal, dan layar HP sama dengan is
 	assert.equal(readFileSync(join(b.project, "a.txt"), "utf8"), "halo\n");
 	await same(p, b.project);
 	assert.equal(p.screen.gaps, 0);
-	assert.deepEqual(p.screen.entries[0]!.v, [{ k: "user", text: "tulis a.txt", ref: "p1", device: "d_1" }]);
+	// Batasnya terlihat di atas pesan pertama.
+	assert.deepEqual(p.screen.entries[0]!.v, [{ k: "note", text: "Batas chat ini 50 kredit. Agent bertanya di 90% dan berhenti di batasnya." }]);
+	assert.deepEqual(p.screen.entries[1]!.v, [{ k: "user", text: "tulis a.txt", ref: "p1", device: "d_1" }]);
 	// Id chat dari induk menjadi id di kepala berkasnya.
 	assert.equal(JSON.parse(readFileSync(p.file!, "utf8").split("\n")[0]!).id, "0199aaaa-0000-7000-8000-000000000001");
 	assert.ok(p.got.some((m) => m.t === "spent" && m.credits > 0));
@@ -123,7 +125,7 @@ test("izin ditanyakan ke HP, hanya kartu yang terlihat yang bisa dijawab, dan pr
 	const q = p.screen.question!.q;
 	await assert.rejects(p.ask({ t: "answer", q, choice: "once", seen: "0".repeat(16) }), (e: any) => e.code === "changed" && e.extra.question.q === q);
 	await assert.rejects(p.ask({ t: "answer", q: "q_lain", choice: "once", seen: "0".repeat(16) }), { code: "closed" });
-	await assert.rejects(p.ask({ t: "undo.plan", e: p.screen.entries[0]!.e }), { code: "running" });
+	await assert.rejects(p.ask({ t: "undo.plan", e: p.screen.entries.find((x) => x.v[0]!.k === "user")!.e }), { code: "running" });
 	assert.ok(existsSync(join(b.project, "lama")));
 	await p.choose("permission", "once");
 	await p.quiet();
@@ -349,7 +351,7 @@ test("gambar dari HP sampai ke model, dan gambar yang rusak mengembalikan pesann
 	await p.until("p1", () => p.stages("p1").length > 0);
 	await p.quiet();
 	assert.deepEqual(p.stages("p1"), ["read"], JSON.stringify(p.screen.notices));
-	assert.equal((p.screen.entries[0]!.v[0] as any).images.length, 1);
+	assert.equal((p.screen.entries.find((x) => x.v[0]!.k === "user")!.v[0] as any).images.length, 1);
 	p.prompt("p2", "yang ini", { images: [{ sha: "a".repeat(64), mime: "image/png" }] });
 	await p.until("p2", () => p.stages("p2").includes("returned") && p.screen.notices.length > 0);
 	assert.ok(p.screen.notices.at(-1)!.text.includes("Gambarnya belum sampai"));
@@ -383,6 +385,34 @@ test("rencana yang ditulis sebagai jawaban biasa mendapat kartu, dan Jalankan me
 	await p.quiet();
 	assert.equal(p.screen.set?.mode, "ask_risky");
 	await p.quit();
+});
+
+test("batas chat: dinaikkan lewat kartu atau dari HP, dan tetap berlaku di proses berikutnya", async (t) => {
+	const { chat } = await bench(t, talk, { sessionLimit: 0.000001 });
+	const p = chat();
+	await p.open();
+	p.prompt("p1", "halo");
+	await p.choose("budget", "raise");
+	await p.quiet();
+	assert.ok(p.screen.entries.some((e) => e.v.some((v) => v.k === "text")));
+	const kept = () => readFileSync(p.file!, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.customType === "griphub.limit" && !e.data.start).map((e) => e.data.credits);
+	assert.equal(kept().length, 1);
+	assert.ok(kept()[0] > 0.000001);
+	// Di antara dua giliran berkasnya mungkin milik terminal, jadi baru ditulis saat giliran berikutnya.
+	await p.ask({ t: "limit", credits: 7 });
+	assert.equal(kept().length, 1);
+	p.prompt("p2", "lagi");
+	await p.until("p2", () => p.stages("p2").includes("read"));
+	await p.quiet();
+	assert.equal(kept().at(-1), 7);
+	await p.quit();
+	const q = chat({ file: p.file! });
+	await q.open();
+	q.prompt("p3", "sekali lagi");
+	await q.until("p3", () => q.stages("p3").includes("read"));
+	await q.quiet();
+	assert.equal(q.screen.question, null, "batas 7 kredit masih berlaku, jadi tidak ditanya lagi");
+	await q.quit();
 });
 
 test("batas harian dinaikkan di chat lain: pertanyaan yang sama di sini ikut tertutup dan kerjanya lanjut", async (t) => {
