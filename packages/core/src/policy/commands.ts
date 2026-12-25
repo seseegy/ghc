@@ -9,7 +9,7 @@ import { type Invocation, isDynamic, shown, SPLIT, UNKNOWN } from "./analyze.ts"
 import {
 	DOCKER, DOCKER_LOGS, DU, FD, FILE, GH, GH_API, GIT_OPTIONS, HELM, JOURNALCTL, JQ, KUBECTL, type Options, PYTHON_MODULES, READERS, SHOWS, SYSTEMCTL, TEE, TIME, TOOLS, TREE, TRUNCATE, UNIQ, WC, YQ,
 } from "./options.ts";
-import { gitWouldAdd, hasGlob, holdsSecretPlaces, isGitDir, isInside, isSecretName, isSecretPath, plainGlob, realTarget, remoteHoldsSecret, runsByItself } from "./paths.ts";
+import { DEFINES_SCRIPTS, gitWouldAdd, hasGlob, holdsSecretPlaces, isGitDir, isInside, isSecretName, isSecretPath, plainGlob, realTarget, remoteHoldsSecret, repoRoot, runsByItself } from "./paths.ts";
 import type { Command, Word } from "./shell.ts";
 import type { Category, Reason } from "./types.ts";
 
@@ -43,7 +43,7 @@ interface Parsed {
  * boleh menempel (`-M50`). [long]: sama untuk opsi panjang. Awalan opsi panjang yang disingkat (`--delet`) tidak ditebak:
  * hasilnya opsi tidak dikenal.
  */
-export function parse(args: string[], short: string, long: string[] = [], opts: { permute?: boolean } = {}): Parsed {
+function parse(args: string[], short: string, long: string[] = [], opts: { permute?: boolean } = {}): Parsed {
 	const out: Parsed = { flags: new Set(), values: new Map(), operands: [], open: [], unknown: [] };
 	const shorts = new Map([...short.matchAll(/([^:?])([:?]?)/g)].map((m) => [m[1]!, m[2]!]));
 	const longs = new Map(long.map((l) => [l.replace(/[:?]$/, ""), l.endsWith(":")]));
@@ -758,7 +758,13 @@ function landsOn(c: Invocation, from: string[], to: string[], replaces = false):
 				};
 				// Berkas yang baru dibuat di baris ini belum ada di folder saat diperiksa.
 				if (rel !== null) for (const t of fresh) if (rel === "" || t.startsWith(`${rel}/`)) lands(rel === "" ? t : t.slice(rel.length + 1));
-				if (isDir(src) && at !== src && anyUnder(src, true, (path) => (lands(path.slice(src.length + 1)), false))) c.ask("outside", "self_running", f);
+				if (isDir(src) && at !== src && anyUnder(src, true, (path) => {
+					const inner = path.slice(src.length + 1);
+					lands(inner);
+					// `cp -r contoh/. .` ikut mengganti package.json.
+					if (DEFINES_SCRIPTS.test(inner)) c.alsoWrites(join(at, inner));
+					return false;
+				})) c.ask("outside", "self_running", f);
 			}
 		}
 	}
@@ -1146,11 +1152,11 @@ const npm = verbs(
 	},
 );
 
-export function packageScripts(project: string): Record<string, string> | undefined {
+function packageScripts(project: string): Record<string, string> | undefined {
 	const scripts = packageField(project, "scripts");
 	return scripts && typeof scripts === "object" ? (scripts as Record<string, string>) : undefined;
 }
-export function packageField(project: string, field: string): unknown {
+function packageField(project: string, field: string): unknown {
 	try {
 		return JSON.parse(readFileSync(join(project, "package.json"), "utf8"))?.[field];
 	} catch {
@@ -1255,6 +1261,16 @@ function patches(c: Invocation, p: Parsed): void {
 // Git menerima singkatan opsi (`--outpu=x`), jadi yang dicocokkan awalannya.
 const GIT_UNSAFE_READ = /^(?:--ou|--ext-|--no-ind|--open|--upl|--rec|--exe|-O)/;
 
+/** Repo ini punya kait yang aktif, atau letaknya tidak bisa dipastikan. */
+const runsHooks = (c: Invocation): boolean => {
+	const git = join(repoRoot(c.cwd ?? c.project) ?? c.project, ".git");
+	try {
+		return /hookspath/i.test(readFileSync(join(git, "config"), "utf8")) || readdirSync(join(git, "hooks")).some((f) => !f.endsWith(".sample"));
+	} catch {
+		return existsSync(join(git, "hooks")) || !existsSync(join(git, "config"));
+	}
+};
+
 const GIT: Record<string, (c: Invocation, args: string[]) => void> = {
 	branch: (c, a) => {
 		if (has(a, "-D", "--delete-force") || ((has(a, "-d", "--delete") || has(a, "-m", "--move")) && has(a, "-f", "--force")) || has(a, "-M", "-C", "-f", "--force")) gitDiscards(c, "branch -D");
@@ -1292,7 +1308,9 @@ const GIT: Record<string, (c: Invocation, args: string[]) => void> = {
 	commit: (c, a) => {
 		if (has(a, "--amend")) gitDiscards(c, "commit --amend");
 		c.reads(...["t", "template"].flatMap((n) => gitParse("commit", a).values.get(n) ?? []));
-		c.changesProject();
+		// Tanpa kait, commit tidak menyentuh berkas di folder kerja.
+		if (runsHooks(c)) c.changesProject();
+		else c.changesIndex();
 	},
 	push: (c, a) => {
 		const { flags } = gitParse("push", a);
@@ -1312,7 +1330,7 @@ const GIT: Record<string, (c: Invocation, args: string[]) => void> = {
 	gc: (c) => gitDiscards(c, "gc"),
 	prune: (c) => gitDiscards(c, "prune"),
 	remote: (c, a) => {
-		if (a.length && remoteHoldsSecret(c.places)) c.ask("secret", "secret_read", "git remote");
+		if (a.length && remoteHoldsSecret(c.cwd, c.places.home)) c.ask("secret", "secret_read", "git remote");
 		const rest = /^(?:-v|--verbose)$/.test(a[0] ?? "") ? a.slice(1) : a;
 		if (rest.length === 0 || (/^(?:show|get-url)$/.test(rest[0]!) && rest.slice(1).every((x) => plainRemote(x) || /^(?:-n|--all|--push)$/.test(x)))) return;
 		c.ask("unknown", "git_config", `git remote ${plainGlob(a[0]!)}`);
@@ -1323,7 +1341,7 @@ const GIT: Record<string, (c: Invocation, args: string[]) => void> = {
 		const p = parse(a, "z", ["local", "get", "get-all", "type:", "bool", "int", "default:", "global", "system"]);
 		const keys = p.operands[0] === "get" ? p.operands.slice(1) : p.operands;
 		const key = keys[0];
-		if (p.unknown.length || !key || !plainRef(key) || /extraheader|credential|token|password|insteadof|proxy/i.test(key) || (/url$/i.test(key) && remoteHoldsSecret(c.places))) return c.ask("secret", "secret_read", "git config");
+		if (p.unknown.length || !key || !plainRef(key) || /extraheader|credential|token|password|insteadof|proxy/i.test(key) || (/url$/i.test(key) && remoteHoldsSecret(c.cwd, c.places.home))) return c.ask("secret", "secret_read", "git config");
 		if (keys.length === 1) return;
 		if (p.flags.has("global") || p.flags.has("system") || !c.insideProject(".")) return c.ask("outside", "outside_write", "git config --global");
 		if (/^branch\..*\.remote$/i.test(key) && !plainRemote(keys[1]!)) return c.ask("network", "network", `git config ${key}`);
@@ -1403,7 +1421,7 @@ const GIT_NAMES = /^(?:status|ls-files|ls-tree|check-ignore|check-attr|rev-parse
 /** Dua folder yang salah satunya di luar repo dibandingkan isinya, seperti `diff -r`. */
 const gitDiffFolders = (c: Invocation, args: string[]): void => {
 	// Di luar repo git, folder di dalam proyek pun dibandingkan isinya.
-	const bare = !existsSync(join(c.project, ".git"));
+	const bare = repoRoot(c.cwd ?? c.project) === null;
 	const folders = args.filter((a) => !a.startsWith("-") && c.targets(a)?.some((t) => (bare || !isInside(t, c.project)) && existsSync(t) && statSync(t).isDirectory()));
 	if (folders.length) searchTree(c, folders, { hidden: true, named: false });
 };
@@ -1424,15 +1442,18 @@ const inBareRepo = (c: Invocation): boolean => {
 };
 /** Folder yang ditambahkan ke git memuat berkas rahasia yang belum dilacak dan tidak diabaikan. */
 const addsSecrets = (c: Invocation, operands: string[], flag: boolean): void => {
+	// ghc bisa dibuka di subfolder repo, sedangkan `git add -A` mencakup seluruh repo.
+	const root = repoRoot(c.cwd ?? c.project);
+	if (!root) return;
 	// `.gitignore` yang baru diubah di baris ini belum terbaca.
 	const force = flag || c.touched().some((t) => /(?:^|\/)\.gitignore$/.test(t));
-	for (const x of operands.length ? operands : [c.project]) {
+	for (const x of operands.length ? operands : [root]) {
 		// Pola pathspec (`'*'`) dibaca git sendiri, dari folder kerja ke bawah.
 		// `:/`, `:!folder`, dan nama yang baru diketahui saat berjalan bisa berarti seluruh proyek.
-		const targets = isDynamic(x) || x.startsWith(":") ? [c.project] : c.exists(x) ? c.targets(x) : /[*?[]/.test(plainGlob(x)) ? c.targets(".") : [];
+		const targets = isDynamic(x) || x.startsWith(":") ? [root] : c.exists(x) ? c.targets(x) : /[*?[]/.test(plainGlob(x)) ? c.targets(".") : [];
 		for (const t of targets ?? []) {
 			let first = "";
-			if (statSync(t).isDirectory() && anyUnder(t, true, (path, e) => e.isFile() && isSecretName(e.name) && gitWouldAdd(path, c.places, force) && !!(first = path), 100_000)) c.ask("secret", "secret_read", c.show(first || t));
+			if (existsSync(t) && statSync(t).isDirectory() && anyUnder(t, true, (path, e) => e.isFile() && isSecretName(e.name) && gitWouldAdd(path, root, c.places.home, force) && !!(first = path), 100_000)) c.ask("secret", "secret_read", c.show(first || t));
 		}
 	}
 };
@@ -1501,7 +1522,7 @@ const git: Rule = (c) => {
 		if (staged.flags.has("skip")) gitDiscards(c, `${sub} --skip`);
 		if (sub === "am" && !has(args, "--abort", "--continue", "--skip", "--quit", "--resolved")) patches(at, gitParse("am", args));
 		if (sub === "merge" && [...(gitParse(sub, args).values.get("s") ?? []), ...(gitParse(sub, args).values.get("strategy") ?? [])].some((x) => !/^(?:ours|recursive|ort|resolve|octopus|subtree)$/.test(x))) unknownOption(c, "merge --strategy");
-		return c.changesProject();
+		return /^(?:add|stage|update-index|write-tree)$/.test(sub) ? c.changesIndex() : c.changesProject();
 	}
 	c.ask("unknown", "unknown_command", `git ${sub}`);
 };

@@ -10,10 +10,11 @@ Perintah yang jalan tanpa ditanya hanya menerima opsi yang sudah ditinjau, di `p
 
 Yang tidak bisa dijaminnya:
 
-- **Isi program.** Setelah `npm test` disetujui, kode di dalam tes bisa melakukan apa saja. Persetujuan "Selalu" gugur bila isi skrip di `package.json`, `Makefile`, `justfile`, atau `Taskfile.yml` berubah, juga di paket lain dalam monorepo, tetapi tidak bila berkas yang dijalankan skrip itu berubah.
+- **Isi program.** Setelah `npm test` disetujui, kode di dalam tes bisa melakukan apa saja. Persetujuan "Selalu" untuk perintah seperti ini gugur bila skrip di `package.json`, `Makefile`, `justfile`, atau `Taskfile.yml` mana pun di proyek berubah, tetapi tidak bila berkas yang dijalankan skrip itu berubah.
 - **Keadaan yang berubah di antara pemeriksaan dan eksekusi.** Program lain bisa mengganti berkas menjadi tautan setelah diperiksa.
 - **Shell selain bash.** Tool `powershell` selalu ditanyakan.
 - **Isi git.** `git diff`, `git log -p`, dan `git stash show -p` menampilkan semua yang dikenal git. Bila berkas rahasia sudah masuk ke git, isinya bisa ikut tampil. Menyebut berkasnya langsung, atau menambahkannya dengan `git add` (juga lewat `git add .` bila `.gitignore` tidak mengabaikannya), tetap ditanyakan.
+- **Kait git.** `git commit` menjalankan kait yang sudah terpasang di repo. Kait itu bisa memanggil skrip di `package.json`, termasuk yang baru saja diubah agent. Memasang atau mengubah kaitnya sendiri tetap ditanyakan.
 - **Alamat di daftar paket proyek.** `cargo tree` dan alat sejenisnya bisa menghubungi alamat yang tertulis di `Cargo.toml` atau berkas serupa.
 - **Alias dan fungsi di shell pengguna.** pi menjalankan bash tanpa memuatnya. Bila `BASH_ENV` disetel di luar ghc, isinya ikut berjalan.
 

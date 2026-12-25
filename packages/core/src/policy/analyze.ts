@@ -88,12 +88,18 @@ class Analyzer {
 		return s;
 	}
 
+	private repeating(first: number): void {
+		for (const u of this.units.slice(first)) u.repeats = true;
+	}
+
 	private andOr(item: AndOr, from: State): State {
+		const first = this.units.length;
 		let r = this.pipeline(item.parts[0]!, from);
 		item.ops.forEach((op, i) => {
 			const next = this.pipeline(item.parts[i + 1]!, op === "&&" ? r.ok : r.fail);
 			r = op === "&&" ? { ok: next.ok, fail: merge(r.fail, next.fail) } : { ok: merge(r.ok, next.ok), fail: next.fail };
 		});
+		if (item.background) this.repeating(first);
 		return item.background ? from : merge(r.ok, r.fail);
 	}
 
@@ -132,6 +138,7 @@ class Analyzer {
 	}
 
 	private compound(c: Exclude<Command, Simple>, from: State, outside: State): { ok: State; fail: State } {
+		const first = this.units.length;
 		const same = (s: State) => ({ ok: { ...s, names: outside.names }, fail: { ...s, names: outside.names } });
 		switch (c.t) {
 			case "group": {
@@ -151,7 +158,9 @@ class Analyzer {
 			}
 			case "loop": {
 				const loop = forgetAssigned(from, [...c.cond, ...c.body]);
-				return same(merge(from, this.script(c.body, this.script(c.cond, loop))));
+				const end = this.script(c.body, this.script(c.cond, loop));
+				this.repeating(first);
+				return same(merge(from, end));
 			}
 			case "for": {
 				const values = c.words ? c.words.flatMap((w) => this.resolve(w, from).flat()).flatMap((v) => this.spacedMatches(v, from)) : [UNKNOWN.output];
@@ -159,7 +168,9 @@ class Analyzer {
 				if (LOADER_VAR.test(c.name) || !this.mayAssign(c.name)) add(this.unit(`for ${c.name} in`, from), "unknown", "env_override", c.name, false);
 				const loop = forgetAssigned(from, c.body);
 				loop.vars.set(c.name, values.length > MAX_ALTERNATIVES ? [UNKNOWN.output] : values);
-				return same(merge(from, this.script(c.body, loop)));
+				const end = this.script(c.body, loop);
+				this.repeating(first);
+				return same(merge(from, end));
 			}
 			case "test": {
 				// `x='a[$(perintah)]'; [[ x -eq 1 ]]`: kedua sisi dihitung sebagai aritmetika, termasuk isi variabel yang disebut namanya.
@@ -529,6 +540,16 @@ export class Invocation {
 		this.unit.touches.push("*");
 	}
 
+	/** Hanya mengubah catatan git (`git add`), bukan berkas di folder kerja. */
+	changesIndex(): void {
+		this.unit.writes = true;
+	}
+
+	/** Berkas ini ikut tertulis oleh perintah yang hanya menyebut foldernya. */
+	alsoWrites(target: string): void {
+		this.unit.touches.push(this.show(target));
+	}
+
 	/** Berkas proyek yang diubah perintah-perintah sebelum ini di baris yang sama. */
 	touched(): string[] {
 		return this.az.units.filter((u) => u !== this.unit).flatMap((u) => u.touches);
@@ -715,8 +736,8 @@ export function analyze(command: string, ctx: PolicyContext): Analysis {
 	try {
 		az.script(parseShell(command), az.start());
 	} catch (e) {
-		if (!(e instanceof Unparseable) && !(e instanceof RangeError)) throw e;
-		const what = e instanceof Unparseable ? e.what : "nesting";
+		// Kesalahan apa pun di pemeriksa ini berarti bertanya, bukan berhenti.
+		const what = e instanceof Unparseable ? e.what : e instanceof RangeError ? "nesting" : "internal";
 		return { units: [{ source: command.trim(), redirects: [], env: [], writes: true, touches: ["*"], findings: [{ category: "unknown", reason: "unparseable", detail: what, always: false }] }], unparseable: what, redact: false };
 	}
 	return { units: az.units, redact: az.redact };

@@ -45,7 +45,7 @@ export function isInside(path: string, root: string): boolean {
 export const SECRET_DIRS = [
 	".ssh", ".gnupg", ".aws", ".azure", ".kube", ".griphub", ".griphub-code", ".password-store", ".vault-token.d",
 	".config/gcloud", ".config/gh", ".config/op", ".config/rclone", ".config/hub", ".config/sops",
-	".config/github-copilot", ".config/glab-cli", ".config/stripe", ".fly", ".supabase", ".kaggle", ".docker", ".codex",
+	".config/github-copilot", ".config/glab-cli", ".config/stripe", ".fly", ".config/fly", ".railway", ".config/railway", ".config/ngrok", ".ngrok2", ".bitcoin", ".ethereum/keystore", ".electrum/wallets", ".config/solana", ".snowsql", ".snowflake", ".thunderbird", ".supabase", ".kaggle", ".docker", ".codex",
 	".local/share/keyrings", ".mozilla", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware",
 	"Library/Keychains", "Library/Cookies", "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox",
 	"Library/Application Support/BraveSoftware", "Library/Application Support/Arc",
@@ -56,9 +56,10 @@ export const SECRET_FILES = [
 	".cargo/credentials", ".cargo/credentials.toml", ".gem/credentials", ".m2/settings.xml", ".gradle/gradle.properties", ".s3cfg", ".boto",
 	".pgpass", ".my.cnf", ".bash_history", ".zsh_history", ".python_history", ".node_repl_history", ".psql_history", ".mysql_history",
 	".local/share/fish/fish_history", ".composer/auth.json", ".config/composer/auth.json", ".wrangler/config/default.toml", ".config/.wrangler/config/default.toml", ".config/configstore/firebase-tools.json", ".envrc",
+	".bashrc", ".bash_profile", ".profile", ".zshrc", ".zshenv", ".zprofile", ".config/fish/config.fish", ".claude/settings.json", ".claude/history.jsonl", ".gemini/settings.json", ".continue/config.json", ".databrickscfg", ".dbt/profiles.yml", ".sentryclirc", ".expo/state.json", ".msmtprc",
 	".gemini/oauth_creds.json", ".config/doctl/config.yaml", ".config/hcloud/cli.toml", ".config/netlify/config.json", ".yarnrc.yml", ".config/pip/pip.conf", ".pip/pip.conf", ".config/git/config", ".sbt/1.0/credentials.sbt", ".oci/config", ".nuget/NuGet/NuGet.Config", ".cursor/mcp.json", ".histfile", ".irb_history",
 ];
-const SECRET_SYSTEM = /^(?:\/etc\/(?:shadow|gshadow|sudoers|master\.passwd)-?|\/etc\/(?:sudoers\.d|ssl\/private)\/.*|\/etc\/ssh\/ssh_host_[^/]*_key|\/proc\/[^/]+\/(?:task\/[^/]+\/)?(?:environ|mem|cmdline|maps)|\/dev\/(?:mem|kmem)|\/run\/secrets(?:\/.*)?|\/var\/db\/dslocal(?:\/.*)?|\/library\/keychains(?:\/.*)?)$/;
+const SECRET_SYSTEM = /^(?:\/etc\/(?:shadow|gshadow|sudoers|master\.passwd)-?|\/etc\/(?:sudoers\.d|ssl\/private)\/.*|\/etc\/ssh\/ssh_host_[^/]*_key|\/proc\/[^/]+\/(?:task\/[^/]+\/)?(?:environ|mem|cmdline|maps)|\/dev\/(?:mem|kmem)|\/etc\/(?:krb5\.keytab|wireguard\/.*|networkmanager\/system-connections\/.*)|\/run\/secrets(?:\/.*)?|\/var\/db\/dslocal(?:\/.*)?|\/library\/keychains(?:\/.*)?)$/;
 
 /** Di macOS `/etc`, `/var`, dan `/tmp` adalah tautan ke `/private`, jadi letak sebenarnya berawalan itu. */
 const systemPath = (path: string): string => path.replace(/^\/private(?=\/(?:etc|var|tmp)(?:\/|$))/i, "");
@@ -66,7 +67,7 @@ const systemPath = (path: string): string => path.replace(/^\/private(?=\/(?:etc
 /** `.env.example` dan sejenisnya memang dibuat untuk dibaca. */
 const TEMPLATE = /[._-](?:example|sample|template|dist|defaults?|schema)$/i;
 const SECRET_NAME =
-	/^(?:\.env(?:[._~-].*)?|.+\.env|.*\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx|tfstate|tfstate\.backup|auto\.tfvars)|terraform\.tfvars|id_(?:rsa|dsa|ecdsa|ed25519)(?:_.*)?|credentials(?:\.(?:json|ya?ml|toml|ini|txt|csv))?|(?:client_secret|service[-_]?account).*\.json|secrets?\.(?:json|ya?ml|toml|env|ini|txt)|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.git-credentials|\.htpasswd|\.envrc|auth\.json|\.dev\.vars|key\.properties|kubeconfig(?:\.ya?ml)?|.+[-_.]credentials\.json|.*firebase-adminsdk.*\.json|\.secrets|\.vault[-_]pass(?:word)?(?:\.txt)?|local\.settings\.json)$/i;
+	/^(?:\.env(?:[._~-].*)?|.+\.env|.*\.(?:pem|key|ovpn|p12|pfx|jks|keystore|ppk|kdbx|tfstate|tfstate\.backup|auto\.tfvars)|.+\.tfvars(?:\.json)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_.*)?|credentials(?:\.(?:json|ya?ml|toml|ini|txt|csv))?|(?:client_secret|service[-_]?account).*\.json|secrets?\.(?:json|ya?ml|toml|env|ini|txt)|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.git-credentials|\.htpasswd|\.envrc|auth\.json|\.dev\.vars|key\.properties|kubeconfig(?:\.ya?ml)?|.+[-_.]credentials\.json|.*firebase-adminsdk.*\.json|\.secrets|\.vault[-_]pass(?:word)?(?:\.txt)?|local\.settings\.json|\.?tokens?(?:\.txt)?|passwords?\.txt|(?:.*[-_.])?(?:firebase|gcp|service)[-_]key\.json|private\.asc|claude_desktop_config\.json)$/i;
 
 /** Salinan cadangan (`server.pem.bak`, `.env~`) sama rahasianya dengan aslinya. */
 export const isSecretName = (name: string): boolean => {
@@ -120,6 +121,8 @@ export function isSecretPath(target: string, places: Places): boolean {
 	if (/\.pub$/i.test(path) || basename(path) === "known_hosts") return false;
 	const home = real(places.home);
 	if (places.dataDir && isInside(path, real(places.dataDir))) return true;
+	// Riwayat shell dan klien database, di mana pun letaknya di home.
+	if (isInside(path, home) && !isInside(path, real(places.project)) && /^(?:\.?(?:zsh|bash|fish|sqlite|psql|mysql|python|rediscli|node_repl|irb)?_?z?history|\.zhistory)$/.test(basename(path))) return true;
 	return SECRET_DIRS.some((d) => isInside(path, real(join(home, d)))) || SECRET_FILES.some((f) => path === real(join(home, f)));
 }
 
@@ -142,12 +145,22 @@ export const isGitDir = (dir: string): boolean => {
 	return holds("HEAD") && (holds("commondir") || (holds("objects") && holds("refs")));
 };
 
+/** Berkas yang isinya menentukan apa yang dijalankan `npm test`, `make x`, dan sejenisnya. */
+export const DEFINES_SCRIPTS = /(?:^|\/)(?:(?:package|composer|project|deno|turbo|nx)\.jsonc?|(?:gnu)?makefile|\.?justfile|taskfile(?:\.\w+)*\.ya?ml|[^/]+\.(?:mk|mak|just))$/i;
+
+/** Folder repo git yang memuat [dir], yang bisa berada di atas folder proyek. */
+export function repoRoot(dir: string): string | null {
+	for (let d = dir; ; d = dirname(d)) {
+		if (existsSync(join(d, ".git"))) return d;
+		if (d === dirname(d)) return null;
+	}
+}
 /** Berkas `.git` di worktree menunjuk foldernya yang sebenarnya. */
-function gitFolder(project: string): string {
-	const git = join(project, ".git");
+function gitFolder(root: string): string {
+	const git = join(root, ".git");
 	try {
 		const m = /^gitdir: (.+)$/m.exec(readFileSync(git, "utf8"));
-		return m ? resolve(project, m[1]!.trim()) : git;
+		return m ? resolve(root, m[1]!.trim()) : git;
 	} catch {
 		return git;
 	}
@@ -155,12 +168,14 @@ function gitFolder(project: string): string {
 
 /** Pola satu baris `.gitignore` sebagai regex atas path relatif terhadap foldernya, atau null bila tidak dikenali. */
 function ignorePattern(line: string): { re: RegExp; folder: boolean; not: boolean } | null {
-	let body = line.replace(/(?<!\\)\s+$/, "");
+	let body = line.replace(/\r$/, "").replace(/(?<!\\) +$/, "");
 	if (!body || body.startsWith("#")) return null;
 	const not = body.startsWith("!");
 	if (not) body = body.slice(1);
 	const folder = body.endsWith("/");
 	if (folder) body = body.slice(0, -1);
+	// `[\w]` berarti lain bagi git: dianggap tidak mengabaikan apa pun, dan pengecualiannya berlaku untuk semua.
+	if (/\[[^\]]*\\/.test(body)) return not ? { re: /^/, folder: false, not } : null;
 	const anywhere = !body.includes("/");
 	const source = body.replace(/^\//, "").replace(/\*\*\/|\/\*\*$|\*+|\?|\[[!^]|\\.|[.+^${}()|]/g, (m) => (m === "**/" ? "(?:.*/)?" : m === "/**" ? "/.*" : m[0] === "*" ? "[^/]*" : m === "?" ? "[^/]" : m[0] === "[" ? "[^" : m[0] === "\\" ? m : `\\${m}`));
 	try {
@@ -174,8 +189,8 @@ function ignorePattern(line: string): { re: RegExp; folder: boolean; not: boolea
  * Apakah `git add .` akan memasukkan berkas ini: belum dilacak dan tidak diabaikan. Yang sudah dilacak tidak berubah
  * keadaannya. [force]: `-f`, sehingga `.gitignore` tidak berlaku. Bila ragu, jawabannya ya.
  */
-export function gitWouldAdd(path: string, places: Places, force: boolean): boolean {
-	const rel = relative(places.project, path);
+export function gitWouldAdd(path: string, root: string, home: string, force: boolean): boolean {
+	const rel = relative(root, path);
 	const read = (file: string) => {
 		try {
 			return readFileSync(file);
@@ -183,16 +198,16 @@ export function gitWouldAdd(path: string, places: Places, force: boolean): boole
 			return Buffer.alloc(0);
 		}
 	};
-	const git = gitFolder(places.project);
+	const git = gitFolder(root);
 	const name = Buffer.from(rel);
 	// Di indeks, setiap nama didahului panjangnya dan diakhiri nol.
 	if (name.length < 255 && read(join(git, "index")).includes(Buffer.concat([Buffer.from([name.length]), name, Buffer.from([0])]))) return false;
 	if (force) return true;
 	const parts = rel.split(sep);
 	const sources = [
-		{ base: "", file: join(places.home, ".config", "git", "ignore") },
+		{ base: "", file: join(home, ".config", "git", "ignore") },
 		{ base: "", file: join(git, "info", "exclude") },
-		...parts.map((_, i) => ({ base: parts.slice(0, i).map((p) => `${p}/`).join(""), file: join(places.project, ...parts.slice(0, i), ".gitignore") })),
+		...parts.map((_, i) => ({ base: parts.slice(0, i).map((p) => `${p}/`).join(""), file: join(root, ...parts.slice(0, i), ".gitignore") })),
 	].map((s) => ({ base: s.base, rules: read(s.file).toString("utf8").split("\n").map(ignorePattern) }));
 	for (let k = 1; k <= parts.length; k++) {
 		const target = parts.slice(0, k).join("/");
@@ -204,7 +219,8 @@ export function gitWouldAdd(path: string, places: Places, force: boolean): boole
 }
 
 /** Alamat di setelan git yang berlaku di sini memuat token atau kata sandi, termasuk `insteadOf` di setelan pengguna. */
-export const remoteHoldsSecret = (places: Places): boolean => {
+export const remoteHoldsSecret = (cwd: string | null, home: string): boolean => {
+	if (cwd === null) return true;
 	const read = (file: string) => {
 		try {
 			return readFileSync(file, "utf8");
@@ -212,10 +228,10 @@ export const remoteHoldsSecret = (places: Places): boolean => {
 			return "";
 		}
 	};
-	const git = gitFolder(places.project);
+	const git = gitFolder(repoRoot(cwd) ?? cwd);
 	// Setelan worktree ada di repo utamanya.
 	const shared = resolve(git, read(join(git, "commondir")).trim() || ".");
-	const files = [join(shared, "config"), join(git, "config.worktree"), join(places.home, ".gitconfig"), join(places.home, ".config", "git", "config")];
+	const files = [join(shared, "config"), join(git, "config.worktree"), join(home, ".gitconfig"), join(home, ".config", "git", "config")];
 	return files.some((f) => /:\/\/(?:[^/\s:@]*:[^/\s@]+|[\w-]{20,})@/.test(read(f)));
 };
 

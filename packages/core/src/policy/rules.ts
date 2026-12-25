@@ -4,12 +4,11 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { isObject, type StoreSpec } from "../storage.ts";
-import { anyUnder, packageField, packageScripts, parse } from "./commands.ts";
-import type { Options } from "./options.ts";
-import { isInside } from "./paths.ts";
+import { anyUnder } from "./commands.ts";
+import { DEFINES_SCRIPTS, isInside, realTarget } from "./paths.ts";
 import type { Unit } from "./types.ts";
 
 /** Satu kata yang bebas: nama paket biasa (tanpa URL atau path), atau argumen apa pun yang bukan opsi. */
@@ -52,67 +51,56 @@ export function ruleProblem(argv: string[]): RuleProblem | null {
 	return null;
 }
 
-/** Subperintah atau opsi yang memilih paket lain di dalam proyek, bukan yang ada di folder kerja. */
-const OTHER_PACKAGE = /^(?:-C|-w|-F|-r|-ws|--(?:prefix|dir|cwd|workspaces?|recursive|filter|filter-prod))(?:=|$)|^-[CwF]./;
-const JS = /^(?:npm|pnpm|yarn|bun)$/;
-/** Menjalankan skrip dari package.json mana pun yang cocok. */
-const JS_RUNNER = /^(?:npm-run-all2?|run-[sp]|turbo|nx|lerna|corepack|concurrently|wireit|wsrun)$/;
-const MAKE: Options = { short: "BdeiknpqrRsStvwC:f:I:j?l?o:W:", long: ["always-make", "directory:", "environment-overrides", "file:", "makefile:", "ignore-errors", "include-dir:", "jobs", "keep-going", "load-average", "just-print", "dry-run", "recon", "no-builtin-rules", "no-builtin-variables", "silent", "quiet", "no-silent", "touch", "trace", "version", "print-directory", "no-print-directory", "output-sync", "warn-undefined-variables", "debug"] };
-const RECIPES: Record<string, { files: string[]; options: Options; file: string[]; dir: string[] }> = {
-	make: { files: ["GNUmakefile", "makefile", "Makefile"], options: MAKE, file: ["f", "file", "makefile"], dir: ["C", "directory"] },
-	just: { files: ["justfile", "Justfile", ".justfile"], options: { short: "nqvyf:d:", long: ["dry-run", "quiet", "verbose", "yes", "justfile:", "working-directory:", "list", "summary"] }, file: ["f", "justfile"], dir: ["d", "working-directory"] },
-	task: { files: ["Taskfile.yml", "taskfile.yml", "Taskfile.yaml", "taskfile.yaml", "Taskfile.dist.yml", "taskfile.dist.yml", "Taskfile.dist.yaml", "taskfile.dist.yaml"], options: { short: "abcfnpsvwyt:d:o:C:", long: ["taskfile:", "dir:", "force", "dry", "parallel", "silent", "verbose", "watch", "yes", "list", "list-all", "output:", "concurrency:"] }, file: ["t", "taskfile"], dir: ["d", "dir"] },
-};
-RECIPES.gmake = RECIPES.make!;
-const runner = (word: string): string => word.split("/").at(-1)!;
+/** Program yang menjalankan skrip dari package.json, Makefile, dan sejenisnya. */
+const RUNS_SCRIPTS = /^(?:npm|pnpm|yarn|bun|npm-run-all2?|run-[sp]|turbo|nx|lerna|corepack|concurrently|wireit|wsrun|make|gmake|just|task|deno|composer)$/;
+/** Pembungkus: yang dijalankan ada di argumennya. */
+const WRAPS = /^(?:timeout|gtimeout|env|nice|ionice|nohup|setsid|time|stdbuf|unbuffer|command|exec|builtin|xargs|npx|bunx|pnpx|corepack)$/;
 
 /**
- * Isi skrip yang akan dijalankan `npm run x` atau `make x`, sebagai sidik jari. Null bila perintahnya menjalankan skrip
- * yang letaknya tidak bisa dipastikan: perintah seperti itu tidak bisa disetujui untuk seterusnya.
+ * Sidik jari semua skrip di proyek, untuk perintah yang menjalankannya. Yang dihitung semuanya, bukan hanya yang disebut:
+ * `npm test` bisa memanggil `lint`, `make`, atau paket lain di monorepo. Null bila tidak bisa dipastikan, misalnya karena
+ * perintahnya menunjuk folder di luar proyek; perintah seperti itu tidak bisa disetujui untuk seterusnya.
  */
 export function definitionOf(argv: string[], project: string, at = ""): string | null | undefined {
-	const hash = (v: unknown) => createHash("sha256").update(typeof v === "string" ? v : JSON.stringify(v)).digest("hex").slice(0, 16);
-	// `timeout 60 npm test` dan `env CI=1 make x` menjalankan yang di dalamnya.
-	const start = argv.findIndex((a) => JS.test(a) || JS_RUNNER.test(runner(a)) || Object.hasOwn(RECIPES, a) || a === "node");
-	if (start < 0) return undefined;
-	const [name = "", ...args] = argv.slice(start);
-	const sub = args[0] ?? "";
+	const program = (word: string): string => word.split("/").at(-1)!;
+	const start = WRAPS.test(program(argv[0] ?? "")) ? argv.findIndex((a) => RUNS_SCRIPTS.test(program(a)) || /^node(?:js)?$/.test(program(a))) : 0;
+	const [name = "", ...args] = argv.slice(Math.max(start, 0)).map((a, i) => (i ? a : program(a)));
+	if (!RUNS_SCRIPTS.test(name) && !(/^node(?:js)?$/.test(name) && args.some((a) => /^--run(?:=|$)/.test(a)))) return undefined;
 	const folder = join(project, at);
-	const above = (dir: string): string[] => (dir === project || !isInside(dir, project) ? [project] : [dir, ...above(dirname(dir))]);
-	if (name === "node" && !args.some((a) => /^--run(?:=|$)/.test(a))) return undefined;
-	if (!Object.hasOwn(RECIPES, name)) {
-		const nearest = above(folder).find((d) => existsSync(join(d, "package.json")));
-		const shared = existsSync(join(project, "pnpm-workspace.yaml")) || existsSync(join(project, "lerna.json")) || packageField(project, "workspaces") !== undefined;
-		// `npm ci` di akar monorepo juga menjalankan skrip pemasangan setiap paketnya.
-		const installs = !sub || /^(?:i|in|ins|inst|insta|instal|install|isntall.*|install-.*|ci|cit|it|clean-install.*|ic|add|a|rebuild|rb|update|up|upgrade|dedupe|ddp|prune|link|ln)$/.test(sub);
-		if (JS_RUNNER.test(runner(name)) || sub.startsWith("-") || /^workspaces?$/.test(sub) || args.some((a) => OTHER_PACKAGE.test(a)) || (shared && installs)) {
-			if (args.some((a) => /^(?:-[a-zA-Z]|[^=]*=)?(?:\/|~|\.\.(?:\/|$))/.test(a))) return null;
-			// Paket mana yang dipakai tergantung opsinya, jadi perubahan skrip di paket mana pun membuatnya ditanyakan lagi.
-			const all: [string, unknown][] = [];
-			const many = anyUnder(project, true, (path, e) => {
-				if (e.name === "package.json") all.push([relative(project, path), packageScripts(dirname(path)) ?? null]);
-				return false;
-			}, 100_000);
-			return many ? null : hash(all.sort(([a], [b]) => (a < b ? -1 : 1)));
-		}
-		// Seluruh skripnya, bukan hanya yang disebut: `test` bisa memanggil `lint`, dan `install` memanggil `postinstall`.
-		return nearest === undefined ? undefined : hash(packageScripts(nearest) ?? {});
+	const outside = (value: string): boolean => value.startsWith("~") || !isInside(realTarget(resolve(folder, value)) ?? "/", project);
+	const found: string[] = [];
+	for (const [i, a] of args.entries()) {
+		const value = /^--[\w-]+=(.*)$/s.exec(a)?.[1] ?? /^-[a-zA-Z]+((?:\.\.(?:\/|$)|\/|~).*)$/s.exec(a)?.[1] ?? /^-[a-zA-Z](.+)$/s.exec(a)?.[1];
+		// `make -sC ../lain`, `npm --prefix=../lain`, dan `just ../lain/build`.
+		if (value !== undefined ? outside(value) : !a.startsWith("-") && (name === "just" || /^-./.test(args[i - 1] ?? "")) && outside(a)) return null;
+		// `make -f aturan.txt`: nama berkasnya tidak harus lazim.
+		const file = resolve(folder, value ?? a);
+		if (/^(?:g?make|just|task)$/.test(name) && (value !== undefined || /^-./.test(args[i - 1] ?? "")) && existsSync(file) && statSync(file).isFile()) found.push(file);
 	}
-	const recipe = RECIPES[name]!;
-	const p = parse(args, recipe.options.short, recipe.options.long);
-	const one = (names: string[]): string[] => names.flatMap((n) => p.values.get(n) ?? []);
-	const [dirs, files] = [one(recipe.dir), one(recipe.file)];
-	// `just web/build` dan `just web::build` memakai justfile lain.
-	if (p.unknown.length || dirs.length > 1 || files.length > 1 || (name === "just" && p.operands.some((o) => !o.includes("=") && /\/|::/.test(o)))) return null;
-	const base = resolve(folder, dirs[0] ?? ".");
-	const places = files.length ? [resolve(name === "make" || name === "gmake" ? base : folder, files[0]!)] : (/make$/.test(name) ? [base] : above(base)).flatMap((d) => recipe.files.map((f) => join(d, f)));
-	for (const path of places) {
-		if (!isInside(path, project)) return null;
+	const hash = createHash("sha256");
+	const many = anyUnder(project, true, (path, e) => {
+		if (!e.isDirectory() && DEFINES_SCRIPTS.test(path)) found.push(path);
+		return false;
+	}, 100_000);
+	if (many) return null;
+	for (const path of [...new Set(found)].sort()) {
+		let text: string;
 		try {
-			return hash(readFileSync(path, "utf8"));
-		} catch {}
+			text = readFileSync(path, "utf8");
+		} catch {
+			return null;
+		}
+		if (/(?:package|composer)\.json$/i.test(path)) {
+			// Hanya bagian yang memuat perintah, supaya memasang paket tidak menggugurkan persetujuan.
+			try {
+				const { scripts, wireit, nx, husky, "lint-staged": staged } = JSON.parse(text);
+				if (![scripts, wireit, nx, husky, staged].some(Boolean)) continue;
+				text = JSON.stringify([scripts, wireit, nx, husky, staged]);
+			} catch {}
+		}
+		hash.update(`${relative(project, path)}\0${text}\0`);
 	}
-	return files.length || dirs.length ? null : undefined;
+	return hash.digest("hex").slice(0, 16);
 }
 
 /** Aturan yang ditawarkan di pilihan "Selalu", atau null bila perintah ini tidak boleh atau tidak bisa diingat. */

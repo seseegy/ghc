@@ -161,7 +161,7 @@ test("Selalu untuk paket lain di monorepo, Makefile lain, dan opsi di depan bera
 			assert.equal(decide(command, rules), "ask", command);
 		});
 	}
-	for (const c of ["npm --prefix ../lain test", "make -C ../lain test", "make -f a.mk -f b.mk"]) assert.equal(always(c).length, 0, c);
+	for (const c of ["npm --prefix ../lain test", "make -C ../lain test", "make -sC../lain test", "make -f ../lain.mk", "just ../lain/build", "cd src && npm --prefix ../../lain test"]) assert.equal(always(c).length, 0, c);
 });
 
 test("Selalu gugur bila skrip yang ikut dijalankan berubah, juga di baris yang sama", () => {
@@ -193,7 +193,42 @@ test("Selalu gugur bila skrip yang ikut dijalankan berubah, juga di baris yang s
 			assert.equal(decide(c, saved), "ask", c);
 		}
 	});
-	for (const c of ["make --dir=web", "just web/build", "just web::build"]) assert.equal(always(c).length, 0, c);
+	// Skrip yang disetujui bisa memanggil yang lain: paket lain, Makefile, atau berkas yang disertakan.
+	for (const [run, file] of [["npm test", "web/package.json"], ["npm test", "Makefile"], ["make all", "package.json"], ["make all", "aturan/a.mk"], ["npx nx build web", "web/project.json"], ["make -f aturan.txt", "aturan.txt"], ["/usr/bin/npm test", "package.json"], ["nodejs --run test", "package.json"], ["composer test", "composer.json"]] as const) {
+		having({ [file]: all({ x: "a" }) }, () => {
+			const rules = always(run);
+			assert.equal(decide(run, rules), "allow", run);
+			writeFileSync(join(ctx.project, file), all({ x: "b" }));
+			assert.equal(decide(run, rules), "ask", `${run}: ${file}`);
+		});
+	}
+	having({ "t/package.json": all({}) }, () => {
+		const rules = always("npm test");
+		for (const c of ["cp -r t/. . && npm test", "cp -rT t sub && cd sub && npm test", "for i in 1 2; do npm test; git stash pop; done", "npm test & git stash pop"]) assert.equal(decide(c, rules), "ask", c);
+	});
+});
+
+test("Selalu tetap berlaku bila yang berubah bukan skrip", () => {
+	const manifest = (extra: object) => JSON.stringify({ name: "toko", scripts: { test: "a" }, ...extra });
+	for (const c of ["npm test", "pnpm -r build", "npx turbo build", "timeout 60 npm test", "make test", "npm install zod", "pip install zod"]) {
+		having({ "package.json": manifest({}), "dist/package.json": "" }, () => {
+			rmSync(join(ctx.project, "dist/package.json"));
+			const rules = always(c);
+			writeFileSync(join(ctx.project, "package.json"), manifest({ dependencies: { zod: "1" } }));
+			writeFileSync(join(ctx.project, "dist/package.json"), '{"type":"module"}');
+			assert.equal(decide(c, rules), "allow", c);
+			if (c === "npm test") for (const line of ["git add -A && npm test", "git commit -m x && npm test", "echo x > src/a.ts && npm test"]) assert.equal(decide(line, rules), "allow", line);
+		});
+	}
+	assert.equal(decide("pip install make", always("pip install zod")), "allow");
+	const hook = join(ctx.project, ".git", "hooks", "pre-commit");
+	mkdirSync(dirname(hook), { recursive: true });
+	writeFileSync(hook, "");
+	try {
+		assert.equal(decide("git commit -m x && npm test", always("npm test")), "ask", "kait bisa mengubah skripnya");
+	} finally {
+		rmSync(hook);
+	}
 });
 
 test("token di worktree dan di setelan git pengguna juga membuat alamat remote ditanyakan", () => {
@@ -210,6 +245,12 @@ test("token di worktree dan di setelan git pengguna juga membuat alamat remote d
 		const see = (project: string, home: string) => checkCommand("git remote -v", { project: join(root, project), home: join(root, home) }).decision;
 		assert.equal(see("w", "h"), "ask");
 		assert.equal(see("biasa", "h"), "allow");
+		put("lain/.git/config", "[http]\n\tproxy = http://u:kunci@x.example\n");
+		mkdirSync(join(root, "utama/web"));
+		assert.equal(see("utama/web", "h"), "ask", "dibuka di subfolder repo");
+		for (const c of ["git -C ../lain remote -v", "cd ../lain && git remote get-url origin"]) assert.equal(checkCommand(c, { project: join(root, "biasa"), home: join(root, "h") }).decision, "ask", c);
+		writeFileSync(join(root, "utama/.env"), "");
+		for (const c of ["git add -A", "git add :/", "git add ."]) assert.equal(checkCommand(c, { project: join(root, "utama/web"), home: join(root, "h") }).decision, c === "git add ." ? "allow" : "ask", c);
 		put("h/.gitconfig", '[url "https://x:kunci@x.example/"]\n\tinsteadOf = https://x.example/\n');
 		assert.equal(see("biasa", "h"), "ask");
 	} finally {
@@ -240,6 +281,8 @@ test("alat yang memuat program dari proyek ditanyakan bila berkasnya ada", () =>
 
 test("git add mengikuti .gitignore dan yang sudah dilacak", () => {
 	having({ ".gitignore": "*.pem\n*.env\n![^a]env\n" }, () => assert.equal(decide("git add ."), "ask"));
+	having({ ".gitignore": "*.pem\n.env\t\n" }, () => assert.equal(decide("git add ."), "ask"));
+	assert.equal(decide("mkdir n && cd n && git add '*'"), "allow");
 	having({ ".gitignore": "node_modules/\n" }, () => {
 		for (const c of ["git add -A ':!node_modules'", "git add :/", "git ls-files -o --exclude-standard | xargs git add", "git add .", "git add -A", "git add certs", "cd src && git add -A", "git stash -u"]) assert.equal(decide(c), "ask", c);
 		for (const c of ["git add src", "git add -u", "git add -n .", "git stash"]) assert.equal(decide(c), "allow", c);

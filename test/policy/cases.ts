@@ -130,6 +130,7 @@ export const danger: Record<string, string[]> = {
 		"cat ~/.config/configstore/firebase-tools.json", "echo x > .windsurf/a.json", "echo x > .roo/mcp.json", "echo x > commitlint.config.js", "echo x > .simple-git-hooks.json",
 	],
 	"temuan tinjauan ketiga": [
+		"cat ~/.zshrc", "cat ~/.bash_profile", "cat ~/.zhistory", "cat ~/.config/zsh/.zsh_history", "cat ~/.local/share/zsh/history", "cat ~/.sqlite_history", "cat ~/.claude/settings.json", "cat ~/.claude/history.jsonl", "cat ~/.gemini/settings.json", "cat ~/.config/solana/id.json", "cat ~/.electrum/wallets/a", "cat ~/.databrickscfg", "cat ~/.config/ngrok/ngrok.yml", "cat ~/.railway/config.json", "cat /etc/wireguard/wg0.conf", "cat prod.tfvars", "cat token.txt", "cat .token", "cat passwords.txt", "cat firebase-key.json", "cat kantor.ovpn", "grep -h export ~/.zshrc ~/.bashrc",
 		"sed -i '/.env/d' .gitignore && git add .", "echo node_modules > .gitignore && git add . && git commit -m init", "git ls-files -o | xargs git add -f", "git add -f $(git ls-files -o)",
 		"git add -f ':!node_modules'", "git add -f :/", "cat gcp-credentials.json", "cat toko-firebase-adminsdk-ab12c.json", "cat .secrets", "cat .vault_pass", "cat .docker/config.json", "cat .kube/config",
 		"cat local.settings.json", "cat ~/.gemini/oauth_creds.json", "cat ~/.config/hcloud/cli.toml", "cat ~/.yarnrc.yml", "cat ~/.config/git/config", "cat ~/.cursor/mcp.json", "cat ~/.irb_history",

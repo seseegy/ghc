@@ -67,6 +67,8 @@ export interface Unit {
 	writes: boolean;
 	/** Berkas proyek yang ditulis, relatif ke proyek; "*" bila perintahnya tidak menyebut berkasnya. */
 	touches: string[];
+	/** Di dalam perulangan atau di latar belakang, sehingga perintah yang ditulis sesudahnya bisa jalan lebih dulu. */
+	repeats?: boolean;
 }
 
 export interface Analysis {
