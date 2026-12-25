@@ -153,8 +153,6 @@ void main() {
       }
     });
     expect(t.state<NempelState>(find.byType(Nempel)).pergantian, greaterThanOrEqualTo(6));
-    // ignore: avoid_print
-    print('HASIL| Nempel berubah bentuk, ${bentuk.length} gambar: tengah ${bentuk[bentuk.length ~/ 2] / 1000} ms, p99 ${bentuk[bentuk.length * 99 ~/ 100] / 1000} ms');
     expect(bentuk[bentuk.length ~/ 2], lessThan(8000));
 
     // --- mode pesawat ---
@@ -190,6 +188,8 @@ void main() {
     bangun.sort();
     // ignore: avoid_print
     print('HASIL| ${bangun.length} gambar: tengah ${bangun[bangun.length ~/ 2] / 1000} ms, p99 ${bangun[bangun.length * 99 ~/ 100] / 1000} ms, di atas 8 ms ${bangun.where((x) => x > 8000).length}');
+    // ignore: avoid_print
+    print('HASIL| Nempel berubah bentuk, ${bentuk.length} gambar: tengah ${bentuk[bentuk.length ~/ 2] / 1000} ms, p99 ${bentuk[bentuk.length * 99 ~/ 100] / 1000} ms');
     expect(lama[25], lessThan(2000));
 
     // --- di belakang lebih dari 60 detik: diputus, lalu tersambung sendiri saat dibuka ---
