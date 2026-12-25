@@ -30,6 +30,23 @@ test("konteks yang kepanjangan dikenali dalam kata-kata tiap provider, dan rate 
 	assert.equal(kind(400, "max_tokens must be less than 8192"), "bad_request");
 });
 
+test("jatah token yang habis menunggu, bukan dikira konteks kepanjangan lalu diringkas dengan kredit", () => {
+	const of = (status: number, message: string, type?: string) => classifyError(status, JSON.stringify({ error: { message, ...(type && { type }) } }));
+	for (const m of ["Daily token limit exceeded", "Token limit exceeded for this key, resets in 1h", "TPM token limit exceeded", "token limit exceeded", "Too many tokens per minute"]) {
+		const e = of(429, m);
+		assert.deepEqual([e.kind, e.recovery], ["rate_limit", "wait"], m);
+	}
+	assert.equal(of(429, "Too many tokens", "rate_limit_error").kind, "rate_limit");
+	assert.equal(of(403, "token limit exceeded").kind, "invalid_key");
+	// Statusnya tidak selalu 429: galat di tengah aliran hanya punya teks, dan dinilai sebagai 500.
+	for (const m of ["Daily token limit exceeded", "Monthly token limit exceeded for your account", "Token limit exceeded: 100000 tokens per day"]) {
+		assert.equal(of(400, m).kind, "bad_request", m);
+		assert.equal(of(500, m).kind, "server", m);
+	}
+	assert.equal(of(400, "Token limit exceeded: 210000 > 200000").kind, "context_too_long");
+	assert.equal(of(500, "token limit exceeded").kind, "context_too_long");
+});
+
 test("kedua bentuk badan galat terbaca, dan yang bukan JSON tidak menggagalkan", () => {
 	assert.equal(of(ERR.rateLimit).message, "Too many requests");
 	assert.equal(of(ERR.badKey).message, "Invalid API key");

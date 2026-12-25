@@ -127,7 +127,7 @@ const DENIED = /not (?:allowed|permitted|enabled|authori[sz]ed|available)|no acc
  * pernah melihat teks aslinya, jadi chat berhenti alih-alih diringkas lalu dicoba lagi.
  */
 const CONTEXT = [
-	/context[ _](?:length|window|too)|maximum context|prompt is too long|too many tokens|token limit exceeded/i,
+	/context[ _](?:length|window|too)|maximum context|prompt is too long|too many tokens/i,
 	/input is too long for (?:the )?(?:requested|selected) model|too large for the model'?s configured input limit/i,
 	/(?:input tokens(?:\s*\([\d,]+\))?|which) exceeds? the model'?s? context limit|\bmodel context limit(?:\s+[\d,]+\s+tokens?)?\s+exceeded\b/i,
 	/exceeded this model context window limit|exceeds the context window|exceeds (?:the )?(?:model'?s )?maximum context length/i,
@@ -141,8 +141,13 @@ const CONTEXT = [
 	/input tokens exceeds? the configured limit|exceeds? context limit/i,
 ];
 /** Mirip kata-katanya, tetapi bukan konteks: meringkas tidak menolong, dan Bedrock memakai "too many tokens" untuk rate limit. */
-const NOT_CONTEXT = /^(?:throttling error|service unavailable):|rate limit|too many requests|too many tokens(?: per day)?, please wait|max[_ ]tokens must be less than/i;
-const isContext = (text: string) => !NOT_CONTEXT.test(text) && CONTEXT.some((p) => p.test(text));
+const NOT_CONTEXT = /^(?:throttling error|service unavailable):|rate[ _]limit|too many requests|too many tokens(?: per (?:minute|hour|day)|, please wait)|max[_ ]tokens must be less than/i;
+/** Jatah token per waktu atau per kunci: harus menunggu, dan meringkas chat hanya memakan kredit. */
+const TOKEN_QUOTA = /\b(?:hourly|daily|weekly|monthly|per[ _-](?:min(?:ute)?|hour|day|week|month)|TP[MHD]|quota)\b|\bresets?\b|\b(?:this|your|api) (?:api )?(?:key|account|organi[sz]ation|project|plan)\b/i;
+/** Dipakai untuk konteks dan juga untuk jatah, jadi hanya konteks bila status dan kata-kata lainnya tidak menunjuk ke jatah. */
+const TOKEN_LIMIT = /token limit exceeded/i;
+const isContext = (text: string, status: number) =>
+	!NOT_CONTEXT.test(text) && (CONTEXT.some((p) => p.test(text)) || (TOKEN_LIMIT.test(text) && status !== 403 && status !== 429 && !TOKEN_QUOTA.test(text)));
 const POLICY = /content[ _]policy|safety system/i;
 
 export function classifyError(status: number, body: string, headers?: HeaderSource, now?: number): RouterError {
@@ -151,7 +156,7 @@ export function classifyError(status: number, body: string, headers?: HeaderSour
 	let kind: ErrorKind;
 	if (status === 401) kind = "invalid_key";
 	else if (status === 402 || CREDITS.test(all)) kind = "credits_exhausted";
-	else if (isContext(all) || status === 413) kind = "context_too_long";
+	else if (isContext(all, status) || status === 413) kind = "context_too_long";
 	else if (POLICY.test(all)) kind = "content_policy";
 	else if (status === 429 || status === 503 || status === 529) kind = CAPACITY.test(all) ? "model_capacity" : status === 429 ? "rate_limit" : "server";
 	else if (status === 403) kind = DENIED.test(all) ? "forbidden" : "invalid_key";
