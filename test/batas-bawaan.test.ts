@@ -14,7 +14,7 @@ after(selesai);
 
 const MODEL = "gpt-6.1-terra";
 /** Setiap permintaan sekitar 0,9 kredit, jadi 50 kredit tercapai dalam puluhan permintaan. */
-const mahal = (scripts: Script[], o: MockOptions = {}): MockOptions => ({ hiddenInput: { [MODEL]: 600_000 }, reply: scripted(scripts), balance: 500, ...o });
+const mahal = (scripts: Script[], o: MockOptions = {}): MockOptions => ({ hiddenInput: { [MODEL]: 600_000 }, reply: scripted(scripts), balance: 500, limit: 1e6, ...o });
 const cari = (n: number, tag: string) => Array.from({ length: n }, (_, i) => ({ tool: call("find", { pattern: `${tag}${i}` }) }));
 
 async function skrip(o: MockOptions, args: string[], setting: Record<string, unknown> = {}) {
@@ -39,11 +39,12 @@ describe("berhenti di 50 kredit tanpa diatur", { concurrency: 3 }, () => {
 	});
 
 	test("akun baru, dengan tiga subagent bersamaan berkali-kali", async () => {
-		const agents = (round: number) => ({ tools: [1, 2, 3].map((n) => call("subagent", { title: `T${round}${n}`, task: `TUGAS ${round}-${n}` })) });
+		// Subagent yang hanya membaca memilih model termurah; yang ini memakai model chatnya.
+		const agents = (round: number) => ({ tools: [1, 2, 3].map((n) => call("subagent", { title: `T${round}${n}`, task: `TUGAS ${round}-${n}`, profile: "full" })) });
 		const r = await skrip(mahal([[/^kerja/, [...Array.from({ length: 10 }, (_, i) => agents(i)), { text: "Beres." }]], [/^TUGAS/, [...cari(50, "s"), { text: "Laporan." }]]]), []);
 		assert.deepEqual([r.code, r.end.status, r.end.reason], [5, "credits_exhausted", "credit_limit"], r.stderr.slice(-500));
 		assert.ok(r.spent <= 50 + 1e-9 && r.spent > 40, String(r.spent));
-		assert.ok(r.end.agent_credits > 25, "sebagian besar dipakai subagent");
+		assert.ok(r.end.agent_credits > 25, `sebagian besar dipakai subagent: ${r.end.agent_credits}`);
 	});
 
 	test("yang memilih tanpa batas tetap tanpa batas, dan --max-credits tetap menang", async () => {

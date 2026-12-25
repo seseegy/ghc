@@ -146,7 +146,7 @@ describe("penyempurnaan", { concurrency: 3 }, () => {
 		withTui({ reply: () => ({ text: "Oke.", usage: { input: 60_000, output: 10 } }) }, { columns: 50 }, async (u) => {
 			await u.say("tolong baca semuanya");
 			await u.see(/✓ Selesai/);
-			await u.see(/konteks 50% · sesi [\d,]+ · saldo/);
+			await u.see(/konteks 50% · sesi [\d,]+\/50 · saldo/);
 			u.paste("/context");
 			u.key("enter");
 			await u.see(/60k dari 120k token/);

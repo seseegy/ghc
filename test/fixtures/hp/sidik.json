@@ -95,7 +95,7 @@
    "tone": "warn",
    "body": [
     {
-     "text": "Terpakai ~9 dari 10 kredit. Saldo 5."
+     "text": "Terpakai ~9 dari 10 kredit. Saldo 5, jadi saldo habis sebelum batas barunya."
     },
     {
      "text": "Permintaan berikutnya diperkirakan ~2 kredit."
@@ -120,7 +120,7 @@
     }
    ]
   },
-  "text": "title\u001fPermintaan berikutnya melewati batas harian\u001fwarn\u001etext\u001fTerpakai ~9 dari 10 kredit. Saldo 5.\u001etext\u001fPermintaan berikutnya diperkirakan ~2 kredit.\u001eoption\u001fraise\u001fTambah 10 kredit\u001fbatas menjadi 20\u001fmu\u001f\u001f\u001eoption\u001fcheaper\u001fLanjut dengan model lebih murah (kimi-k3)\u001f\u001f\u001f\u001f\u001eoption\u001fstop\u001fBerhenti di sini\u001f\u001fs\u001f\u001f",
-  "seen": "587353ae3d7e3f2e"
+  "text": "title\u001fPermintaan berikutnya melewati batas harian\u001fwarn\u001etext\u001fTerpakai ~9 dari 10 kredit. Saldo 5, jadi saldo habis sebelum batas barunya.\u001etext\u001fPermintaan berikutnya diperkirakan ~2 kredit.\u001eoption\u001fraise\u001fTambah 10 kredit\u001fbatas menjadi 20\u001fmu\u001f\u001f\u001eoption\u001fcheaper\u001fLanjut dengan model lebih murah (kimi-k3)\u001f\u001f\u001f\u001f\u001eoption\u001fstop\u001fBerhenti di sini\u001f\u001fs\u001f\u001f",
+  "seen": "9de3669559c0ef76"
  }
 ]

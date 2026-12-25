@@ -399,7 +399,8 @@ test("batas chat: dinaikkan lewat kartu atau dari HP, dan tetap berlaku di prose
 	assert.equal(kept().length, 1);
 	assert.ok(kept()[0] > 0.000001);
 	// Di antara dua giliran berkasnya mungkin milik terminal, jadi baru ditulis saat giliran berikutnya.
-	await p.ask({ t: "limit", credits: 7 });
+	p.send({ t: "limit", n: 900, credits: 7 });
+	await p.until("batas diterima", () => p.got.some((m) => m.t === "ok" && m.n === 900));
 	assert.equal(kept().length, 1);
 	p.prompt("p2", "lagi");
 	await p.until("p2", () => p.stages("p2").includes("read"));

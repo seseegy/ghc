@@ -1,7 +1,5 @@
 # Panduan GripHub Code
 
-Berkas ini ikut terpasang dan dibaca agent saat kamu bertanya tentang GripHub Code.
-
 GripHub Code (perintah `griphub`) adalah agent coding di terminal yang memakai GripHub Router. Satu kunci GripHub untuk semua model. 1 kredit = Rp 300.
 
 ## Di terminal
@@ -26,7 +24,7 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 
 | Perintah | Guna |
 |---|---|
-| `/model`, `/thinking` | Model dan tingkat berpikir. `Tab` di pemilih model mengganti urutan: rekomendasi, termurah, tercepat, terpopuler. `←` menyaring yang bisa membaca gambar. Kemampuan, konteks, tarif, dan keadaan model yang disorot tampil di bawah daftarnya; yang tidak disebut router ditulis "belum diketahui" |
+| `/model`, `/thinking` | Model dan tingkat berpikir. `Tab` di pemilih model mengganti urutan: rekomendasi, termurah, tercepat, terpopuler. `←` menyaring yang bisa membaca gambar. Kemampuan, konteks, tarif, dan keadaan model yang disorot tampil di bawah daftarnya |
 | `/mode`, `/plan` | Kapan agent bertanya; mode rencana membaca dulu dan mengubah setelah disetujui |
 | `/balance`, `/topup`, `/cost`, `/limit` | Saldo, isi saldo, rincian biaya, batas kredit per chat atau harian |
 | `/diff`, `/undo`, `/redo`, `/commit` | Tinjau, kembalikan, batalkan undo, dan simpan perubahan ke git |
@@ -51,10 +49,7 @@ Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sa
 - Setiap permintaan ditagih yang lebih besar antara tarif token dan minimum model, lalu dipotong diskon tier.
 - Angka dengan `~` masih perkiraan; tanpa `~` sudah dari log router.
 - Otomatis (Pintar) memilih model termurah yang sanggup untuk setiap pesan, menghitung juga model yang tesnya sering gagal, dan naik kelas bila gagal. Kelas tertingginya di `/settings`. "lanjut" atau "gas" memakai kelas pekerjaan sebelumnya. Alasan pilihannya tampil di bawah baris Selesai setelah `Ctrl+O`.
-- Setiap chat dibatasi 50 kredit, termasuk yang dipakai subagent, dan batasnya tertulis di awal chat. Agent bertanya di 90% dan berhenti di batasnya; dari pertanyaan itu batasnya bisa dinaikkan. Satu permintaan yang sudah terkirim bisa melewati batas.
-- `/limit 5` mengganti batas chat ini dan `/limit 0` mematikannya. Pilihan itu ikut chatnya, juga saat dilanjutkan nanti. Bawaan untuk semua chat baru ada di `/settings`, "Batas per chat". `/limit harian 50` membatasi seluruh akun per hari WIB.
-- Isi saldo terkecil juga 50 kredit, jadi satu chat bisa memakai semuanya. Kalau saldo habis lebih dulu, agent berhenti dan menawarkan isi saldo.
-- `griphub -p` memakai batas yang sama dan tidak bisa bertanya, jadi langsung berhenti di batasnya dengan kode keluar 5. `--max-credits <n>` menggantinya untuk kali itu. Dengan `-c`, pemakaian chat itu sebelumnya ikut dihitung.
+- Setiap chat dibatasi 50 kredit, termasuk subagent. Agent bertanya di 90% dan berhenti di batasnya; satu permintaan yang sudah terkirim bisa melewatinya. `/limit 5` untuk chat ini, `/limit 0` tanpa batas, `/limit harian 50` untuk seluruh akun per hari WIB; bawaannya di `/settings`. `griphub -p` memakai `--max-credits`.
 - Pesan sangat besar (±20 ribu token) ditanyakan dulu beserta perkiraan kreditnya.
 - `konteks 40%` di baris bawah dihitung ke titik ringkas otomatis (bawaannya 120 ribu token), bukan ke jendela model. Di 100% chat diringkas sendiri.
 - Bila satu giliran melewati 5 kali rata-rata, agent berhenti dan bertanya.
