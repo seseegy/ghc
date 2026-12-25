@@ -5,6 +5,7 @@ App Android pertama untuk GripHub Code. Chat berjalan di servermu, dan dibuka da
 - Memulai kerjaan di folder mana pun di server, dan melihat jawaban, pikiran, serta langkah agent selagi ditulis.
 - Menjawab izin dari HP. Yang tidak bisa dikembalikan harus ditahan, bukan sekadar diketuk.
 - Meninjau perubahan per berkas, dan mengganti model, tingkat berpikir, serta kapan agent bertanya.
+- Melihat sekilas apa yang sedang dikerjakan dari bentuk Nempel di atas kolom tulis, dan mengetuknya untuk bermain.
 - Menulis pesan saat sinyal putus: pesannya menunggu di HP dan terkirim sekali saat tersambung.
 
 **Cara memasang**

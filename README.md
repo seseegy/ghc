@@ -113,7 +113,8 @@ Perkiraan biaya tampil dulu dan skrip bertanya sebelum mulai. Bawaannya berhenti
 | `app` | App Android, ditulis dengan Flutter; lihat [app/README.md](app/README.md) |
 | `test` | Router tiruan, terminal tiruan, daftar kasus perintah, dan tes ujung ke ujung |
 | `rilis` | Paket yang dipasang `pasang.sh`, dibuat `npm run rilis` |
-| `docs` | Rencana dan daftar periksa [Tahap 1](docs/rencana-tahap-1.md), [Tahap 2](docs/rencana-tahap-2.md), dan [Tahap 3](docs/rencana-tahap-3.md), [panduan](docs/panduan.md), [temuan](docs/temuan.md), [batas keamanan](docs/keamanan.md), dan [privasi](docs/privasi.md) |
+| `docs` | Rencana dan daftar periksa [Tahap 1](docs/rencana-tahap-1.md), [Tahap 2](docs/rencana-tahap-2.md), dan [Tahap 3](docs/rencana-tahap-3.md), serta [Nempel](docs/rencana-nempel.md), [panduan](docs/panduan.md), [temuan](docs/temuan.md), [batas keamanan](docs/keamanan.md), dan [privasi](docs/privasi.md) |
+| `nempel` | Bentuk-bentuk Nempel, satu sumber untuk app dan terminal. Setelah mengubahnya: `npm run nempel` |
 
 ## Mengerjakan
 

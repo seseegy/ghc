@@ -3,6 +3,16 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.4.0-uji.9": {
+		id: [
+			"Nempel berubah bentuk menurut yang dikerjakan agent: awan saat berpikir, kaca pembesar saat mencari, kertas saat membaca, gir saat menjalankan, dan cincin berputar saat menunggu lama.",
+			"Nempel tersusun dari pikselnya saat griphub dibuka. Tidak suka gerak? Matikan Animasi di /settings.",
+		],
+		en: [
+			"Nempel changes shape with what the agent is doing: a cloud while thinking, a magnifier while searching, paper while reading, a gear while running, and a spinning ring on long waits.",
+			"Nempel assembles from its pixels when griphub opens. Prefer no motion? Turn Animation off in /settings.",
+		],
+	},
 	"0.4.0-uji.8": {
 		id: [
 			"Isi chat, termasuk kode yang dibaca agent, dikirim ke GripHub Router dan penyedia modelnya. Sekarang layar masuk menyebutnya, dan rinciannya ada di docs/privasi.md di repo.",
