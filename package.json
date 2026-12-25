@@ -2,6 +2,7 @@
   "name": "ghc",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "GripHub Code: coding agent di terminal untuk GripHub Router",
   "workspaces": [

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { TEXT } from "../packages/cli/src/text.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const json = (f: string) => JSON.parse(readFileSync(join(root, f), "utf8"));
@@ -35,6 +36,21 @@ test("versi pi dikunci tepat, dan tidak ada skrip pemasangan", () => {
 	for (const f of ["package.json", "packages/cli/package.json", "packages/core/package.json"]) {
 		for (const s of Object.keys(json(f).scripts ?? {})) assert.ok(!/^(?:pre|post)?install$|^prepare$/.test(s), `${f}: ${s}`);
 	}
+});
+
+test("lisensi MIT ada di repo, di setiap package.json, dan ikut ke paket", () => {
+	assert.match(readFileSync(join(root, "LICENSE"), "utf8"), /^MIT License\n\nCopyright \(c\) \d{4} \S/);
+	for (const f of ["package.json", ...globSync("packages/*/package.json", { cwd: root })]) assert.equal(json(f).license, "MIT", f);
+	// Pemberitahuan milik pihak lain tidak boleh hilang saat lisensi repo berubah.
+	assert.deepEqual(globSync("LICENSES/*", { cwd: root }).map((f) => f.split(/[\\/]/).at(-1)).sort(), ["griphub-MIT.txt", "lucide-ISC.txt", "opencode-MIT.txt"]);
+	const rilis = readFileSync(join(root, "scripts/rilis.mjs"), "utf8");
+	for (const x of ["LICENSE", "LICENSES"]) assert.ok(rilis.includes(`join(root, "${x}"), join(out, "${x}")`), x);
+});
+
+test("kalimat di layar pertama sama dengan pembuka halaman privasi", () => {
+	const page = readFileSync(join(root, "docs/privasi.md"), "utf8");
+	assert.ok(page.includes(TEXT.id.login.dataNote));
+	assert.ok(page.toLowerCase().includes(TEXT.en.login.dataNote.toLowerCase()));
 });
 
 test("cek-biaya.mjs dan cek-alir.mjs di repo sama dengan hasil bangun dari sumbernya", () => {

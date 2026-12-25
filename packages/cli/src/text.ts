@@ -282,6 +282,8 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 	login: {
 		title: "Kunci API GripHub",
 		body: "Tempel kunci di sini. Kuncinya tidak ditampilkan dan hanya dikirim ke router. Buat atau salin kunci di:",
+		/** Satu kalimat, dan harus tetap benar: rinciannya di docs/privasi.md. */
+		dataNote: "Isi chat, termasuk kode yang dibaca agent, dikirim ke GripHub Router dan penyedia modelnya.",
 		placeholder: "tempel kunci",
 		hint: "Enter periksa · Esc nanti saja",
 		testing: "Memeriksa kunci",
@@ -993,6 +995,7 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 	login: {
 		title: "GripHub API key",
 		body: "Paste your key here. It is not shown and only goes to the router. Create or copy a key at:",
+		dataNote: "Your chat, including the code the agent reads, is sent to GripHub Router and its model providers.",
 		placeholder: "paste key",
 		hint: "Enter check · Esc later",
 		testing: "Checking the key",

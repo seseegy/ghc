@@ -2,6 +2,7 @@
   "name": "@griphub-code/server",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Layanan griphub di server: chat yang tetap jalan, dibuka dari HP lewat SSH",
   "exports": {

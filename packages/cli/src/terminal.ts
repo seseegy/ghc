@@ -72,6 +72,8 @@ export function readSecret(prompt: string): Promise<string | null> {
 export async function loginCommand(sv: Services): Promise<number> {
 	const t = TEXT[sv.lang].login;
 	const { tryKey } = await import("./ui/onboarding.ts");
+	// Hanya untuk orang yang mengetik kuncinya; skrip tidak perlu membacanya setiap kali.
+	if (process.stdin.isTTY) console.error(`${t.dataNote}\n`);
 	for (let left = 3; left > 0; left--) {
 		const raw = await readSecret(t.prompt);
 		if (raw === null) return 130;

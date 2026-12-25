@@ -24,6 +24,8 @@ Chat, setelan, dan kunci di `~/.griphub-code` tetap ada setelah dicopot. `griphu
 
 Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan di kolom tersembunyi.
 
+Isi chat, termasuk kode yang dibaca agent, dikirim ke GripHub Router dan penyedia modelnya. Rinciannya di [halaman privasi](docs/privasi.md).
+
 | Di terminal | |
 |---|---|
 | `griphub`, `griphub "pesan"` | Buka chat di folder ini |
@@ -110,7 +112,7 @@ Perkiraan biaya tampil dulu dan skrip bertanya sebelum mulai. Bawaannya berhenti
 | `app` | App Android, ditulis dengan Flutter; lihat [app/README.md](app/README.md) |
 | `test` | Router tiruan, terminal tiruan, daftar kasus perintah, dan tes ujung ke ujung |
 | `rilis` | Paket yang dipasang `pasang.sh`, dibuat `npm run rilis` |
-| `docs` | Rencana dan daftar periksa [Tahap 1](docs/rencana-tahap-1.md), [Tahap 2](docs/rencana-tahap-2.md), dan [Tahap 3](docs/rencana-tahap-3.md), [panduan](docs/panduan.md), [temuan](docs/temuan.md), dan [batas keamanan](docs/keamanan.md) |
+| `docs` | Rencana dan daftar periksa [Tahap 1](docs/rencana-tahap-1.md), [Tahap 2](docs/rencana-tahap-2.md), dan [Tahap 3](docs/rencana-tahap-3.md), [panduan](docs/panduan.md), [temuan](docs/temuan.md), [batas keamanan](docs/keamanan.md), dan [privasi](docs/privasi.md) |
 
 ## Mengerjakan
 
@@ -123,6 +125,15 @@ npm run rilis          # menyusun paket untuk pasang.sh
 
 Tes tidak menghubungi internet dan tidak memakai kredit. Versi pi dikunci di `packages/cli/package.json`; naik versi hanya setelah semua tes lulus.
 
+## Melaporkan celah keamanan
+
+Jangan lewat Issue umum. Caranya di [SECURITY.md](SECURITY.md).
+
 ## Lisensi
 
-Lisensi untuk kode repo ini belum dipilih. Bagian yang diadaptasi dari [griphub](https://github.com/Rosyidputrar/griphub) tetap berlisensi MIT, dengan pemberitahuannya di [LICENSES/griphub-MIT.txt](LICENSES/griphub-MIT.txt). Daftar pesan galat konteks di `packages/core/src/errors.ts` sebagian diambil dari [OpenCode](https://github.com/sst/opencode) (MIT, [LICENSES/opencode-MIT.txt](LICENSES/opencode-MIT.txt)). [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) dipakai sebagai paket terpisah, juga MIT.
+[MIT](LICENSE). Bagian dari pihak lain tetap memakai lisensi dan pemberitahuannya sendiri:
+
+- Yang diadaptasi dari [griphub](https://github.com/Rosyidputrar/griphub): MIT, [LICENSES/griphub-MIT.txt](LICENSES/griphub-MIT.txt).
+- Daftar pesan galat konteks di `packages/core/src/errors.ts`, sebagian dari [OpenCode](https://github.com/sst/opencode): MIT, [LICENSES/opencode-MIT.txt](LICENSES/opencode-MIT.txt).
+- Ikon Lucide di app: ISC, [LICENSES/lucide-ISC.txt](LICENSES/lucide-ISC.txt). Huruf dan pemindai kode di app: lihat berkas lisensi di `app/huruf`.
+- [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) dipakai sebagai paket terpisah, juga MIT.

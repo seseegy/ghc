@@ -15,6 +15,7 @@ const out = join(tmp, "griphub-code");
 mkdirSync(out);
 const cli = join(root, "packages/cli");
 for (const d of ["bin", "dist"]) cpSync(join(cli, d), join(out, d), { recursive: true });
+cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
 cpSync(join(root, "LICENSES"), join(out, "LICENSES"), { recursive: true });
 
 const { devDependencies: _, files: _f, ...manifest } = JSON.parse(readFileSync(join(cli, "package.json"), "utf8"));

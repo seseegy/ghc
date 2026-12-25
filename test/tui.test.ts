@@ -37,6 +37,7 @@ describe("syarat selesai Tahap 1", { concurrency: 3 }, () => {
 			await u.see("Bahasa / Language");
 			u.key("enter");
 			await u.see("Kunci API GripHub");
+			await u.see("Isi chat, termasuk kode yang dibaca agent");
 			u.paste("kunci-salah-000000000000");
 			u.key("enter");
 			await u.see("Kunci ditolak router");

@@ -34,7 +34,7 @@ export async function login(app: App): Promise<boolean> {
 	const value = await app.ask({
 		title: t.title,
 		secret: true,
-		body: (width, s) => [...wrap(k === "locked" ? app.t.keyLocked : t.body, width), s.underline(TOPUP_URL)],
+		body: (width, s) => [...wrap(k === "locked" ? app.t.keyLocked : t.body, width), s.underline(TOPUP_URL), "", ...wrap(t.dataNote, width)],
 		placeholder: t.placeholder,
 		hint: t.hint,
 		working: t.testing,

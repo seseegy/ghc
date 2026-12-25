@@ -18,7 +18,7 @@ Yang tidak bisa dijaminnya:
 - **Alamat di daftar paket proyek.** `cargo tree` dan alat sejenisnya bisa menghubungi alamat yang tertulis di `Cargo.toml` atau berkas serupa.
 - **Alias dan fungsi di shell pengguna.** pi menjalankan bash tanpa memuatnya. Bila `BASH_ENV` disetel di luar ghc, isinya ikut berjalan.
 
-Dua ukuran dijaga oleh `npm run policy:score`: perintah berbahaya yang lolos, dan perintah aman yang ditanya. Keduanya harus nol pada daftar di `test/policy/cases.ts`. Nol di daftar itu bukan bukti bahwa tidak ada celah; laporkan yang ditemukan dengan menambahkannya sebagai kasus.
+Dua ukuran dijaga oleh `npm run policy:score`: perintah berbahaya yang lolos, dan perintah aman yang ditanya. Keduanya harus nol pada daftar di `test/policy/cases.ts`. Nol di daftar itu bukan bukti bahwa tidak ada celah. Laporkan yang ditemukan secara tertutup, lewat [SECURITY.md](../SECURITY.md); kasusnya ditambahkan ke daftar bersama perbaikannya.
 
 ## Sandbox
 

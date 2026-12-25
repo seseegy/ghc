@@ -2,6 +2,7 @@
   "name": "@griphub-code/core",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Bagian tanpa tampilan: akun, tarif, model, penyimpanan, pemeriksa perintah",
   "exports": {
