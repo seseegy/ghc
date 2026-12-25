@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.4.0-uji.8": {
+		id: [
+			"Isi chat, termasuk kode yang dibaca agent, dikirim ke GripHub Router dan penyedia modelnya. Sekarang layar masuk menyebutnya, dan rinciannya ada di docs/privasi.md di repo.",
+			"GripHub Code sekarang berlisensi MIT: boleh dipakai, diubah, dan dibagikan.",
+			"Menemukan celah keamanan? Jangan tulis di Issue umum; caranya di SECURITY.md di repo.",
+		],
+		en: [
+			"Your chat, including the code the agent reads, is sent to GripHub Router and its model providers. The login screen now says so, and docs/privasi.md in the repository has the details.",
+			"GripHub Code is now under the MIT license: you may use, change and share it.",
+			"Found a security hole? Please do not post it in a public issue; SECURITY.md in the repository says how to report it.",
+		],
+	},
 	"0.4.0-uji.7": {
 		id: [
 			"Agent sekarang wajib menurut untuk berkas, akun, dan perangkatmu sendiri: risikonya disebut sekali, lalu pilihanmu dijalankan. Kartu izin tetap muncul.",
