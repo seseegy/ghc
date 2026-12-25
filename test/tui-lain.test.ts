@@ -130,6 +130,7 @@ describe("bagian layar lain", { concurrency: 4 }, () => {
 			assert.match(system, /Selalu pakai tab/);
 			assert.doesNotMatch(system, /Jangan dibaca/);
 			assert.match(system, /You are GripHub Code/);
+			assert.match(system, /Once they confirm, or pick an option you offered, do exactly that/);
 			assert.match(results[0]!, /baris 1\n[\s\S]*lines \(\d+ KB\) left out here\. Full output: (\S+)[\s\S]*baris 9000/);
 			const file = /Full output: (\S+)/.exec(results[0]!)![1]!;
 			assert.equal(readFileSync(file, "utf8").trim().split("\n").length, 9_000);
