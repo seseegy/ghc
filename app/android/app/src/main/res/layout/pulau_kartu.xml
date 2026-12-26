@@ -14,17 +14,17 @@
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp"
             android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@+id/pulau_judul" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:ellipsize="end" android:fontFamily="@font/pulau_judul" android:maxLines="1" android:textSize="15dp" />
+                android:ellipsize="end" android:fontFamily="sans-serif" android:textStyle="bold" android:maxLines="1" android:textSize="15dp" />
             <TextView android:id="@+id/pulau_langkah" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:ellipsize="end" android:fontFamily="@font/pulau_isi" android:maxLines="1" android:textSize="13dp" />
+                android:ellipsize="end" android:fontFamily="sans-serif" android:maxLines="1" android:textSize="13dp" />
         </LinearLayout>
 
         <Chronometer android:id="@+id/pulau_jam" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="8dp" android:fontFamily="@font/pulau_mono" android:textSize="13dp" />
+            android:layout_marginStart="8dp" android:fontFamily="monospace" android:textSize="13dp" />
     </LinearLayout>
 
     <TextView android:id="@+id/pulau_perintah" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="10dp" android:ellipsize="end" android:fontFamily="@font/pulau_mono" android:maxLines="3"
+        android:layout_marginTop="10dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="3"
         android:paddingHorizontal="12dp" android:paddingVertical="8dp" android:textSize="12dp" />
 
     <ViewFlipper android:id="@+id/pulau_rel" android:layout_width="match_parent" android:layout_height="3dp"

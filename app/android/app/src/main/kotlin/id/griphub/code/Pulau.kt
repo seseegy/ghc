@@ -22,6 +22,9 @@ import org.json.JSONObject
  */
 object Pulau {
     private const val GAMBAR = "miui.focus.pic_nempel"
+    private const val LANGKAH_REL = 12
+
+    private fun dp(ctx: Context, x: Int) = (x * ctx.resources.displayMetrics.density).toInt()
 
     /** `tidak`: bukan HP dengan notifikasi fokus. `dilarang`: ada, tetapi sistem belum mengizinkan app ini. */
     fun keadaan(ctx: Context): String {
@@ -71,10 +74,20 @@ object Pulau {
         setInt(R.id.pulau_kartu, "setBackgroundResource", if (gelap) R.drawable.pulau_latar_malam else R.drawable.pulau_latar_siang)
 
         val bentuk = frame(x).let { if (gelap) it.second else it.first }
+        // Sama dengan di dalam app: data masuk bergantian gambar, bertanya melompat, selebihnya mengayun setengah piksel.
+        val naik = when (x["bentuk"]) { "kerja" -> 0; "tanya" -> 4; else -> 2 }
         removeAllViews(R.id.pulau_nempel)
-        for (g in bentuk) addView(R.id.pulau_nempel, RemoteViews(ctx.packageName, R.layout.pulau_nempel).apply { setImageViewResource(R.id.pulau_frame, g) })
-        // Sama dengan di dalam app: data masuk tiap 130 ms, bertanya melompat, selebihnya mengayun pelan.
-        setInt(R.id.pulau_nempel, "setFlipInterval", when (x["bentuk"]) { "kerja" -> 130; "tanya" -> 420; else -> 520 })
+        fun tambah(gambar: Int, atas: Int, bawah: Int) = addView(R.id.pulau_nempel, RemoteViews(ctx.packageName, R.layout.pulau_nempel).apply {
+            setImageViewResource(R.id.pulau_frame, gambar)
+            setViewPadding(R.id.pulau_frame, 0, dp(ctx, atas), 0, dp(ctx, bawah))
+        })
+        if (naik == 0) {
+            for (g in bentuk) tambah(g, 0, 0)
+        } else {
+            tambah(bentuk[0], naik, 0)
+            tambah(bentuk[0], 0, naik)
+        }
+        setInt(R.id.pulau_nempel, "setFlipInterval", when (x["bentuk"]) { "kerja" -> 260; "tanya" -> 420; else -> 520 })
 
         setTextViewText(R.id.pulau_judul, x["judul"] as? String ?: "")
         setTextColor(R.id.pulau_judul, teks)
@@ -104,7 +117,16 @@ object Pulau {
         val jalan = x["rel"] == true
         setViewVisibility(R.id.pulau_rel, if (jalan) View.VISIBLE else View.GONE)
         removeAllViews(R.id.pulau_rel)
-        if (jalan) for (g in if (gelap) PulauGambar.rel.second else PulauGambar.rel.first) addView(R.id.pulau_rel, RemoteViews(ctx.packageName, R.layout.pulau_rel).apply { setImageViewResource(R.id.pulau_frame, g) })
+        if (jalan) {
+            setInt(R.id.pulau_rel, "setBackgroundColor", warna(R.color.pulau_tombol_siang, R.color.pulau_tombol_malam))
+            // Komet mengalir dari kiri ke kanan: gambar yang sama, ruang kirinya bertambah tiap langkah.
+            val lebar = ctx.resources.configuration.screenWidthDp.coerceAtMost(420) - 72
+            for (i in 0 until LANGKAH_REL) addView(R.id.pulau_rel, RemoteViews(ctx.packageName, R.layout.pulau_rel).apply {
+                setImageViewResource(R.id.pulau_frame, R.drawable.pulau_komet)
+                setInt(R.id.pulau_frame, "setColorFilter", warna(R.color.pulau_aksi_siang, R.color.pulau_aksi_malam))
+                setViewPadding(R.id.pulau_frame, dp(ctx, lebar * i / LANGKAH_REL), 0, 0, 0)
+            })
+        }
 
         val tombol = (x["tombol"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().take(2)
         setViewVisibility(R.id.pulau_bawah, if (tombol.isEmpty()) View.GONE else View.VISIBLE)

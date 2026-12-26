@@ -118,20 +118,20 @@ const TANYA = app.match(/const _tanya = \[(.*)\];/)[1].match(/'[^']*'/g).map((x)
 const rupa = baca("app/lib/rupa/rupa.dart");
 const warnaTanya = (nama) => `#${rupa.match(new RegExp(`static const ${nama} = Warna\\(([\\s\\S]*?)\\);`))[1].match(/ tanya: Color\(0xFF([0-9A-F]{6})\)/)[1]}`;
 
-/** Satu frame, 14 x 13 satuan: satu baris lebih tinggi dari gambarnya supaya bisa naik setengah piksel. */
-function vektor(rows, warna, naik) {
+/** Satu gambar, 14 x 12 satuan. Gerak naik-turunnya dibuat Pulau.kt dengan menggeser, supaya APK tetap kecil. */
+function vektor(rows, warna) {
 	const jalur = new Map();
 	rows.forEach((r, y) => {
 		for (let x = 0; x < r.length; ) {
 			let n = 1;
 			while (r[x + n] === r[x]) n++;
-			if (r[x] !== ".") jalur.set(warna[r[x]], `${jalur.get(warna[r[x]]) ?? ""}M${x},${y + 1 - naik}h${n}v1h-${n}z`);
+			if (r[x] !== ".") jalur.set(warna[r[x]], `${jalur.get(warna[r[x]]) ?? ""}M${x},${y}h${n}v1h-${n}z`);
 			x += n;
 		}
 	});
 	return `<?xml version="1.0" encoding="utf-8"?>
 <!-- ${kepala} -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="56dp" android:height="52dp" android:viewportWidth="14" android:viewportHeight="13">
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="56dp" android:height="48dp" android:viewportWidth="14" android:viewportHeight="12">
 ${[...jalur].map(([c, d]) => `    <path android:fillColor="${c}" android:pathData="${d}"/>`).join("\n")}
 </vector>
 `;
@@ -142,45 +142,33 @@ const drawable = {};
 for (const [tema, nama, w] of [["malam", "_malam", "malam"], ["siang", "_siang", "siang"]]) {
 	const warna = palet(`_${tema}`);
 	const tanya = { ...warna, T: warnaTanya(w) };
-	const set = Object.fromEntries(["awan", "pembesar", "kertas", "pensil", "gir", "jam", "centang", "colokan"].map((k) => [k, [[besar[k], 0], [besar[k], 0.5]]]));
-	set.kerja = TANGKAP.map((i) => [gambar[i], 0]);
-	set.tanya = [[TANYA, 0], [TANYA, 1]];
-	for (const [k, frame] of Object.entries(set)) {
-		frame.forEach(([rows, naik], i) => (drawable[`${RES}/pulau_${k}_${i}${nama}.xml`] = vektor(rows, k === "tanya" ? tanya : warna, naik)));
-	}
+	const set = Object.fromEntries(["awan", "pembesar", "kertas", "pensil", "gir", "jam", "centang", "colokan"].map((k) => [k, [besar[k]]]));
+	// Separuh frame "data masuk" di app: cukup untuk gerak yang sama.
+	set.kerja = TANGKAP.filter((_, i) => i % 2 === 0).map((i) => gambar[i]);
+	set.tanya = [TANYA];
+	for (const [k, frame] of Object.entries(set)) frame.forEach((rows, i) => (drawable[`${RES}/pulau_${k}_${i}${nama}.xml`] = vektor(rows, k === "tanya" ? tanya : warna)));
 }
 
-// Rel dengan komet yang mengalir: tanda bahwa kerjaannya masih jalan.
-const warnaRupa = (tema, nama) => `#${rupa.match(new RegExp(`static const ${tema} = Warna\\(([\\s\\S]*?)\\);`))[1].match(new RegExp(` ${nama}: Color\\(0xFF([0-9A-F]{6})\\)`))[1]}`;
-const REL = 12;
-for (const tema of ["malam", "siang"]) {
-	const [garis, aksi] = [warnaRupa(tema, "garis"), warnaRupa(tema, "aksi")];
-	for (let i = 0; i < REL; i++) {
-		const x = Math.round((i * 132) / REL) - 12;
-		const kotak = (dx, w, a) => {
-			const [dari, ke] = [Math.max(0, x + dx), Math.min(120, x + dx + w)];
-			return ke > dari ? `\n    <path android:fillColor="${aksi}" android:fillAlpha="${a}" android:pathData="M${dari},0h${ke - dari}v3h-${ke - dari}z"/>` : "";
-		};
-		drawable[`${RES}/pulau_rel_${i}_${tema}.xml`] = `<?xml version="1.0" encoding="utf-8"?>
+// Komet di rel, putih; warnanya diisi Pulau.kt dan geraknya dengan menggeser.
+drawable[`${RES}/pulau_komet.xml`] = `<?xml version="1.0" encoding="utf-8"?>
 <!-- ${kepala} -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="120dp" android:height="3dp" android:viewportWidth="120" android:viewportHeight="3">
-    <path android:fillColor="${garis}" android:pathData="M0,1h120v1h-120z"/>${kotak(0, 3, 0.25)}${kotak(4, 3, 0.6)}${kotak(8, 4, 1)}
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="12dp" android:height="3dp" android:viewportWidth="12" android:viewportHeight="3">
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.25" android:pathData="M0,0h3v3h-3z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M4,0h3v3h-3z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M8,0h4v3h-4z"/>
 </vector>
 `;
-	}
-}
 
-const bentukPulau = [...new Set(Object.keys(drawable).map((p) => p.match(/pulau_([a-z]+)_/)[1]))].filter((k) => k !== "rel");
+const bentukPulau = [...new Set(Object.keys(drawable).map((p) => p.match(/pulau_([a-z]+)_\d/)?.[1]).filter(Boolean))];
 const frameKotlin = (k, tema) => `intArrayOf(${Object.keys(drawable).filter((p) => p.match(new RegExp(`/pulau_${k}_\\d+_${tema}\\.xml$`))).map((p) => `R.drawable.${p.split("/").pop().slice(0, -4)}`).join(", ")})`;
 const kotlin = `// ${kepala}
 package id.griphub.code
 
-/** Frame animasi Hyper Island, per bentuk: tema terang lalu gelap. */
+/** Gambar Nempel untuk Hyper Island, per bentuk: tema terang lalu gelap. */
 object PulauGambar {
     val nempel = mapOf(
 ${bentukPulau.map((k) => `        "${k}" to (${frameKotlin(k, "siang")} to ${frameKotlin(k, "malam")}),`).join("\n")}
     )
-    val rel = ${frameKotlin("rel", "siang")} to ${frameKotlin("rel", "malam")}
 }
 `;
 
@@ -197,6 +185,6 @@ if (process.argv.includes("--periksa")) {
 	process.exitCode = beda.length ? 1 : 0;
 } else {
 	// Frame yang tidak dibuat lagi ikut dibuang.
-	for (const f of readdirSync(at(RES))) if (/^pulau_[a-z]+_\d+_(malam|siang)\.xml$/.test(f) && !(`${RES}/${f}` in files)) rmSync(at(`${RES}/${f}`));
+	for (const f of readdirSync(at(RES))) if (/^pulau_([a-z]+_\d+_(malam|siang)|komet)\.xml$/.test(f) && !(`${RES}/${f}` in files)) rmSync(at(`${RES}/${f}`));
 	for (const [p, isi] of beda) writeFileSync(at(p), isi);
 }

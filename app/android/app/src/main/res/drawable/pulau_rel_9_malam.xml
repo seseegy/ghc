@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Dibuat oleh scripts/nempel.mjs dari nempel/bentuk.json. Jangan diubah di sini. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="120dp" android:height="3dp" android:viewportWidth="120" android:viewportHeight="3">
-    <path android:fillColor="#342E5C" android:pathData="M0,1h120v1h-120z"/>
-    <path android:fillColor="#5F5CF5" android:fillAlpha="0.25" android:pathData="M87,0h3v3h-3z"/>
-    <path android:fillColor="#5F5CF5" android:fillAlpha="0.6" android:pathData="M91,0h3v3h-3z"/>
-    <path android:fillColor="#5F5CF5" android:fillAlpha="1" android:pathData="M95,0h4v3h-4z"/>
-</vector>
