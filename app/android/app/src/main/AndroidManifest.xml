@@ -40,13 +40,16 @@
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="text/plain"/>
+                <data android:mimeType="text/*"/>
                 <data android:mimeType="image/*"/>
+                <data android:mimeType="application/*"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/*"/>
                 <data android:mimeType="image/*"/>
+                <data android:mimeType="application/*"/>
             </intent-filter>
         </activity>
         <service
@@ -57,6 +60,12 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Menjaga sambungan ke server milik pengguna paling lama tiga menit, selama ia menyetujui HP ini di terminal"/>
         </service>
+        <!-- Hanya berkas yang baru saja dibagikan pengguna, dan hanya untuk app yang dipilihnya. -->
+        <provider
+            android:name=".PenyediaBerkas"
+            android:authorities="${applicationId}.berkas"
+            android:exported="false"
+            android:grantUriPermissions="true"/>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

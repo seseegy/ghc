@@ -4,10 +4,12 @@ library;
 
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/data/simpanan.dart';
 import 'package:griphub_code/keadaan/beda.dart';
 import 'package:griphub_code/keadaan/chat.dart';
+import 'package:griphub_code/keadaan/gambar.dart';
 import 'package:griphub_code/keadaan/server.dart';
 import 'package:griphub_code/keadaan/susunan.dart';
 import 'package:griphub_code/protokol/kode.dart';
@@ -25,6 +27,11 @@ late HpUji hp;
 Map<String, Object?> alat(String nama, Map<String, Object?> a) => {'tool': {'name': nama, 'arguments': a}};
 Future<Isi> minta(String t, [Isi m = const {}]) async => await hp.s.minta(t, m) as Isi? ?? const {};
 
+Foto berkasUji(String nama, List<int> isi) {
+  final f = File('${Directory.systemTemp.createTempSync('berkas-').path}/x')..writeAsBytesSync(isi);
+  return Foto(sha: '${sha256.convert(isi)}', mime: 'application/octet-stream', ukuran: isi.length, jalur: f.path, nama: nama);
+}
+
 void main() {
   if (tanpaPanggung != null) return test('kerja', () {}, skip: tanpaPanggung);
   setUpAll(() async {
@@ -37,6 +44,83 @@ void main() {
     await hp.tutup();
     await p.tutup();
     kunci.buang();
+  });
+
+  test('gambar yang dibaca agent dan berkas dari HP', () async {
+    await p.minta('png', {'path': 'desain.png'});
+    await p.naskah([
+      ('samakan', [alat('read', {'path': 'desain.png'}), {'text': 'Sudah sama.'}]),
+      ('periksa log', [{'text': 'Ada galat.'}]),
+    ]);
+    final r = await hp.baru('samakan dengan desain.png');
+    await r.selesai();
+    final b = [...r.tetap, ...r.hidup].whereType<BarangLangkah>().firstWhere((x) => x.alat == 'read');
+    expect(b.gambar.length, 1);
+    final dari = PemuatGambar(hp.s, folder: Directory.systemTemp.createTempSync('gambar-'));
+    final utuh = await dari.ambil(r.chat!, b.gambar.single);
+    expect(jenisGambar(utuh).$1, 'image/png');
+
+    r
+      ..foto = [berkasUji('galat produksi.log', 'TypeError: x is undefined'.codeUnits), berkasUji('data.zip', List.generate(900000, (i) => i * 7 % 251))]
+      ..tulisan.text = 'periksa log ini';
+    await r.kirim();
+    await r.selesai(ke: 2);
+    expect(r.galat, isNull);
+    expect([for (final x in [...r.tetap, ...r.hidup].whereType<BarangPesan>().last.berkas) x.nama], ['galat-produksi.log', 'data.zip']);
+    expect([...r.tetap, ...r.hidup].whereType<BarangPesan>().last.teks, 'periksa log ini');
+    final c = await p.minta('calls');
+    expect((c['users']! as List).last, contains('TypeError: x is undefined'), reason: 'isinya sampai ke model');
+    expect((c['users']! as List).last, contains('data.zip'));
+  });
+
+  test('info, ingatan, instruksi, ekspor, tandai, saran, dan baca berkas', () async {
+    await p.minta('put', {'path': 'src/a/ekspor.ts', 'text': 'satu\ndua\n'});
+    final r = await hp.baru('halo info');
+    await r.selesai();
+    final chat = {'chat': r.chat};
+    final d = await minta('chat.info', chat);
+    expect((d['context']! as Map)['window'], greaterThan(0));
+    expect(((d['cost']! as Map)['rows']! as List), isNotEmpty);
+    await minta('chat.prompt', {...chat, 'text': 'jawab singkat'});
+    expect((await minta('chat.info', chat))['prompt'], 'jawab singkat');
+    expect(((await minta('memory', {...chat, 'do': 'add', 'scope': 'project', 'text': 'pakai pnpm'}))['facts']! as List).length, 1);
+    expect((await minta('skills', chat))['skills'], isA<List<Object?>>());
+    expect((await minta('mcp', chat))['servers'], isA<List<Object?>>());
+    expect((await minta('chat.export', chat))['text'], contains('halo info'));
+    expect((await minta('test', chat))['status'], 'none');
+    await minta('chat.mark', {...chat, 'pin': true, 'mute': true});
+    await sampai('sematan sampai di daftar', () => (r.baris?.disematkan ?? false) && r.baris!.bisu);
+    expect((await minta('files', {...chat, 'q': 'ekspor'}))['paths'], contains('src/a/ekspor.ts'));
+    expect((await minta('files', {'folder': p.proyek, 'q': 'ekspor'}))['paths'], contains('src/a/ekspor.ts'));
+    final f = await minta('file.read', {...chat, 'path': 'ekspor.ts'});
+    expect((f['path'], f['text']), ('src/a/ekspor.ts', 'satu\ndua\n'));
+    await expectLater(hp.s.minta('file.read', {...chat, 'path': '../../etc/passwd'}), throwsA(isA<GalatServer>()));
+  });
+
+  test('! ditolak selama mati, lalu menunggu setuju setelah dinyalakan di server', () async {
+    final r = await hp.baru('buka chat shell');
+    await r.selesai();
+    r.tulisan.text = '!touch bukti-hp';
+    await r.shell('!touch bukti-hp');
+    expect(r.galat?.kode, Kode.tidakBoleh);
+    expect(r.tulisan.text, '!touch bukti-hp', reason: 'tulisannya kembali');
+    expect((await p.minta('exists', {'path': 'bukti-hp'}))['ok'], isFalse);
+    r
+      ..tutupGalat()
+      ..tulisan.clear();
+    await p.minta('shell', {'on': true});
+    final f = r.shell('!touch bukti-hp');
+    await sampai('kartunya tiba', () => r.k.tanya != null);
+    expect(r.k.tanya!.jenis, 'shell');
+    expect((await p.minta('exists', {'path': 'bukti-hp'}))['ok'], isFalse, reason: 'belum dijalankan sebelum disetujui');
+    await r.jawab(r.k.tanya!, r.k.tanya!.kartu.pilihan.first);
+    await f;
+    expect(r.galat, isNull);
+    expect((await p.minta('exists', {'path': 'bukti-hp'}))['ok'], isTrue);
+    await sampai('hasilnya tampil sebagai langkah', () => [...r.tetap, ...r.hidup].whereType<BarangLangkah>().any((b) => b.judul.contains('touch bukti-hp')));
+    await p.minta('shell', {'on': false});
+    await r.shell('!touch lagi');
+    expect(r.galat?.kode, Kode.tidakBoleh, reason: 'dimatikan lagi langsung berlaku');
   });
 
   test('gambar dari HP sampai ke model, juga yang lebih besar dari satu potong', () async {
@@ -56,6 +140,13 @@ void main() {
     final c = await p.minta('calls');
     expect((c['images']! as List).last, 2, reason: 'router menerima dua gambar');
     await sampai('salinan di HP dihapus', () => !File(besar.jalur).existsSync() && !File(kecil.jalur).existsSync());
+
+    // Yang tersimpan di server bisa dilihat lagi dari HP, juga setelah berkasnya di sini hilang.
+    final e = [for (final x in r.k.entri) if (x.isi.any((b) => b.k == 'user' && b.jumlahGambar > 0)) x.e].last;
+    final dari = PemuatGambar(hp.s, folder: Directory.systemTemp.createTempSync('gambar-'));
+    expect(dari.bisa, isTrue);
+    expect(jenisGambar(await dari.ambil(r.chat!, AsalGambar(e: e, i: 1), kecil: true)).$1, anyOf('image/png', 'image/jpeg', 'image/webp'));
+    await expectLater(dari.ambil(r.chat!, AsalGambar(e: e, i: 7)), throwsA(isA<GalatServer>()));
 
     // Tanpa tulisan, sebagai pesan pertama chat baru, dan gambar yang sudah ada di server.
     final lagi = fotoUji(40, 30);

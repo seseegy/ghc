@@ -11,6 +11,7 @@ import '../bagian/kolom.dart';
 import '../bagian/perintah.dart';
 import '../bagian/rel.dart';
 import '../bagian/salin.dart';
+import '../bagian/saran_berkas.dart';
 import '../bagian/segarkan.dart';
 import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
@@ -141,10 +142,11 @@ class _LayarBerandaState extends State<LayarBeranda> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (s.putusTampak) ...[KepalaPutus(s: s, isi: jalan > 0 ? t.putusIsi : t.putusDiam), jarakDok],
+                    if (folder != null) SaranBerkas(key: ValueKey(folder), tulis: _tulis, server: s, folder: folder),
                     SaranPerintah(tulis: _tulis, semua: () => _perintah(a), fokus: _fokus, kabar: a.beriTahu),
                     KolomTulis(isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () {
                       if (!jalankanPerintah(_tulis, _perintah(a), t, a.beriTahu)) unawaited(_kirim(a));
-                    }, foto: s.fotoBaru, onFoto: (x) {
+                    }, berkas: s.bisa.contains('file'), foto: s.fotoBaru, onFoto: (x) {
                       final lama = s.fotoBaru;
                       setState(() => s.fotoBaru = x);
                       s.buangFoto([for (final f in lama) if (!x.any((y) => y.sha == f.sha)) f]);
@@ -222,7 +224,8 @@ class _LayarBerandaState extends State<LayarBeranda> {
   Widget _daftar(BuildContext context) {
     final t = context.t, w = context.w;
     final baru = [for (final p in s.keluar) if (p.chat == null && !p.diterima) p];
-    final menunggu = s.kelompok(const {'waiting'}), jalan = s.kelompok(const {'running'}), antre = s.kelompok(const {'queued'}), selesai = s.kelompok(const {'done', 'cut', 'terminal'});
+    final menunggu = s.kelompok(const {'waiting'}), jalan = s.kelompok(const {'running'}), antre = s.kelompok(const {'queued'}), semuaSelesai = s.kelompok(const {'done', 'cut', 'terminal'});
+    final semat = [for (final b in semuaSelesai) if (b.disematkan) b], selesai = [for (final b in semuaSelesai) if (!b.disematkan) b];
     final baris = <Widget Function()>[
       if (menunggu.isNotEmpty) () => _Bagian(t.menungguKamu, warna: w.tanya, awal: true),
       for (final b in menunggu) () => _KartuMenunggu(b, kini: _kini, onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
@@ -231,8 +234,10 @@ class _LayarBerandaState extends State<LayarBeranda> {
       if (antre.isNotEmpty || baru.isNotEmpty) () => _Bagian(t.antre, awal: menunggu.isEmpty && jalan.isEmpty),
       for (final p in baru) () => _barisBaru(p),
       for (final b in antre) () => BarisDaftar(butir: Butir.diam, judul: b.judul, sub: _sub(b), onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
+      if (semat.isNotEmpty) () => _Bagian(t.disematkan, awal: menunggu.isEmpty && jalan.isEmpty && antre.isEmpty && baru.isEmpty),
+      for (final b in semat) () => BarisSelesai(b, kini: _kini, onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
       for (final (i, b) in selesai.indexed) ...[
-        if (i == 0 || _hari(b) != _hari(selesai[i - 1])) () => _Bagian(t.hariSelesai(_hari(b)), awal: i == 0 && menunggu.isEmpty && jalan.isEmpty && antre.isEmpty && baru.isEmpty),
+        if (i == 0 || _hari(b) != _hari(selesai[i - 1])) () => _Bagian(t.hariSelesai(_hari(b)), awal: i == 0 && semat.isEmpty && menunggu.isEmpty && jalan.isEmpty && antre.isEmpty && baru.isEmpty),
         () => BarisSelesai(b, kini: _kini, onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
       ],
       if (s.chatLagi && s.tersambung) () => BarisRel(child: Align(alignment: Alignment.centerLeft, child: Tekan(onTap: () => s.muatLagi().ignore(), child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(t.muatLagi, style: Huruf.kecil.copyWith(color: w.tautan, fontWeight: FontWeight.w600)))))),
@@ -387,7 +392,11 @@ class BarisSelesai extends StatelessWidget {
         judul: b.judul,
         sub: ringkasBaris(context.t, b),
         belumDibaca: b.belumDibaca,
-        kanan: Text(context.t.kapan(b.waktu, kini), style: Huruf.monoKecil.w(context.w.redup)),
+        kanan: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (b.disematkan) const Padding(padding: EdgeInsets.only(right: 6), child: GambarIkon(Ikon.sematkan, ukuran: 13)),
+          if (b.bisu) const Padding(padding: EdgeInsets.only(right: 6), child: GambarIkon(Ikon.loncengMati, ukuran: 13)),
+          Text(context.t.kapan(b.waktu, kini), style: Huruf.monoKecil.w(context.w.redup)),
+        ]),
         onTap: onTap,
         onLongPress: onLongPress,
       );

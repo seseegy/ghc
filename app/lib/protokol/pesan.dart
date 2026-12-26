@@ -12,7 +12,7 @@ export 'bentuk.dart' show BentukSalah, Isi;
 const versiBahasa = 1;
 
 abstract final class Batas {
-  static const gambar = 10 * 1024 * 1024, gambarSekali = 8, teks = 512 * 1024, potongGambar = 512 * 1024;
+  static const gambar = 10 * 1024 * 1024, gambarSekali = 8, berkasSekali = 8, teks = 512 * 1024, potongGambar = 512 * 1024;
 }
 
 final _nomor = bulat(0, 9007199254740991);
@@ -41,7 +41,8 @@ final _foto = benda({
   'sha': _hex64,
   'mime': salahSatu(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
 });
-final _pesanan = <String, Object>{'ref': _ref, 'text': teks(Batas.teks), 'images': boleh(daftar(_foto, Batas.gambarSekali))};
+final _kiriman = benda({'sha': _hex64, 'name': teks(200, 1), 'size': bulat(1, Batas.gambar)});
+final _pesanan = <String, Object>{'ref': _ref, 'text': teks(Batas.teks), 'images': boleh(daftar(_foto, Batas.gambarSekali)), 'files': boleh(daftar(_kiriman, Batas.berkasSekali))};
 
 // --- dari app --------------------------------------------------------------------------------------------------------
 
@@ -75,6 +76,24 @@ final dariHp = Jenis('t', {
   'chat.delete': {'id': _nomor, 'chat': _chat},
   'chat.fork': {'id': _nomor, 'chat': _chat, 'e': _entri},
   'chat.compact': {'id': _nomor, 'chat': _chat},
+  'image': {'id': _nomor, 'chat': _chat, 'e': boleh(_entri), 'call': boleh(teks(200, 1)), 'i': bulat(0, 100), 'small': boleh(yaTidak), 'from': boleh(bulat())},
+  'file.read': {'id': _nomor, 'chat': _chat, 'path': _path, 'from': boleh(bulat())},
+  'chat.info': {'id': _nomor, 'chat': _chat},
+  'chat.prompt': {'id': _nomor, 'chat': _chat, 'text': teks(20000)},
+  'chat.export': {'id': _nomor, 'chat': _chat},
+  'agents': {'id': _nomor, 'chat': _chat, 'which': boleh(teks(200, 1))},
+  'job.log': {'id': _nomor, 'chat': _chat, 'job': bulat(), 'from': boleh(bulat())},
+  'undo.file': {'id': _nomor, 'chat': _chat, 'path': _path, 'plan': boleh(id())},
+  'test': {'id': _nomor, 'chat': _chat, 'again': boleh(yaTidak)},
+  'memory': {
+    'id': _nomor, 'chat': _chat, 'do': boleh(salahSatu(['add', 'edit', 'remove'])), 'scope': boleh(salahSatu(['project', 'user'])), //
+    'text': boleh(teks(2000)), 'old': boleh(teks(2000)),
+  },
+  'skills': {'id': _nomor, 'chat': _chat},
+  'mcp': {'id': _nomor, 'chat': _chat, 'name': boleh(teks(200, 1)), 'do': boleh(salahSatu(['again', 'off']))},
+  'shell': {'id': _nomor, 'chat': _chat, 'command': teks(20000, 1), 'silent': boleh(yaTidak)},
+  'chat.mark': {'id': _nomor, 'chat': _chat, 'pin': boleh(yaTidak), 'mute': boleh(yaTidak), 'unread': boleh(yaTidak)},
+  'files': {'id': _nomor, 'chat': boleh(_chat), 'folder': boleh(_path), 'q': teks(200)},
   'folders': {'id': _nomor, 'path': boleh(_path), 'q': boleh(teks(200))},
   'models': {'id': _nomor},
   'account': {'id': _nomor},
@@ -96,6 +115,7 @@ final _balok = Jenis('k', {
   'user': {
     'text': teks(_besar),
     'images': boleh(daftar(benda({'mime': teks(40), 'size': bulat()}), 100)),
+    'files': boleh(daftar(benda({'name': teks(200), 'size': bulat()}), 100)),
     'ref': boleh(_ref),
     'device': boleh(teks(80)),
   },
@@ -125,6 +145,7 @@ final _balok = Jenis('k', {
     'agents': angka(0),
     'settled': yaTidak,
     'aborted': yaTidak,
+    'why': boleh(teks(1000)),
     'changed': yaTidak,
     'unsent': boleh(yaTidak),
     'error': boleh(benda({'kind': teks(40), 'text': teks(4000)})),
@@ -187,6 +208,7 @@ final _keadaan = <String, Object>{
   'since': boleh(bulat()),
   'credits': boleh(angka(0)),
   'model': boleh(teks(200)),
+  'why': boleh(teks(1000)),
   'retry': boleh(benda({'until': bulat(), 'attempt': bulat(), 'of': bulat(), 'why': teks(1000)})),
   'place': boleh(bulat(1)),
   'cut': boleh(benda({'at': bulat(), 'why': salahSatu(['restart', 'crash'])})),
@@ -210,6 +232,9 @@ final _barisChat = benda({
   'tip': boleh(_entri),
   'unread': boleh(yaTidak),
   'archived': boleh(yaTidak),
+  'pinned': boleh(yaTidak),
+  'muted': boleh(yaTidak),
+  'over': boleh(salahSatu(['ok', 'failed', 'stopped'])),
   'messages': boleh(bulat()),
   'since': boleh(bulat()),
 });
@@ -304,6 +329,11 @@ extension type const BarisChat(Isi j) implements Object {
   int get waktu => j['at']! as int;
   bool get belumDibaca => j['unread'] == true;
   bool get arsip => j['archived'] == true;
+  bool get disematkan => j['pinned'] == true;
+  bool get bisu => j['muted'] == true;
+
+  /// Cara giliran terakhir berakhir: `ok`, `failed`, `stopped`, atau null kalau servernya tidak tahu.
+  String? get akhir => j['over'] as String?;
   int? get sejak => j['since'] as int?;
 
   /// Entri terakhirnya, tempat seluruh chat bisa disalin.
@@ -339,6 +369,7 @@ extension type const Balok(Isi j) implements Object {
   int? get ms => j['ms'] as int?;
   String? get ref => j['ref'] as String?;
   List<int>? get beda => (j['diff'] as List?)?.cast<int>();
+  List<({String nama, int ukuran})> get berkas => [for (final f in _benda(j['files'])) (nama: f['name']! as String, ukuran: f['size']! as int)];
   int get jumlahGambar => switch (j['images']) { final List l => l.length, final int n => n, _ => 0 };
 }
 
@@ -352,6 +383,9 @@ extension type const Ringkasan(Isi j) implements Object {
   bool get berubah => j['changed'] == true;
   bool get pasti => j['settled'] == true;
   bool get belumDikirim => j['unsent'] == true;
+
+  /// Kenapa Router Pintar memilih model itu, dalam bahasa HP ini.
+  String? get alasan => j['why'] as String?;
   ({String jenis, String teks})? get galat => switch (j['error']) { final Map m => (jenis: m['kind'] as String, teks: m['text'] as String), _ => null };
   String? get tes => j['tests'] as String?;
 }
@@ -400,6 +434,7 @@ extension type const Hidup(Isi j) implements Object {
   int? get sejak => j['since'] as int?;
   num get kredit => j['credits'] as num? ?? 0;
   String? get model => j['model'] as String?;
+  String? get alasan => j['why'] as String?;
   ({int sampai, int ke, int dari, String sebab})? get coba => switch (j['retry']) {
         final Map m => (sampai: m['until'] as int, ke: m['attempt'] as int, dari: m['of'] as int, sebab: m['why'] as String),
         _ => null,

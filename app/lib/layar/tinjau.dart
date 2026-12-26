@@ -23,6 +23,7 @@ import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'dok_sambungan.dart';
+import 'berkas.dart';
 import 'rute.dart';
 import 'simpan_git.dart';
 
@@ -76,7 +77,13 @@ class _LayarTinjauState extends State<LayarTinjau> {
       setState(() {
         _berkas = semua;
         _i = i;
-        _hal = PageController(initialPage: i);
+        // Setelah satu berkas diurungkan daftarnya diambil lagi, dan halamannya sudah ada.
+        final h = _hal;
+        if (h == null) {
+          _hal = PageController(initialPage: i);
+        } else if (h.hasClients) {
+          h.jumpToPage(i);
+        }
       });
     } on GalatServer catch (e) {
       if (mounted) setState(() => _galat = e.teks);
@@ -99,6 +106,43 @@ class _LayarTinjauState extends State<LayarTinjau> {
     final f = _berkas![_i];
     if (await r.server.coba('diff.mark', {'chat': r.chat, 'ids': [f['id']], 'on': false}) == null || !mounted) return;
     setState(() => f['reviewed'] = false);
+  }
+
+  bool get _bisaUrung => r.server.bisa.contains('undo.file') && r.server.tersambung && !r.k.bekerja && !r.k.terminal;
+
+  /// Untuk berkas yang sedang dilihat: melihat isinya sekarang, atau membuang perubahan agent di sana.
+  void _menu() {
+    final t = context.t, path = _berkas![_i]['path']! as String;
+    unawaited(bukaPilihan(context, judul: namaTerakhir(path), isi: (tutup) => [
+          BarisMenu(ikon: Ikon.berkas, judul: t.bukaBerkasnya, onTap: () {
+            tutup();
+            unawaited(bukaBerkas(context, r, path));
+          }),
+          BarisMenu(ikon: Ikon.urungkan, warnaIkon: context.w.gagal, judul: t.urungkanBerkas, sub: r.server.bisa.contains('undo.file') ? (r.k.bekerja ? t.hentikanDulu : (r.k.terminal ? t.tutupTerminal : null)) : t.perluServer(t.urungkanBerkas), onTap: !_bisaUrung ? null : () {
+            tutup();
+            unawaited(_tanyaUrung(path));
+          }),
+        ]));
+  }
+
+  Future<void> _tanyaUrung(String path) async {
+    final d = await r.server.coba('undo.file', {'chat': r.chat, 'path': path});
+    if (d is! Isi || !mounted) return;
+    final t = context.t, w = context.w, berkas = (d['items']! as List).cast<Isi>();
+    await bukaPilihan(context, judul: t.urungkanBerkas, isi: (tutup) => [
+          Text(t.urungkanBerkasIsi(namaTerakhir(path)), style: Huruf.isi.w(w.redup)),
+          for (final f in berkas) BarisMenu(ikon: switch (f['action']) { 'delete' => Ikon.hapus, 'recreate' => Ikon.tambah, _ => Ikon.urungkan }, warnaIkon: f['action'] == 'delete' ? w.gagal : null, judul: f['path']! as String, sub: [t.aksiUndo(f['action']! as String), if (f['touched'] == true) t.berubahSetelahnya].join(' · '), warnaSub: f['touched'] == true ? w.tanya : null, onTap: null, kanan: const SizedBox()),
+          jarakDok,
+          TombolTahan(t.tahanUrungkan, onTahan: () async {
+            tutup();
+            if (await r.server.coba('undo.file', {'chat': r.chat, 'path': path, 'plan': d['plan']}) == null || !mounted) return;
+            r.server.saatKabar?.call(t.berkasKembali);
+            _beda.clear();
+            final n = Navigator.of(context);
+            await _ambil();
+            if (_berkas!.isEmpty && n.mounted) n.pop();
+          }),
+        ]);
   }
 
   /// Semua berkas dengan letaknya, untuk melompat tanpa menggeser satu per satu.
@@ -180,7 +224,7 @@ class _LayarTinjauState extends State<LayarTinjau> {
         nempel: false,
         kepala: Column(
           children: [
-            Kepala(judul: namaTerakhir(path), sub: folder, kanan: Padding(padding: const EdgeInsets.only(right: 8), child: AngkaBeda(f['plus']! as int, f['minus']! as int))),
+            Kepala(judul: namaTerakhir(path), sub: folder, kanan: Padding(padding: const EdgeInsets.only(right: 8), child: AngkaBeda(f['plus']! as int, f['minus']! as int)), onMenu: _menu),
             SizedBox(
               width: double.infinity,
               child: SingleChildScrollView(

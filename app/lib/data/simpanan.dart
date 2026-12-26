@@ -20,15 +20,20 @@ class ServerKenal {
   ServerKenal ganti({String? nama, Tujuan? tujuan}) => ServerKenal(nama: nama ?? this.nama, tujuan: tujuan ?? this.tujuan, perangkat: perangkat, namaHp: namaHp);
 }
 
-/// Pesan yang ditulis di HP ini. Disimpan sebelum dikirim, dan baru dihapus setelah server menyatakan menyimpannya.
+/// Gambar atau berkas yang akan dikirim. Salinannya milik app sampai pesannya diterima server.
 class Foto {
-  const Foto({required this.sha, required this.mime, required this.ukuran, required this.jalur});
-  Foto.dari(Map<String, Object?> j) : sha = j['sha']! as String, mime = j['mime']! as String, ukuran = j['size']! as int, jalur = j['path']! as String;
+  const Foto({required this.sha, required this.mime, required this.ukuran, required this.jalur, this.nama});
+  Foto.dari(Map<String, Object?> j) : sha = j['sha']! as String, mime = j['mime']! as String, ukuran = j['size']! as int, jalur = j['path']! as String, nama = j['name'] as String?;
   final String sha, mime, jalur;
   final int ukuran;
-  Isi toJson() => {'sha': sha, 'mime': mime, 'size': ukuran, 'path': jalur};
+
+  /// Hanya untuk berkas yang bukan gambar.
+  final String? nama;
+  bool get berkas => nama != null;
+  Isi toJson() => {'sha': sha, 'mime': mime, 'size': ukuran, 'path': jalur, 'name': ?nama};
 }
 
+/// Pesan yang ditulis di HP ini. Disimpan sebelum dikirim, dan baru dihapus setelah server menyatakan menyimpannya.
 class Pesanan {
   Pesanan({required this.ref, required this.teks, required this.dibuat, this.chat, this.cara = 'steer', this.folder, this.model, this.berpikir, this.mode, this.bersama = false, this.lanjut = false, this.foto = const []});
   final String ref, teks;
@@ -272,6 +277,11 @@ class Simpanan {
   Future<Map<String, String>> setelan() async => {for (final x in await _db.query('setelan', where: "kunci NOT LIKE 'draf:%'")) x['kunci']! as String: x['nilai']! as String};
 
   void simpanSetelan(String kunci, String? nilai) => _nanti((x) => nilai == null || nilai.isEmpty ? x.delete('setelan', where: 'kunci = ?', whereArgs: [kunci]) : x.insert('setelan', {'kunci': kunci, 'nilai': nilai}, conflictAlgorithm: ConflictAlgorithm.replace));
+
+  Future<String?> satu(String kunci) async {
+    final b = await _db.query('setelan', where: 'kunci = ?', whereArgs: [kunci]);
+    return b.isEmpty ? null : b.first['nilai']! as String;
+  }
 
   Future<String> draf(String chat) async {
     await siram();

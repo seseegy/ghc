@@ -80,7 +80,9 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onActivityResult(kode: Int, hasil: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(kode, hasil, data)
-        if (kode == Gambar.PILIH) Gambar.dipilih(if (hasil == RESULT_OK) data else null)
+        val isi = if (hasil == RESULT_OK) data else null
+        if (kode == Gambar.PILIH) Gambar.dipilih(isi)
+        if (kode == Berkas.PILIH || kode == Berkas.SIMPAN) Berkas.hasil(kode, isi)
     }
 
     override fun onDestroy() {

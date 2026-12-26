@@ -15,6 +15,7 @@ import '../bagian/kolom.dart';
 import '../bagian/perintah.dart';
 import '../bagian/rel.dart';
 import '../bagian/salin.dart';
+import '../bagian/saran_berkas.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/chat.dart';
@@ -27,8 +28,12 @@ import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
+import 'alat_chat.dart';
+import 'berkas.dart';
 import 'cari.dart';
 import 'dok_sambungan.dart';
+import 'gambar.dart';
+import 'info_chat.dart';
 import 'langkah.dart';
 import 'latar.dart';
 import 'kredit.dart';
@@ -136,7 +141,11 @@ class _LayarChatState extends State<LayarChat> {
       _daftar.currentState?.tahanDi('$k#0');
       r.tukar('bungkus:$k');
     },
-    subagent: () => unawaited(buka(context, LayarLatar(ruang: r))),
+    subagent: _latar,
+    pemuat: s.gambar,
+    chat: () => r.chat ?? '',
+    berkas: (x) => unawaited(bukaBerkas(context, r, x)),
+    gambar: (l, i, judul) => unawaited(buka(context, LayarGambar(pemuat: s.gambar, chat: r.chat ?? '', asal: l, awal: i, judul: judul))),
     saatGagal: (x) => unawaited(switch (x) {
       'ulang' => r.kirim(context.t.cobaLagiPesan),
       'ringkas' => r.ringkas(),
@@ -145,6 +154,8 @@ class _LayarChatState extends State<LayarChat> {
       _ => buka<void>(context, LayarModel(server: s, ruang: r)),
     }),
   );
+
+  void _latar() => unawaited(buka(context, LayarLatar(ruang: r, aksi: _aksi)));
 
   /// Kartu yang dilipat supaya chat di belakangnya bisa dibaca. Kartu berikutnya selalu terbuka.
   String? _dilipat;
@@ -225,7 +236,8 @@ class _LayarChatState extends State<LayarChat> {
       return [
         BarisMenu(ikon: Ikon.centang, judul: t.tinjauPerubahan, onTap: r.chat == null ? null : ke(LayarTinjau(ruang: r))),
         if (r.baris?.cabang != null) BarisMenu(ikon: Ikon.cabang, judul: t.simpanGit, sub: t.keCabang(r.baris!.cabang!), onTap: r.chat == null || r.k.terminal ? null : ke(LayarSimpanGit(ruang: r))),
-        BarisMenu(ikon: Ikon.subagent, judul: t.subagentLatar, sub: hidup > 0 ? t.jalan(hidup) : null, onTap: r.chat == null ? null : ke(LayarLatar(ruang: r))),
+        BarisMenu(ikon: Ikon.subagent, judul: t.subagentLatar, sub: hidup > 0 ? t.jalan(hidup) : null, onTap: r.chat == null ? null : ke(LayarLatar(ruang: r, aksi: _aksi))),
+        if (r.chat != null) BarisMenu(ikon: Ikon.info, judul: t.infoChat, sub: set?.konteks == null ? null : t.konteks((set!.konteks! * 100).round()), onTap: ke(LayarInfo(ruang: r))),
         BarisMenu(ikon: Ikon.bintang, judul: t.modelBerpikir, sub: set == null ? null : namaModel(set.model, t), onTap: ke(LayarModel(server: s, ruang: r))),
         BarisMenu(
             ikon: Ikon.perisai,
@@ -247,7 +259,7 @@ class _LayarChatState extends State<LayarChat> {
             }));
           }),
           const GarisMenu(),
-          ...menuChat(context, s, tutup, chat: chat, judul: r.judul, folder: r.folder, ujung: r.k.ujung, arsip: r.baris?.arsip ?? false, keadaan: r.k.terminal ? 'terminal' : (r.k.bekerja || r.k.tanya != null ? 'running' : 'done'), diDalam: true),
+          ...menuChat(context, s, tutup, chat: chat, judul: r.judul, folder: r.folder, ujung: r.k.ujung, arsip: r.baris?.arsip ?? false, keadaan: r.k.terminal ? 'terminal' : (r.k.bekerja || r.k.tanya != null ? 'running' : 'done'), diDalam: true, tanda: r.baris),
         ],
       ];
     }));
@@ -257,6 +269,8 @@ class _LayarChatState extends State<LayarChat> {
     final t = context.t, k = r.k, chat = r.chat;
     final putus = s.tersambung ? null : t.putusJudul;
     final kerja = putus ?? (k.bekerja ? t.hentikanDulu : (chat == null ? t.belumAdaJawaban : null));
+    /// Yang dikerjakan server baru: perlu chat, sambungan, dan kemampuan itu.
+    String? isi(String kuasa, String apa) => putus ?? (chat == null ? t.belumAdaJawaban : (s.bisa.contains(kuasa) ? (k.terminal && !const {'info', 'mark', 'export'}.contains(kuasa) ? t.tutupTerminal : null) : t.perluServer(apa)));
     void ke(Widget l) => unawaited(buka(context, l));
     void minta(String isi) {
       r.tulisan.text = isi;
@@ -290,7 +304,7 @@ class _LayarChatState extends State<LayarChat> {
         s.saatKabar?.call(t.tersalin);
       }),
       Perintah('compact', alias: const ['ringkas'], sebab: kerja, (_) => unawaited(r.ringkas())),
-      Perintah('agents', alias: const ['agen'], (_) => ke(LayarLatar(ruang: r))),
+      Perintah('agents', alias: const ['agen'], (_) => _latar()),
       Perintah('fork', alias: const ['cabang'], sebab: kerja, (_) {
         if (k.ujung case final e?) unawaited(forkChat(context, s, chat!, e, folder: r.folder, ganti: true));
       }),
@@ -303,8 +317,50 @@ class _LayarChatState extends State<LayarChat> {
       Perintah('reload', alias: const ['muatulang'], sebab: chat == null ? kerja : putus, (_) => unawaited(r.muatUlang().then((ya) {
             if (ya) s.saatKabar?.call(s.teks.dimuatUlang);
           }))),
+      Perintah('context', alias: const ['konteks'], sebab: isi('info', t.infoChat), (_) => ke(LayarInfo(ruang: r))),
+      Perintah('cost', alias: const ['biaya'], sebab: isi('info', t.infoChat), (_) => ke(LayarInfo(ruang: r))),
+      Perintah('memory', alias: const ['ingatan'], isian: true, sebab: isi('memory', t.ingatan), (x) async {
+        if (x.isEmpty) return ke(LayarIngatan(ruang: r));
+        if (await s.coba('memory', {'chat': chat, 'do': 'add', 'scope': 'project', 'text': x}) != null) s.saatKabar?.call(s.teks.ingatanTersimpan);
+      }),
+      Perintah('prompt', alias: const ['instruksi'], isian: true, sebab: isi('prompt', t.instruksiKhusus) ?? (k.bekerja ? t.hentikanDulu : null), (x) async {
+        if (x.isNotEmpty) {
+          if (await s.coba('chat.prompt', {'chat': chat, 'text': x}) != null) s.saatKabar?.call(s.teks.instruksiSimpan);
+          return;
+        }
+        final d = await s.coba('chat.info', {'chat': chat});
+        if (d is Isi && mounted) await aturInstruksi(context, r, d['prompt'] as String? ?? '');
+      }),
+      Perintah('skills', alias: const ['skill'], sebab: isi('skills', 'Skill'), (_) => ke(LayarSkill(ruang: r))),
+      Perintah('mcp', sebab: isi('mcp', 'MCP'), (_) => ke(LayarMcp(ruang: r))),
+      Perintah('test', alias: const ['tes'], sebab: isi('test', '/test') ?? (k.bekerja ? t.hentikanDulu : null), (_) => unawaited(_tes())),
+      Perintah('pin', alias: const ['sematkan'], sebab: isi('mark', t.menandaiChat), (_) async {
+        final ya = !(r.baris?.disematkan ?? false);
+        if (await s.coba('chat.mark', {'chat': chat, 'pin': ya}) != null) s.saatKabar?.call(ya ? s.teks.disematkan : s.teks.lepasSemat);
+      }),
+      Perintah('export', alias: const ['ekspor'], sebab: isi('export', t.ekspor), (_) => unawaited(eksporChat(context, r))),
       Perintah('settings', alias: const ['setelan'], (_) => ke(LayarPengaturan(server: s))),
     ];
+  }
+
+  /// Tesnya tampil sebagai langkah di chat; hasil singkatnya dikabarkan setelah selesai.
+  Future<void> _tes({bool izinkan = false}) async {
+    final d = await s.coba('test', {'chat': r.chat, if (izinkan) 'again': true});
+    if (d is! Isi || !mounted) return;
+    final t = context.t;
+    switch (d['status']) {
+      case 'none':
+        s.saatKabar?.call(t.tesKosong);
+      case 'declined':
+        await bukaPilihan(context, judul: t.tesDitolak, isi: (tutup) => [
+              TombolBerdua(Tombol(t.batal, onTap: tutup), Tombol(t.tesIzinkan, jenis: JenisTombol.utama, tinggi: 48, onTap: () {
+                tutup();
+                unawaited(_tes(izinkan: true));
+              })),
+            ]);
+      default:
+        s.saatKabar?.call(d['line'] as String? ?? '');
+    }
   }
 
   void _mode() {
@@ -326,7 +382,7 @@ class _LayarChatState extends State<LayarChat> {
           final set = r.k.setelan;
           final ket = set?.mode == 'plan' ? t.modeKepala('plan') : (r.k.terminal ? t.dibukaTerminal : r.baris?.cabang);
           return Kerangka(
-            kepala: Kepala(judul: r.judul, sub: [namaTerakhir(r.folder), ?ket].join(' · '), onMenu: _menu),
+            kepala: Kepala(judul: r.judul, sub: [namaTerakhir(r.folder), ?ket].join(' · '), kanan: r.chat == null || set?.konteks == null || !s.bisa.contains('info') ? null : TombolKonteks(set!.konteks!.toDouble(), onTap: () => unawaited(buka(context, LayarInfo(ruang: r)))), onMenu: _menu),
             isi: ListenableBuilder(listenable: r.alir, builder: (context, _) => _isi(context)),
             dok: _dok(context),
           );
@@ -494,14 +550,17 @@ class _LayarChatState extends State<LayarChat> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (kepala != null) ...[kepala, jarakDok],
-          SaranPerintah(tulis: r.tulisan, semua: _perintah, fokus: r.fokus, kabar: (x) => s.saatKabar?.call(x)),
+          if (r.chat case final c?) SaranBerkas(key: ValueKey(c), tulis: r.tulisan, server: s, chat: c),
+          SaranPerintah(tulis: r.tulisan, semua: _perintah, fokus: r.fokus, kabar: (x) => s.saatKabar?.call(x), shell: r.chat == null ? null : s.bisa.contains('shell')),
           KolomTulis(
             isi: r.tulisan,
             fokus: r.fokus,
             petunjuk: putus ? t.dokNanti : (k.hidup.fase == 'queued' ? t.dokTambah : (jalan ? t.dokArahkan : t.dokLanjut)),
             onKirim: () {
+              if (r.tulisan.text.trimLeft().startsWith('!') && r.chat != null) return unawaited(r.shell(r.tulisan.text.trim()));
               if (!jalankanPerintah(r.tulisan, _perintah(), t, (x) => s.saatKabar?.call(x))) unawaited(r.kirim());
             },
+            berkas: s.bisa.contains('file'),
             foto: r.foto,
             onFoto: (x) {
               final lama = r.foto;
@@ -524,7 +583,7 @@ class _LayarChatState extends State<LayarChat> {
               }),
               if (set != null) CipModel(set.model, onTap: () => unawaited(buka(context, LayarModel(server: s, ruang: r)))),
               if (set != null && !k.bekerja) Cip(t.mode(set.mode), ikon: Ikon.perisai, onTap: _mode),
-              if (k.latar.values.where((j) => j.hidup).length case final n when n > 0) Cip(t.cipLatar(n), ikon: Ikon.jam, onTap: () => unawaited(buka(context, LayarLatar(ruang: r)))),
+              if (k.latar.values.where((j) => j.hidup).length case final n when n > 0) Cip(t.cipLatar(n), ikon: Ikon.jam, onTap: _latar),
             ]),
           )),
         ],

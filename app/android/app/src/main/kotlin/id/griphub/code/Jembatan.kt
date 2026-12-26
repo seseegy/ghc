@@ -45,7 +45,8 @@ object Jembatan {
     fun tautan(alamat: String) = tautan.kirim(alamat)
 
     fun bagikan(ctx: Context, teks: String?, uri: List<Uri>) = kerja.execute {
-        val gambar = uri.take(Gambar.PALING).map { Gambar.simpan(ctx, it) }
+        // Yang mengaku gambar tetapi tidak terbaca tetap bisa ikut sebagai berkas biasa.
+        val gambar = uri.take(Gambar.PALING).map { u -> (if (ctx.contentResolver.getType(u)?.startsWith("image/") == true) Gambar.simpan(ctx, u) else null) ?: Berkas.salin(ctx, u) }
         utama.post { bagikan.kirim(mapOf("teks" to teks, "gambar" to gambar)) }
     }
 
@@ -96,6 +97,21 @@ object Jembatan {
                 "gambar" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
                     Gambar.pilih(l, m.arguments as Int) { uri -> latar { uri.map { Gambar.simpan(ctx, it) } } }
+                }
+                "berkas" -> {
+                    val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
+                    Berkas.pilih(l, m.arguments as Int) { uri -> latar { uri.take(Gambar.PALING).map { Berkas.salin(ctx, it) } } }
+                }
+                "bagikanBerkas" -> latar { ctx.startActivity(Berkas.bagikan(ctx, m.argument<String>("nama")!!, m.argument<String>("mime")!!, m.argument<ByteArray>("isi")!!)); null }
+                "simpanBerkas" -> {
+                    val l = layar ?: return@setMethodCallHandler jawab.success(false)
+                    Berkas.simpan(l, m.argument<String>("nama")!!, m.argument<String>("mime")!!) { uri ->
+                        latar {
+                            if (uri == null) return@latar false
+                            ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(m.argument<ByteArray>("isi")!!) }
+                            true
+                        }
+                    }
                 }
                 "bersihkanGambar" -> latar { Gambar.bersihkan(ctx, (m.arguments as List<*>).map { "$it" }.toSet()); null }
                 else -> jawab.notImplemented()

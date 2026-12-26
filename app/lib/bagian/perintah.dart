@@ -24,8 +24,13 @@ class Perintah {
 
 /// Ada di CLI, tetapi belum bisa dari HP.
 const perintahTerminal = {
-  'topup', 'isi', 'isisaldo', 'cost', 'biaya', 'prompt', 'instruksi', 'test', 'tes', 'mcp', 'context', 'konteks', 'memory', 'ingatan', 'skills', 'skill', 'pin', 'sematkan', 'export', 'ekspor', //
-  'history', 'riwayat', 'doctor', 'periksa', 'report', 'lapor', 'bug', 'dismiss', 'tutup', 'login', 'masuk', 'logout', 'quit', 'keluar', 'exit',
+  'topup', 'isi', 'isisaldo', 'history', 'riwayat', 'doctor', 'periksa', 'report', 'lapor', 'bug', 'dismiss', 'tutup', 'login', 'masuk', 'logout', 'quit', 'keluar', 'exit',
+};
+
+/// Hanya berarti di dalam sebuah chat.
+const perintahChat = {
+  'cost', 'biaya', 'prompt', 'instruksi', 'test', 'tes', 'mcp', 'context', 'konteks', 'memory', 'ingatan', 'skills', 'skill', 'pin', 'sematkan', 'export', 'ekspor', 'undo', 'urungkan', 'redo', 'diff', 'perubahan', //
+  'commit', 'copy', 'salin', 'compact', 'ringkas', 'agents', 'agen', 'fork', 'cabang', 'rename', 'namai', 'delete', 'hapus', 'reload', 'muatulang', 'new', 'baru', 'clear',
 };
 
 final _bentuk = RegExp(r'^/([A-Za-z]+)(?:\s+([\s\S]*))?$');
@@ -36,7 +41,7 @@ final _bentuk = RegExp(r'^/([A-Za-z]+)(?:\s+([\s\S]*))?$');
   if (m == null) return null;
   final nama = m[1]!.toLowerCase();
   final p = semua.where((x) => x.punya(nama)).firstOrNull;
-  if (p == null && !perintahTerminal.contains(nama)) return null;
+  if (p == null && !perintahTerminal.contains(nama) && !perintahChat.contains(nama)) return null;
   return (nama: nama, isi: (m[2] ?? '').trim(), perintah: p);
 }
 
@@ -55,7 +60,7 @@ bool jalankanPerintah(TextEditingController tulis, List<Perintah> semua, Teks t,
   final x = bacaPerintah(tulis.text, semua);
   if (x == null) return false;
   if (x.perintah == null) {
-    kabar(t.hanyaTerminal(x.nama));
+    kabar(perintahChat.contains(x.nama) ? t.bukaChatDulu(x.nama) : t.hanyaTerminal(x.nama));
   } else if (x.perintah!.sebab case final s?) {
     kabar(s);
   } else {
@@ -67,7 +72,10 @@ bool jalankanPerintah(TextEditingController tulis, List<Perintah> semua, Teks t,
 
 /// Daftar saran di atas kolom tulis.
 class SaranPerintah extends StatelessWidget {
-  const SaranPerintah({super.key, required this.tulis, required this.semua, required this.fokus, required this.kabar});
+  const SaranPerintah({super.key, required this.tulis, required this.semua, required this.fokus, required this.kabar, this.shell});
+
+  /// Null: `!` tidak dijalankan dari sini, dan tulisannya terkirim sebagai pesan biasa.
+  final bool? shell;
   final TextEditingController tulis;
   final List<Perintah> Function() semua;
   final FocusNode? fokus;
@@ -78,7 +86,7 @@ class SaranPerintah extends StatelessWidget {
         valueListenable: tulis,
         builder: (context, v, _) {
           final w = context.w, t = context.t;
-          if (v.text.startsWith('!')) return Padding(padding: const EdgeInsets.only(left: 4, right: 4, bottom: 10), child: Text(t.seruBelum, style: Huruf.kecil.w(w.tanya)));
+          if (v.text.startsWith('!')) return Padding(padding: const EdgeInsets.only(left: 4, right: 4, bottom: 10), child: Text(switch (shell) { null => t.seruDiChat, false => t.seruBelum, _ => v.text.startsWith('!!') ? t.seruDiam : t.seruIsi }, style: Huruf.kecil.w(w.tanya)));
           final ada = v.text.startsWith('/') ? saranPerintah(v.text, semua()) : const <Perintah>[];
           if (ada.isEmpty) return const SizedBox.shrink();
           final tinggi = MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom;

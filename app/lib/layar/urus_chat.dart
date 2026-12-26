@@ -22,10 +22,10 @@ import 'rute.dart';
 /// Menu dari daftar chat. [sesudah] dipanggil kalau barisnya berubah, untuk daftar yang tidak mengikuti [Server.baris].
 void bukaMenuChat(BuildContext context, Server s, BarisChat b, {VoidCallback? sesudah}) {
   unawaited(HapticFeedback.selectionClick());
-  unawaited(bukaPilihan(context, judul: b.judul, isi: (tutup) => menuChat(context, s, tutup, chat: b.chat, judul: b.judul, folder: b.folder, ujung: b.ujung, arsip: b.arsip, keadaan: b.keadaan, sesudah: sesudah)));
+  unawaited(bukaPilihan(context, judul: b.judul, isi: (tutup) => menuChat(context, s, tutup, chat: b.chat, judul: b.judul, folder: b.folder, ujung: b.ujung, arsip: b.arsip, keadaan: b.keadaan, tanda: b, sesudah: sesudah)));
 }
 
-List<Widget> menuChat(BuildContext context, Server s, VoidCallback tutup, {required String chat, required String judul, required String folder, required String? ujung, required bool arsip, required String keadaan, bool diDalam = false, VoidCallback? sesudah}) {
+List<Widget> menuChat(BuildContext context, Server s, VoidCallback tutup, {required String chat, required String judul, required String folder, required String? ujung, required bool arsip, required String keadaan, bool diDalam = false, BarisChat? tanda, VoidCallback? sesudah}) {
   final t = context.t;
   final bekerja = const {'running', 'waiting', 'queued'}.contains(keadaan), terminal = keadaan == 'terminal';
   final sebab = bekerja ? t.hentikanDulu : (terminal ? t.tutupTerminal : null);
@@ -35,7 +35,19 @@ List<Widget> menuChat(BuildContext context, Server s, VoidCallback tutup, {requi
           tutup();
           unawaited(f());
         };
+  Future<void> menandai(Isi apa, String? kabar) async {
+    if (await s.coba('chat.mark', {'chat': chat, ...apa}) == null) return;
+    if (kabar != null) s.saatKabar?.call(kabar);
+    sesudah?.call();
+  }
+
+  final bisaTandai = tanda != null && s.bisa.contains('mark');
   return [
+    if (bisaTandai) ...[
+      BarisMenu(ikon: Ikon.sematkan, judul: tanda.disematkan ? t.lepasSemat : t.sematkan, onTap: kalau(true, () => menandai({'pin': !tanda.disematkan}, null))),
+      BarisMenu(ikon: tanda.bisu ? Ikon.lonceng : Ikon.loncengMati, judul: tanda.bisu ? t.bunyikan : t.bisukan, onTap: kalau(true, () => menandai({'mute': !tanda.bisu}, tanda.bisu ? t.dibunyikan : t.dibisukan))),
+      if (!diDalam && !tanda.belumDibaca) BarisMenu(ikon: Ikon.bintang, judul: t.tandaiBelum, onTap: kalau(true, () => menandai({'unread': true}, null))),
+    ],
     BarisMenu(ikon: Ikon.pensil, judul: t.gantiNama, onTap: kalau(!terminal, () => gantiNama(context, s, chat, judul, sesudah: sesudah))),
     BarisMenu(ikon: Ikon.cabang, judul: t.forkChat, onTap: kalau(!bekerja && ujung != null, () => forkChat(context, s, chat, ujung!, folder: folder, ganti: diDalam))),
     BarisMenu(

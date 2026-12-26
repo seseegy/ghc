@@ -137,10 +137,16 @@ class RuangChat extends ChangeNotifier {
     final antre = {for (final a in k.antrean) a.ref};
     _hidup = [
       ...susunan.hidup(k, _kejar()),
-      for (final a in k.antrean) if (!ref.contains(a.ref)) BarangPesan('ref:${a.ref}', a.teks, gambar: a.gambar, keadaan: a.menyusul ? KeadaanPesan.menyusul : KeadaanPesan.antre, ref: a.ref),
+      for (final a in k.antrean) if (!ref.contains(a.ref)) _antre(a.ref, a.teks, a.gambar, a.menyusul ? KeadaanPesan.menyusul : KeadaanPesan.antre),
       for (final p in milikku)
-        if (!p.lanjut && !ref.contains(p.ref) && !antre.contains(p.ref)) BarangPesan('ref:${p.ref}', p.teks, gambar: p.foto.length, keadaan: server.tersambung || p.diterima ? KeadaanPesan.mengirim : KeadaanPesan.tertahan, ref: p.ref),
+        if (!p.lanjut && !ref.contains(p.ref) && !antre.contains(p.ref)) BarangPesan.sendiri(p.ref, p.teks, p.foto, server.tersambung || p.diterima ? KeadaanPesan.mengirim : KeadaanPesan.tertahan),
     ];
+  }
+
+  /// Lampirannya hanya dikenal kalau pesannya ditulis di HP ini; dari tempat lain cukup jumlah gambarnya.
+  BarangPesan _antre(String ref, String teks, int gambar, KeadaanPesan keadaan) {
+    final p = milikku.where((x) => x.ref == ref).firstOrNull;
+    return p == null ? BarangPesan('ref:$ref', teks, gambar: gambar, keadaan: keadaan, ref: ref) : BarangPesan.sendiri(ref, teks, p.foto, keadaan);
   }
 
   /// Yang sudah tetap, urut dari atas; dan yang masih berubah, di bawahnya.
@@ -342,6 +348,30 @@ class RuangChat extends ChangeNotifier {
     }
     galat = null;
     await server.kirim(Pesanan(ref: Server.refBaru(), chat: kunci, teks: isi, dibuat: DateTime.now().millisecondsSinceEpoch, cara: k.bekerja ? cara : 'steer', foto: gambar));
+  }
+
+  /// `!perintah` atau `!!perintah`: dijalankan di server setelah disetujui di kartu. Tidak pernah diantrekan: kalau tidak
+  /// bisa sekarang, tulisannya tetap di kolom.
+  Future<void> shell(String isi) async {
+    final diam = isi.startsWith('!!'), perintah = isi.substring(diam ? 2 : 1).trim();
+    if (perintah.isEmpty) return;
+    final t = server.teks;
+    final sebab = !server.bisa.contains('shell') ? t.seruBelum : (!server.tersambung ? t.putusJudul : (chat == null ? t.seruDiChat : (k.terminal ? t.tutupTerminal : (k.bekerja ? t.hentikanDulu : null))));
+    if (sebab != null) return server.saatKabar?.call(sebab);
+    tulisan.clear();
+    _simpanDraf();
+    galat = null;
+    beri();
+    try {
+      await server.minta('shell', {'chat': chat, 'command': perintah, if (diam) 'silent': true});
+    } on GalatServer catch (e) {
+      galat = e;
+      _kembalikan(isi);
+      beri();
+    } on Terputus {
+      // Sudah sampai atau belum tidak diketahui, jadi tidak dikirim ulang. Hasilnya terlihat di chat setelah tersambung.
+      server.saatKabar?.call(t.putusJudul);
+    }
   }
 
   /// Tetap memakai folder yang juga dipakai chat lain.

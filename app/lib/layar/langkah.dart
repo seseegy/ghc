@@ -21,15 +21,117 @@ import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 
 /// Isi satu langkah: keluaran perintah, berkas yang dibaca, atau perubahannya. Dibaca sepotong-sepotong dari belakang.
-class LayarLangkah extends StatefulWidget {
+class LayarLangkah extends StatelessWidget {
   const LayarLangkah({super.key, required this.ruang, required this.langkah});
   final RuangChat ruang;
   final BarangLangkah langkah;
   @override
-  State<LayarLangkah> createState() => _LayarLangkahState();
+  Widget build(BuildContext context) {
+    // Isi berkas diwarnai menurut akhiran namanya; yang diubah tampil sebagai selisih.
+    final nama = langkah.judul.split(RegExp(r'\s')).lastWhere((x) => x.contains('.'), orElse: () => '');
+    return LayarKeluaran(
+      sumber: SumberKeluaran((dari) async => await ruang.server.minta('output', {'chat': ruang.chat, 'call': langkah.call, 'from': ?dari}) as Isi),
+      judul: langkah.judul,
+      samping: langkah.samping,
+      bahasa: langkah.alat == 'edit' ? 'diff' : (langkah.alat == 'read' || langkah.alat == 'write' ? RegExp(r'\.([A-Za-z0-9]+)').allMatches(nama).lastOrNull?.group(1)?.toLowerCase() ?? '' : null),
+    );
+  }
 }
 
-class _LayarLangkahState extends State<LayarLangkah> {
+/// Sebagian tulisan yang panjang.
+class Potongan {
+  const Potongan(this.teks, {required this.dari, required this.ukuran, required this.lengkap, this.jalan = false});
+  final String teks;
+  final int dari, ukuran;
+  final bool lengkap, jalan;
+}
+
+/// Tempat asal tulisan di [LayarKeluaran].
+abstract class SumberTeks {
+  /// Yang ditampilkan pertama kali, dan diulang selama masih bertambah.
+  Future<Potongan> awal();
+
+  /// Seluruhnya. Berhenti kalau [masih] menjadi false.
+  Future<Potongan> semua(bool Function() masih);
+}
+
+/// Keluaran perintah atau kerja latar. Yang panjang ditampilkan ekornya dulu, karena hasil dan galat biasanya di sana.
+class SumberKeluaran extends SumberTeks {
+  SumberKeluaran(this.potong);
+  final Future<Isi> Function(int? dari) potong;
+  static bool _jalan(Isi d) => d['running'] == true || d['state'] == 'running';
+
+  @override
+  Future<Potongan> awal() async {
+    var d = await potong(null);
+    final ukuran = d['size']! as int, pertama = (d['text']! as String).length;
+    if (pertama < ukuran) d = await potong(ukuran - pertama);
+    return Potongan(d['text']! as String, dari: d['from']! as int, ukuran: d['size']! as int, lengkap: d['from'] == 0, jalan: _jalan(d));
+  }
+
+  @override
+  Future<Potongan> semua(bool Function() masih) async {
+    // Dibaca maju dari awal; potongannya sebesar yang ditentukan server.
+    final isi = StringBuffer();
+    var dari = 0, ukuran = 1, jalan = false;
+    while (dari < ukuran && masih()) {
+      final d = await potong(dari);
+      final teks = d['text']! as String;
+      ukuran = d['size']! as int;
+      jalan = _jalan(d);
+      if (teks.isEmpty) break;
+      isi.write(teks);
+      dari += teks.length;
+    }
+    return Potongan('$isi', dari: 0, ukuran: ukuran, lengkap: true, jalan: jalan);
+  }
+}
+
+/// Satu berkas di proyek, dari awal. Letak potongannya dihitung dalam byte.
+class SumberBerkas extends SumberTeks {
+  SumberBerkas(this.potong, this.pertama);
+  final Future<Isi> Function(int dari) potong;
+  final Isi pertama;
+  static const _awal = 512 * 1024;
+
+  Future<Potongan> _sampai(int batas, bool Function() masih) async {
+    final isi = StringBuffer(pertama['text']! as String);
+    var dari = pertama['next']! as int;
+    final ukuran = pertama['bytes']! as int;
+    while (dari < ukuran && dari < batas && masih()) {
+      final d = await potong(dari);
+      if ((d['next'] as int? ?? dari) <= dari) break;
+      isi.write(d['text']! as String);
+      dari = d['next']! as int;
+    }
+    return Potongan('$isi', dari: 0, ukuran: ukuran, lengkap: dari >= ukuran);
+  }
+
+  @override
+  Future<Potongan> awal() => _sampai(_awal, () => true);
+  @override
+  Future<Potongan> semua(bool Function() masih) => _sampai(1 << 40, masih);
+}
+
+/// Tulisan panjang yang bisa dicari, dipatahkan, dan disalin.
+class LayarKeluaran extends StatefulWidget {
+  const LayarKeluaran({super.key, required this.sumber, required this.judul, this.samping = '', this.bahasa, this.baris, this.onHenti});
+  final SumberTeks sumber;
+  final String judul, samping;
+
+  /// Null: keluaran perintah, diwarnai menurut tandanya. Selain itu, isi berkas berbahasa ini.
+  final String? bahasa;
+
+  /// Baris yang langsung dituju, mulai dari 1.
+  final int? baris;
+
+  /// Menghentikan yang sedang jalan. Tombolnya hanya ada selama isinya masih bertambah.
+  final VoidCallback? onHenti;
+  @override
+  State<LayarKeluaran> createState() => _LayarKeluaranState();
+}
+
+class _LayarKeluaranState extends State<LayarKeluaran> {
   final _samping = Samping();
   final _gulir = ScrollController();
   final _cari = TextEditingController(), _fokus = FocusNode();
@@ -61,19 +163,28 @@ class _LayarLangkahState extends State<LayarLangkah> {
     super.dispose();
   }
 
-  Future<Isi> _potong([int? dari]) async => await widget.ruang.server.minta('output', {'chat': widget.ruang.chat, 'call': widget.langkah.call, 'from': ?dari}) as Isi;
+  bool _jalan = false;
+
+  /// Selama masih bertambah dan pengguna belum menggulir ke atas, baris terbarunya terus terlihat.
+  bool _ikut = true;
 
   Future<void> _ambil() async {
     try {
-      var d = await _potong();
-      // Yang panjang ditampilkan ekornya dulu, karena hasil dan galat biasanya di sana.
-      final ukuran = d['size']! as int, pertama = (d['text']! as String).length;
-      if (pertama < ukuran) d = await _potong(ukuran - pertama);
+      // Yang sudah dibuka seluruhnya tetap utuh selama bertambah.
+      final d = _jalan && _semua ? await widget.sumber.semua(() => mounted) : await widget.sumber.awal();
       if (!mounted) return;
-      final jalan = d['running'] == true;
-      _pasang(d['text']! as String, d['from']! as int, d['size']! as int);
+      final pertama = _baris.isEmpty;
+      _pasang(d);
+      if (pertama && widget.baris != null) _keBaris(widget.baris! - 1);
       // Selama langkahnya masih jalan, isinya diperbarui tiap dua detik.
-      if (jalan) _ulang = Timer(const Duration(seconds: 2), () => unawaited(_ambil()));
+      if (d.jalan) {
+        _ulang = Timer(const Duration(seconds: 2), () => unawaited(_ambil()));
+        if (_ikut && !_mencari) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (_gulir.hasClients) _gulir.jumpTo(_gulir.position.maxScrollExtent);
+          });
+        }
+      }
     } on GalatServer catch (e) {
       if (!mounted) return;
       setState(() {
@@ -86,17 +197,20 @@ class _LayarLangkahState extends State<LayarLangkah> {
           _galat = _baris.isEmpty ? context.t.putusJudul : null;
           _memuat = false;
         });
+      // Log yang masih bertambah dilanjutkan setelah tersambung lagi.
+      if (_jalan) _ulang = Timer(const Duration(seconds: 4), () => unawaited(_ambil()));
     }
   }
 
-  void _pasang(String teks, int dari, int ukuran) => setState(() {
-        _teks = teks;
-        _baris = teks.isEmpty ? const [] : teks.split('\n');
+  void _pasang(Potongan d) => setState(() {
+        _teks = d.teks;
+        _baris = d.teks.isEmpty ? const [] : d.teks.split('\n');
         _lebar = _baris.fold(0, (a, b) => lebarKode(b) > a ? lebarKode(b) : a);
-        _dari = dari;
-        _ukuran = ukuran;
+        _dari = d.dari;
+        _ukuran = d.ukuran;
         _memuat = false;
-        _semua = dari == 0;
+        _semua = d.lengkap;
+        _jalan = d.jalan;
         _galat = null;
         _hitung();
       });
@@ -117,13 +231,15 @@ class _LayarLangkahState extends State<LayarLangkah> {
   void _lompat(int ke) {
     if (_temuan.isEmpty) return setState(() {});
     setState(() => _ke = ke % _temuan.length);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_gulir.hasClients) return;
-      final p = _gulir.position;
-      final y = _temuan[_ke] * _tinggiBaris - p.viewportDimension / 3;
-      _gulir.jumpTo(y.clamp(0, p.maxScrollExtent));
-    });
+    _keBaris(_temuan[_ke]);
   }
+
+  void _keBaris(int n) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_gulir.hasClients) return;
+        final p = _gulir.position;
+        final y = n * _tinggiBaris - p.viewportDimension / 3;
+        _gulir.jumpTo(y.clamp(0, p.maxScrollExtent));
+      });
 
   void _aturCari(bool ya) {
     setState(() {
@@ -141,19 +257,10 @@ class _LayarLangkahState extends State<LayarLangkah> {
     _ulang?.cancel();
     setState(() => _memuat = true);
     try {
-      // Dibaca maju dari awal; potongannya sebesar yang ditentukan server.
-      final isi = StringBuffer();
-      var dari = 0, ukuran = 1;
-      while (dari < ukuran) {
-        final d = await _potong(dari);
-        final teks = d['text']! as String;
-        ukuran = d['size']! as int;
-        if (teks.isEmpty) break;
-        isi.write(teks);
-        dari += teks.length;
-        if (!mounted) return;
-      }
-      _pasang('$isi', 0, ukuran);
+      final d = await widget.sumber.semua(() => mounted);
+      if (!mounted) return;
+      _pasang(d);
+      if (d.jalan) _ulang = Timer(const Duration(seconds: 2), () => unawaited(_ambil()));
     } catch (_) {
       if (mounted) setState(() => _memuat = false);
     }
@@ -161,12 +268,10 @@ class _LayarLangkahState extends State<LayarLangkah> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.t, w = context.w, b = widget.langkah;
+    final t = context.t, w = context.w, judul = widget.judul;
     final skala = MediaQuery.textScalerOf(context);
     final lebar = _lebar * lebarHuruf(Huruf.monoKecil, skala) + 34;
-    // Isi berkas diwarnai menurut akhiran namanya; yang diubah tampil sebagai selisih.
-    final nama = b.judul.split(RegExp(r'\s')).lastWhere((x) => x.contains('.'), orElse: () => '');
-    final bahasa = b.alat == 'edit' ? 'diff' : (b.alat == 'read' || b.alat == 'write' ? RegExp(r'\.([A-Za-z0-9]+)').allMatches(nama).lastOrNull?.group(1)?.toLowerCase() ?? '' : null);
+    final bahasa = widget.bahasa;
     final patah = _patah && !_mencari, kata = _cari.text.toLowerCase();
     final kini = _temuan.isEmpty ? -1 : _temuan[_ke];
     // Potongan akhir bisa mulai di tengah komentar, jadi hanya berkas yang utuh yang diingat antarbarisnya.
@@ -176,16 +281,21 @@ class _LayarLangkahState extends State<LayarLangkah> {
     TextSpan satu(int n) {
       final l = _baris[n];
       if (_mencari && kata.isNotEmpty && l.toLowerCase().contains(kata)) return _sorot(l, kata, w, kini: n == kini);
-      return bahasa != null ? warnaiKode(l, bahasa, w, awal: _semua ? _awal.elementAtOrNull(n) ?? 0 : 0) : warnaiKeluaran([l], w, penuh: true);
+      final isi = bahasa != null ? warnaiKode(l, bahasa, w, awal: _semua ? _awal.elementAtOrNull(n) ?? 0 : 0) : warnaiKeluaran([l], w, penuh: true);
+      return n + 1 == widget.baris ? TextSpan(style: TextStyle(backgroundColor: w.tombol), children: [isi]) : isi;
     }
+
+    // Yang belum dimuat ada di atas untuk keluaran, dan di bawah untuk berkas.
+    final kurangAtas = !_semua && _dari > 0, kurangBawah = !_semua && _dari == 0;
 
     final daftar = ListView.builder(
       controller: _gulir,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 60),
       itemCount: (_baris.length / barisSekode).ceil() + (_semua ? 0 : 1),
       itemBuilder: (_, i) {
-        if (!_semua && i == 0) return Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(t.keluaranAkhir(t.ukuran(_ukuran - _dari), t.ukuran(_ukuran)), style: Huruf.kecil.w(w.redup)));
-        final n = (i - (_semua ? 0 : 1)) * barisSekode;
+        if (kurangAtas && i == 0) return Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(t.keluaranAkhir(t.ukuran(_ukuran - _dari), t.ukuran(_ukuran)), style: Huruf.kecil.w(w.redup)));
+        final n = (i - (kurangAtas ? 1 : 0)) * barisSekode;
+        if (kurangBawah && n >= _baris.length) return Padding(padding: const EdgeInsets.only(top: 10), child: Text(t.baruAwal(t.ukuran(_ukuran)), style: Huruf.kecil.w(w.redup)));
         final sampai = (n + barisSekode).clamp(0, _baris.length);
         return Text.rich(TextSpan(children: [for (var x = n; x < sampai; x++) ...[if (x > n) const TextSpan(text: '\n'), satu(x)]]), softWrap: patah, style: Huruf.monoKecil.w(w.teks));
       },
@@ -198,8 +308,8 @@ class _LayarLangkahState extends State<LayarLangkah> {
       child: Kerangka(
         nempel: false,
         kepala: Kepala(
-          judul: b.judul,
-          sub: b.samping.isEmpty ? null : b.samping,
+          judul: judul,
+          sub: widget.samping.isEmpty ? null : widget.samping,
           kanan: _baris.isEmpty
               ? null
               : Row(mainAxisSize: MainAxisSize.min, children: [
@@ -213,17 +323,23 @@ class _LayarLangkahState extends State<LayarLangkah> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Judul di kepala terpotong satu baris. Perintah yang panjang tertulis utuh di sini.
-                  if (b.judul.length > 28)
+                  if (judul.length > 28)
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 120),
-                      child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 4, 8, 4), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(b.judul, style: Huruf.monoKecil.w(w.redup)))), TombolSalin(() => b.judul, label: t.salinPerintah)])),
+                      child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 4, 8, 4), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(judul, style: Huruf.monoKecil.w(w.redup)))), TombolSalin(() => judul, label: t.salinPerintah)])),
                     ),
                   Expanded(
                     child: Container(
                       margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                       decoration: BoxDecoration(color: w.kartu, borderRadius: const BorderRadius.only(topLeft: Sudut.kecil, topRight: Sudut.kartu)),
                       clipBehavior: Clip.antiAlias,
-                      child: patah ? daftar : GeserSamping(samping: _samping, lebar: lebar, child: daftar),
+                      child: NotificationListener<UserScrollNotification>(
+                        onNotification: (_) {
+                          _ikut = _gulir.hasClients && _gulir.position.extentAfter < 40;
+                          return false;
+                        },
+                        child: patah ? daftar : GeserSamping(samping: _samping, lebar: lebar, child: daftar),
+                      ),
                     ),
                   ),
                 ],
@@ -254,7 +370,7 @@ class _LayarLangkahState extends State<LayarLangkah> {
                         Expanded(
                           child: TombolSalinLebar(t.salin, _teks),
                         ),
-                        if (!_semua) ...[const SizedBox(width: 10), Expanded(child: Tombol(t.bukaSemua, menunggu: _memuat, onTap: () => unawaited(_bukaSemua())))],
+                        if (_jalan && widget.onHenti != null) ...[const SizedBox(width: 10), Expanded(child: Tombol(t.hentikan, onTap: widget.onHenti))] else if (!_semua) ...[const SizedBox(width: 10), Expanded(child: Tombol(t.bukaSemua, menunggu: _memuat, onTap: () => unawaited(_bukaSemua())))],
                       ],
                     ),
                   )),

@@ -9,12 +9,15 @@ import 'package:flutter/widgets.dart';
 
 import '../aplikasi.dart';
 import '../bahasa/teks.dart';
+import '../keadaan/gambar.dart';
 import '../keadaan/susunan.dart';
 import '../keadaan/uraian.dart';
 import '../laporan.dart';
+import '../layar/berkas.dart' show sebutanBerkas;
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'kode.dart';
+import 'lampiran.dart';
 import 'pewarna.dart';
 import 'gambar_jauh.dart';
 import 'pikiran.dart';
@@ -25,7 +28,16 @@ import 'tombol.dart';
 
 /// Yang bisa dilakukan dari isi chat. Kosong berarti sedang tidak bisa.
 class AksiChat {
-  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal});
+  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas});
+
+  /// Membuka berkas yang disebut di jawaban, misalnya `src/bayar.ts:12`.
+  final ValueChanged<String>? berkas;
+  bool get bisaBerkas => berkas != null && (pemuat?.server.bisa.contains('read') ?? false);
+
+  /// Null, atau servernya belum bisa: yang tampil hanya jumlah gambarnya.
+  final PemuatGambar? pemuat;
+  final String Function()? chat;
+  final void Function(List<AsalGambar> semua, int ke, String? judul)? gambar;
   final ValueChanged<BarangLangkah>? bukaLangkah;
   final ValueChanged<String>? tukar;
   final ValueChanged<String?>? tinjau;
@@ -126,7 +138,8 @@ class GambarBarang extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (b.gambar > 0) Text(t.gambar(b.gambar), style: Huruf.kecil.w(w.redup)),
+          if (_deret(b.asal, null, kanan: true) case final d?) Padding(padding: EdgeInsets.only(top: 2, bottom: teks.isEmpty && b.berkas.isEmpty ? 2 : 8), child: d) else if (b.gambar > 0) Text(t.gambar(b.gambar), style: Huruf.kecil.w(w.redup)),
+          for (final f in b.berkas) Padding(padding: EdgeInsets.only(bottom: teks.isEmpty && f == b.berkas.last ? 0 : 6), child: CipBerkas(f.nama, f.ukuran)),
           if (teks.isNotEmpty) Text(teks, style: Huruf.isi.w(w.teks)),
           if (panjang) Text(t.bukaSemua, style: Huruf.kecil.copyWith(color: w.tautan, fontWeight: FontWeight.w600)),
           if (ket != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(ket, style: Huruf.kecil.w(w.redup))),
@@ -160,6 +173,12 @@ class GambarBarang extends StatelessWidget {
       label: t.aPesanmu,
       child: Padding(padding: EdgeInsets.only(top: sebelum == null ? 12 : 16, bottom: sesudah is BarangPesan ? 0 : 12), child: baru ? PudarMasuk(geser: 40, lama: Gerak.kirim, child: isi) : isi),
     );
+  }
+
+  Widget? _deret(List<AsalGambar> l, String? judul, {bool kanan = false}) {
+    final p = aksi.pemuat;
+    if (l.isEmpty || p == null || aksi.gambar == null || !p.bisa) return null;
+    return DeretGambar(l, pemuat: p, chat: aksi.chat!(), kanan: kanan, onBuka: (i) => aksi.gambar!(l, i, judul));
   }
 
   // --- langkah ---
@@ -206,6 +225,7 @@ class GambarBarang extends StatelessWidget {
                 kanan: jalan ? (b.mulai == null ? null : Berjalan(b.mulai!, (ms) => Text(t.lama(ms), style: Huruf.monoKecil.w(w.gelap ? w.inti : w.tautan)))) : (samping == null || samping.isEmpty ? null : Text(samping, textAlign: TextAlign.right, style: Huruf.monoKecil.w(b.keadaan == KeadaanLangkah.gagal ? w.gagal : w.redup))),
               ),
               if (b.arahan != null && b.arahan!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text('“${b.arahan}”', style: Huruf.kecil.w(w.redup))),
+              if (_deret(b.gambar, b.jumlah > 1 ? null : b.judul) case final d?) Padding(padding: const EdgeInsets.only(top: 8, bottom: 4), child: d),
               if (ekor.isNotEmpty)
                 Container(
                   margin: const EdgeInsets.only(top: 7.5, bottom: 4),
@@ -632,16 +652,17 @@ class BlokTulisan extends StatelessWidget {
   Widget build(BuildContext context) {
     final w = context.w;
     final dasar = gaya.w(warna ?? w.teks);
+    final berkas = aksi.bisaBerkas ? aksi.berkas : null;
     final isi = switch (b) {
-      Paragraf(:final isi) => TeksKaya(isi, gaya: dasar, onTautan: aksi.tautan),
-      Judul(:final tingkat, :final isi) => Semantics(header: true, child: TeksKaya(isi, gaya: _judul(tingkat, gaya).w(w.teks), onTautan: aksi.tautan)),
+      Paragraf(:final isi) => TeksKaya(isi, gaya: dasar, onTautan: aksi.tautan, onBerkas: berkas),
+      Judul(:final tingkat, :final isi) => Semantics(header: true, child: TeksKaya(isi, gaya: _judul(tingkat, gaya).w(w.teks), onTautan: aksi.tautan, onBerkas: berkas)),
       Butiran(:final lekuk, :final tanda, :final isi) => Padding(
           padding: EdgeInsets.only(left: min(lekuk, 4) * 14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ConstrainedBox(constraints: const BoxConstraints(minWidth: 22), child: Padding(padding: const EdgeInsets.only(right: 6), child: Text(tanda, style: dasar.copyWith(color: w.redup)))),
-              Expanded(child: TeksKaya(isi, gaya: dasar, onTautan: aksi.tautan)),
+              Expanded(child: TeksKaya(isi, gaya: dasar, onTautan: aksi.tautan, onBerkas: berkas)),
             ],
           ),
         ),
@@ -703,7 +724,7 @@ class BlokTulisan extends StatelessWidget {
                 for (final (k, s) in baris[i].indexed)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                    child: TeksKaya(s, gaya: Huruf.kecil.copyWith(color: i == 0 ? w.redup : w.teks, fontWeight: i == 0 ? FontWeight.w600 : null), onTautan: aksi.tautan, rata: k < rata.length ? switch (rata[k]) { Rata.kiri => null, Rata.tengah => TextAlign.center, Rata.kanan => TextAlign.right } : null),
+                    child: TeksKaya(s, gaya: Huruf.kecil.copyWith(color: i == 0 ? w.redup : w.teks, fontWeight: i == 0 ? FontWeight.w600 : null), onTautan: aksi.tautan, onBerkas: aksi.bisaBerkas ? aksi.berkas : null, rata: k < rata.length ? switch (rata[k]) { Rata.kiri => null, Rata.tengah => TextAlign.center, Rata.kanan => TextAlign.right } : null),
                   ),
               ]),
           ],
@@ -729,7 +750,10 @@ class _LebarSel extends TableColumnWidth {
 }
 
 class TeksKaya extends StatefulWidget {
-  const TeksKaya(this.isi, {super.key, required this.gaya, this.onTautan, this.rata});
+  const TeksKaya(this.isi, {super.key, required this.gaya, this.onTautan, this.onBerkas, this.rata});
+
+  /// Null: nama berkas di dalam tulisan ini tidak bisa diketuk.
+  final ValueChanged<String>? onBerkas;
   final List<Run> isi;
   final TextStyle gaya;
   final ValueChanged<String>? onTautan;
@@ -755,11 +779,14 @@ class _TeksKayaState extends State<TeksKaya> {
     return Text.rich(
       TextSpan(children: [
         for (final r in widget.isi)
-          TextSpan(
-            text: r.teks,
-            style: r.polos ? null : _gaya(r, w),
-            recognizer: r.tautan == null || widget.onTautan == null ? null : (_sentuh[r.tautan!] ??= TapGestureRecognizer()..onTap = () => widget.onTautan!(r.tautan!)),
-          ),
+          if (r.kode && r.tautan == null && widget.onBerkas != null && sebutanBerkas(r.teks))
+            TextSpan(text: r.teks, style: _gaya(r, w).copyWith(color: w.tautan), recognizer: _sentuh['berkas:${r.teks}'] ??= TapGestureRecognizer()..onTap = () => widget.onBerkas!(r.teks))
+          else
+            TextSpan(
+              text: r.teks,
+              style: r.polos ? null : _gaya(r, w),
+              recognizer: r.tautan == null || widget.onTautan == null ? null : (_sentuh[r.tautan!] ??= TapGestureRecognizer()..onTap = () => widget.onTautan!(r.tautan!)),
+            ),
       ]),
       style: widget.gaya,
       textAlign: widget.rata,

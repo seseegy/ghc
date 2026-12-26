@@ -88,8 +88,8 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
 
   int? _besar;
   Future<void> _ukur() async {
-    final n = await s.simpanan?.ukuran();
-    if (mounted) setState(() => _besar = n);
+    final n = await s.simpanan?.ukuran(), g = await s.gambar.ukuran();
+    if (mounted) setState(() => _besar = n == null ? null : n + g);
   }
 
   void _kosongkan() {

@@ -9,15 +9,20 @@ import 'package:material_ui/material_ui.dart';
 import '../aplikasi.dart';
 import '../bahasa/teks.dart';
 import '../data/simpanan.dart' show Foto;
+import '../layar/dok_sambungan.dart' show bukaPilihan;
 import '../protokol/pesan.dart' show Batas;
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'isi_dok.dart';
 import 'salin.dart';
 import 'tekan.dart';
 
 /// Kolom tulis di dok, tinggi 54 sampai 160.
 class KolomTulis extends StatelessWidget {
-  const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.fokus, this.mati = false, this.onUbah, this.foto = const [], this.onFoto});
+  const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.fokus, this.mati = false, this.onUbah, this.foto = const [], this.onFoto, this.berkas = false});
+
+  /// Server ini juga menerima berkas selain gambar.
+  final bool berkas;
   final TextEditingController isi;
 
   /// Gambar yang ikut dikirim. [onFoto] null berarti kolom ini tidak menerima gambar.
@@ -37,7 +42,7 @@ class KolomTulis extends StatelessWidget {
     final baris = Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(Ikon.gambar, label: context.t.lampirkanGambar, ukuran: 21, onTap: mati || foto.length >= Batas.gambarSekali ? null : () => unawaited(_pilih(context)))),
+          if (onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(berkas ? Ikon.klip : Ikon.gambar, label: berkas ? context.t.lampirkan : context.t.lampirkanGambar, ukuran: 21, onTap: mati || foto.length >= Batas.gambarSekali ? null : () => unawaited(_pilih(context)))),
           Expanded(
             child: TextField(
               controller: isi,
@@ -77,12 +82,27 @@ class KolomTulis extends StatelessWidget {
   }
 
   Future<void> _pilih(BuildContext context) async {
+    if (!berkas) return _ambil(Lingkup.baca(context), false);
     final app = Lingkup.baca(context), t = context.t;
+    await bukaPilihan(context, judul: t.lampirkan, isi: (tutup) => [
+          BarisMenu(ikon: Ikon.gambar, judul: t.gambarSatu, sub: t.lampirkanGambarIsi, onTap: () {
+            tutup();
+            unawaited(_ambil(app, false));
+          }),
+          BarisMenu(ikon: Ikon.berkas, judul: t.lampirkanBerkas, sub: t.lampirkanBerkasIsi, onTap: () {
+            tutup();
+            unawaited(_ambil(app, true));
+          }),
+        ]);
+  }
+
+  Future<void> _ambil(Aplikasi app, bool berkas) async {
+    final n = Batas.gambarSekali - foto.length;
     try {
-      final semua = app.tambahFoto(foto, await app.hp.pilihGambar(Batas.gambarSekali - foto.length));
+      final semua = app.tambahFoto(foto, berkas ? await app.hp.pilihBerkas(n) : await app.hp.pilihGambar(n), berkas: berkas);
       if (semua.length != foto.length) onFoto!(semua);
     } on PlatformException {
-      app.beriTahu(t.gambarTakTerbaca);
+      app.beriTahu(berkas ? app.teks.berkasTakTerbaca : app.teks.gambarTakTerbaca);
     }
   }
 }
@@ -104,15 +124,16 @@ class DeretFoto extends StatelessWidget {
               padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
               child: Tekan(
                 onTap: () => onHapus(f),
-                label: t.hapusGambar(i + 1),
-                child: SizedBox.square(
-                  dimension: 72,
+                label: f.nama == null ? t.hapusGambar(foto.take(i + 1).where((x) => !x.berkas).length) : t.hapusBerkas(f.nama!),
+                child: SizedBox(
+                  width: f.berkas ? 168 : 72,
+                  height: 72,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(16),
-                        child: ColoredBox(color: w.tombol, child: Image.file(File(f.jalur), fit: BoxFit.cover, cacheWidth: 216, errorBuilder: (_, _, _) => const Center(child: GambarIkon(Ikon.gambar, ukuran: 22)))),
+                        child: f.nama != null ? _berkas(context, f) : ColoredBox(color: w.tombol, child: Image.file(File(f.jalur), fit: BoxFit.cover, cacheWidth: 216, errorBuilder: (_, _, _) => const Center(child: GambarIkon(Ikon.gambar, ukuran: 22)))),
                       ),
                       Positioned(right: 5, top: 5, child: Container(width: 24, height: 24, decoration: BoxDecoration(color: w.latar.withValues(alpha: .8), shape: BoxShape.circle), child: Center(child: GambarIkon(Ikon.silang, ukuran: 13, warna: w.teks, tebal: 2.6)))),
                     ],
@@ -124,6 +145,22 @@ class DeretFoto extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget _berkas(BuildContext context, Foto f) {
+  final w = context.w;
+  return Container(
+    color: w.tombol,
+    padding: const EdgeInsets.fromLTRB(14, 10, 32, 10),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(f.nama!, maxLines: 2, overflow: TextOverflow.ellipsis, style: Huruf.kecil.copyWith(color: w.teks, fontWeight: FontWeight.w600)),
+        Text(context.t.ukuran(f.ukuran), maxLines: 1, style: Huruf.kecil.w(w.redup)),
+      ],
+    ),
+  );
 }
 
 /// Kolom arahan di dalam kartu pertanyaan, tanpa tombol kirim sendiri.

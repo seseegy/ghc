@@ -187,6 +187,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _hapus() async {
+    await server?.gambar.kosongkan();
     await _lepas();
     await hp.hapusKunci();
     _titik = null;
@@ -216,11 +217,11 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Gambar [baru] di belakang yang sudah ada: tidak dobel, tidak lewat batas, dan yang tidak ikut disebutkan.
-  List<Foto> tambahFoto(List<Foto> lama, List<Foto?> baru) {
+  List<Foto> tambahFoto(List<Foto> lama, List<Foto?> baru, {bool berkas = false}) {
     final ada = {for (final f in lama) f.sha};
     final semua = [...lama, for (final f in baru.nonNulls) if (ada.add(f.sha)) f];
-    if (baru.any((x) => x == null)) beriTahu(teks.gambarTakTerbaca);
-    if (semua.length > Batas.gambarSekali) beriTahu(teks.gambarPaling(Batas.gambarSekali));
+    if (baru.any((x) => x == null)) beriTahu(berkas ? teks.berkasTakTerbaca : teks.gambarTakTerbaca);
+    if (semua.length > Batas.gambarSekali) beriTahu(teks.lampiranPaling(Batas.gambarSekali));
     return semua.take(Batas.gambarSekali).toList();
   }
 
@@ -228,7 +229,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   void terimaBagikan(String isi, List<Foto?> foto) {
     final s = server;
     if (s == null) return beriTahu(teks.bagikanBelum);
-    s.fotoBaru = tambahFoto(s.fotoBaru, foto);
+    s.fotoBaru = tambahFoto(s.fotoBaru, foto, berkas: foto.any((x) => x?.berkas ?? false));
     if (isi.isNotEmpty) titipan = isi.length > Batas.teks ? isi.substring(0, Batas.teks) : isi;
     notifyListeners();
   }

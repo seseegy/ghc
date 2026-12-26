@@ -3,7 +3,9 @@ library;
 
 import 'dart:math';
 
+import '../data/simpanan.dart' show Foto;
 import '../protokol/pesan.dart';
+import 'gambar.dart';
 import 'reduksi.dart';
 import 'uraian.dart';
 
@@ -19,15 +21,32 @@ sealed class Barang {
 }
 
 class BarangPesan extends Barang {
-  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.keadaan = KeadaanPesan.terkirim, this.ref, this.e});
+  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e});
+
+  /// Pesan yang ditulis di HP ini dan belum menjadi entri.
+  BarangPesan.sendiri(String ref, String teks, List<Foto> foto, KeadaanPesan keadaan)
+      : this('ref:$ref', teks,
+            gambar: foto.where((f) => !f.berkas).length,
+            berkas: [for (final f in foto) if (f.nama case final n?) (nama: n, ukuran: f.ukuran)],
+            lokal: [for (final f in foto) if (!f.berkas) f.jalur],
+            keadaan: keadaan,
+            ref: ref);
   final String teks;
   final int gambar;
+  final List<({String nama, int ukuran})> berkas;
+
+  /// Letak gambarnya di HP ini, kalau masih ada.
+  final List<String> lokal;
+  List<AsalGambar> get asal => [for (var i = 0; i < gambar; i++) if (e != null || ref != null) AsalGambar(e: e, i: i, ref: ref, jalur: lokal.elementAtOrNull(i))];
   final KeadaanPesan keadaan;
   final String? ref, e;
 }
 
 class BarangLangkah extends Barang {
-  const BarangLangkah(super.kunci, {required this.call, required this.judul, required this.alat, required this.keadaan, this.samping = '', this.mulai, this.keluaran = '', this.arahan, this.beda, this.bisaDibuka = true, this.jumlah = 1, this.terbuka = false});
+  const BarangLangkah(super.kunci, {required this.call, required this.judul, required this.alat, required this.keadaan, this.samping = '', this.mulai, this.keluaran = '', this.arahan, this.beda, this.bisaDibuka = true, this.jumlah = 1, this.terbuka = false, this.gambar = const []});
+
+  /// Gambar yang dibaca langkah ini; kalau digabung, dari semuanya.
+  final List<AsalGambar> gambar;
   final String call, judul, alat, samping, keluaran;
   final KeadaanLangkah keadaan;
   final int? mulai;
@@ -276,7 +295,7 @@ class Susunan {
       if (bacaan.isEmpty) return;
       final b = bacaan.first;
       final kunci = 'call:${b.call}', buka = bacaan.length > 1 && _terbuka.contains(kunci);
-      BarangLangkah satu(String kunci, Balok b, [int jumlah = 1]) => BarangLangkah(kunci, call: b.call, judul: b.judul, alat: b.alat, keadaan: KeadaanLangkah.selesai, samping: hasil[b.call]!.samping ?? '', jumlah: jumlah, terbuka: buka);
+      BarangLangkah satu(String kunci, Balok b, [int jumlah = 1]) => BarangLangkah(kunci, call: b.call, judul: b.judul, alat: b.alat, keadaan: KeadaanLangkah.selesai, samping: hasil[b.call]!.samping ?? '', jumlah: jumlah, terbuka: buka, gambar: [for (final x in jumlah > 1 ? (buka ? const <Balok>[] : bacaan) : [b]) ..._gambar(x.call, hasil[x.call])]);
       ruas.add(satu(kunci, b, bacaan.length));
       if (buka) ruas.addAll([for (final x in bacaan) satu('baca:${x.call}', x)]);
       bacaan.clear();
@@ -290,7 +309,7 @@ class Susunan {
         switch (b.k) {
           case 'user':
             if (ruas.isNotEmpty) tutup(false);
-            out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, ref: b.ref, e: x.e));
+            out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, berkas: b.berkas, ref: b.ref, e: x.e));
           case 'text':
             teksAkhir = ruas.length;
             jawaban.add(b.md);
@@ -323,6 +342,7 @@ class Susunan {
               keluaran: buka?.keluaran ?? '',
               arahan: h?.j['why'] as String?,
               beda: h?.beda,
+              gambar: _gambar(b.call, h),
               keadaan: h != null
                   ? (h.ok ? KeadaanLangkah.selesai : switch (h.keadaan) { 'denied' => KeadaanLangkah.ditolak, 'stopped' => KeadaanLangkah.dihentikan, _ => KeadaanLangkah.gagal })
                   : (buka != null ? KeadaanLangkah.jalan : (hidup && ringkas == null && k.bekerja ? KeadaanLangkah.menunggu : KeadaanLangkah.dihentikan)),
@@ -352,6 +372,8 @@ class Susunan {
     }
     return out;
   }
+
+  static List<AsalGambar> _gambar(String call, Balok? h) => h == null ? const [] : [for (var i = 0; i < h.jumlahGambar; i++) AsalGambar(call: call, i: i)];
 
   Iterable<Barang> _tulisan(String kunci, List<Blok> blok, String md, {bool mengalir = false, int dari = 0}) sync* {
     for (var i = 0; i < blok.length; i++) {

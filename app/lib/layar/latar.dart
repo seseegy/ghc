@@ -1,5 +1,7 @@
 library;
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../bagian/barang.dart';
@@ -12,10 +14,14 @@ import '../protokol/pesan.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
 import 'beranda.dart' show BarisDaftar;
+import 'langkah.dart';
+import 'rute.dart';
+import 'subagent.dart';
 
 /// Subagent dan kerja latar satu chat. Satu dipilih, lalu dihentikan atau diminta melapor dari dok.
 class LayarLatar extends StatefulWidget {
-  const LayarLatar({super.key, required this.ruang, this.awal});
+  const LayarLatar({super.key, required this.ruang, this.awal, this.aksi = const AksiChat()});
+  final AksiChat aksi;
   final RuangChat ruang;
   final String? awal;
   @override
@@ -26,25 +32,65 @@ class _LayarLatarState extends State<LayarLatar> {
   late String? _pilih = widget.awal;
   RuangChat get r => widget.ruang;
 
+  /// Server baru bisa menampilkan isi subagent dan log utuhnya; yang sudah selesai pun masih terdaftar.
+  bool get _bisaBuka => r.server.bisa.contains('agent') && r.server.bisa.contains('log') && r.chat != null;
+  List<Isi> _semua = const [];
+  int _jumlah = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    r.addListener(_berubah);
+    _berubah();
+  }
+
+  @override
+  void dispose() {
+    r.removeListener(_berubah);
+    super.dispose();
+  }
+
+  /// Daftarnya diambil lagi begitu ada subagent yang mulai atau selesai.
+  void _berubah() {
+    final n = r.k.subagent.length;
+    if (!_bisaBuka || n == _jumlah || !r.server.tersambung) return;
+    _jumlah = n;
+    unawaited(r.server.minta('agents', {'chat': r.chat}).then((d) {
+      if (mounted) setState(() => _semua = ((d! as Isi)['agents']! as List).cast());
+    }, onError: (_) => _jumlah = -1));
+  }
+
+  void _bukaAgent(String id, String judul) => unawaited(buka(context, LayarSubagent(ruang: r, id: id, judul: judul, aksi: widget.aksi)));
+  void _bukaLog(KerjaLatar j) => unawaited(buka(
+      context,
+      LayarKeluaran(
+        judul: j.judul,
+        samping: j.hidup ? context.t.kerjaLatar : context.t.berhentiKode(j.kode),
+        sumber: SumberKeluaran((dari) async => await r.server.minta('job.log', {'chat': r.chat, 'job': j.id, 'from': ?dari}) as Isi),
+        onHenti: () => r.henti('job', '${j.id}'),
+      )));
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: r,
         builder: (context, _) {
           final t = context.t, w = context.w;
-          final agents = r.k.subagent.values.toList(), latar = r.k.latar.values.toList().reversed.toList();
+          final agents = r.k.subagent.values.toList(), bisa = _bisaBuka;
+          final dulu = [for (final a in _semua) if (!r.k.subagent.containsKey(a['id'])) a];
+          final latar = r.k.latar.values.toList().reversed.toList();
           final hidup = [for (final a in agents) if (a.hidup) 'a:${a.id}', for (final j in latar) if (j.hidup) 'j:${j.id}'];
           final pilih = hidup.contains(_pilih) ? _pilih : hidup.firstOrNull;
-          Widget tanda(String id, Widget anak) => ColoredBox(color: pilih == id && hidup.length > 1 ? w.kartu : const Color(0x00000000), child: anak);
+          Widget tanda(String id, Widget anak) => ColoredBox(color: !bisa && pilih == id && hidup.length > 1 ? w.kartu : const Color(0x00000000), child: anak);
           Widget judul(String s) => BarisRel(child: Padding(padding: const EdgeInsets.only(top: 16, bottom: 6), child: Text(s, style: Huruf.kecil.w(w.redup))));
           Widget waktu(Widget x) => DefaultTextStyle.merge(style: Huruf.monoKecil.w(w.redup), child: x);
           return Kerangka(
-            kepala: Kepala(judul: t.yangJalan, sub: r.judul),
-            isi: agents.isEmpty && latar.isEmpty
+            kepala: Kepala(judul: bisa ? t.subagentLatar : t.yangJalan, sub: r.judul),
+            isi: agents.isEmpty && latar.isEmpty && dulu.isEmpty
                 ? Center(child: Text(t.tidakAdaJalan, style: Huruf.isi.w(w.redup)))
                 : ListView(
                     padding: const EdgeInsets.only(bottom: Kerangka.balik + Kerangka.ruangNempel),
                     children: [
-                      if (agents.isNotEmpty) judul(t.subagent),
+                      if (agents.isNotEmpty || dulu.isNotEmpty) judul(t.subagent),
                       for (final a in agents)
                         tanda(
                           'a:${a.id}',
@@ -53,8 +99,16 @@ class _LayarLatarState extends State<LayarLatar> {
                             judul: a.judul,
                             sub: a.keadaan == 'waiting' ? t.menungguGiliran : (a.hidup && a.terakhir != null ? a.terakhir! : t.subagentIsi(a.profil, a.alat, t.angka(a.kredit))),
                             kanan: a.ms > 0 ? waktu(Text(t.lama(a.ms))) : null,
-                            onTap: a.hidup ? () => setState(() => _pilih = 'a:${a.id}') : null,
+                            onTap: bisa ? () => _bukaAgent(a.id, a.judul) : (a.hidup ? () => setState(() => _pilih = 'a:${a.id}') : null),
                           ),
+                        ),
+                      for (final a in dulu)
+                        BarisDaftar(
+                          butir: const {'done', 'partial'}.contains(a['state']) ? Butir.selesai : Butir.gagal,
+                          judul: a['title']! as String,
+                          sub: [t.keadaanAgent(a['state']! as String), t.pemakaianAlat(a['calls']! as int), if ((a['credits']! as num) > 0) t.biaya(t.angka(a['credits']! as num), true)].join(' · '),
+                          kanan: waktu(Text(t.lama(a['ms']! as int))),
+                          onTap: () => _bukaAgent(a['id']! as String, a['title']! as String),
                         ),
                       if (latar.isNotEmpty) judul(t.kerjaLatar),
                       for (final j in latar)
@@ -65,12 +119,12 @@ class _LayarLatarState extends State<LayarLatar> {
                             judul: j.judul,
                             sub: j.hidup ? (ekorKeluaran(j.ekor ?? '', 1).firstOrNull?.trim() ?? '') : t.berhentiKode(j.kode),
                             kanan: waktu(j.hidup ? Berjalan(j.mulai, (ms) => Text(t.lama(ms))) : Text(t.lama(j.selesai! - j.mulai))),
-                            onTap: j.hidup ? () => setState(() => _pilih = 'j:${j.id}') : null,
+                            onTap: bisa ? () => _bukaLog(j) : (j.hidup ? () => setState(() => _pilih = 'j:${j.id}') : null),
                           ),
                         ),
                     ],
                   ),
-            dok: pilih == null
+            dok: pilih == null || bisa
                 ? null
                 : IsiDok(
                     'latar',

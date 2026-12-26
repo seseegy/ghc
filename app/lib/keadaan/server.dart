@@ -15,6 +15,7 @@ import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../sambungan/penghubung.dart';
 import 'chat.dart';
+import 'gambar.dart';
 
 /// Sambungan putus sebelum jawabannya tiba.
 class Terputus implements Exception {
@@ -64,7 +65,10 @@ class Server extends ChangeNotifier {
   String? _chatBerikut;
   Akun? akun;
   String versi = '';
+
+  /// Yang dikuasai server ini. Diingat antarsambungan, supaya layarnya tidak berubah-ubah saat app baru dibuka.
   Set<String> bisa = const {};
+  late final gambar = PemuatGambar(this);
   PermintaanPairing? pairing;
   final kabarPairing = StreamController<({String pairing, bool ok, String? nama})>.broadcast();
 
@@ -84,7 +88,8 @@ class Server extends ChangeNotifier {
   Future<void> mulai() async {
     final s = simpanan;
     if (s != null) {
-      final (c, k) = await (s.chat(), s.keluar()).wait;
+      final (c, k, b) = await (s.chat(), s.keluar(), s.satu('bisa')).wait;
+      if (bisa.isEmpty && b != null) bisa = b.split(' ').toSet();
       for (final b in c) {
         baris.putIfAbsent(b.chat, () => b);
       }
@@ -198,6 +203,7 @@ class Server extends ChangeNotifier {
       case 'welcome':
         versi = m['versi']! as String;
         bisa = (m['can']! as List).cast<String>().toSet();
+        simpanan?.simpanSetelan('bisa', bisa.join(' '));
         Berjalan.selisih = (m['now']! as int) - DateTime.now().millisecondsSinceEpoch;
         final nama = m['nama']! as String;
         if (nama != _kenal.nama) {
@@ -348,7 +354,7 @@ class Server extends ChangeNotifier {
     // Pesan sesudahnya tidak boleh mendahului pesan yang gambarnya masih diunggah.
     if (chat != null && keluar.takeWhile((x) => x != p).any((x) => x.mengunggah && x.chat == chat)) return;
     p.dikirim = true;
-    final isi = <String, Object?>{'ref': p.ref, 'text': p.teks, if (p.foto.isNotEmpty) 'images': [for (final f in p.foto) {'sha': f.sha, 'mime': f.mime}], if (p.bersama) 'shared': true};
+    final isi = <String, Object?>{'ref': p.ref, 'text': p.teks, if (p.foto.any((f) => !f.berkas)) 'images': [for (final f in p.foto) if (!f.berkas) {'sha': f.sha, 'mime': f.mime}], if (p.foto.any((f) => f.berkas)) 'files': [for (final f in p.foto) if (f.nama case final n?) {'sha': f.sha, 'name': n, 'size': f.ukuran}], if (p.bersama) 'shared': true};
     Future<Object?> pesan() => p.lanjut
         ? minta('chat.continue', {'chat': chat, 'ref': p.ref, if (p.bersama) 'shared': true})
         : (chat == null
@@ -371,6 +377,9 @@ class Server extends ChangeNotifier {
   Future<Object?> _unggah(Pesanan p, Future<Object?> Function() pesan) async {
     p.mengunggah = true;
     try {
+      // Server lama tidak mengenal berkas, dan akan mengirim pesannya tanpa lampiran itu.
+      if (p.foto.any((f) => f.berkas) && !bisa.contains('file')) throw GalatServer(Kode.pesanSalah, teks.perluServer(teks.kirimBerkas));
+      var ke = 0;
       for (final f in p.foto) {
         final Uint8List isi;
         try {
@@ -378,6 +387,7 @@ class Server extends ChangeNotifier {
         } on FileSystemException {
           throw GalatServer(Kode.pesanSalah, teks.gambarHilang);
         }
+        if (!f.berkas) gambar.ingat('ref:${p.ref}:${ke++}', isi);
         final n = max(1, (isi.length / Batas.potongGambar).ceil());
         for (var i = 0; i < n; i++) {
           final d = await minta('blob.put', {'sha': f.sha, 'size': isi.length, 'i': i, 'n': n, 'data': base64Encode(Uint8List.sublistView(isi, i * Batas.potongGambar, min(isi.length, (i + 1) * Batas.potongGambar)))});
@@ -428,7 +438,7 @@ class Server extends ChangeNotifier {
   Future<void> kosongkanSalinan() async {
     final s = simpanan;
     if (s == null) return;
-    await s.kosongkan();
+    await (s.kosongkan(), gambar.kosongkan()).wait;
     for (final MapEntry(key: id, value: r) in ruang.entries.toList()) {
       final dipakai = r.dilihat || r.foto.isNotEmpty || r.ditolak != null || r.tulisan.text.isNotEmpty || r.milikku.isNotEmpty;
       if (r.chat == null) continue;

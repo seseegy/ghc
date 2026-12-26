@@ -61,6 +61,15 @@ abstract class Hp {
   /// Membuka pemilih gambar Android. Null di dalamnya: berkas itu tidak bisa dibaca.
   Future<List<Foto?>> pilihGambar(int paling);
 
+  /// Membuka pemilih berkas Android. Null di dalamnya: berkas itu tidak bisa dibaca, atau terlalu besar.
+  Future<List<Foto?>> pilihBerkas(int paling);
+
+  /// Membuka menu bagikan Android untuk satu berkas.
+  Future<void> bagikanBerkas(String nama, String mime, Uint8List isi);
+
+  /// Menyimpan ke tempat yang dipilih pengguna. False kalau batal.
+  Future<bool> simpanBerkas(String nama, String mime, Uint8List isi);
+
   /// Menghapus salinan gambar selain yang masih ditunggu pesan di kotak keluar.
   Future<void> bersihkanGambar(Iterable<String> dipakai);
 }
@@ -115,6 +124,12 @@ class HpAndroid implements Hp {
 
   @override
   Future<List<Foto?>> pilihGambar(int paling) async => _foto(await _k.invokeListMethod<Object?>('gambar', paling));
+  @override
+  Future<List<Foto?>> pilihBerkas(int paling) async => _foto(await _k.invokeListMethod<Object?>('berkas', paling));
+  @override
+  Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) => _k.invokeMethod('bagikanBerkas', {'nama': nama, 'mime': mime, 'isi': isi});
+  @override
+  Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async => await _k.invokeMethod<bool>('simpanBerkas', {'nama': nama, 'mime': mime, 'isi': isi}) ?? false;
   @override
   Future<void> bersihkanGambar(Iterable<String> dipakai) => _k.invokeMethod('bersihkanGambar', dipakai.toList());
 

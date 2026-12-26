@@ -137,10 +137,10 @@ void main() {
 
   testWidgets('hanya di terminal, sedang bekerja, atau putus: dikatakan, tidak terkirim, dan tulisannya tetap', (t) async {
     final r = await chat(t, bekerja: true);
-    await tulis(t, '/cost');
+    await tulis(t, '/topup');
     await tekanKirim(t);
-    expect(p.app.kabar.value, t0.hanyaTerminal('cost'));
-    expect(r.tulisan.text, '/cost');
+    expect(p.app.kabar.value, t0.hanyaTerminal('topup'));
+    expect(r.tulisan.text, '/topup');
     await tulis(t, '/commit');
     expect(find.text(t0.hentikanDulu), findsOneWidget);
     await tekanKirim(t);
@@ -153,14 +153,14 @@ void main() {
     await usai(t);
   });
 
-  testWidgets('alamat berkas dan tanda seru tetap pesan biasa', (t) async {
+  testWidgets('alamat berkas tetap pesan biasa, tanda seru ditahan di server lama', (t) async {
     await chat(t);
     await tulis(t, '/etc/hosts salah');
     await tekanKirim(t);
     await tulis(t, '!ls');
     expect(find.text(t0.seruBelum), findsOneWidget);
     await tekanKirim(t);
-    expect([for (final m in kirim('prompt')) m['text']], ['/etc/hosts salah', '!ls']);
+    expect([for (final m in kirim('prompt')) m['text']], ['/etc/hosts salah']);
     await usai(t);
   });
 

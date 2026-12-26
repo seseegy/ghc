@@ -40,6 +40,20 @@ class HpTiruan implements Hp {
     return gambar;
   }
 
+  /// Yang dikembalikan pemilih berkas berikutnya.
+  List<Foto?> berkas = const [];
+  @override
+  Future<List<Foto?>> pilihBerkas(int paling) async => berkas;
+  final keluar = <(String cara, String nama, String mime, int ukuran)>[];
+  bool jadiSimpan = true;
+  @override
+  Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) async => keluar.add(('bagikan', nama, mime, isi.length));
+  @override
+  Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async {
+    keluar.add(('simpan', nama, mime, isi.length));
+    return jadiSimpan;
+  }
+
   @override
   Stream<KabarJaringan> get jaringan => const Stream.empty();
   @override
@@ -108,6 +122,11 @@ class Panggung {
   late final Server server;
 
   void pesan(List<Isi> m) => hub.pesan(m);
+
+  /// Seperti server yang menguasai semua yang disebut di [kuasa].
+  void sapa(Iterable<String> kuasa) => pesan([
+        {'t': 'welcome', 'hp': 1, 'versi': '0.5.0', 'nama': 'vps-utama', 'can': kuasa.toList(), 'now': kiniUji.millisecondsSinceEpoch, 'lang': 'id'},
+      ]);
 }
 
 bool _huruf = false;
