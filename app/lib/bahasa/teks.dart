@@ -274,6 +274,22 @@ class Teks {
   String get gagalGambar => _('Bagian ini gagal digambar, jadi ditampilkan polos.', 'This part could not be drawn, so it is shown plain.');
 
   // --- isi langkah ---
+  String get bukaDaftar => _('Buka daftarnya', 'Show the list');
+  String get cariKeluaran => _('Cari di keluaran ini', 'Search this output');
+  String temuan(int a, int b) => b == 0 ? _('Tidak ada', 'None') : _('$a dari $b', '$a of $b');
+  String get temuanSebelum => _('Temuan sebelumnya', 'Previous match');
+  String get temuanBerikut => _('Temuan berikutnya', 'Next match');
+  String get tutupCari => _('Tutup pencarian', 'Close search');
+  String get gantiModel => _('Ganti model', 'Change model');
+  String get lihatKredit => _('Lihat kredit', 'See credits');
+  String get salinGalat => _('Salin pesan galat', 'Copy the error');
+  String get cobaLagiPesan => _('Coba lagi.', 'Try again.');
+  String get lipatKartu => _('Lipat pertanyaan ini', 'Fold this question');
+  String get agentMenunggu => _('Agent menunggu jawabanmu', 'The agent is waiting for your answer');
+  String get jawabKartu => _('Jawab', 'Answer');
+  String get petunjukArahan => _('Tahan satu baris untuk memberi arahan.', 'Hold a line to give a direction.');
+  String get batalTandai => _('Batal tandai', 'Unmark');
+  String get berikutnya => _('Berikutnya', 'Next');
   String keluaranAkhir(String a, String b) => _('Menampilkan $a terakhir dari $b.', 'Showing the last $a of $b.');
   String get tanpaKeluaran => _('Tidak ada keluaran', 'No output');
   String get masihJalan => _('Masih jalan', 'Still running');

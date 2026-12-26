@@ -27,7 +27,7 @@ class BarangPesan extends Barang {
 }
 
 class BarangLangkah extends Barang {
-  const BarangLangkah(super.kunci, {required this.call, required this.judul, required this.alat, required this.keadaan, this.samping = '', this.mulai, this.keluaran = '', this.arahan, this.beda, this.bisaDibuka = true, this.jumlah = 1});
+  const BarangLangkah(super.kunci, {required this.call, required this.judul, required this.alat, required this.keadaan, this.samping = '', this.mulai, this.keluaran = '', this.arahan, this.beda, this.bisaDibuka = true, this.jumlah = 1, this.terbuka = false});
   final String call, judul, alat, samping, keluaran;
   final KeadaanLangkah keadaan;
   final int? mulai;
@@ -39,6 +39,9 @@ class BarangLangkah extends Barang {
 
   /// Lebih dari satu: beberapa pembacaan berurutan digabung.
   final int jumlah;
+
+  /// Gabungannya sedang dibuka, jadi berkasnya terdaftar satu per satu di bawahnya.
+  final bool terbuka;
 }
 
 /// Semua langkah satu giliran yang sudah selesai, dalam satu baris.
@@ -104,7 +107,7 @@ enum Nada { biasa, baik, awas, buruk }
 
 /// Satu baris kabar di rel: model berganti, chat diringkas, galat, dan sejenisnya.
 class BarangKabar extends Barang {
-  const BarangKabar(super.kunci, this.jenis, {this.isi, this.teks = '', this.nada = Nada.biasa, this.waktu});
+  const BarangKabar(super.kunci, this.jenis, {this.isi, this.teks = '', this.nada = Nada.biasa, this.waktu, this.sebab});
 
   /// `compact`, `model`, `undo`, `redo`, `news`, `note`, `error`, `stopped`, `notice`, `ask`.
   final String jenis;
@@ -112,6 +115,9 @@ class BarangKabar extends Barang {
   final String teks;
   final Nada nada;
   final int? waktu;
+
+  /// Jenis galat dari server, hanya kalau masih bisa ditindaklanjuti: gilirannya yang terakhir dan agent sedang diam.
+  final String? sebab;
 }
 
 class BerkasUbah {
@@ -268,7 +274,10 @@ class Susunan {
     void tutupBacaan() {
       if (bacaan.isEmpty) return;
       final b = bacaan.first;
-      ruas.add(BarangLangkah('call:${b.call}', call: b.call, judul: b.judul, alat: b.alat, keadaan: KeadaanLangkah.selesai, samping: hasil[b.call]!.samping ?? '', jumlah: bacaan.length));
+      final kunci = 'call:${b.call}', buka = bacaan.length > 1 && _terbuka.contains(kunci);
+      BarangLangkah satu(String kunci, Balok b, [int jumlah = 1]) => BarangLangkah(kunci, call: b.call, judul: b.judul, alat: b.alat, keadaan: KeadaanLangkah.selesai, samping: hasil[b.call]!.samping ?? '', jumlah: jumlah, terbuka: buka);
+      ruas.add(satu(kunci, b, bacaan.length));
+      if (buka) ruas.addAll([for (final x in bacaan) satu('baca:${x.call}', x)]);
       bacaan.clear();
     }
 
@@ -333,7 +342,7 @@ class Susunan {
     if (ringkas != null) {
       final galat = ringkas.galat;
       if (galat != null) {
-        out.add(BarangKabar('galat:${ringkas.waktu}', 'error', teks: galat.teks, nada: Nada.buruk, waktu: g.last.waktu));
+        out.add(BarangKabar('galat:${ringkas.waktu}', 'error', teks: galat.teks, nada: Nada.buruk, waktu: g.last.waktu, sebab: akhir && !k.bekerja ? galat.jenis : null));
       } else if (ringkas.dihentikan) {
         out.add(BarangKabar('henti:${ringkas.waktu}', 'stopped', waktu: g.last.waktu));
       }

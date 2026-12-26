@@ -4,11 +4,13 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../aplikasi.dart';
 import '../bagian/barang.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
 import '../bagian/kolom.dart';
 import '../bagian/memuat.dart';
+import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
 import '../bagian/isi_dok.dart';
 import '../bahasa/teks.dart';
@@ -19,6 +21,7 @@ import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'dok_sambungan.dart';
 
 /// Meninjau perubahan berkas demi berkas. Digeser kiri atau kanan untuk pindah.
 class LayarTinjau extends StatefulWidget {
@@ -89,6 +92,32 @@ class _LayarTinjauState extends State<LayarTinjau> {
           _beda.remove(f['id']);
         });
 
+  Future<void> _batalTandai() async {
+    final f = _berkas![_i];
+    if (await r.server.coba('diff.mark', {'chat': r.chat, 'ids': [f['id']], 'on': false}) == null || !mounted) return;
+    setState(() => f['reviewed'] = false);
+  }
+
+  /// Semua berkas dengan letaknya, untuk melompat tanpa menggeser satu per satu.
+  void _daftar() {
+    final t = context.t, semua = _berkas!;
+    unawaited(bukaPilihan(context, judul: t.belumDitinjau(semua.length, semua.where((x) => x['reviewed'] != true).length), isi: (tutup) => [
+          for (final (i, x) in semua.indexed)
+            BarisMenu(
+              ikon: x['reviewed'] == true ? Ikon.centang : Ikon.papanKlip,
+              warnaIkon: x['reviewed'] == true ? context.w.berhasil : null,
+              judul: namaTerakhir(x['path']! as String),
+              sub: (x['path']! as String).contains('/') ? (x['path']! as String).substring(0, (x['path']! as String).lastIndexOf('/')) : null,
+              kanan: Padding(padding: const EdgeInsets.only(left: 10), child: AngkaBeda(x['plus']! as int, x['minus']! as int)),
+              terpilih: i == _i,
+              onTap: () {
+                tutup();
+                _ke(i);
+              },
+            ),
+        ]));
+  }
+
   Future<void> _sudah() async {
     final f = _berkas![_i], t = _i + 1 >= _berkas!.length;
     setState(() => _menandai = true);
@@ -124,6 +153,7 @@ class _LayarTinjauState extends State<LayarTinjau> {
     if (isi.isEmpty) return;
     unawaited(r.kirim('${a.path}${a.nomor == null ? '' : ':${a.nomor}'}\n$isi'));
     _tulis.clear();
+    Lingkup.baca(context).tulis('petunjuk:arahan', 'sudah');
     setState(() => _arah = null);
     r.server.saatKabar?.call(context.t.arahanTerkirim);
   }
@@ -209,13 +239,30 @@ class _LayarTinjauState extends State<LayarTinjau> {
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Row(
                         children: [
-                          Expanded(child: Text(t.berkasDari(_i + 1, semua.length), style: Huruf.kecil.w(w.redup))),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Tekan(
+                                onTap: _daftar,
+                                petunjuk: t.bukaDaftar,
+                                sentuh: const Size(44, 44),
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(t.berkasDari(_i + 1, semua.length), style: Huruf.kecil.copyWith(color: w.tautan, fontWeight: FontWeight.w600))), const SizedBox(width: 5), GambarIkon(Ikon.bawah, ukuran: 13, warna: w.tautan)]),
+                              ),
+                            ),
+                          ),
                           if (f['touched'] == true) Expanded(flex: 2, child: Text(t.berubahLagi, textAlign: TextAlign.right, style: Huruf.kecil.w(w.tanya))) else if (tes != null) Expanded(flex: 2, child: Text(tes.baris, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.kecil.w(tes.bersih ? w.berhasil : w.gagal))),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Tombol(_i + 1 >= semua.length ? t.sudahSelesai : t.sudahBerikut, jenis: JenisTombol.utama, menunggu: _menandai, onTap: () => unawaited(_sudah())),
+                    if (Lingkup.of(context).baca('petunjuk:arahan') == null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 4), child: Text(t.petunjukArahan, style: Huruf.kecil.w(w.redup))),
+                    const SizedBox(height: 6),
+                    if (f['reviewed'] == true)
+                      TombolBerdua(
+                        Tombol(t.batalTandai, onTap: () => unawaited(_batalTandai())),
+                        Tombol(_i + 1 >= semua.length ? t.selesai : t.berikutnya, jenis: JenisTombol.utama, onTap: () => _i + 1 >= semua.length ? Navigator.pop(context) : _ke(_i + 1)),
+                      )
+                    else
+                      Tombol(_i + 1 >= semua.length ? t.sudahSelesai : t.sudahBerikut, jenis: JenisTombol.utama, menunggu: _menandai, onTap: () => unawaited(_sudah())),
                   ],
                 ),
               ),

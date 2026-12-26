@@ -187,6 +187,29 @@ void main() {
     p.hub.jawab = (m) => m['t'] == 'output' ? {'text': r'$ npm test' '\n\n  laporan\n    lulus pemisah titik koma\n    lulus angka memakai koma\n    gagal nama berkas memakai bulan\n\n  Diharapkan  laporan-2026-12.csv\n  Didapat     laporan-12-2026.csv\n\n  1 gagal, 13 lulus', 'from': 0, 'size': 208} : null;
     return LayarLangkah(ruang: bukaChat(p, selesai()).ruang, langkah: const BarangLangkah('call:c6', call: 'c6', judul: 'Menjalankan npm test', alat: 'bash', samping: 'kode 1 · 38 dtk', keadaan: KeadaanLangkah.gagal));
   });
+  gambar('38-cari-keluaran', (p) {
+    p.hub.jawab = (m) => m['t'] == 'output' ? {'text': r'$ npm test' '\n\n  laporan\n    lulus pemisah titik koma\n    lulus angka memakai koma\n    gagal nama berkas memakai bulan', 'from': 0, 'size': 120} : null;
+    return LayarLangkah(ruang: bukaChat(p, selesai()).ruang, langkah: const BarangLangkah('call:c6', call: 'c6', judul: 'Menjalankan npm test -- --berkas=laporan.test.ts', alat: 'bash', samping: 'kode 1 · 38 dtk', keadaan: KeadaanLangkah.gagal));
+  }, lalu: (t) async {
+    await t.tap(find.bySemanticsLabel('Cari di keluaran ini'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.enterText(find.byType(TextField), 'memakai');
+  }, tema: [true]);
+  gambar('39-gagal-tindakan', (p) => bukaChat(p, Naskah(chatA)
+    ..user('Tambahkan ekspor CSV')
+    ..langkah('b1', 'Membaca laporan.ts', 'read')
+    ..langkah('b2', 'Membaca csv.ts', 'read')
+    ..entri([{'k': 'turn', 'ms': 1000, 'at': jam(21, 3), 'models': ['gpt-6.1-terra'], 'auto': true, 'requests': 1, 'tokens': 10, 'credits': .01, 'agents': 0, 'settled': true, 'aborted': false, 'changed': false, 'error': {'kind': 'model_capacity', 'text': 'Model gpt-6.1-terra sedang penuh. Coba lagi sebentar lagi, atau ganti model.'}}])
+    ..hidup()));
+  gambar('40-kartu-dilipat', (p) => bukaChat(p, izin(pertanyaan['p01-perintah'])), lalu: (t) async {
+    await t.pump(const Duration(milliseconds: 700));
+    await t.tap(find.bySemanticsLabel('Lipat pertanyaan ini'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.pump(const Duration(milliseconds: 700));
+  }, tema: [true]);
   gambar('18-latar', (p) => LayarLatar(ruang: bukaChat(p, bekerja()..hidup(fase: 'tools', agent: [{'id': 'a1', 'title': 'Cari tabel lain yang serupa', 'profile': 'read', 'state': 'running', 'ms': 42000, 'credits': .01, 'calls': 14}, {'id': 'a2', 'title': 'Periksa format tanggal', 'profile': 'read', 'state': 'waiting', 'ms': 0, 'credits': 0, 'calls': 0}], latar: [{'id': 2, 'title': 'Unduh data contoh', 'state': 'failed', 'code': 1, 'started': jam(21, 1), 'ended': jam(21, 1, 12)}, {'id': 1, 'title': 'npm run build', 'state': 'running', 'code': null, 'started': jam(21, 1), 'tail': 'membangun 214 berkas'}])).ruang));
   gambar('22-pengaturan', (p) {
     p.pesan([{'t': 'welcome', 're': 1, 'v': 1, 'versi': '0.4.0', 'epoch': 'e', 'nama': 'vps-utama', 'device': 'd_1', 'lang': 'id', 'can': ['pair'], 'minApp': '0.1.0', 'now': DateTime.now().millisecondsSinceEpoch}, ...beranda]);

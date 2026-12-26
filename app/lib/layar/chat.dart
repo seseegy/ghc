@@ -29,6 +29,7 @@ import '../rupa/rupa.dart';
 import 'dok_sambungan.dart';
 import 'langkah.dart';
 import 'latar.dart';
+import 'kredit.dart';
 import 'model.dart';
 import 'pilih_teks.dart';
 import 'rute.dart';
@@ -131,7 +132,16 @@ class _LayarChatState extends State<LayarChat> {
       r.tukar('bungkus:$k');
     },
     subagent: () => unawaited(buka(context, LayarLatar(ruang: r))),
+    saatGagal: (x) => unawaited(switch (x) {
+      'ulang' => r.kirim(context.t.cobaLagiPesan),
+      'ringkas' => r.ringkas(),
+      'kredit' => buka<void>(context, LayarKredit(server: s)),
+      _ => buka<void>(context, LayarModel(server: s, ruang: r)),
+    }),
   );
+
+  /// Kartu yang dilipat supaya chat di belakangnya bisa dibaca. Kartu berikutnya selalu terbuka.
+  String? _dilipat;
 
   /// Ditekan lama, atau lewat titik tiga di bawah jawaban.
   void _pilihan(Barang b) {
@@ -304,6 +314,14 @@ class _LayarChatState extends State<LayarChat> {
   IsiDok _tanya(BuildContext context, Tanya q) {
     final app = Lingkup.baca(context);
     final putus = !s.tersambung;
+    if (_dilipat == q.q && s.tersambung) {
+      return IsiDok(
+        'lipat:${q.q}',
+        tepi: q.jenis == 'empty' ? TepiDok.biasa : TepiDok.tanya,
+        sikap: SikapNempel.bertanya,
+        KepalaDok(judul: q.kartu.judul, sub: Text(context.t.agentMenunggu), kanan: Tombol(context.t.jawabKartu, jenis: JenisTombol.tanya, onTap: () => setState(() => _dilipat = null))),
+      );
+    }
     return IsiDok(
       'tanya:${q.q}',
       tepi: q.jenis == 'empty' ? TepiDok.biasa : TepiDok.tanya,
@@ -318,6 +336,7 @@ class _LayarChatState extends State<LayarChat> {
         siapSejakAwal: widget.uji != null,
         awalCatatan: widget.uji?.catatan,
         isiTahan: widget.uji?.tahan ?? 0,
+        onLipat: () => setState(() => _dilipat = q.q),
         kunciLayar: () async {
           final ya = await app.hp.kunciLayar(context.t.sidikAlasan);
           if (ya == null) app.beriTahu(app.teks.sidikTakAda);

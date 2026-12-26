@@ -24,7 +24,7 @@ import 'tombol.dart';
 
 /// Yang bisa dilakukan dari isi chat. Kosong berarti sedang tidak bisa.
 class AksiChat {
-  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.ulang});
+  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal});
   final ValueChanged<BarangLangkah>? bukaLangkah;
   final ValueChanged<String>? tukar;
   final ValueChanged<String?>? tinjau;
@@ -37,7 +37,10 @@ class AksiChat {
 
   /// Mematahkan baris panjang satu blok kode, atau mengembalikannya.
   final ValueChanged<String>? bungkus;
-  final VoidCallback? subagent, ulang;
+  final VoidCallback? subagent;
+
+  /// Yang dipilih di bawah galat: `ulang`, `model`, `ringkas`, atau `kredit`.
+  final ValueChanged<String>? saatGagal;
 }
 
 class GambarBarang extends StatelessWidget {
@@ -177,7 +180,8 @@ class GambarBarang extends StatelessWidget {
     };
     final ekor = jalan ? ekorKeluaran(b.keluaran, 4) : const <String>[];
     final judul = b.jumlah > 1 ? t.membacaBerkas(b.jumlah) : b.judul;
-    final tap = b.jumlah > 1 || !b.bisaDibuka || aksi.bukaLangkah == null ? (b.alat == 'subagent' && jalan ? aksi.subagent : null) : () => aksi.bukaLangkah!(b);
+    final gabung = b.jumlah > 1;
+    final tap = gabung ? (aksi.tukar == null ? null : () => aksi.tukar!(b.kunci)) : !b.bisaDibuka || aksi.bukaLangkah == null ? (b.alat == 'subagent' && jalan ? aksi.subagent : null) : () => aksi.bukaLangkah!(b);
     return BarisRel(
       butir: butir,
       atas: atas,
@@ -186,6 +190,7 @@ class GambarBarang extends StatelessWidget {
       child: Tekan(
         onTap: tap,
         tombol: tap != null,
+        petunjuk: gabung ? (b.terbuka ? t.lipat : t.bukaDaftar) : null,
         skala: .985,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 7),
@@ -196,6 +201,7 @@ class GambarBarang extends StatelessWidget {
                 context,
                 judul,
                 warna: jalan ? w.teks : w.redup,
+                panah: gabung ? b.terbuka : null,
                 kanan: jalan ? (b.mulai == null ? null : Berjalan(b.mulai!, (ms) => Text(t.lama(ms), style: Huruf.monoKecil.w(w.gelap ? w.inti : w.tautan)))) : (samping == null || samping.isEmpty ? null : Text(samping, textAlign: TextAlign.right, style: Huruf.monoKecil.w(b.keadaan == KeadaanLangkah.gagal ? w.gagal : w.redup))),
               ),
               if (b.arahan != null && b.arahan!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text('“${b.arahan}”', style: Huruf.kecil.w(w.redup))),
@@ -213,10 +219,19 @@ class GambarBarang extends StatelessWidget {
     );
   }
 
-  static Widget _barisJudul(BuildContext context, String judul, {required Color warna, Widget? kanan, TextStyle gaya = Huruf.isi}) => Row(
+  static Widget _barisJudul(BuildContext context, String judul, {required Color warna, Widget? kanan, bool? panah, TextStyle gaya = Huruf.isi}) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: Text(judul, maxLines: 2, overflow: TextOverflow.ellipsis, style: gaya.w(warna))),
+          if (panah == null)
+            Expanded(child: Text(judul, maxLines: 2, overflow: TextOverflow.ellipsis, style: gaya.w(warna)))
+          else
+            Expanded(
+              child: Row(children: [
+                Flexible(child: Text(judul, maxLines: 2, overflow: TextOverflow.ellipsis, style: gaya.w(warna))),
+                const SizedBox(width: 6),
+                RotatedBox(quarterTurns: panah ? 2 : 0, child: const GambarIkon(Ikon.bawah, ukuran: 14)),
+              ]),
+            ),
           if (kanan != null) ...[
             const SizedBox(width: 12),
             ConstrainedBox(constraints: const BoxConstraints(maxWidth: 130), child: Padding(padding: const EdgeInsets.only(top: 3), child: kanan)),
@@ -311,8 +326,29 @@ class GambarBarang extends StatelessWidget {
           children: [
             Text(teks, style: Huruf.isi.w(b.nada == Nada.buruk ? w.gagal : (b.jenis == 'ask' ? w.teks : w.redup))),
             if (sub != null && sub.isNotEmpty) Text(sub, style: Huruf.kecil.w(w.redup)),
+            if (b.sebab case final sebab? when aksi.saatGagal != null) _tindakan(context, sebab, b.teks),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Yang masuk akal dilakukan setelah galat ini. Yang mengirim pesan baru selalu ditekan sendiri, karena memakai kredit.
+  Widget _tindakan(BuildContext context, String sebab, String teks) {
+    final t = context.t;
+    Widget cip(String apa, String label, Ikon ikon) => Cip(label, ikon: ikon, onTap: () => aksi.saatGagal!(apa));
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (sebab == 'context_too_long') cip('ringkas', t.ringkasChat, Ikon.ringkas),
+          if (const {'credits_exhausted', 'limit'}.contains(sebab)) cip('kredit', t.lihatKredit, Ikon.perisai),
+          if (const {'server', 'network', 'rate_limit', 'model_capacity', 'bad_request'}.contains(sebab)) cip('ulang', t.cobaLagi, Ikon.ulangi),
+          if (const {'server', 'rate_limit', 'model_capacity', 'not_found', 'forbidden', 'content_policy', 'bad_request', 'context_too_long'}.contains(sebab)) cip('model', t.gantiModel, Ikon.bintang),
+          TombolSalin(() => teks, label: t.salinGalat),
+        ],
       ),
     );
   }
