@@ -78,7 +78,7 @@ const tasks: Record<string, (m: any) => unknown> = {
 		}),
 	down: async (m) => void (await r.down(m.signal)),
 	up: async () => void (await r.up()),
-	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user) }),
+	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user), images: r.b.mock.calls.map((c) => JSON.stringify(c.body ?? null).split("data:image/").length - 1) }),
 	log: () => ({ text: r.log() }),
 };
 

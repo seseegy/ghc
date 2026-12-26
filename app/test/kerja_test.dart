@@ -5,13 +5,17 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:griphub_code/data/simpanan.dart';
 import 'package:griphub_code/keadaan/beda.dart';
+import 'package:griphub_code/keadaan/chat.dart';
+import 'package:griphub_code/keadaan/server.dart';
 import 'package:griphub_code/keadaan/susunan.dart';
 import 'package:griphub_code/protokol/kode.dart';
 import 'package:griphub_code/layar/model.dart';
 import 'package:griphub_code/protokol/pesan.dart';
 import 'package:griphub_code/sambungan/penghubung.dart';
 
+import 'alat/foto.dart';
 import 'alat/hp_uji.dart';
 import 'alat/panggung.dart';
 
@@ -33,6 +37,37 @@ void main() {
     await hp.tutup();
     await p.tutup();
     kunci.buang();
+  });
+
+  test('gambar dari HP sampai ke model, juga yang lebih besar dari satu potong', () async {
+    final besar = fotoUji(700, 500), kecil = fotoUji(40, 30);
+    expect(besar.ukuran, greaterThan(Batas.potongGambar), reason: 'harus lebih dari satu potong');
+    await p.naskah([('apa isi gambar', [{'text': 'Dua gambar.'}])]);
+    final r = await hp.baru('buka chat gambar');
+    await r.selesai();
+    r
+      ..foto = [besar, kecil]
+      ..tulisan.text = 'apa isi gambar ini';
+    await r.kirim();
+    expect(r.foto, isEmpty);
+    await r.selesai(ke: 2);
+    expect(r.galat, isNull);
+    expect([...r.tetap, ...r.hidup].whereType<BarangPesan>().last.gambar, 2);
+    final c = await p.minta('calls');
+    expect((c['images']! as List).last, 2, reason: 'router menerima dua gambar');
+    await sampai('salinan di HP dihapus', () => !File(besar.jalur).existsSync() && !File(kecil.jalur).existsSync());
+
+    // Tanpa tulisan, sebagai pesan pertama chat baru, dan gambar yang sudah ada di server.
+    final lagi = fotoUji(40, 30);
+    final x = Pesanan(ref: Server.refBaru(), teks: '', dibuat: DateTime.now().millisecondsSinceEpoch, folder: p.proyek, foto: [lagi]);
+    final q = hp.s.ruang[x.kunciChat] = RuangChat(hp.s, pertama: x)
+      ..dimuat = true
+      ..dilihat = true;
+    await hp.s.kirim(x);
+    await q.selesai();
+    expect(q.galat, isNull);
+    expect([...q.tetap, ...q.hidup].whereType<BarangPesan>().single.gambar, 1);
+    expect(((await p.minta('calls'))['images']! as List).last, 1);
   });
 
   test('perubahan ditinjau sampai selesai, dan yang diubah lagi perlu ditinjau ulang', () async {

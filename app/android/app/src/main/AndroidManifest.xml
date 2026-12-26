@@ -36,6 +36,18 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="griphub-code"/>
             </intent-filter>
+            <!-- Dibagikan dari app lain. Isinya hanya masuk ke kolom tulis; yang mengirim tetap pengguna. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
         </activity>
         <service
             android:name=".PenjagaPairing"

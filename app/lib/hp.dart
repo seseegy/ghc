@@ -6,6 +6,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
+import 'data/simpanan.dart' show Foto;
+
 class KabarJaringan {
   const KabarJaringan({required this.ada, this.id, this.siap = false});
   final bool ada, siap;
@@ -33,6 +35,9 @@ abstract class Hp {
   /// Tautan `griphub-code://` yang membuka app.
   Stream<String> get tautan;
 
+  /// Tulisan dan gambar yang dibagikan dari app lain. Null di dalam daftar: gambar itu tidak bisa dibaca.
+  Stream<({String teks, List<Foto?> foto})> get bagikan;
+
   /// Menjaga proses tetap hidup selama pengguna berpindah ke terminal saat pairing.
   Future<void> jagaPairing(bool nyala);
   Future<void> bukaAlamat(String url);
@@ -49,6 +54,12 @@ abstract class Hp {
 
   /// Null kalau HP tidak punya kunci layar.
   Future<bool?> kunciLayar(String alasan);
+
+  /// Membuka pemilih gambar Android. Null di dalamnya: berkas itu tidak bisa dibaca.
+  Future<List<Foto?>> pilihGambar(int paling);
+
+  /// Menghapus salinan gambar selain yang masih ditunggu pesan di kotak keluar.
+  Future<void> bersihkanGambar(Iterable<String> dipakai);
 }
 
 class HpAndroid implements Hp {
@@ -73,6 +84,9 @@ class HpAndroid implements Hp {
   @override
   late final Stream<String> tautan = _t.receiveBroadcastStream().cast<String>();
   @override
+  late final Stream<({String teks, List<Foto?> foto})> bagikan = const EventChannel('griphub/bagikan').receiveBroadcastStream().map((x) => (teks: ((x as Map)['teks'] as String? ?? '').trim(), foto: _foto(x['gambar'] as List)));
+  static List<Foto?> _foto(List<Object?>? l) => [for (final x in l ?? const <Object?>[]) x == null ? null : Foto.dari((x as Map).cast())];
+  @override
   Future<void> jagaPairing(bool nyala) => _k.invokeMethod('jaga', nyala);
   @override
   Future<void> bukaAlamat(String url) => _k.invokeMethod('buka', url);
@@ -95,6 +109,11 @@ class HpAndroid implements Hp {
   late final Stream<String> pindaian = _p.receiveBroadcastStream().cast<String>();
   @override
   Future<void> tutupKamera() => _k.invokeMethod('tutupKamera');
+
+  @override
+  Future<List<Foto?>> pilihGambar(int paling) async => _foto(await _k.invokeListMethod<Object?>('gambar', paling));
+  @override
+  Future<void> bersihkanGambar(Iterable<String> dipakai) => _k.invokeMethod('bersihkanGambar', dipakai.toList());
 
   @override
   Future<bool?> kunciLayar(String alasan) async {

@@ -1,6 +1,6 @@
 """APK rilis di emulator: disambungkan ke server uji, ditimpa APK berikutnya, lalu harus tersambung lagi tanpa pairing.
 Dipakai: pasang_ulang.py <apk berikutnya>. pembantu.py harus sudah jalan."""
-import html, json, re, socket, subprocess, sys, time
+import html, json, re, socket, struct, subprocess, sys, time, zlib
 
 ID = "id.griphub.code"
 APK = sys.argv[1]
@@ -84,6 +84,41 @@ adb("shell", "am", "start", "-W", "-n", f"{ID}/.MainActivity")
 tampil(*BERANDA, bukan=SAMBUNG)
 if [x["id"] for x in minta("devices")["list"]] != [x["id"] for x in hp]:
     sys.exit("Daftar HP di server berubah")
+
+
+def ketuk(k):
+    adb("shell", "input", "tap", str((k[0] + k[2]) // 2), str((k[1] + k[3]) // 2))
+    time.sleep(1)
+
+
+# Gambar: dibagikan dari app lain, lalu dipilih lewat pemilih gambar milik Android.
+def bagian(jenis, isi):
+    return struct.pack(">I", len(isi)) + jenis + isi + struct.pack(">I", zlib.crc32(jenis + isi))
+
+
+for nama, warna in (("satu", b"\x5a\x8c\x3c"), ("dua", b"\xc8\x78\x28")):
+    isi = zlib.compress((b"\0" + warna * 3000) * 2000)
+    open(f"/tmp/{nama}.png", "wb").write(b"\x89PNG\r\n\x1a\n" + bagian(b"IHDR", struct.pack(">IIBBBBB", 3000, 2000, 8, 2, 0, 0, 0)) + bagian(b"IDAT", isi) + bagian(b"IEND", b""))
+    adb("push", f"/tmp/{nama}.png", f"/sdcard/Pictures/{nama}.png")
+    adb("shell", "content", "call", "--uri", "content://media/", "--method", "scan_file", "--arg", f"/sdcard/Pictures/{nama}.png")
+for _ in range(20):
+    ids = re.findall(r"_id=(\d+)", adb("shell", "content", "query", "--uri", "content://media/external/images/media", "--projection", "_id"))
+    if len(ids) >= 2:
+        break
+    time.sleep(1)
+else:
+    sys.exit("Gambar uji tidak masuk galeri")
+# Izin bacanya hanya ikut alamat di -d; app biasa mendapatkannya sendiri dari Android saat membagikan.
+uri = f"content://media/external/images/media/{ids[0]}"
+adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-d", uri, "-t", "image/png", "--grant-read-uri-permission", "--eu", "android.intent.extra.STREAM", uri, "-n", f"{ID}/.MainActivity")
+tampil("Hapus gambar 1", "Remove image 1")
+ketuk(tampil("Lampirkan gambar", "Attach images"))
+ketuk(tampil("Photo taken", "Media taken", "Foto diambil"))
+ketuk(tampil("Add (", "Add", "Done", "Tambahkan"))
+tampil("Hapus gambar 2", "Remove image 2", detik=20)
+open("../layar-gambar.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+print("HASIL| gambar dibagikan dan dipilih, keduanya tampil di kolom tulis")
+
 # Beranda bisa berasal dari simpanan. Kabar dicabut hanya sampai kalau app-nya sungguh tersambung dengan kunci lamanya.
 minta("revoke", device=hp[0]["id"])
 tampil("HP ini sudah dicabut", "This phone was removed")

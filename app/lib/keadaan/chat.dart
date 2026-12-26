@@ -39,6 +39,9 @@ class RuangChat extends ChangeNotifier {
   final tulisan = TextEditingController();
   final fokus = FocusNode();
 
+  /// Gambar yang akan ikut pesan berikutnya.
+  List<Foto> foto = const [];
+
   /// Kapan pesan berikutnya dibaca agent: steer atau queue.
   String cara = 'steer';
   bool dilihat = false, hilang = false, dimuat = false, memuatLama = false, menonton = false;
@@ -134,9 +137,9 @@ class RuangChat extends ChangeNotifier {
     final antre = {for (final a in k.antrean) a.ref};
     _hidup = [
       ...susunan.hidup(k, _kejar()),
-      for (final a in k.antrean) if (!ref.contains(a.ref)) BarangPesan('ref:${a.ref}', a.teks, keadaan: a.menyusul ? KeadaanPesan.menyusul : KeadaanPesan.antre, ref: a.ref),
+      for (final a in k.antrean) if (!ref.contains(a.ref)) BarangPesan('ref:${a.ref}', a.teks, gambar: a.gambar, keadaan: a.menyusul ? KeadaanPesan.menyusul : KeadaanPesan.antre, ref: a.ref),
       for (final p in milikku)
-        if (!p.lanjut && !ref.contains(p.ref) && !antre.contains(p.ref)) BarangPesan('ref:${p.ref}', p.teks, keadaan: server.tersambung || p.diterima ? KeadaanPesan.mengirim : KeadaanPesan.tertahan, ref: p.ref),
+        if (!p.lanjut && !ref.contains(p.ref) && !antre.contains(p.ref)) BarangPesan('ref:${p.ref}', p.teks, gambar: p.foto.length, keadaan: server.tersambung || p.diterima ? KeadaanPesan.mengirim : KeadaanPesan.tertahan, ref: p.ref),
     ];
   }
 
@@ -294,12 +297,13 @@ class RuangChat extends ChangeNotifier {
       case 'read':
         if (!p.lanjut) _singgah.add(p);
       case 'returned' when !_ditarik.remove(p.ref):
-        _kembalikan(p.teks);
+        _kembalikan(p.teks, p.foto);
         server.saatKabar?.call(server.teks.pesanKembali);
     }
   }
 
-  void _kembalikan(String teks) {
+  void _kembalikan(String teks, [List<Foto> gambar = const []]) {
+    if (gambar.isNotEmpty) foto = [...foto, for (final g in gambar) if (!foto.any((x) => x.sha == g.sha)) g].take(Batas.gambarSekali).toList();
     if (teks.isEmpty) return;
     final kini = tulisan.text;
     final jadi = kini.trim().isEmpty ? teks : '$teks\n$kini';
@@ -311,7 +315,7 @@ class RuangChat extends ChangeNotifier {
     ditolak = p;
     // Dua sebab ini punya kartu sendiri dan pesannya bisa diteruskan apa adanya.
     if (e.kode != Kode.folderDipakai) {
-      _kembalikan(p.teks);
+      _kembalikan(p.teks, p.foto);
       ditolak = null;
     }
     beri();
@@ -319,7 +323,7 @@ class RuangChat extends ChangeNotifier {
 
   void tutupGalat() {
     galat = null;
-    if (ditolak case final p?) _kembalikan(p.teks);
+    if (ditolak case final p?) _kembalikan(p.teks, p.foto);
     ditolak = null;
     beri();
   }
@@ -328,13 +332,15 @@ class RuangChat extends ChangeNotifier {
 
   Future<void> kirim([String? teks]) async {
     final isi = (teks ?? tulisan.text).trim();
-    if (isi.isEmpty) return;
+    final gambar = teks == null ? foto : const <Foto>[];
+    if (isi.isEmpty && gambar.isEmpty) return;
     if (teks == null) {
       tulisan.clear();
+      foto = const [];
       _simpanDraf();
     }
     galat = null;
-    await server.kirim(Pesanan(ref: Server.refBaru(), chat: kunci, teks: isi, dibuat: DateTime.now().millisecondsSinceEpoch, cara: k.bekerja ? cara : 'steer'));
+    await server.kirim(Pesanan(ref: Server.refBaru(), chat: kunci, teks: isi, dibuat: DateTime.now().millisecondsSinceEpoch, cara: k.bekerja ? cara : 'steer', foto: gambar));
   }
 
   /// Tetap memakai folder yang juga dipakai chat lain.
@@ -411,18 +417,18 @@ class RuangChat extends ChangeNotifier {
   Future<void> tarik(BarangPesan b, {required bool ubah}) async {
     final p = server.keluar.where((x) => x.ref == b.ref).firstOrNull;
     if (p != null && !p.diterima && !p.dikirim) {
-      server.tarik(p);
+      server.tarik(p, foto: !ubah);
     } else {
       // Server ikut mengabarkan pesannya kembali; yang ditarik dari sini sudah diurus di bawah.
       _ditarik.add(b.ref!);
       final beres = await ubahAntrean(b.ref!, 'remove');
       if (!beres) _ditarik.remove(b.ref);
       if (!beres) return server.saatKabar?.call(server.teks.sudahDibaca);
-      if (p != null) server.tarik(p);
+      if (p != null) server.tarik(p, foto: !ubah);
       k.antrean = [for (final a in k.antrean) if (a.ref != b.ref) a];
     }
     if (ubah) {
-      _kembalikan(b.teks);
+      _kembalikan(b.teks, p?.foto ?? const []);
       fokus.requestFocus();
     }
     beri();

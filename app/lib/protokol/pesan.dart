@@ -12,7 +12,7 @@ export 'bentuk.dart' show BentukSalah, Isi;
 const versiBahasa = 1;
 
 abstract final class Batas {
-  static const gambar = 10 * 1024 * 1024, gambarSekali = 8, teks = 512 * 1024;
+  static const gambar = 10 * 1024 * 1024, gambarSekali = 8, teks = 512 * 1024, potongGambar = 512 * 1024;
 }
 
 final _nomor = bulat(0, 9007199254740991);
@@ -412,6 +412,7 @@ extension type const Antre(Isi j) implements Object {
   String get ref => j['ref']! as String;
   String get teks => j['text']! as String;
   bool get menyusul => j['how'] == 'steer';
+  int get gambar => (j['images'] as num?)?.toInt() ?? 0;
   String? get perangkat => j['device'] as String?;
 }
 

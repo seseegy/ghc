@@ -27,6 +27,7 @@ object Jembatan {
     private val kerja = Executors.newSingleThreadExecutor()
     private val tautan = Saluran()
     private val pindaian = Saluran()
+    private val bagikan = Saluran()
     private var kamera: Kamera? = null
 
     fun siapkan(ctx: Context) {
@@ -39,10 +40,16 @@ object Jembatan {
 
     fun tautan(alamat: String) = tautan.kirim(alamat)
 
+    fun bagikan(ctx: Context, teks: String?, uri: List<Uri>) = kerja.execute {
+        val gambar = uri.take(Gambar.PALING).map { Gambar.simpan(ctx, it) }
+        utama.post { bagikan.kirim(mapOf("teks" to teks, "gambar" to gambar)) }
+    }
+
     private fun pasang(ctx: Context, mesin: FlutterEngine) {
         val pos = mesin.dartExecutor.binaryMessenger
         EventChannel(pos, "griphub/tautan").setStreamHandler(tautan)
         EventChannel(pos, "griphub/pindaian").setStreamHandler(pindaian)
+        EventChannel(pos, "griphub/bagikan").setStreamHandler(bagikan)
         EventChannel(pos, "griphub/jaringan").setStreamHandler(Jaringan(ctx))
         MethodChannel(pos, "griphub/hp").setMethodCallHandler { m, jawab ->
             /** Keystore bisa puluhan milidetik, jadi tidak di jalur layar. */
@@ -81,6 +88,11 @@ object Jembatan {
                     kamera = null
                     jawab.success(null)
                 }
+                "gambar" -> {
+                    val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
+                    Gambar.pilih(l, m.arguments as Int) { uri -> latar { uri.map { Gambar.simpan(ctx, it) } } }
+                }
+                "bersihkanGambar" -> latar { Gambar.bersihkan(ctx, (m.arguments as List<*>).map { "$it" }.toSet()); null }
                 else -> jawab.notImplemented()
             }
         }

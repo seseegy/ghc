@@ -273,6 +273,14 @@ class Teks {
   String get chatHilang => _('Chat ini sudah tidak ada', 'This chat no longer exists');
   String get gagalGambar => _('Bagian ini gagal digambar, jadi ditampilkan polos.', 'This part could not be drawn, so it is shown plain.');
 
+  // --- gambar yang dikirim ---
+  String get lampirkanGambar => _('Lampirkan gambar', 'Attach images');
+  String hapusGambar(int n) => _('Hapus gambar $n', 'Remove image $n');
+  String get gambarTakTerbaca => _('Sebagian gambar tidak bisa dibaca', 'Some images could not be read');
+  String gambarPaling(int n) => _('Paling banyak $n gambar per pesan', 'At most $n images per message');
+  String get bagikanBelum => _('Sambungkan server dulu, lalu bagikan lagi', 'Connect a server first, then share again');
+  String get gambarHilang => _('Gambarnya sudah tidak ada di HP ini. Lampirkan lagi.', 'The image is no longer on this phone. Attach it again.');
+
   // --- undo dan git ---
   String get urungkanSini => _('Urungkan sampai sini', 'Undo to here');
   String get urungkanIsi => _('Berkas dan chat kembali ke sebelum pesan ini', 'Files and chat go back to before this message');

@@ -1,0 +1,230 @@
+// Gambar yang dikirim dari HP: dipilih, dihapus, diunggah sebelum pesannya, dan tidak hilang saat sinyal putus.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:griphub_code/app.dart';
+import 'package:griphub_code/bagian/kolom.dart';
+import 'package:griphub_code/bahasa/teks.dart';
+import 'package:griphub_code/data/simpanan.dart';
+import 'package:griphub_code/keadaan/chat.dart';
+import 'package:griphub_code/keadaan/susunan.dart';
+import 'package:griphub_code/layar/beranda.dart';
+import 'package:griphub_code/layar/chat.dart';
+import 'package:griphub_code/protokol/pesan.dart';
+import 'package:griphub_code/sambungan/penghubung.dart';
+
+import 'alat/foto.dart';
+import 'alat/isi.dart';
+import 'alat/panggung_layar.dart';
+
+const t0 = Teks.indonesia;
+late Panggung p;
+Iterable<Isi> kirim(String t) => p.hub.terkirim.where((m) => m['t'] == t);
+Future<void> tenang() => Future<void>.delayed(const Duration(milliseconds: 60));
+
+/// Server tiruan yang menerima semua potongan gambar.
+Object? terima(Isi m) => m['t'] == 'blob.put' ? {'have': (m['i']! as int) + 1 == m['n']} : null;
+
+RuangChat siap({Object? Function(Isi) jawab = terima}) {
+  p = Panggung();
+  final n = selesai();
+  final r = p.server.buka(n.chat);
+  p
+    ..pesan(beranda)
+    ..pesan(n.pesan)
+    ..hub.jawab = jawab;
+  return r;
+}
+
+Future<void> maju(WidgetTester t) async {
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 400));
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('potongannya utuh dan berurutan, baru pesannya', () async {
+    final r = siap(), f = fotoUji(700, 500), asli = File(f.jalur).readAsBytesSync();
+    r
+      ..foto = [f]
+      ..tulisan.text = 'lihat ini';
+    await r.kirim();
+    await tenang();
+    final b = kirim('blob.put').toList();
+    expect([for (final x in b) (x['i'], x['n'], x['size'])], [for (var i = 0; i < b.length; i++) (i, b.length, asli.length)]);
+    expect(b.length, 3);
+    final utuh = BytesBuilder();
+    for (final x in b) {
+      utuh.add(base64Decode(x['data']! as String));
+    }
+    expect(sha256.convert(utuh.takeBytes()).toString(), f.sha);
+    expect(p.hub.terkirim.last['t'], 'prompt');
+    expect(p.hub.terkirim.last['images'], [{'sha': f.sha, 'mime': 'image/png'}]);
+  });
+
+  test('gambar yang sudah ada di server tidak diunggah lagi', () async {
+    final r = siap(jawab: (m) => m['t'] == 'blob.put' ? {'have': true} : null);
+    r.foto = [fotoUji(700, 500)];
+    await r.kirim();
+    await tenang();
+    expect(kirim('blob.put').length, 1);
+    expect(kirim('prompt').single['text'], '');
+  });
+
+  test('pesan berikutnya tidak mendahului pesan yang gambarnya masih diunggah', () async {
+    final r = siap(jawab: (m) => null);
+    r
+      ..foto = [fotoUji(20, 20)]
+      ..tulisan.text = 'pertama';
+    await r.kirim();
+    await r.kirim('kedua');
+    await tenang();
+    expect(kirim('prompt'), isEmpty);
+    p.pesan([{'t': 'ok', 're': kirim('blob.put').single['id'], 'data': {'have': true}}]);
+    await tenang();
+    expect([for (final x in kirim('prompt')) x['text']], ['pertama', 'kedua']);
+  });
+
+  test('putus di tengah unggahan: pesan dan gambarnya tetap ada, lalu dikirim sekali', () async {
+    final r = siap(jawab: (m) => null), f = fotoUji(20, 20);
+    r
+      ..foto = [f]
+      ..tulisan.text = 'lihat';
+    await r.kirim();
+    await tenang();
+    p.hub.fase(FaseSambung.mati);
+    await tenang();
+    expect(p.server.keluar.single.foto.single.sha, f.sha);
+    expect([...r.tetap, ...r.hidup].whereType<BarangPesan>().last, isA<BarangPesan>().having((b) => b.gambar, 'gambar', 1).having((b) => b.keadaan, 'keadaan', KeadaanPesan.tertahan));
+    expect(File(f.jalur).existsSync(), isTrue);
+    p.hub
+      ..jawab = terima
+      ..fase(FaseSambung.tersambung);
+    await tenang();
+    expect(kirim('prompt').length, 1);
+  });
+
+  test('ditolak server: gambarnya kembali ke kolom tulis dan berkasnya tidak dihapus', () async {
+    final r = siap(jawab: (m) => m['t'] == 'prompt' ? {'t': 'error', 're': m['id'], 'code': 'bad_message', 'text': 'tidak bisa', 'retry': false} : terima(m)), f = fotoUji(20, 20);
+    r
+      ..foto = [f]
+      ..tulisan.text = 'lihat';
+    await r.kirim();
+    await r.kirim('kedua');
+    await tenang();
+    expect(r.foto.single.sha, f.sha);
+    expect(File(f.jalur).existsSync(), isTrue);
+    expect([for (final x in kirim('prompt')) x['text']], ['lihat', 'kedua']);
+  });
+
+  test('berkas yang hilang dari HP dikatakan, bukan menggantung', () async {
+    final r = siap(), f = fotoUji(20, 20);
+    File(f.jalur).deleteSync();
+    r.foto = [f];
+    await r.kirim();
+    await tenang();
+    expect(r.galat?.teks, t0.gambarHilang);
+    expect(p.server.keluar, isEmpty);
+  });
+
+  test('gambar ikut tersimpan di kotak keluar', () {
+    final a = Pesanan(ref: 'h_1', teks: 'x', dibuat: 1, chat: chatA, foto: [fotoUji(4, 4)]);
+    final b = Pesanan.dari({'ref': 'h_1', 'chat': chatA, 'dibuat': 1, 'cara': 'steer', 'teks': 'x', 'lain': jsonEncode(a.toJson())});
+    expect(b.foto.single.toJson(), a.foto.single.toJson());
+  });
+
+  testWidgets('dipilih, dibatasi delapan, dihapus, dan bisa dikirim tanpa tulisan', (t) async {
+    final r = siap();
+    await pasang(t, p, LayarChat(ruang: r));
+    final semua = [for (var i = 0; i < 9; i++) fotoUji(8, 8, benih: i)];
+    p.app.hp as HpTiruan;
+    p.hp.gambar = [semua[0], null, semua[1], semua[1]];
+    await t.tap(find.bySemanticsLabel(t0.lampirkanGambar));
+    await maju(t);
+    expect(r.foto.length, 2, reason: 'yang rusak dilewati, yang sama tidak dua kali');
+    expect(p.hp.diminta, [Batas.gambarSekali]);
+    expect(find.byType(DeretFoto), findsOneWidget);
+    await t.tap(find.bySemanticsLabel(t0.hapusGambar(1)));
+    await maju(t);
+    expect(r.foto.single.sha, semua[1].sha);
+    p.hp.gambar = semua;
+    await t.tap(find.bySemanticsLabel(t0.lampirkanGambar));
+    await maju(t);
+    expect(r.foto.length, Batas.gambarSekali);
+    expect(p.hp.diminta.last, Batas.gambarSekali - 1);
+    await t.pump(const Duration(seconds: 5));
+    await bongkar(t);
+  });
+
+  for (final (nama, beranda_) in [('43-gambar-chat', false), ('44-gambar-beranda', true)]) {
+    testWidgets(nama, (t) async {
+      final r = siap();
+      final f = [fotoUji(60, 90, warna: (90, 140, 60)), fotoUji(90, 60, warna: (200, 120, 40)), fotoUji(60, 60, warna: (70, 90, 160))];
+      p.app.tulis('baru:folder', '/home/kamu/toko-kopi');
+      beranda_ ? p.server.fotoBaru = f : r.foto = f;
+      await pasang(t, p, beranda_ ? LayarBeranda(server: p.server, kini: kiniUji) : LayarChat(ruang: r));
+      // Membaca dan membuka gambar memakai waktu sungguhan, beberapa langkah bergantian.
+      for (var i = 0; i < 12; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+        await t.pump();
+      }
+      await maju(t);
+      await expectLater(find.byType(WidgetsApp), matchesGoldenFile('emas/$nama.png'));
+      await t.pump(const Duration(seconds: 2));
+      await bongkar(t);
+    });
+  }
+
+  testWidgets('dibagikan dari app lain: masuk ke kolom tulis beranda tanpa menghapus tulisan, dan tidak terkirim sendiri', (t) async {
+    p = Panggung()..pesan(beranda);
+    await t.runAsync(siapkanHuruf);
+    t.view
+      ..physicalSize = const Size(780, 1688)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(AppGriphub(p.app));
+    await maju(t);
+    await t.enterText(find.byType(EditableText), 'perbaiki ini');
+    p.hp.dibagikan.add((teks: 'TypeError: x is undefined', foto: [fotoUji(8, 8), null]));
+    await maju(t);
+    await maju(t);
+    expect(t.widget<EditableText>(find.byType(EditableText)).controller.text, 'perbaiki ini\nTypeError: x is undefined');
+    expect(find.byType(DeretFoto), findsOneWidget);
+    expect(p.app.kabar.value, t0.gambarTakTerbaca);
+    expect(p.server.keluar, isEmpty);
+    await t.pump(const Duration(seconds: 6));
+    await bongkar(t);
+  });
+
+  test('dibagikan sebelum ada server: dikatakan, bukan hilang diam-diam', () {
+    p = Panggung();
+    p.app.server = null;
+    p.app.terimaBagikan('halo', const []);
+    expect(p.app.kabar.value, t0.bagikanBelum);
+  });
+
+  testWidgets('chat baru membawa gambar dari beranda', (t) async {
+    p = Panggung()..pesan(beranda);
+    p.app.tulis('baru:folder', '/home/kamu/toko-kopi');
+    await pasang(t, p, LayarBeranda(server: p.server, kini: kiniUji));
+    final f = fotoUji(8, 8);
+    p.hp.gambar = [f];
+    await t.tap(find.bySemanticsLabel(t0.lampirkanGambar));
+    await maju(t);
+    await maju(t);
+    await maju(t);
+    await t.tap(find.bySemanticsLabel(t0.kirim));
+    await maju(t);
+    expect(p.server.keluar.single.foto.single.sha, f.sha);
+    expect(p.server.fotoBaru, isEmpty);
+    await t.pump(const Duration(seconds: 2));
+    await bongkar(t);
+  });
+}

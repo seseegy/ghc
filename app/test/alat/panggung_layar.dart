@@ -23,10 +23,23 @@ class HpTiruan implements Hp {
   bool? kunci = true;
   @override
   Future<bool?> kunciLayar(String alasan) async => kunci;
+
+  /// Yang dikembalikan pemilih gambar berikutnya.
+  List<Foto?> gambar = const [];
+  final diminta = <int>[];
+  @override
+  Future<List<Foto?>> pilihGambar(int paling) async {
+    diminta.add(paling);
+    return gambar;
+  }
+
   @override
   Stream<KabarJaringan> get jaringan => const Stream.empty();
   @override
   Stream<String> get tautan => const Stream.empty();
+  final dibagikan = StreamController<({String teks, List<Foto?> foto})>.broadcast();
+  @override
+  Stream<({String teks, List<Foto?> foto})> get bagikan => dibagikan.stream;
   @override
   Stream<String> get pindaian => const Stream.empty();
   @override

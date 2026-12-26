@@ -25,11 +25,16 @@ class AppGriphub extends StatefulWidget {
 class _AppGriphubState extends State<AppGriphub> {
   final _nav = GlobalKey<NavigatorState>();
   StreamSubscription<String>? _tautan;
+  StreamSubscription<void>? _bagikan;
   Object? _dulu;
 
   @override
   void initState() {
     super.initState();
+    _bagikan = widget.app.hp.bagikan.listen((x) {
+      if (widget.app.server != null) _nav.currentState?.popUntil((r) => r.isFirst);
+      widget.app.terimaBagikan(x.teks, x.foto);
+    });
     _tautan = widget.app.hp.tautan.listen((s) {
       final t = Tautan.baca(s);
       if (t == null || widget.app.server != null) {
@@ -45,6 +50,7 @@ class _AppGriphubState extends State<AppGriphub> {
   @override
   void dispose() {
     unawaited(_tautan?.cancel());
+    unawaited(_bagikan?.cancel());
     super.dispose();
   }
 

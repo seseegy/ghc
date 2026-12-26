@@ -105,7 +105,8 @@ class _LayarBerandaState extends State<LayarBeranda> {
     }
     _tahanDobel = true;
     _tulis.clear();
-    final r = a.chatBaru(teks, f);
+    final r = a.chatBaru(teks, f, foto: s.fotoBaru);
+    if (mounted) setState(() => s.fotoBaru = const []);
     await buka<void>(context, LayarChat(ruang: r));
     _tahanDobel = false;
   }
@@ -117,7 +118,9 @@ class _LayarBerandaState extends State<LayarBeranda> {
     final a = Lingkup.of(context), t = context.t;
     if (a.titipan case final x?) {
       a.titipan = null;
-      _tulis.value = TextEditingValue(text: x, selection: TextSelection.collapsed(offset: x.length));
+      // Yang sudah ditulis di sini tidak dihapus.
+      final isi = _tulis.text.trim().isEmpty ? x : '${_tulis.text.trimRight()}\n$x';
+      _tulis.value = TextEditingValue(text: isi, selection: TextSelection.collapsed(offset: isi.length));
     }
     final kosong = s.dimuat && s.baris.isEmpty && s.keluar.isEmpty;
     final folder = _pilihan(a);
@@ -137,7 +140,11 @@ class _LayarBerandaState extends State<LayarBeranda> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (s.putusTampak) ...[KepalaPutus(s: s, isi: jalan > 0 ? t.putusIsi : t.putusDiam), jarakDok],
-                    KolomTulis(isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () => unawaited(_kirim(a))),
+                    KolomTulis(isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () => unawaited(_kirim(a)), foto: s.fotoBaru, onFoto: (x) {
+                      final lama = s.fotoBaru;
+                      setState(() => s.fotoBaru = x);
+                      s.buangFoto([for (final f in lama) if (!x.any((y) => y.sha == f.sha)) f]);
+                    }),
                     const SizedBox(height: 8),
                     DeretCip(
                       kosong

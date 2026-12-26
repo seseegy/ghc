@@ -21,8 +21,16 @@ class ServerKenal {
 }
 
 /// Pesan yang ditulis di HP ini. Disimpan sebelum dikirim, dan baru dihapus setelah server menyatakan menyimpannya.
+class Foto {
+  const Foto({required this.sha, required this.mime, required this.ukuran, required this.jalur});
+  Foto.dari(Map<String, Object?> j) : sha = j['sha']! as String, mime = j['mime']! as String, ukuran = j['size']! as int, jalur = j['path']! as String;
+  final String sha, mime, jalur;
+  final int ukuran;
+  Isi toJson() => {'sha': sha, 'mime': mime, 'size': ukuran, 'path': jalur};
+}
+
 class Pesanan {
-  Pesanan({required this.ref, required this.teks, required this.dibuat, this.chat, this.cara = 'steer', this.folder, this.model, this.berpikir, this.mode, this.bersama = false, this.lanjut = false});
+  Pesanan({required this.ref, required this.teks, required this.dibuat, this.chat, this.cara = 'steer', this.folder, this.model, this.berpikir, this.mode, this.bersama = false, this.lanjut = false, this.foto = const []});
   final String ref, teks;
   final int dibuat;
 
@@ -37,16 +45,21 @@ class Pesanan {
   /// Bukan pesan baru, tetapi "Lanjutkan" setelah giliran terputus.
   final bool lanjut;
 
+  /// Gambar yang ikut dikirim. Berkasnya tetap di HP sampai pesannya diterima server.
+  final List<Foto> foto;
+  bool mengunggah = false;
+
   /// Tidak disimpan: sedang dikirim, sudah diterima, atau ditolak.
   bool dikirim = false, diterima = false;
   String get kunciChat => chat ?? 'baru:$ref';
 
-  Isi toJson() => {'folder': ?folder, 'model': ?model, 'thinking': ?berpikir, 'mode': ?mode, if (bersama) 'shared': true, if (lanjut) 'lanjut': true};
+  Isi toJson() => {'folder': ?folder, 'model': ?model, 'thinking': ?berpikir, 'mode': ?mode, if (bersama) 'shared': true, if (lanjut) 'lanjut': true, if (foto.isNotEmpty) 'images': [for (final f in foto) f.toJson()]};
   static Pesanan dari(Map<String, Object?> b) {
     final j = jsonDecode(b['lain']! as String) as Map<String, Object?>;
     return Pesanan(
       ref: b['ref']! as String, chat: b['chat'] as String?, teks: b['teks']! as String, dibuat: b['dibuat']! as int, cara: b['cara']! as String, //
       folder: j['folder'] as String?, model: j['model'] as String?, berpikir: j['thinking'] as String?, mode: j['mode'] as String?, bersama: j['shared'] == true, lanjut: j['lanjut'] == true,
+      foto: [for (final f in j['images'] as List? ?? const []) Foto.dari((f as Map).cast())],
     );
   }
 }

@@ -442,6 +442,14 @@ class _LayarChatState extends State<LayarChat> {
             fokus: r.fokus,
             petunjuk: putus ? t.dokNanti : (k.hidup.fase == 'queued' ? t.dokTambah : (jalan ? t.dokArahkan : t.dokLanjut)),
             onKirim: () => unawaited(r.kirim()),
+            foto: r.foto,
+            onFoto: (x) {
+              final lama = r.foto;
+              r
+                ..foto = x
+                ..beri();
+              s.buangFoto([for (final f in lama) if (!x.any((y) => y.sha == f.sha)) f]);
+            },
           ),
           KalauMuat(Padding(
             padding: const EdgeInsets.only(top: 8),

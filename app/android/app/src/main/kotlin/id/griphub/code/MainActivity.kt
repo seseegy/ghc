@@ -3,6 +3,7 @@ package id.griphub.code
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -36,10 +37,24 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun terimaTautan(i: Intent) {
+        if (i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE) return terimaBagikan(i)
         val alamat = i.data ?: return
         // Dibuka dari daftar app terakhir: tautannya sudah pernah diterima.
         if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 && alamat.scheme == "griphub-code") Jembatan.tautan("$alamat")
         i.data = null
+    }
+
+    private fun terimaBagikan(i: Intent) {
+        val lama = i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        @Suppress("DEPRECATION")
+        val uri = if (i.action == Intent.ACTION_SEND) listOfNotNull(i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)) else i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+        val teks = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+        // Layar yang dibuat ulang membaca intent yang sama, jadi isinya tidak boleh diterima dua kali.
+        i.action = null
+        i.removeExtra(Intent.EXTRA_STREAM)
+        i.removeExtra(Intent.EXTRA_TEXT)
+        // Hanya lewat penyedia berkas app lain, bukan alamat berkas yang bisa menunjuk ke simpanan app ini sendiri.
+        if (!lama) Jembatan.bagikan(applicationContext, teks, uri.filter { it.scheme == "content" })
     }
 
     fun mintaKamera(jawab: (Boolean) -> Unit) {
@@ -54,6 +69,13 @@ class MainActivity : FlutterFragmentActivity() {
         if (kode != IZIN_KAMERA) return
         izinKamera?.invoke(hasil.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         izinKamera = null
+    }
+
+    @Deprecated("Cukup untuk satu pemilih gambar, dan tidak perlu paket tambahan.")
+    override fun onActivityResult(kode: Int, hasil: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(kode, hasil, data)
+        if (kode == Gambar.PILIH) Gambar.dipilih(if (hasil == RESULT_OK) data else null)
     }
 
     override fun onDestroy() {

@@ -1,17 +1,28 @@
 library;
 
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../aplikasi.dart';
 import '../bahasa/teks.dart';
+import '../data/simpanan.dart' show Foto;
+import '../protokol/pesan.dart' show Batas;
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'salin.dart';
 import 'tekan.dart';
 
 /// Kolom tulis di dok, tinggi 54 sampai 160.
 class KolomTulis extends StatelessWidget {
-  const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.fokus, this.mati = false, this.onUbah});
+  const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.fokus, this.mati = false, this.onUbah, this.foto = const [], this.onFoto});
   final TextEditingController isi;
+
+  /// Gambar yang ikut dikirim. [onFoto] null berarti kolom ini tidak menerima gambar.
+  final List<Foto> foto;
+  final ValueChanged<List<Foto>>? onFoto;
   final FocusNode? fokus;
   final String petunjuk;
 
@@ -23,12 +34,10 @@ class KolomTulis extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = context.w;
-    return _BerbingkaiFokus(
-      fokus: fokus,
-      batas: const BoxConstraints(minHeight: 54, maxHeight: 160),
-      child: Row(
+    final baris = Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
+          if (onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(Ikon.gambar, label: context.t.lampirkanGambar, ukuran: 21, onTap: mati || foto.length >= Batas.gambarSekali ? null : () => unawaited(_pilih(context)))),
           Expanded(
             child: TextField(
               controller: isi,
@@ -44,7 +53,7 @@ class KolomTulis extends StatelessWidget {
               decoration: InputDecoration(
                 border: InputBorder.none,
                 isCollapsed: true,
-                contentPadding: const EdgeInsets.fromLTRB(19, 14.5, 8, 14.5),
+                contentPadding: EdgeInsets.fromLTRB(onFoto == null ? 19 : 6, 14.5, 8, 14.5),
                 hintText: petunjuk,
                 hintStyle: Huruf.isi.w(w.redup),
                 hintMaxLines: 1,
@@ -53,8 +62,64 @@ class KolomTulis extends StatelessWidget {
           ),
           ValueListenableBuilder(
             valueListenable: isi,
-            builder: (context, v, _) => TombolKirim(onTap: mati || onKirim == null || v.text.trim().isEmpty ? null : onKirim),
+            builder: (context, v, _) => TombolKirim(onTap: mati || onKirim == null || (v.text.trim().isEmpty && foto.isEmpty) ? null : onKirim),
           ),
+        ],
+      );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (foto.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: DeretFoto(foto, onHapus: (f) => onFoto!([for (final x in foto) if (x.sha != f.sha) x]))),
+        _BerbingkaiFokus(fokus: fokus, batas: const BoxConstraints(minHeight: 54, maxHeight: 160), child: baris),
+      ],
+    );
+  }
+
+  Future<void> _pilih(BuildContext context) async {
+    final app = Lingkup.baca(context), t = context.t;
+    try {
+      final semua = app.tambahFoto(foto, await app.hp.pilihGambar(Batas.gambarSekali - foto.length));
+      if (semua.length != foto.length) onFoto!(semua);
+    } on PlatformException {
+      app.beriTahu(t.gambarTakTerbaca);
+    }
+  }
+}
+
+/// Gambar kecil yang akan dikirim, masing-masing dengan tombol hapus.
+class DeretFoto extends StatelessWidget {
+  const DeretFoto(this.foto, {super.key, required this.onHapus});
+  final List<Foto> foto;
+  final ValueChanged<Foto> onHapus;
+  @override
+  Widget build(BuildContext context) {
+    final w = context.w, t = context.t;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (i, f) in foto.indexed)
+            Padding(
+              padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
+              child: Tekan(
+                onTap: () => onHapus(f),
+                label: t.hapusGambar(i + 1),
+                child: SizedBox.square(
+                  dimension: 72,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: ColoredBox(color: w.tombol, child: Image.file(File(f.jalur), fit: BoxFit.cover, cacheWidth: 216, errorBuilder: (_, _, _) => const Center(child: GambarIkon(Ikon.gambar, ukuran: 22)))),
+                      ),
+                      Positioned(right: 5, top: 5, child: Container(width: 24, height: 24, decoration: BoxDecoration(color: w.latar.withValues(alpha: .8), shape: BoxShape.circle), child: Center(child: GambarIkon(Ikon.silang, ukuran: 13, warna: w.teks, tebal: 2.6)))),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

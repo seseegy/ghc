@@ -2,6 +2,8 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -68,6 +70,9 @@ class Server extends ChangeNotifier {
 
   final ruang = <String, RuangChat>{};
   final keluar = <Pesanan>[];
+
+  /// Gambar di kolom tulis beranda, untuk chat yang belum dibuat.
+  List<Foto> fotoBaru = const [];
   bool dimuat = false;
 
   int _n = 0;
@@ -335,28 +340,74 @@ class Server extends ChangeNotifier {
     final chat = p.chat;
     // Chatnya sendiri belum dibuat server; dikirim setelah pesan pertamanya diterima.
     if (chat != null && chat.startsWith('baru:')) return;
+    // Pesan sesudahnya tidak boleh mendahului pesan yang gambarnya masih diunggah.
+    if (chat != null && keluar.takeWhile((x) => x != p).any((x) => x.mengunggah && x.chat == chat)) return;
     p.dikirim = true;
-    final isi = <String, Object?>{'ref': p.ref, 'text': p.teks, if (p.bersama) 'shared': true};
-    final f = p.lanjut
+    final isi = <String, Object?>{'ref': p.ref, 'text': p.teks, if (p.foto.isNotEmpty) 'images': [for (final f in p.foto) {'sha': f.sha, 'mime': f.mime}], if (p.bersama) 'shared': true};
+    Future<Object?> pesan() => p.lanjut
         ? minta('chat.continue', {'chat': chat, 'ref': p.ref, if (p.bersama) 'shared': true})
         : (chat == null
             ? minta('chat.new', {'folder': p.folder, ...isi, 'model': ?p.model, 'thinking': ?p.berpikir, 'mode': ?p.mode})
             : minta('prompt', {'chat': chat, ...isi, 'how': p.cara}));
-    f.then((_) {}, onError: (Object e) {
+    (p.foto.isEmpty ? pesan() : _unggah(p, pesan)).then((_) {}, onError: (Object e) {
       p.dikirim = false;
       // Putus: tetap di kotak keluar dan dikirim lagi. Ditolak: pengguna yang memutuskan.
       if (e is! GalatServer) return;
-      _buang(p);
+      _buang(p, foto: false);
       final r = ruang[p.kunciChat];
       r?.tolakKirim(p, e);
       if (r == null) saatKabar?.call(e.teks);
       notifyListeners();
+      if (p.foto.isNotEmpty) _posBelakang(p);
     });
   }
 
-  void _buang(Pesanan p) {
+  /// Gambarnya dikirim lebih dulu, sepotong demi sepotong. Yang sudah ada di server tidak dikirim dua kali.
+  Future<Object?> _unggah(Pesanan p, Future<Object?> Function() pesan) async {
+    p.mengunggah = true;
+    try {
+      for (final f in p.foto) {
+        final Uint8List isi;
+        try {
+          isi = await File(f.jalur).readAsBytes();
+        } on FileSystemException {
+          throw GalatServer(Kode.pesanSalah, teks.gambarHilang);
+        }
+        final n = max(1, (isi.length / Batas.potongGambar).ceil());
+        for (var i = 0; i < n; i++) {
+          final d = await minta('blob.put', {'sha': f.sha, 'size': isi.length, 'i': i, 'n': n, 'data': base64Encode(Uint8List.sublistView(isi, i * Batas.potongGambar, min(isi.length, (i + 1) * Batas.potongGambar)))});
+          if (d is Map && d['have'] == true) break;
+        }
+      }
+    } finally {
+      p.mengunggah = false;
+    }
+    // Pesannya sendiri lebih dulu, baru yang ditahan di belakangnya.
+    final f = pesan();
+    _posBelakang(p);
+    return f;
+  }
+
+  void _posBelakang(Pesanan p) {
+    for (final q in List.of(keluar)) {
+      if (q != p && q.chat == p.chat) _pos(q);
+    }
+  }
+
+  /// [foto] false: gambarnya kembali ke kolom tulis, jadi berkasnya jangan dihapus.
+  void _buang(Pesanan p, {bool foto = true}) {
     keluar.remove(p);
     unawaited(simpanan?.hapusKeluar(p.ref));
+    if (foto) buangFoto(p.foto);
+  }
+
+  /// Berkas gambar yang tidak dipakai pesan lain dihapus dari HP.
+  void buangFoto(Iterable<Foto> l) {
+    for (final f in l) {
+      final dipakai = [for (final x in keluar) x.foto, for (final r in ruang.values) ...[r.foto, r.ditolak?.foto ?? const <Foto>[]], fotoBaru];
+      if (dipakai.any((l) => l.any((y) => y.sha == f.sha))) continue;
+      File(f.jalur).delete().ignore();
+    }
   }
 
   RuangChat? _terima(Isi m) {
@@ -368,7 +419,7 @@ class Server extends ChangeNotifier {
     if (p.chat == null) _jadi(p, chat);
     p.diterima = true;
     final r = ruang[chat];
-    if (m['stage'] != 'saved') _buang(p);
+    if (m['stage'] != 'saved') _buang(p, foto: m['stage'] != 'returned');
     r?.tahapPesan(m, p);
     return r;
   }
@@ -393,8 +444,8 @@ class Server extends ChangeNotifier {
   }
 
   /// Menarik kembali pesan yang belum sampai ke server.
-  void tarik(Pesanan p) {
-    _buang(p);
+  void tarik(Pesanan p, {bool foto = true}) {
+    _buang(p, foto: foto);
     notifyListeners();
     ruang[p.kunciChat]?.beri();
   }
