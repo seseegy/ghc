@@ -30,7 +30,9 @@ Tes yang memakai server menyalakan `test/fixtures/panggung-app.ts`: layanan sung
 - Baris `chat` dan `keluar` menyimpan isi pesannya sebagai JSON, jadi kolom baru dari server tidak mengubah tabel.
 - Pesan di kotak keluar dihapus setelah dibaca agent atau dikembalikan, bukan setelah diterima server.
 - Di belakang, sambungan ditahan 60 detik lalu diputus, juga saat ada kerja. Layanan latar menyusul bersama notifikasi di Tahap 3.
-- Belum ditampilkan sampai Tahap 3: kirim gambar, Urungkan, simpan ke git, cari, arsip, ganti nama, dan kunci app.
+- Belum ada: notifikasi, kirim gambar, Urungkan, simpan ke git, perintah garis miring, dan kunci app.
+- Gambar dari internet di dalam jawaban baru dimuat setelah ditekan. Alamatnya ditulis agent, dan membukanya memberi tahu situs itu bahwa ada yang membaca.
+- Muat ulang chat meminta isinya dengan `after` yang tidak dikenal server. Server lalu mengirim `reset` lebih dulu, jadi salinan lama baru dibuang saat yang baru mulai datang.
 
 ## Rilis
 

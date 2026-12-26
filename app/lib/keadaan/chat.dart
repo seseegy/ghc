@@ -380,16 +380,23 @@ class RuangChat extends ChangeNotifier {
   }
 
   /// Mengembalikan null kalau gagal; sebabnya sudah dikabarkan.
-  Future<Object?> _lakukan(String t, Isi isi) async {
+  Future<Object?> _lakukan(String t, Isi isi) => server.coba(t, {'chat': chat, ...isi});
+
+  /// Meringkas isinya sekarang, supaya konteksnya lega lagi.
+  Future<void> ringkas() async {
     try {
-      return await server.minta(t, {'chat': chat, ...isi}) ?? const <String, Object?>{};
+      await server.minta('chat.compact', {'chat': chat});
     } on GalatServer catch (e) {
-      server.saatKabar?.call(e.teks);
+      // Mesinnya menolak chat yang masih pendek, dan server menyebutnya galat biasa.
+      server.saatKabar?.call(e.kode == Kode.dalam ? server.teks.belumRingkas : e.teks);
     } on Terputus {
       server.saatKabar?.call(server.teks.putusJudul);
     }
-    return null;
   }
+
+  /// Semua isinya diambil lagi dari server. Salinan lama baru dibuang begitu server mulai mengirim yang baru, jadi
+  /// sinyal yang putus di tengahnya tidak menghilangkan apa pun.
+  Future<bool> muatUlang() async => await _lakukan('chat.open', const {'after': 'muat-ulang'}) != null;
 
   /// Menarik pesan yang belum dibaca kembali ke kolom tulis, atau menghapusnya.
   Future<void> tarik(BarangPesan b, {required bool ubah}) async {

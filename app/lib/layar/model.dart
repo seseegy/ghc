@@ -118,7 +118,7 @@ class _LayarModelState extends State<LayarModel> {
               children: [
                 _Saldo(widget.server.akun),
                 const SizedBox(height: 22),
-                Row(children: [Expanded(child: Text(r == null ? t.untukBaru : t.untukChat, style: Huruf.subjudul.w(w.teks))), Text(t.perGiliran, style: Huruf.kecil.w(w.redup))]),
+                Row(children: [Expanded(child: Text(r == null ? t.untukBaru : t.untukChat, style: Huruf.subjudul.w(w.teks))), Text(t.perJutaToken, style: Huruf.kecil.w(w.redup))]),
                 const SizedBox(height: 10),
                 if (auto != null)
                   Tekan(

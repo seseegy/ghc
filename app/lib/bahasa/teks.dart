@@ -241,6 +241,25 @@ class Teks {
   String get bukaSemua => _('Buka semua', 'Show all');
   String barisLagi(int n) => _('$n baris lagi', '$n more lines');
   String get salin => _('Salin', 'Copy');
+  String get salinPesanIni => _('Salin pesan', 'Copy message');
+  String get salinBagian => _('Salin bagian ini', 'Copy this part');
+  String get salinKode => _('Salin kode', 'Copy code');
+  String get salinJawaban => _('Salin seluruh jawaban', 'Copy the whole answer');
+  String get salinSemua => _('Salin semua', 'Copy all');
+  String get jawaban => _('Jawaban', 'Answer');
+  String get pilihTeks => _('Pilih sebagian teks', 'Select text');
+  String get pilihanLain => _('Pilihan lain', 'More options');
+  String get kodeSaja => _('kode', 'code');
+  String get kodePatah => _('Patahkan baris panjang', 'Wrap long lines');
+  String get kodeGeser => _('Jangan patahkan baris', 'Do not wrap lines');
+  String get forkSini => _('Fork dari sini', 'Fork from here');
+  String get forkSiniIsi => _('Chat baru dengan isi sampai di sini', 'A new chat with everything up to here');
+  String get forkPesanIsi => _('Chat baru sampai sebelum pesan ini, lalu pesannya bisa diubah', 'A new chat up to just before this message, which you can then edit');
+  String sebutan(String jenis) => switch (jenis) { 'tip' => _('Saran', 'Tip'), 'important' => _('Penting', 'Important'), 'warning' => _('Peringatan', 'Warning'), 'caution' => _('Hati-hati', 'Caution'), _ => _('Catatan', 'Note') };
+  String get gambarSatu => _('Gambar', 'Image');
+  String gambarDari(String situs) => _('Dari $situs. Tekan untuk memuat', 'From $situs. Tap to load');
+  String gambarServer(String alamat) => _('$alamat, ada di server', '$alamat, on the server');
+  String get gambarGagal => _('Tidak bisa dimuat. Tekan untuk mencoba lagi', 'Could not be loaded. Tap to try again');
   String get bukaTautan => _('Buka tautan ini?', 'Open this link?');
   String get buka => _('Buka', 'Open');
   String get keBawah => _('Ke bawah', 'To the bottom');
@@ -288,6 +307,37 @@ class Teks {
   String get aTambah => _('ditambah', 'added');
   String get aKurang => _('dihapus', 'removed');
 
+  // --- mengurus chat ---
+  String get gantiNama => _('Ganti nama', 'Rename');
+  String get namaChat => _('Nama chat', 'Chat name');
+  String get simpan => _('Simpan', 'Save');
+  String get forkChat => _('Fork ke chat baru', 'Fork to a new chat');
+  String get ringkasChat => _('Ringkas chat', 'Summarize the chat');
+  String get belumRingkas => _('Belum bisa diringkas. Mungkin isinya masih terlalu pendek.', 'It cannot be summarized yet. It may still be too short.');
+  String get muatUlang => _('Muat ulang chat', 'Reload the chat');
+  String get muatUlangIsi => _('Ambil lagi isinya dari server', 'Fetch its content from the server again');
+  String get dimuatUlang => _('Chat dimuat ulang', 'Chat reloaded');
+  String get arsipkan => _('Arsipkan', 'Archive');
+  String get keluarArsip => _('Keluarkan dari arsip', 'Unarchive');
+  String get diarsipkan => _('Diarsipkan. Ada di Cari, bagian Arsip', 'Archived. Find it in Search, under Archive');
+  String get dariArsip => _('Kembali ke daftar chat', 'Back in the chat list');
+  String get hapusChat => _('Hapus chat', 'Delete chat');
+  String get hapusTanya => _('Hapus chat ini?', 'Delete this chat?');
+  String hapusIsi(String judul) => _('“$judul” hilang untuk selamanya, juga dari server dan terminal. Berkas yang sudah diubah agent tidak ikut berubah.', '“$judul” is gone for good, on the server and in the terminal too. Files the agent changed stay as they are.');
+  String get chatTerhapus => _('Chat dihapus', 'Chat deleted');
+  String get hentikanDulu => _('Hentikan agent dulu', 'Stop the agent first');
+  String get tutupTerminal => _('Tutup di terminal dulu', 'Close it in the terminal first');
+  String get cariChat => _('Cari chat', 'Search chats');
+  String get cariChatIsi => _('Cari judul atau folder', 'Search title or folder');
+  String get semuaFolder => _('Semua folder', 'All folders');
+  String get arsip => _('Arsip', 'Archive');
+  String get arsipKosong => _('Belum ada yang diarsipkan', 'Nothing archived yet');
+  String get tidakKetemu => _('Tidak ada chat yang cocok', 'No matching chats');
+  String get cariPutus => _('Sinyal putus. Yang tampil hanya chat yang tersimpan di HP ini.', 'No connection. Only chats stored on this phone are shown.');
+
+  /// Kelompok chat yang sudah selesai, menurut harinya.
+  String hariSelesai(int hari) => switch (hari) { 0 => selesai, 1 => _('Kemarin', 'Yesterday'), 2 => _('Seminggu terakhir', 'Past week'), _ => _('Lebih lama', 'Older') };
+
   // --- menu ---
   String get tinjauPerubahan => _('Tinjau perubahan', 'Review changes');
   String get subagentLatar => _('Subagent dan kerja latar', 'Subagents and background work');
@@ -303,7 +353,8 @@ class Teks {
   String get tanpaBatas => _('tanpa batas harian', 'no daily limit');
   String get untukChat => _('Untuk chat ini', 'For this chat');
   String get untukBaru => _('Untuk chat baru', 'For new chats');
-  String get perGiliran => _('kredit per permintaan', 'credits per request');
+  /// Tarif model, bukan biaya satu pesan.
+  String get perJutaToken => _('kredit per 1 juta token', 'credits per 1M tokens');
   String get seberapaDalam => _('Seberapa dalam berpikir', 'How deep to think');
   String tingkat(String t) => switch (t) {
         'off' => _('Mati', 'Off'),

@@ -13,12 +13,14 @@ import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
 import '../bagian/kolom.dart';
 import '../bagian/rel.dart';
+import '../bagian/salin.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/chat.dart';
 import '../keadaan/server.dart';
 import '../keadaan/sikap.dart';
 import '../keadaan/susunan.dart';
+import '../keadaan/uraian.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
@@ -28,8 +30,10 @@ import 'dok_sambungan.dart';
 import 'langkah.dart';
 import 'latar.dart';
 import 'model.dart';
+import 'pilih_teks.dart';
 import 'rute.dart';
 import 'tinjau.dart';
+import 'urus_chat.dart';
 
 class LayarChat extends StatefulWidget {
   const LayarChat({super.key, required this.ruang, this.uji});
@@ -121,13 +125,40 @@ class _LayarChatState extends State<LayarChat> {
     perbaiki: () => unawaited(r.kirim(context.t.perbaikiPesan)),
     pesan: _pesan,
     tautan: _tautan,
-    salin: _salin,
+    pilihan: _pilihan,
+    bungkus: (k) {
+      _daftar.currentState?.tahanDi('$k#0');
+      r.tukar('bungkus:$k');
+    },
     subagent: () => unawaited(buka(context, LayarLatar(ruang: r))),
   );
 
-  void _salin(String x) {
-    unawaited(salinTeks(x));
-    Lingkup.baca(context).beriTahu(context.t.tersalin);
+  /// Ditekan lama, atau lewat titik tiga di bawah jawaban.
+  void _pilihan(Barang b) {
+    final t = context.t;
+    unawaited(HapticFeedback.selectionClick());
+    final (judul, satu, isi, semua, e) = switch (b) {
+      BarangPesan() => (t.aPesanmu, t.salinPesanIni, b.teks, null, b.e),
+      BarangKode() => (t.kodeSaja, t.salinKode, b.blok.teks, b.md, null),
+      BarangBlok() => (t.jawaban, t.salinBagian, b.blok.polos, b.md, null),
+      BarangPikiran() => (t.berpikir, t.salin, b.teks, null, null),
+      BarangHasil() => (t.jawaban, t.salinJawaban, b.jawaban, null, b.e),
+      _ => (null, '', '', null, null),
+    };
+    if (judul == null || isi.isEmpty) return;
+    final bisaFork = e != null && s.tersambung && !r.k.bekerja;
+    unawaited(bukaPilihan(context, judul: judul, isi: (tutup) => [
+          BarisSalin(satu, isi, tutup: tutup),
+          if (semua != null && semua.trim() != isi.trim()) BarisSalin(t.salinJawaban, semua.trim(), tutup: tutup),
+          BarisMenu(ikon: Ikon.papanKlip, judul: t.pilihTeks, onTap: () {
+            tutup();
+            unawaited(buka(context, LayarPilihTeks(b is BarangBlok ? [for (final x in uraikan(b.md)) x.polos].join('\n\n') : isi, mono: b is BarangKode)));
+          }),
+          if (e != null) BarisMenu(ikon: Ikon.cabang, judul: t.forkSini, sub: b is BarangPesan ? t.forkPesanIsi : t.forkSiniIsi, onTap: !bisaFork ? null : () {
+            tutup();
+            unawaited(forkChat(context, s, r.chat!, e, folder: r.folder, ganti: true));
+          }),
+        ]));
   }
 
   /// Alamatnya ditampilkan utuh dulu: tulisannya dari agent dan bisa berbeda dengan tujuannya.
@@ -183,7 +214,20 @@ class _LayarChatState extends State<LayarChat> {
               tutup();
               _mode();
             }),
-        if (set?.konteks case final k?) Padding(padding: const EdgeInsets.fromLTRB(40, 6, 0, 4), child: Text(t.konteks((k * 100).round()), style: Huruf.kecil.w(context.w.redup))),
+        if (r.chat case final chat?) ...[
+          BarisMenu(ikon: Ikon.ringkas, judul: t.ringkasChat, sub: set?.konteks == null ? null : t.konteks((set!.konteks! * 100).round()), onTap: !s.tersambung || r.k.bekerja || r.k.terminal ? null : () {
+            tutup();
+            unawaited(r.ringkas());
+          }),
+          BarisMenu(ikon: Ikon.ulangi, judul: t.muatUlang, sub: t.muatUlangIsi, onTap: !s.tersambung ? null : () {
+            tutup();
+            unawaited(r.muatUlang().then((ya) {
+              if (ya) s.saatKabar?.call(s.teks.dimuatUlang);
+            }));
+          }),
+          const GarisMenu(),
+          ...menuChat(context, s, tutup, chat: chat, judul: r.judul, folder: r.folder, ujung: r.k.ujung, arsip: r.baris?.arsip ?? false, keadaan: r.k.terminal ? 'terminal' : (r.k.bekerja || r.k.tanya != null ? 'running' : 'done'), diDalam: true),
+        ],
       ];
     }));
   }
@@ -249,7 +293,7 @@ class _LayarChatState extends State<LayarChat> {
         Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           KepalaDok(judul: t.terminalJudul, sub: Text(t.terminalIsi), ikon: Ikon.terminal),
           jarakDok,
-          Tombol(t.salinChat, ikon: Ikon.cabang, onTap: k.ujung == null || !s.tersambung ? null : () => unawaited(_salinChat())),
+          Tombol(t.salinChat, ikon: Ikon.cabang, onTap: k.ujung == null || !s.tersambung ? null : () => unawaited(forkChat(context, s, r.chat!, k.ujung!, folder: r.folder, ganti: true))),
         ]),
       );
     }
@@ -341,20 +385,6 @@ class _LayarChatState extends State<LayarChat> {
         ],
       ),
     );
-  }
-
-  Future<void> _salinChat() async {
-    try {
-      final d = await s.minta('chat.fork', {'chat': r.chat, 'e': r.k.ujung}) as Isi;
-      if (!mounted) return;
-      final baru = s.buka(d['chat']! as String);
-      if (d['text'] case final String x when x.isNotEmpty) baru.tulisan.text = x;
-      await Navigator.of(context).pushReplacement(ruteKe<void>(LayarChat(ruang: baru)));
-    } on GalatServer catch (e) {
-      s.saatKabar?.call(e.teks);
-    } on Terputus {
-      s.saatKabar?.call(s.teks.putusJudul);
-    }
   }
 
   IsiDok _menulis(BuildContext context) {

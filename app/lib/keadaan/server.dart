@@ -204,18 +204,7 @@ class Server extends ChangeNotifier {
         if (re is int) _tunggu.remove(re)?.$1.completeError(e);
         return (false, null);
       case 'chats':
-        final rows = (m['rows']! as List).cast<Isi>().map(BarisChat.new).toList();
-        // Daftar pertama berisi yang terbaru; yang seharusnya ada di rentang itu tetapi tidak disebut sudah dihapus.
-        final batas = m['more'] == true && rows.isNotEmpty ? rows.map((b) => b.waktu).reduce(min) : 0;
-        final ada = rows.map((b) => b.chat).toSet();
-        baris.removeWhere((id, b) {
-          final hilang = !ada.contains(id) && !b.arsip && (m['more'] != true || b.waktu > batas);
-          if (hilang) simpanan?.hapusChat(id);
-          return hilang;
-        });
-        rows.forEach(_catat);
-        chatLagi = m['more'] == true;
-        _chatBerikut = m['next'] as String?;
+        _daftarBaru(m);
         return (true, null);
       case 'chat.meta':
         final b = BarisChat(m['row']! as Isi);
@@ -247,6 +236,61 @@ class Server extends ChangeNotifier {
     if (r == null) return (false, null);
     r.terapkan(m, k);
     return (false, r);
+  }
+
+  void _daftarBaru(Isi m) {
+    final rows = (m['rows']! as List).cast<Isi>().map(BarisChat.new).toList();
+    // Daftar pertama berisi yang terbaru; yang seharusnya ada di rentang itu tetapi tidak disebut sudah dihapus.
+    final batas = m['more'] == true && rows.isNotEmpty ? rows.map((b) => b.waktu).reduce(min) : 0;
+    final ada = rows.map((b) => b.chat).toSet();
+    baris.removeWhere((id, b) {
+      final hilang = !ada.contains(id) && !b.arsip && (m['more'] != true || b.waktu > batas);
+      if (hilang) simpanan?.hapusChat(id);
+      return hilang;
+    });
+    rows.forEach(_catat);
+    chatLagi = m['more'] == true;
+    _chatBerikut = m['next'] as String?;
+  }
+
+  /// Daftar chat dan saldo diambil lagi dari server. Selagi putus, yang dicoba sambungannya.
+  Future<void> segarkan() async {
+    if (!tersambung) return hub.cobaSekarang();
+    try {
+      final [d, a] = await Future.wait([minta('chats.list'), minta('account')]).timeout(const Duration(seconds: 15));
+      _daftarBaru(d! as Isi);
+      akun = Akun(a! as Isi);
+      notifyListeners();
+    } on GalatServer catch (e) {
+      saatKabar?.call(e.teks);
+    } on Terputus {
+      saatKabar?.call(teks.putusJudul);
+    } on TimeoutException {
+      saatKabar?.call(teks.putusJudul);
+    }
+  }
+
+  /// Chat yang cocok dengan [cari], dari server. Tidak masuk ke beranda.
+  Future<({List<BarisChat> baris, String? berikut})> cariChat({String cari = '', String? folder, bool arsip = false, String? sesudah}) async {
+    final d = await minta('chats.list', {if (cari.isNotEmpty) 'q': cari, 'folder': ?folder, if (arsip) 'archived': true, 'after': ?sesudah}) as Isi;
+    return (baris: [for (final x in (d['rows']! as List).cast<Isi>()) BarisChat(x)], berikut: d['more'] == true ? d['next'] as String? : null);
+  }
+
+  /// Mengenali chat yang ditemukan lewat pencarian, supaya judul dan foldernya ada saat dibuka.
+  void kenali(BarisChat b) {
+    if (!baris.containsKey(b.chat)) _catat(b);
+  }
+
+  /// Seperti [minta], tetapi sebab gagalnya langsung dikabarkan dan hasilnya null.
+  Future<Object?> coba(String t, Isi isi) async {
+    try {
+      return await minta(t, isi) ?? const <String, Object?>{};
+    } on GalatServer catch (e) {
+      saatKabar?.call(e.teks);
+    } on Terputus {
+      saatKabar?.call(teks.putusJudul);
+    }
+    return null;
   }
 
   void _catat(BarisChat b) {

@@ -7,10 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../aplikasi.dart';
-import '../bagian/barang.dart' show salinTeks;
 import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kolom.dart';
+import '../bagian/salin.dart';
 import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';

@@ -4,6 +4,8 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/keadaan/beda.dart';
+import 'package:griphub_code/keadaan/susunan.dart';
+import 'package:griphub_code/protokol/kode.dart';
 import 'package:griphub_code/protokol/pesan.dart';
 import 'package:griphub_code/sambungan/penghubung.dart';
 
@@ -108,6 +110,103 @@ void main() {
     final b = hp.s.buka(d['chat']! as String)..lihat();
     await sampai('isinya sama', () => b.isi.any((x) => x.k == 'user' && x.teks == 'asal') && b.isi.any((x) => x.k == 'turn'));
     expect(b.chat, isNot(r.chat));
+  });
+
+  test('fork dari pesan kedua: isinya sampai sebelum pesan itu, dan pesannya kembali untuk diubah', () async {
+    final r = await hp.baru('pertama');
+    await r.selesai();
+    await r.kirim('kedua');
+    await r.selesai(ke: 2);
+    final e = r.k.entri.firstWhere((x) => x.isi.any((b) => b.k == 'user' && b.teks == 'kedua')).e;
+    final d = await minta('chat.fork', {'chat': r.chat, 'e': e});
+    expect(d['text'], 'kedua');
+    final b = hp.s.buka(d['chat']! as String)..lihat();
+    await sampai('isi pertamanya ada', () => b.isi.any((x) => x.k == 'user' && x.teks == 'pertama') && b.k.siap);
+    expect(b.isi.where((x) => x.k == 'user').map((x) => x.teks), ['pertama']);
+    // Pesan pertama tidak punya isi sebelumnya.
+    final p1 = r.k.entri.firstWhere((x) => x.isi.any((b) => b.k == 'user')).e;
+    expect(await minta('chat.fork', {'chat': r.chat, 'e': p1}), {'chat': null, 'text': 'pertama'});
+    // Dari daftar chat, tempat forknya adalah ujung yang disebut barisnya.
+    final f = await minta('chat.fork', {'chat': r.chat, 'e': hp.s.baris[r.chat]!.ujung});
+    expect(f['chat'], isNotNull);
+  });
+
+  test('fork dari jawaban lama', () async {
+    final r = await hp.baru('jawab satu');
+    await r.selesai();
+    await r.kirim('jawab dua');
+    await r.selesai(ke: 2);
+    final h = r.tetap.whereType<BarangHasil>().first;
+    expect(h.jawaban, isNotEmpty);
+    final d = await minta('chat.fork', {'chat': r.chat, 'e': h.e});
+    final b = hp.s.buka(d['chat']! as String)..lihat();
+    await sampai('terbuka', () => b.k.siap);
+    expect(b.isi.where((x) => x.k == 'user').map((x) => x.teks), ['jawab satu']);
+  });
+
+  test('ganti nama, cari, arsip, dan hapus sampai hilang dari server', () async {
+    final r = await hp.baru('cari aku nanti');
+    await r.selesai();
+    final id = r.chat!;
+    await minta('chat.name', {'chat': id, 'name': 'Zebra kasir'});
+    await sampai('namanya berganti', () => hp.s.baris[id]!.judul == 'Zebra kasir');
+    expect((await hp.s.cariChat(cari: 'ZEBRA kas')).baris.map((b) => b.chat), [id]);
+    expect((await hp.s.cariChat(cari: 'zebra', folder: '/tidak/ada')).baris, isEmpty);
+    expect((await hp.s.cariChat(arsip: true)).baris, isEmpty);
+    await minta('chat.archive', {'chat': id, 'on': true});
+    await sampai('diarsipkan', () => hp.s.baris[id]!.arsip);
+    expect((await hp.s.cariChat(cari: 'zebra')).baris, isEmpty);
+    expect((await hp.s.cariChat(arsip: true)).baris.map((b) => b.chat), [id]);
+    // Daftar yang disegarkan tidak menyebut yang diarsipkan, tetapi juga tidak menghapusnya dari HP.
+    await hp.s.segarkan();
+    expect(hp.s.baris[id]!.arsip, isTrue);
+    await minta('chat.archive', {'chat': id, 'on': false});
+    await sampai('kembali', () => !hp.s.baris[id]!.arsip);
+    await minta('chat.delete', {'chat': id});
+    await sampai('hilang dari HP', () => !hp.s.baris.containsKey(id) && r.hilang);
+    expect((await hp.s.cariChat(cari: 'zebra')).baris, isEmpty);
+    await expectLater(hp.s.minta('chat.open', {'chat': id}), throwsA(isA<GalatServer>()));
+  });
+
+  test('muat ulang: isinya kembali utuh dan berurutan, di layar maupun di simpanan', () async {
+    final r = await hp.baru('satu');
+    await r.selesai();
+    await r.kirim('dua');
+    await r.selesai(ke: 2);
+    List<String> urut() => [for (final e in r.k.entri) e.e];
+    final asal = urut();
+    // Salinan yang rusak: satu entri hilang dan satu berisi tulisan lain.
+    r.k.entri = [r.k.entri.last];
+    expect(await r.muatUlang(), isTrue);
+    // Catatan kredit giliran bisa menyusul sesudah gilirannya selesai, jadi isinya boleh bertambah satu di ujung.
+    await sampai(() => 'utuh lagi: $asal lalu ${urut()}', () => '${urut().take(asal.length).toList()}' == '$asal');
+    expect(r.k.lompat, 0);
+    final (:entri, uraian: _) = await hp.simpanan.entri(r.chat!);
+    expect([for (final e in entri) e.e].take(asal.length), asal);
+    await r.kirim('tiga');
+    await r.selesai(ke: 3);
+    expect(r.k.lompat, 0);
+  });
+
+  test('ringkas dari HP: chat pendek ditolak dengan alasan, chat panjang diringkas dan tetap bisa dilanjutkan', () async {
+    final r = await hp.baru('chat yang diringkas');
+    await r.selesai();
+    hp.kabar.clear();
+    await r.ringkas();
+    expect(hp.kabar, [hp.s.teks.belumRingkas]);
+    expect(r.jumlah('compact'), 0);
+    for (var i = 2; i <= 4; i++) {
+      await r.kirim('bagian $i ${'kata yang banyak ' * 5000}');
+      await r.selesai(ke: i);
+    }
+    hp.kabar.clear();
+    await r.ringkas();
+    printOnFailure('kabar: ${hp.kabar}');
+    await sampai('diringkas', () => r.jumlah('compact') == 1 && r.diam);
+    expect(hp.kabar, isEmpty);
+    expect(r.k.lompat, 0);
+    await r.kirim('sesudah');
+    await r.selesai(ke: 5);
   });
 
   test('perangkat lain: tampak di daftar, lalu dicabut dari HP ini dan langsung keluar', () async {

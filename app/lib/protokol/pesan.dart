@@ -305,6 +305,9 @@ extension type const BarisChat(Isi j) implements Object {
   bool get belumDibaca => j['unread'] == true;
   bool get arsip => j['archived'] == true;
   int? get sejak => j['since'] as int?;
+
+  /// Entri terakhirnya, tempat seluruh chat bisa disalin.
+  String? get ujung => j['tip'] as String?;
   String get namaFolder => namaTerakhir(folder);
 }
 

@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../aplikasi.dart';
@@ -16,20 +15,28 @@ import '../laporan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'kode.dart';
+import 'gambar_jauh.dart';
 import 'pikiran.dart';
 import 'rel.dart';
+import 'salin.dart';
 import 'tekan.dart';
 import 'tombol.dart';
 
 /// Yang bisa dilakukan dari isi chat. Kosong berarti sedang tidak bisa.
 class AksiChat {
-  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.salin, this.subagent, this.ulang});
+  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.ulang});
   final ValueChanged<BarangLangkah>? bukaLangkah;
   final ValueChanged<String>? tukar;
   final ValueChanged<String?>? tinjau;
   final VoidCallback? perbaiki;
   final ValueChanged<BarangPesan>? pesan;
-  final ValueChanged<String>? tautan, salin;
+  final ValueChanged<String>? tautan;
+
+  /// Menu untuk satu barang: salin, pilih teks, dan fork.
+  final ValueChanged<Barang>? pilihan;
+
+  /// Mematahkan baris panjang satu blok kode, atau mengembalikannya.
+  final ValueChanged<String>? bungkus;
   final VoidCallback? subagent, ulang;
 }
 
@@ -60,7 +67,7 @@ class GambarBarang extends StatelessWidget {
   static String? polos(Barang b) => switch (b) {
         BarangPesan() => b.teks,
         BarangLangkah() => b.judul,
-        BarangBlok() => switch (b.blok) { Paragraf(:final isi) || Judul(:final isi) || Butiran(:final isi) => isi.map((x) => x.teks).join(), _ => null },
+        BarangBlok() => b.blok.polos,
         BarangKode() => b.baris.join('\n'),
         BarangPikiran() => b.teks,
         BarangKabar() => b.teks,
@@ -80,7 +87,7 @@ class GambarBarang extends StatelessWidget {
           atas: atas,
           bawah: bawah,
           masuk: baru,
-          child: Padding(padding: EdgeInsets.only(top: b.awal ? 10 : _jarakAtas(b.blok), bottom: b.akhir && !_sambungTeks(sesudah) ? 12 : _jarakBawah(b.blok)), child: BlokTulisan(b.blok, aksi: aksi)),
+          child: Padding(padding: EdgeInsets.only(top: b.awal ? 10 : _jarakAtas(b.blok), bottom: b.akhir && !_sambungTeks(sesudah) ? 12 : _jarakBawah(b.blok)), child: BlokTulisan(b.blok, aksi: aksi, onTahan: _tahan(b))),
         ),
       BarangKode() => BarisRel(atas: atas, bawah: bawah, child: _kode(context, b)),
       BarangPikiran() => _pikiran(context, b, atas, bawah),
@@ -91,7 +98,8 @@ class GambarBarang extends StatelessWidget {
   }
 
   bool _sambungTeks(Barang? x) => x is BarangKode || (x is BarangBlok && !x.awal);
-  static double _jarakAtas(Blok b) => switch (b) { Judul() => 10, Butiran() => 2, _ => 4 };
+  VoidCallback? _tahan(Barang b) => aksi.pilihan == null ? null : () => aksi.pilihan!(b);
+  static double _jarakAtas(Blok b) => switch (b) { Judul() => 10, Butiran() => 2, Kutipan() || BlokGambar() || Tabel() => 8, _ => 4 };
   static double _jarakBawah(Blok b) => switch (b) { Butiran() => 2, Judul() => 2, _ => 6 };
 
   // --- pesanmu ---
@@ -129,7 +137,7 @@ class GambarBarang extends StatelessWidget {
           tombol: bisa || panjang,
           skala: bisa || panjang ? .985 : 1,
           onTap: bisa ? () => aksi.pesan!(b) : (panjang ? () => aksi.tukar?.call(b.kunci) : null),
-          onLongPress: aksi.salin == null ? null : () => aksi.salin!(b.teks),
+          onLongPress: _tahan(b),
           // Begitu server menyimpannya, garis putusnya menjadi gelembung penuh.
           child: TweenAnimationBuilder(
             tween: Tween(end: penuh ? 1.0 : 0.0),
@@ -258,6 +266,7 @@ class GambarBarang extends StatelessWidget {
       child: Tekan(
         onTap: b.teks.isEmpty || b.jalan || aksi.tukar == null ? null : () => aksi.tukar!(b.kunci),
         tombol: b.teks.isNotEmpty && !b.jalan,
+        onLongPress: b.teks.isEmpty ? null : _tahan(b),
         skala: .985,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 7),
@@ -266,7 +275,7 @@ class GambarBarang extends StatelessWidget {
             children: [
               Text(b.jalan || b.ms < 1000 ? t.berpikir : t.berpikirLama(t.lama(b.ms)), style: Huruf.isi.w(b.jalan ? w.teks : w.redup)),
               if (terbuka)
-                for (final x in uraikan(b.teks.trim())) Padding(padding: EdgeInsets.only(top: _jarakAtas(x), bottom: _jarakBawah(x) / 2), child: x is BlokKode ? Text(x.teks, style: Huruf.monoKecil.w(w.redup)) : BlokTulisan(x, aksi: aksi, gaya: Huruf.kecil, warna: w.redup)),
+                for (final x in uraikan(b.teks.trim())) Padding(padding: EdgeInsets.only(top: _jarakAtas(x), bottom: _jarakBawah(x) / 2), child: BlokTulisan(x, aksi: aksi, gaya: Huruf.kecil, warna: w.redup)),
               if (!terbuka && g != null && b.teks.trim().isNotEmpty) JendelaPikiran(g, b.teks.replaceAll('**', '').replaceAll(RegExp(r'\n{2,}'), '\n').trim(), jalan: b.jalan),
             ],
           ),
@@ -313,32 +322,29 @@ class GambarBarang extends StatelessWidget {
     final w = context.w;
     final skala = MediaQuery.textScalerOf(context);
     final huruf = lebarHuruf(Huruf.monoKecil, skala);
+    final patah = buka.contains('bungkus:${b.kunciBlok}');
+    final kode = Text.rich(
+      TextSpan(children: [for (var i = 0; i < b.baris.length; i++) ...[if (i > 0) const TextSpan(text: '\n'), warnaiKode(b.baris[i].replaceAll('\t', '  '), b.blok.bahasa, w)]]),
+      softWrap: patah,
+      style: Huruf.monoKecil,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (b.atas) const SizedBox(height: 4),
+        if (b.atas) _KepalaKode(b.blok, patah: patah, lebar: b.lebar * huruf + 17, onPatah: aksi.bungkus == null ? null : () => aksi.bungkus!(b.kunciBlok)),
         GestureDetector(
-          onLongPress: aksi.salin == null ? null : () => aksi.salin!(b.blok.teks),
+          onLongPress: _tahan(b),
           child: Container(
-            padding: EdgeInsets.fromLTRB(16, b.atas ? 14 : 0, 0, b.bawah && b.sisa == 0 ? 14 : 0),
+            padding: EdgeInsets.fromLTRB(16, 0, patah ? 17 : 0, b.bawah && b.sisa == 0 ? 14 : 0),
             decoration: BoxDecoration(
               color: w.kartu,
               borderRadius: BorderRadius.only(
-                topLeft: b.atas ? Sudut.kecil : Radius.zero,
-                topRight: b.atas ? Sudut.kartu : Radius.zero,
                 bottomLeft: b.bawah && b.sisa == 0 ? Sudut.kartu : Radius.zero,
                 bottomRight: b.bawah && b.sisa == 0 ? Sudut.kartu : Radius.zero,
               ),
             ),
-            child: GeserSamping(
-              samping: samping(b.kunciBlok),
-              lebar: b.lebar * huruf + 17,
-              child: Text.rich(
-                TextSpan(children: [for (var i = 0; i < b.baris.length; i++) ...[if (i > 0) const TextSpan(text: '\n'), warnaiKode(b.baris[i].replaceAll('\t', '  '), b.blok.bahasa, w)]]),
-                softWrap: false,
-                style: Huruf.monoKecil,
-              ),
-            ),
+            child: patah ? kode : GeserSamping(samping: samping(b.kunciBlok), lebar: b.lebar * huruf + 17, child: kode),
           ),
         ),
         if (b.sisa > 0)
@@ -366,7 +372,22 @@ class GambarBarang extends StatelessWidget {
     final bersih = r.dihentikan || r.galat != null;
     final kartu = b.berkas.isNotEmpty || (tes != null && const {'passed', 'failed', 'timeout', 'error'}.contains(tes.status));
     final biaya = [if (r.kredit > 0) t.biaya(t.angka(r.kredit), r.pasti), if (r.model.isNotEmpty) r.model.join(', ')].join(' · ');
-    final baris = biaya.isEmpty ? const SizedBox(height: 8) : Padding(padding: const EdgeInsets.only(top: 10, bottom: 8), child: Text(biaya, style: Huruf.kecil.w(w.redup)));
+    final teks = Text(biaya, style: Huruf.kecil.w(w.redup));
+    final Widget baris;
+    if (b.jawaban.isNotEmpty && aksi.pilihan != null) {
+      // Tombolnya di kiri, tepat di bawah tulisan yang disalin.
+      baris = Row(
+        children: [
+          Transform.translate(offset: const Offset(-13, 0), child: Row(mainAxisSize: MainAxisSize.min, children: [
+            TombolSalin(() => b.jawaban, label: t.salinJawaban),
+            TombolIkon(Ikon.titikTiga, label: t.pilihanLain, onTap: () => aksi.pilihan!(b)),
+          ])),
+          Expanded(child: Align(alignment: Alignment.centerRight, child: teks)),
+        ],
+      );
+    } else {
+      baris = biaya.isEmpty ? const SizedBox(height: 8) : Padding(padding: const EdgeInsets.only(top: 10, bottom: 8), child: teks);
+    }
     if (!kartu) return BarisRel(atas: atas, bawah: bawah, child: baris);
     final judul = [
       if (!gagal && b.berkas.isNotEmpty) t.berkasBerubah(b.berkas.length),
@@ -525,13 +546,48 @@ class _TepiPutus extends CustomPainter {
   bool shouldRepaint(_TepiPutus l) => l.warna != warna;
 }
 
-/// Satu blok Markdown selain kode.
+/// Di atas blok kode: bahasanya, lalu patahkan baris dan salin. Selalu terlihat, jadi tidak perlu ditebak.
+class _KepalaKode extends StatelessWidget {
+  const _KepalaKode(this.b, {this.patah = false, this.lebar = 0, this.onPatah});
+  final BlokKode b;
+  final bool patah;
+  final double lebar;
+  final VoidCallback? onPatah;
+  @override
+  Widget build(BuildContext context) {
+    final w = context.w, t = context.t;
+    return Container(
+      padding: const EdgeInsets.only(left: 16, right: 4),
+      constraints: const BoxConstraints(minHeight: 44),
+      decoration: BoxDecoration(color: w.kartu, borderRadius: const BorderRadius.only(topLeft: Sudut.kecil, topRight: Sudut.kartu)),
+      child: LayoutBuilder(
+        builder: (context, c) => Row(
+          children: [
+            Expanded(child: Text(b.bahasa.isEmpty ? t.kodeSaja : b.bahasa, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.monoKecil.w(w.redup))),
+            if (onPatah != null && (patah || lebar > c.maxWidth + 4)) TombolIkon(Ikon.bungkus, label: patah ? t.kodeGeser : t.kodePatah, warna: patah ? w.tautan : null, onTap: onPatah),
+            TombolSalin(() => b.teks, label: t.salinKode),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Satu blok Markdown. Kode di badan jawaban digambar per potongan oleh [GambarBarang].
 class BlokTulisan extends StatelessWidget {
-  const BlokTulisan(this.b, {super.key, this.aksi = const AksiChat(), this.gaya = Huruf.isi, this.warna});
+  const BlokTulisan(this.b, {super.key, this.aksi = const AksiChat(), this.gaya = Huruf.isi, this.warna, this.onTahan});
   final Blok b;
   final AksiChat aksi;
   final TextStyle gaya;
   final Color? warna;
+  final VoidCallback? onTahan;
+
+  static TextStyle _judul(int tingkat, TextStyle gaya) => switch (tingkat) {
+        1 => Huruf.judul.copyWith(fontSize: 20, height: 26 / 20),
+        2 => Huruf.subjudul.copyWith(fontSize: 18, height: 25 / 18, fontWeight: FontWeight.w700),
+        3 => Huruf.subjudul.copyWith(fontWeight: FontWeight.w700),
+        _ => gaya.copyWith(fontWeight: FontWeight.w700),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -539,7 +595,7 @@ class BlokTulisan extends StatelessWidget {
     final dasar = gaya.w(warna ?? w.teks);
     final isi = switch (b) {
       Paragraf(:final isi) => TeksKaya(isi, gaya: dasar, onTautan: aksi.tautan),
-      Judul(:final tingkat, :final isi) => Semantics(header: true, child: TeksKaya(isi, gaya: (tingkat <= 2 ? Huruf.subjudul.copyWith(fontWeight: FontWeight.w700) : Huruf.isi.copyWith(fontWeight: FontWeight.w700)).w(w.teks), onTautan: aksi.tautan)),
+      Judul(:final tingkat, :final isi) => Semantics(header: true, child: TeksKaya(isi, gaya: _judul(tingkat, gaya).w(w.teks), onTautan: aksi.tautan)),
       Butiran(:final lekuk, :final tanda, :final isi) => Padding(
           padding: EdgeInsets.only(left: min(lekuk, 4) * 14),
           child: Row(
@@ -550,20 +606,48 @@ class BlokTulisan extends StatelessWidget {
             ],
           ),
         ),
-      Kutipan(:final isi) => Container(
-          padding: const EdgeInsets.only(left: 12),
-          decoration: BoxDecoration(border: Border(left: BorderSide(color: w.garis, width: 2))),
-          child: TeksKaya(isi, gaya: dasar.copyWith(color: w.redup), onTautan: aksi.tautan),
-        ),
-      Tabel(:final baris) => _tabel(context, baris),
+      Kutipan(:final anak, :final jenis) => _kutipan(context, anak, jenis),
+      BlokGambar() => GambarJauh(b as BlokGambar, aksi: aksi),
+      Tabel(:final baris, :final rata) => _tabel(context, baris, rata),
       Pemisah() => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SizedBox(height: 1, child: ColoredBox(color: w.garis))),
-      BlokKode(:final teks) => Text(teks, style: Huruf.monoKecil.w(w.teks)),
+      // Kode di dalam kutipan dan pikiran, dengan kepala dan tombol salin yang sama.
+      BlokKode(:final bahasa, :final teks) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _KepalaKode(b as BlokKode),
+            Container(
+              decoration: BoxDecoration(color: w.kartu, borderRadius: const BorderRadius.vertical(bottom: Sudut.kartu)),
+              clipBehavior: Clip.antiAlias,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                child: Text.rich(TextSpan(children: [for (final (i, x) in teks.split('\n').indexed) ...[if (i > 0) const TextSpan(text: '\n'), warnaiKode(x.replaceAll('\t', '  '), bahasa, w)]]), softWrap: false, style: Huruf.monoKecil),
+              ),
+            ),
+          ],
+        ),
     };
-    if (aksi.salin == null) return isi;
-    return GestureDetector(behavior: HitTestBehavior.translucent, onLongPress: () => aksi.salin!(b.polos), child: isi);
+    if (onTahan == null) return isi;
+    return GestureDetector(behavior: HitTestBehavior.translucent, onLongPress: onTahan, child: isi);
   }
 
-  Widget _tabel(BuildContext context, List<List<List<Run>>> baris) {
+  Widget _kutipan(BuildContext context, List<Blok> anak, String? jenis) {
+    final w = context.w;
+    final garis = switch (jenis) { 'note' || 'important' => w.tautan, 'tip' => w.berhasil, 'warning' => w.tanya, 'caution' => w.gagal, _ => null };
+    return Container(
+      padding: const EdgeInsets.only(left: 12),
+      decoration: BoxDecoration(border: Border(left: BorderSide(color: garis ?? w.garis, width: 2))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (jenis != null) Text(context.t.sebutan(jenis), style: Huruf.kecil.copyWith(color: garis, fontWeight: FontWeight.w700)),
+          for (final (i, x) in anak.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : (x is Butiran && anak[i - 1] is Butiran ? 3 : 8)), child: BlokTulisan(x, aksi: aksi, gaya: gaya, warna: w.redup)),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabel(BuildContext context, List<List<List<Run>>> baris, List<Rata> rata) {
     final w = context.w;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -577,10 +661,10 @@ class BlokTulisan extends StatelessWidget {
           children: [
             for (var i = 0; i < baris.length; i++)
               TableRow(children: [
-                for (final s in baris[i])
+                for (final (k, s) in baris[i].indexed)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                    child: TeksKaya(s, gaya: Huruf.kecil.copyWith(color: i == 0 ? w.redup : w.teks, fontWeight: i == 0 ? FontWeight.w600 : null), onTautan: aksi.tautan),
+                    child: TeksKaya(s, gaya: Huruf.kecil.copyWith(color: i == 0 ? w.redup : w.teks, fontWeight: i == 0 ? FontWeight.w600 : null), onTautan: aksi.tautan, rata: k < rata.length ? switch (rata[k]) { Rata.kiri => null, Rata.tengah => TextAlign.center, Rata.kanan => TextAlign.right } : null),
                   ),
               ]),
           ],
@@ -606,10 +690,11 @@ class _LebarSel extends TableColumnWidth {
 }
 
 class TeksKaya extends StatefulWidget {
-  const TeksKaya(this.isi, {super.key, required this.gaya, this.onTautan});
+  const TeksKaya(this.isi, {super.key, required this.gaya, this.onTautan, this.rata});
   final List<Run> isi;
   final TextStyle gaya;
   final ValueChanged<String>? onTautan;
+  final TextAlign? rata;
   @override
   State<TeksKaya> createState() => _TeksKayaState();
 }
@@ -638,6 +723,7 @@ class _TeksKayaState extends State<TeksKaya> {
           ),
       ]),
       style: widget.gaya,
+      textAlign: widget.rata,
     );
   }
 
@@ -653,4 +739,3 @@ class _TeksKayaState extends State<TeksKaya> {
       );
 }
 
-Future<void> salinTeks(String s) => Clipboard.setData(ClipboardData(text: s));

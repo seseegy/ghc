@@ -4,8 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../aplikasi.dart';
-import '../bagian/barang.dart';
+import '../bagian/salin.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
 import '../bagian/memuat.dart';
@@ -16,7 +15,6 @@ import '../keadaan/server.dart';
 import '../keadaan/susunan.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
-import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 
 /// Isi satu langkah: keluaran perintah, berkas yang dibaca, atau perubahannya. Dibaca sepotong-sepotong dari belakang.
@@ -152,10 +150,7 @@ class _LayarLangkahState extends State<LayarLangkah> {
               Row(
                 children: [
                   Expanded(
-                    child: Tombol(t.salin, ikon: Ikon.salin, onTap: () {
-                      unawaited(salinTeks(_teks));
-                      Lingkup.baca(context).beriTahu(t.tersalin);
-                    }),
+                    child: TombolSalinLebar(t.salin, _teks),
                   ),
                   if (!_semua) ...[const SizedBox(width: 10), Expanded(child: Tombol(t.bukaSemua, menunggu: _memuat, onTap: () => unawaited(_bukaSemua())))],
                 ],

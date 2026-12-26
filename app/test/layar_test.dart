@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/aplikasi.dart';
 import 'package:griphub_code/keadaan/susunan.dart';
 import 'package:griphub_code/layar/beranda.dart';
+import 'package:griphub_code/layar/cari.dart';
 import 'package:griphub_code/layar/chat.dart';
 import 'package:griphub_code/layar/folder.dart';
 import 'package:griphub_code/layar/langkah.dart';
@@ -14,6 +15,7 @@ import 'package:griphub_code/layar/latar.dart';
 import 'package:griphub_code/layar/model.dart';
 import 'package:griphub_code/layar/mulai.dart';
 import 'package:griphub_code/layar/pengaturan.dart';
+import 'package:griphub_code/layar/pilih_teks.dart';
 import 'package:griphub_code/layar/qr.dart';
 import 'package:griphub_code/layar/tinjau.dart';
 import 'package:griphub_code/protokol/pesan.dart';
@@ -33,11 +35,16 @@ LayarChat bukaChat(Panggung p, Naskah n, {UjiDok? uji}) {
   return LayarChat(ruang: r, uji: uji);
 }
 
-void gambar(String nama, Buat buat, {List<bool> tema = const [true, false], Size ukuran = const Size(390, 844), double huruf = 1, double papan = 0, bool en = false}) {
+void gambar(String nama, Buat buat, {Future<void> Function(WidgetTester t)? lalu, List<bool> tema = const [true, false], Size ukuran = const Size(390, 844), double huruf = 1, double papan = 0, bool en = false}) {
   for (final gelap in tema) {
     testWidgets('$nama ${gelap ? 'gelap' : 'terang'}', (t) async {
       final p = Panggung(en: en);
       await pasang(t, p, buat(p), gelap: gelap, ukuran: ukuran, huruf: huruf, papan: papan);
+      if (lalu != null) {
+        await lalu(t);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 700));
+      }
       await expectLater(find.byType(WidgetsApp), matchesGoldenFile('emas/$nama${gelap ? '' : '-terang'}.png'));
       await bongkar(t);
     });
@@ -105,6 +112,37 @@ void main() {
     ..user('Jelaskan caranya')
     ..teks('## Cara kerjanya\n\nAda **dua bagian** dan satu `berkas.ts` di [dokumen](https://contoh.id/a).\n\n- Yang pertama, dengan tulisan panjang yang patah ke baris berikutnya\n  - lebih dalam\n- Yang *kedua*\n\n1. Satu\n2. Dua\n\n> Kutipan dari README\n\n```ts\n// komentar\nexport function baris(r: Baris) {\n  const total = angka(r.total, 2);\n  return [r.tgl, r.nama, total, r.catatan, r.keterangan].join(";");\n}\n```\n\n| Nama | Harga |\n| --- | --- |\n| Kopi | 12.000 |\n| Teh tarik | 9.000 |')
     ..hidup(fase: 'writing', teks: 'Lalu tulisan yang masih **menga', lain: {'since': jam(21, 3, 50)})));
+
+  gambar('tulisan-2', (p) => bukaChat(p, Naskah(chatA)
+    ..user('Cara pasangnya?')
+    ..teks('# Pasang di server\n\n1. Ambil kodenya\n\n    ```sh\n    git clone https://contoh.id/toko-kopi.git && cd toko-kopi && npm ci\n    ```\n\n2. Isi `.env`\n   - `PORT` untuk alamatnya\n   - `KUNCI` dari panel\n\n> [!WARNING]\n> Jangan simpan `.env` ke git:\n> - kuncinya ikut tersebar\n>\n> ```sh\n> echo .env >> .gitignore\n> ```\n\n![Tampilan panel](https://contoh.id/panel.png)\n\n| Paket | Harga |\n| :-- | --: |\n| Kecil | 12.000 |\n| Besar | 109.000 |\n\nTekan <kbd>Ctrl</kbd> &amp; <kbd>C</kbd> untuk berhenti.')
+    ..usai()
+    ..hidup()));
+  gambar('30-menu-pesan', (p) => bukaChat(p, selesai()), lalu: (t) => t.longPress(find.textContaining('dibuka di Excel')));
+  gambar('31-menu-chat', (p) => bukaChat(p, selesai()), lalu: (t) => t.tap(find.bySemanticsLabel('Menu chat')));
+  gambar('32-hapus', (p) => bukaChat(p, selesai()), lalu: (t) async {
+    await t.tap(find.bySemanticsLabel('Menu chat'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 700));
+    await t.ensureVisible(find.text('Hapus chat'));
+    await t.pump();
+    await t.tap(find.text('Hapus chat'));
+  }, tema: [true]);
+  gambar('33-cari', (p) {
+    p.pesan(beranda);
+    p.hub.jawab = (m) => m['t'] == 'chats.list' ? {'rows': [for (final x in beranda.first['rows']! as List) x, baris('c9', 'Pindahkan gambar ke CDN', 'toko-kopi', 'done', '12 berkas', DateTime(2026, 12, 2).millisecondsSinceEpoch)], 'more': true, 'next': '1:c9'} : null;
+    return LayarCari(server: p.server, kini: kiniUji);
+  });
+  gambar('34-pilih-teks', (p) => const LayarPilihTeks('Tombolnya sudah ada di pojok kanan tabel. Pemisahnya titik koma.'), tema: [true]);
+  gambar('35-nama', (p) {
+    p.pesan(beranda);
+    return LayarBeranda(server: p.server, kini: kiniUji);
+  }, lalu: (t) async {
+    await t.longPress(find.text('Perbaiki tampilan struk'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 700));
+    await t.tap(find.text('Ganti nama'));
+  }, tema: [true]);
 
   // --- layar lain ---
   gambar('04-tinjau', (p) {

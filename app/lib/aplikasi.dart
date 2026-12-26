@@ -135,6 +135,15 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     if (server != null) await _hapus();
   }
 
+  /// Pesan yang menunggu di kolom tulis beranda, misalnya dari fork di pesan pertama sebuah chat.
+  String? titipan;
+  void titipkan(String teksPesan, String folder) {
+    titipan = teksPesan;
+    _setelan['baru:folder'] = folder;
+    simpanan?.simpanSetelan('baru:folder', folder);
+    notifyListeners();
+  }
+
   // --- depan dan belakang ---
 
   @override

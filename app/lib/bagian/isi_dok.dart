@@ -13,6 +13,7 @@ import '../rupa/rupa.dart';
 import 'barang.dart';
 import 'kode.dart';
 import 'kolom.dart';
+import 'salin.dart';
 import 'tekan.dart';
 import 'tombol.dart';
 
@@ -211,6 +212,13 @@ class BarisMenu extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Memisahkan dua kelompok di dalam menu.
+class GarisMenu extends StatelessWidget {
+  const GarisMenu({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3), child: SizedBox(height: 1, child: ColoredBox(color: context.w.garis)));
 }
 
 /// Satu pertanyaan dari agent. Isinya bergulir kalau panjang, tombolnya tetap di tempat.
