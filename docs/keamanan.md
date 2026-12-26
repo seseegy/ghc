@@ -60,9 +60,17 @@ Perintah agent dikurung dengan bubblewrap di Linux dan Seatbelt di macOS. `/doct
 - **Batas di Linux:** `/proc/<pid>/environ` tetap memuat environment saat proses dimulai, walau variabelnya sudah dihapus. Program yang dijalankan agent dan sudah diizinkan bisa membaca kunci di sana, kecuali sandbox menyala. Berkas kunci tidak punya masalah ini, tetapi program yang sama tetap bisa membuka berkasnya.
 - Di CI, pakai kunci khusus dengan batas kredit yang dibuat di portal.
 
-## Alamat router
+## Alamat router dan endpoint khusus
 
-Tetap di kode. Tidak ada setelan, berkas proyek, atau environment yang bisa mengalihkannya, dan pengalihan (redirect) tidak pernah diikuti, termasuk untuk permintaan chat. Kunci tidak diberikan ke pi; ia baru dipasang di permintaan yang memang menuju router.
+Alamat bawaan tetap di kode (`https://griphubrouter.web.id`). Alamat khusus (OpenAI-compatible) hanya bisa dipasang oleh pengguna sendiri lewat `GRIPHUB_BASE_URL` atau setelan `baseUrl` di `~/.griphub-code/settings.json`; berkas proyek tidak bisa mengubahnya, dan hanya `https://` (atau `http://` untuk loopback) yang diterima. Pengalihan (redirect) tidak pernah diikuti, termasuk untuk permintaan chat. Kunci tidak diberikan ke pi; ia baru dipasang di permintaan yang memang menuju alamat yang dikonfigurasi.
+
+Kunci endpoint khusus dibaca dari `GRIPHUB_CUSTOM_API_KEY` atau berkas `~/.griphub-code/credentials-custom.json` (0600), terpisah dari kunci GripHub, dan tidak pernah dikirim ke GripHub Router. Pada endpoint khusus, griphub tidak memanggil endpoint portal/akun GripHub.
+
+## Kunci API endpoint khusus
+
+- Disimpan terpisah (berkas sendiri, tanpa keychain) supaya kunci GripHub dan kunci penyedia lain tidak tertukar.
+- `griphub login` menyimpan ke tempat yang sesuai dengan alamat yang sedang aktif; `griphub logout` menghapus kunci untuk alamat itu saja.
+- `GRIPHUB_BASE_URL` dan `GRIPHUB_CUSTOM_API_KEY` dibaca sekali lalu dicabut dari environment, dan tidak diwarisi perintah yang dijalankan agent, sama seperti `GRIPHUB_API_KEY`.
 
 ## Yang tidak dilindungi undo
 

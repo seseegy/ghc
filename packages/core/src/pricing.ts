@@ -47,6 +47,16 @@ export interface PriceBook {
 
 export const EMPTY_BOOK: PriceBook = { rates: {}, learnedFloors: {}, discount: 0, ratesAt: null };
 
+/**
+ * Buku tarif nol untuk endpoint khusus: tagihannya ada di penyedia itu, bukan dalam kredit GripHub, jadi perkiraan biaya
+ * tidak boleh menghalangi pemilihan model.
+ */
+export function freeBook(models: { id: string }[]): PriceBook {
+	const rates: Record<string, Rate> = {};
+	for (const m of models) rates[m.id] = { credits: 0, floor: 0 };
+	return { rates, learnedFloors: {}, discount: 0, ratesAt: null };
+}
+
 export interface Estimate {
 	credits: number;
 	/** Tagihan naik ke minimum model. */

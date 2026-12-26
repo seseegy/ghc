@@ -7,7 +7,7 @@
  */
 
 import type { Api, AssistantMessage, AssistantMessageEvent, AssistantMessageEventStream, Context, Model } from "@earendil-works/pi-ai";
-import { type AccountService, classifyError, classifyThrown, type Estimate, type Ledger, parseRateHeaders, redactKeys, retryDelay, ROUTER_ORIGIN, type RouterError, tokensOf, type Usage } from "@griphub-code/core";
+import { type AccountService, classifyError, classifyThrown, type Estimate, type Ledger, parseRateHeaders, redactKeys, retryDelay, type RouterError, tokensOf, type Usage } from "@griphub-code/core";
 import { PROVIDER } from "./models.ts";
 
 type Options = any;
@@ -43,6 +43,8 @@ export type GatewayEvent =
 
 export interface GatewayHost {
 	key: () => string | undefined;
+	/** Alamat API yang boleh dihubungi gerbang ini (GripHub Router atau endpoint khusus). */
+	baseUrl: () => string;
 	account: Pick<AccountService, "estimate">;
 	ledger: Ledger;
 	/**
@@ -174,7 +176,8 @@ export class Gateway {
 	private fetcher(failure: { info?: RouterError }): typeof fetch {
 		return (async (input: string | URL | Request, init?: RequestInit) => {
 			const url = String(input instanceof Request ? input.url : input);
-			if (!url.startsWith(`${ROUTER_ORIGIN}/`)) throw new Error(`blocked request to ${new URL(url).origin}`);
+			const base = this.host.baseUrl();
+			if (!url.startsWith(`${base}/`)) throw new Error(`blocked request to ${new URL(url).origin}`);
 			const key = this.host.key();
 			if (!key) {
 				failure.info = { kind: "invalid_key", recovery: "stop", message: "no key" };
@@ -221,7 +224,9 @@ export class Gateway {
 			const started = Date.now();
 			try {
 				const signals = [AbortSignal.timeout(o.timeoutMs ?? 90_000), ...(o.signal ? [o.signal] : [])];
-				const res = await this.fetcher(failure)(`${ROUTER_ORIGIN}${path}`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: text, signal: AbortSignal.any(signals) });
+				const base = this.host.baseUrl();
+				const trimmed = /^\/v1(?=[/?]|$)/.test(path) ? path.slice(3) : path;
+				const res = await this.fetcher(failure)(`${base}${trimmed || "/"}`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: text, signal: AbortSignal.any(signals) });
 				if (res.ok) {
 					const reply: any = await res.json();
 					const usage = o.usage(reply);

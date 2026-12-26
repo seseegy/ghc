@@ -78,9 +78,8 @@ export async function runServer(o: { lang: Lang; version: string; rules?: Partia
 			if (keeper && existsSync(offMark())) return { ok: true, again: false, keeper };
 			const services = openServices(o.lang);
 			const file = realpathSync(process.argv[1]!);
-			// Kunci dari environment sudah dicabut dari sini saat dibaca; proses chat membacanya dengan cara yang sama.
-			const key = services.keyInfo();
-			const own = key && key !== "locked" && key.source === "env" ? { GRIPHUB_API_KEY: key.key } : {};
+			// Kunci dan alamat dari environment sudah dicabut dari sini saat dibaca; proses chat membacanya dengan cara yang sama.
+			const own = services.ownEnv;
 			const service = new Layanan({
 				services, paths, socket, version: o.version, limits: readLimits(paths), ...(keeper && { keeper }), ...(o.rules && { rules: o.rules }),
 				program: { file, args: [], execArgv: process.execArgv, env: { ...process.env, ...services.hidden, ...own } },

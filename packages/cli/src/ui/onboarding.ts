@@ -2,7 +2,7 @@
 
 import { existsSync } from "node:fs";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { cleanKey, RouterClient, RouterFailure, type Settings, storeKey } from "@griphub-code/core";
+import { cleanKey, RouterClient, RouterFailure, type Settings } from "@griphub-code/core";
 import { credits } from "../format.ts";
 import { TOPUP_URL } from "../info.ts";
 import { errorText } from "../messages.ts";
@@ -15,14 +15,15 @@ export async function tryKey(s: Services, raw: string, lang: Lang): Promise<stri
 	const t = TEXT[lang];
 	const key = cleanKey(raw);
 	if (!key) return t.login.notAKey;
+	const custom = s.isCustom();
 	try {
-		await new RouterClient({ key: () => key }).get("/v1/credits");
+		// Endpoint khusus OpenAI-compatible tidak punya /v1/credits: kunci diuji dengan membaca daftar model.
+		await new RouterClient({ key: () => key, baseUrl: () => s.baseUrl() }).get(custom ? "/v1/models" : "/v1/credits");
 	} catch (e) {
 		if (e instanceof RouterFailure) return e.info.kind === "invalid_key" ? t.login.rejected : errorText(e.info, "", lang);
 		return t.error.network;
 	}
-	const source = storeKey(s.paths.credentials, key);
-	s.setKey({ key, source });
+	s.saveKey(key);
 	return null;
 }
 
@@ -31,10 +32,14 @@ const wrap = (text: string, width: number) => text.split("\n").flatMap((l) => wr
 export async function login(app: App): Promise<boolean> {
 	const t = app.t.login;
 	const k = app.s.keyInfo();
+	const customUrl = app.s.isCustom() ? app.s.baseUrl() : undefined;
 	const value = await app.ask({
 		title: t.title,
 		secret: true,
-		body: (width, s) => [...wrap(k === "locked" ? app.t.keyLocked : t.body, width), s.underline(TOPUP_URL), "", ...wrap(t.dataNote, width)],
+		body: (width, s) =>
+			customUrl
+				? wrap(t.customBody(customUrl), width)
+				: [...wrap(k === "locked" ? app.t.keyLocked : t.body, width), s.underline(TOPUP_URL), "", ...wrap(t.dataNote, width)],
 		placeholder: t.placeholder,
 		hint: t.hint,
 		working: t.testing,
@@ -42,6 +47,10 @@ export async function login(app: App): Promise<boolean> {
 		submit: (v) => tryKey(app.s, v, app.lang),
 	});
 	if (value === null) return false;
+	if (customUrl) {
+		app.note(t.customStored(customUrl), "ok");
+		return true;
+	}
 	const r = await app.fetching(t.reading, async () => {
 		await app.keyChanged();
 		return app.s.account.refresh(5_000).catch(() => null);

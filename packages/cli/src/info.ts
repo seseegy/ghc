@@ -212,15 +212,28 @@ export async function doctor(sv: Services, version: string): Promise<Check[]> {
 	if (!k) add("bad", t.key, t.noKey);
 	else if (k === "locked") add("bad", t.key, t.locked);
 	else add(k.source === "env" ? "warn" : "ok", t.key, t.keyFrom[k.source]);
+	if (sv.baseError) add("bad", t.endpoint, sv.baseError);
 	const started = Date.now();
-	try {
-		const a = await sv.account.refresh(0);
-		add("ok", t.network, t.reached(Date.now() - started));
-		add(a.balance > 0 && !a.suspended ? "ok" : "bad", t.balance, TEXT[sv.lang].balance.credits(credits(a.balance, sv.lang)));
-	} catch (e) {
-		const info = e instanceof RouterFailure ? e.info : null;
-		if (info?.kind === "invalid_key") add(k ? "bad" : "warn", t.network, k ? errorText(info, "", sv.lang) : t.noKey);
-		else add("bad", t.network, info ? errorText(info, "", sv.lang) : redactKeys(String((e as Error).message)));
+	if (sv.isCustom()) {
+		add("ok", t.endpoint, sv.baseUrl()!);
+		try {
+			const models = await sv.models.refresh(0);
+			add("ok", t.network, t.reached(Date.now() - started));
+			add(models.length ? "ok" : "warn", t.models, t.modelsOk(models.length));
+		} catch (e) {
+			const info = e instanceof RouterFailure ? e.info : null;
+			add(k ? "bad" : "warn", t.network, info?.kind === "invalid_key" ? errorText(info, "", sv.lang) : info ? errorText(info, "", sv.lang) : redactKeys(String((e as Error).message)));
+		}
+	} else {
+		try {
+			const a = await sv.account.refresh(0);
+			add("ok", t.network, t.reached(Date.now() - started));
+			add(a.balance > 0 && !a.suspended ? "ok" : "bad", t.balance, TEXT[sv.lang].balance.credits(credits(a.balance, sv.lang)));
+		} catch (e) {
+			const info = e instanceof RouterFailure ? e.info : null;
+			if (info?.kind === "invalid_key") add(k ? "bad" : "warn", t.network, k ? errorText(info, "", sv.lang) : t.noKey);
+			else add("bad", t.network, info ? errorText(info, "", sv.lang) : redactKeys(String((e as Error).message)));
+		}
 	}
 	const git = has("git");
 	add(git ? "ok" : "warn", "git", git ? git.replace(/^git version /, "") : t.noGit);

@@ -180,6 +180,18 @@ export function parseRequests(body: any): RequestRow[] {
 		});
 }
 
+/** Akun sintetis untuk endpoint khusus: tidak ada saldo kredit GripHub yang bisa dilaporkan. */
+const customAccount = (now: number): Account => ({
+	balance: 0,
+	granted: 0,
+	used: 0,
+	suspended: false,
+	batches: [],
+	discount: 0,
+	source: "credits",
+	fetchedAt: now,
+});
+
 const emptyCache = (): AccountCache => ({
 	owner: null,
 	account: null,
@@ -262,6 +274,8 @@ export class AccountService {
 
 	/** Saldo, tarif, tier, dan status model. [maxAgeMs] memakai simpanan yang masih segar. */
 	async refresh(maxAgeMs = 0): Promise<Account> {
+		// Endpoint khusus tidak punya portal akun GripHub; saldo dan tarif tidak ditanyakan.
+		if (this.client.isCustom()) return this.cache.account ?? (await this.save((c) => ({ ...c, account: customAccount(this.client.now()) }))).account!;
 		const have = this.cache.account;
 		if (have && this.client.now() - have.fetchedAt < maxAgeMs) return have;
 		let full: ReturnType<typeof parseUserUsage> | null = null;
@@ -290,6 +304,7 @@ export class AccountService {
 	/** Total hari ini (WIB) untuk seluruh akun, jadi pemakaian HP ikut terhitung. */
 	async refreshToday(maxAgeMs = 0): Promise<DayTotal> {
 		const now = this.client.now();
+		if (this.client.isCustom()) return { day: wibDay(now), credits: 0, requests: 0, fetchedAt: now };
 		const day = wibDay(now);
 		const have = this.cache.today;
 		if (have && have.day === day && now - have.fetchedAt < maxAgeMs) return have;
@@ -304,6 +319,7 @@ export class AccountService {
 	 * sehingga total harian dari log tidak boleh dianggap lengkap.
 	 */
 	async refreshRequests(): Promise<{ rows: RequestRow[]; complete: boolean }> {
+		if (this.client.isCustom()) return { rows: [], complete: true };
 		const after = this.cache.lastRequestId;
 		const q = new URLSearchParams({ limit: String(PAGE), ...(after !== null && { afterId: String(after) }) });
 		const rows = parseRequests(await this.client.get(`/api/user-usage/requests?${q}`)).filter((r) => after === null || r.id > after);

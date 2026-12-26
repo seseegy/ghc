@@ -51,7 +51,8 @@ Hanya dengan -p (pesan "-" dibaca dari masukan)
   --max-turns <n>             batas langkah
   --no-session                jangan simpan chat
 
-Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dari argumen.`,
+Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dari argumen.
+Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, atau /settings dan griphub login.`,
 	noTerminal: 'Tampilan chat butuh terminal. Untuk skrip pakai: griphub -p "pesan"',
 	badOption: (o: string) => `Opsi tidak dikenal: ${o}`,
 	needsValue: (o: string) => `Opsi ${o} perlu nilai`,
@@ -304,6 +305,8 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		all: "Bertanya sebelum setiap perubahan dan perintah.",
 		dailyOffer: "Mau membatasi pemakaian per hari? Ketik /limit harian 50 (dalam kredit).",
 		prompt: "Tempel API key GripHub lalu Enter (tidak akan terlihat): ",
+		customBody: (url: string) => `Endpoint khusus sedang dipakai: ${url}\nTempel API key untuk endpoint itu. Kuncinya disimpan terpisah dari kunci GripHub.\nIsi chat, termasuk kode yang dibaca agent, dikirim ke endpoint itu dan penyedia modelnya, bukan ke GripHub Router.`,
+		customStored: (url: string) => `Kunci endpoint khusus tersimpan untuk ${url}.`,
 	},
 	perm: {
 		command: "Jalankan perintah ini?",
@@ -499,6 +502,7 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		title: "Setelan",
 		default: "bawaan",
 		names: {
+			baseUrl: "Endpoint API khusus",
 			language: "Bahasa",
 			replyLanguage: "Bahasa jawaban",
 			model: "Model",
@@ -520,6 +524,8 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 			memory: "Ingatan",
 			sandbox: "Sandbox untuk perintah agent",
 		},
+		baseUrlBody: "Alamat API OpenAI-compatible, misalnya https://api.example.com/v1. Kosongkan untuk kembali ke GripHub Router.\nEndpoint khusus memakai kunci sendiri (griphub login, atau GRIPHUB_CUSTOM_API_KEY) dan tidak menampilkan saldo kredit GripHub.",
+		baseUrlBad: "Alamat harus https:// (http:// hanya untuk localhost), tanpa kredensial, query, atau fragmen.",
 		values: {
 			language: { auto: "Mengikuti sistem", id: "Indonesia", en: "Inggris" },
 			replyLanguage: { auto: "Mengikuti pesan", id: "Indonesia", en: "Inggris" },
@@ -555,6 +561,8 @@ Kunci dibaca dari GRIPHUB_API_KEY atau hasil \`griphub login\`, tidak pernah dar
 		keyFrom: { env: "dari GRIPHUB_API_KEY", file: "di berkas 0600", keychain: "di keychain" },
 		network: "Router",
 		reached: (ms: number) => `terjangkau, ${ms} ms`,
+		endpoint: "Endpoint",
+		modelsOk: (n: number) => `${n} model tersedia`,
 		balance: "Saldo",
 		noGit: "tidak ada; undo tidak bisa dipakai",
 		color: "Warna",
@@ -770,7 +778,8 @@ Only with -p (a "-" message is read from input)
   --max-turns <n>             step limit
   --no-session                do not save the chat
 
-The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from arguments.`,
+The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from arguments.
+Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, or /settings and griphub login.`,
 	noTerminal: 'The chat screen needs a terminal. For scripts use: griphub -p "message"',
 	badOption: (o) => `Unknown option: ${o}`,
 	needsValue: (o) => `Option ${o} needs a value`,
@@ -1018,6 +1027,8 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		all: "Asks before every change and command.",
 		dailyOffer: "Want a daily limit? Type /limit daily 50 (in credits).",
 		prompt: "Paste your GripHub API key, then Enter (it stays hidden): ",
+		customBody: (url) => `A custom endpoint is in use: ${url}\nPaste the API key for that endpoint. It is kept separately from the GripHub key.\nYour chat, including the code the agent reads, is sent to that endpoint and its model providers, not to GripHub Router.`,
+		customStored: (url) => `Custom endpoint key saved for ${url}.`,
 	},
 	perm: {
 		command: "Run this command?",
@@ -1202,6 +1213,7 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		title: "Settings",
 		default: "default",
 		names: {
+			baseUrl: "Custom API endpoint",
 			language: "Language",
 			replyLanguage: "Reply language",
 			model: "Model",
@@ -1223,6 +1235,8 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 			memory: "Memory",
 			sandbox: "Sandbox for agent commands",
 		},
+		baseUrlBody: "OpenAI-compatible API base URL, e.g. https://api.example.com/v1. Leave empty to go back to GripHub Router.\nA custom endpoint has its own key (griphub login, or GRIPHUB_CUSTOM_API_KEY) and no GripHub credit balance.",
+		baseUrlBad: "The URL must be https:// (http:// only for localhost), with no credentials, query, or fragment.",
 		values: {
 			language: { auto: "Follow the system", id: "Indonesian", en: "English" },
 			replyLanguage: { auto: "Follow the message", id: "Indonesian", en: "English" },
@@ -1258,6 +1272,8 @@ The key is read from GRIPHUB_API_KEY or from \`griphub login\`, never from argum
 		keyFrom: { env: "from GRIPHUB_API_KEY", file: "in a 0600 file", keychain: "in the keychain" },
 		network: "Router",
 		reached: (ms) => `reachable, ${ms} ms`,
+		endpoint: "Endpoint",
+		modelsOk: (n) => `${n} models available`,
 		balance: "Balance",
 		noGit: "missing; undo cannot be used",
 		color: "Color",

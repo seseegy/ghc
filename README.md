@@ -71,6 +71,8 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 
 Selengkapnya di [panduan](docs/panduan.md). Agent juga membacanya, jadi kamu bisa bertanya langsung di chat, misalnya "cara membatasi kredit?".
 
+**Endpoint khusus:** mau pakai API OpenAI-compatible sendiri (OpenRouter, LiteLLM, vLLM, Ollama, …)? Isi `GRIPHUB_BASE_URL=https://api.example.com/v1` dan `GRIPHUB_CUSTOM_API_KEY=...`, atau atur alamatnya di `/settings` lalu jalankan `griphub login`. Kunci endpoint khusus disimpan terpisah dari kunci GripHub. Lihat [panduan](docs/panduan.md#endpoint-khusus-openai-compatible).
+
 Layar chat memakai seluruh terminal. Usap layar, panah, atau `PgUp` dan `PgDn` menggulirnya, dan `End` kembali ke yang terbaru. Mouse tidak diambil alih, jadi mengetuk layar di Termux tetap membuka keyboard dan memilih teks tetap milik terminal. Kecuali di tmux dengan `mouse on`: di sana griphub ikut memakai mouse supaya roda dan usapan bekerja.
 
 ## Pakai dari HP

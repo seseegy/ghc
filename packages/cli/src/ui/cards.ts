@@ -815,16 +815,26 @@ export async function settings(app: App): Promise<void> {
 			if (k === "verifyRounds") return t.rounds(Number(v));
 			if (k === "testCommand") return String(v);
 			if (k === "model") return v === AUTO_MODEL ? app.t.models.auto : String(v);
+			if (k === "baseUrl") return String(v) || "GripHub Router";
 			if (k === "thinking") return app.t.thinking.level[v as Thinking];
 			if (k === "mode") return app.t.mode[v as Mode];
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
-		const keys: Key[] = ["language", "replyLanguage", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "sandbox"];
+		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "sandbox"];
 		const k = await app.card<Key>({ title: t.title, start: at, values: true, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: x === "sandbox" && app.s.settings.sandbox && box.why ? app.t.sandbox.off[box.why] : words(x, app.s.settings[x]), value: x })) });
 		if (!k) return;
 		at = keys.indexOf(k);
 		if (k === "model") await model(app);
+		else if (k === "baseUrl") {
+			const v = await app.ask({ title: t.names.baseUrl, body: (w) => wrap(t.baseUrlBody, w), placeholder: "https://api.example.com/v1", initial: app.s.settings.baseUrl, check: (x) => (x.trim() === "" || VALID.baseUrl(x.trim()) ? null : t.baseUrlBad) });
+			if (v === null) continue;
+			await app.saveSetting({ baseUrl: v.trim() });
+			app.s.reload();
+			await app.s.models.refresh(0).catch(() => {});
+			app.engine.registerModels();
+			app.note(app.s.isCustom() ? app.t.customBalance(app.s.baseUrl()!) : app.t.login.stored, "ok");
+		}
 		else if (k === "thinking") await thinking(app);
 		else if (k === "blockedModels") await blockedModels(app);
 		else if (k === "dailyLimit") {

@@ -10,6 +10,8 @@ Halaman ini menjelaskan yang dilakukan program di repo ini, per 26 Desember 2026
 
 Semua permintaan model menuju `https://griphubrouter.web.id`. Router meneruskannya ke penyedia model yang dipakai. Pada Otomatis (Pintar), modelnya dipilih per pesan, jadi penyedianya bisa berganti di satu chat.
 
+Bila kamu memasang endpoint khusus (`GRIPHUB_BASE_URL` atau setelan `baseUrl`), semua yang disebut di tabel bawah dikirim ke alamat itu dengan kunci endpoint khusus (`GRIPHUB_CUSTOM_API_KEY` atau `~/.griphub-code/credentials-custom.json`), bukan ke GripHub Router. Kebijakan penyimpanan di endpoint itu diatur pemiliknya. griphub tidak mengirim kunci endpoint khusus ke GripHub Router dan tidak memanggil portal akun GripHub saat mode itu aktif.
+
 | Isi | Kapan |
 |---|---|
 | Pesanmu, jawaban sebelumnya, dan ringkasannya | Setiap permintaan |

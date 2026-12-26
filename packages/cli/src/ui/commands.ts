@@ -1,6 +1,6 @@
 /** Perintah `/` di dalam chat (rancangan 6.2). Tombol pintas memakai daftar yang sama. */
 
-import { type Mode, floorOf, forgetKey } from "@griphub-code/core";
+import { type Mode, floorOf } from "@griphub-code/core";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { balanceLines, costLines, doctor, doctorLines, sessionRows } from "../info.ts";
 import type { App } from "./app.ts";
@@ -55,6 +55,7 @@ export const COMMANDS: Command[] = [
 		needs: "nothing",
 		panel: true,
 		run: async (app) => {
+			if (app.s.isCustom()) return app.note(app.t.customBalance(app.s.baseUrl()!), "ok");
 			const problem = await readAccount(app, app.t.loading.balance, () => app.s.account.refresh(0).then(() => app.s.account.refreshToday(0)));
 			if (problem === null) return;
 			app.showPanel("balance", (width, s) => [...warning(problem, width, s), ...balanceLines(account(app), s, app.lang), s.dim(app.t.topup.how)]);
@@ -131,9 +132,9 @@ export const COMMANDS: Command[] = [
 		needs: "idle",
 		run: (app) => {
 			const k = app.s.keyInfo();
-			forgetKey(app.s.paths.credentials);
-			app.s.setKey(null);
-			app.note(k && k !== "locked" && k.source === "env" ? app.t.logoutEnv : app.t.loggedOut, "ok");
+			const custom = app.s.isCustom();
+			app.s.forgetKey();
+			app.note(k && k !== "locked" && k.source === "env" ? (custom ? app.t.logoutEnvCustom : app.t.logoutEnv) : app.t.loggedOut, "ok");
 		},
 	},
 	{ name: "quit", aliases: ["keluar", "exit"], needs: "nothing", run: (app) => app.leave() },

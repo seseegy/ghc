@@ -20,15 +20,16 @@ function levels(m: ModelInfo): Record<string, string | null> {
 	return map;
 }
 
-export function toPi(m: ModelInfo): ProviderModelConfig | null {
+export function toPi(m: ModelInfo, customBase?: string): ProviderModelConfig | null {
 	if (m.endpoint === "images") return null;
 	const endpoint = m.endpoint as Exclude<Endpoint, "images">;
+	// customBase sudah berakhiran /v1 (lihat normalizeBaseUrl). Klien Anthropic menambahkan /v1 sendiri.
+	const origin = customBase ? customBase.replace(/\/v1$/, "") : ROUTER_ORIGIN;
 	return {
 		id: m.id,
 		name: m.name,
 		api: API[endpoint],
-		// Klien Anthropic menambahkan /v1 sendiri.
-		baseUrl: endpoint === "messages" ? ROUTER_ORIGIN : `${ROUTER_ORIGIN}/v1`,
+		baseUrl: endpoint === "messages" ? origin : `${origin}/v1`,
 		reasoning: m.reasoning,
 		...(m.reasoning && { thinkingLevelMap: levels(m) }),
 		input: m.vision ? ["text", "image"] : ["text"],
