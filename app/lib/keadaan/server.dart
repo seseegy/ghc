@@ -339,8 +339,12 @@ class Server extends ChangeNotifier {
     try {
       return await minta(t, isi) ?? const <String, Object?>{};
     } on GalatServer catch (e) {
+      // ignore: avoid_print
+      print('ditolak: $t ${e.kode.nama} ${e.teks}');
       saatKabar?.call(e.teks);
     } on Terputus {
+      // ignore: avoid_print
+      print('terputus: $t');
       saatKabar?.call(teks.putusJudul);
     }
     return null;

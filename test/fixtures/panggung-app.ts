@@ -5,7 +5,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { userInfo } from "node:os";
 import { join } from "node:path";
@@ -79,6 +79,7 @@ const tasks: Record<string, (m: any) => unknown> = {
 		const x = spawnSync(process.execPath, [...PRELOAD, BIN, "server", "atur", "bypass", m.on === true ? "nyala" : "mati"], { cwd: r.b.root, env: env(r.b), encoding: "utf8" });
 		if (x.status !== 0) throw new Error(x.stderr);
 	},
+	hidup: () => ({ atur: readFileSync(join(r.b.data, "server", "atur.json"), "utf8"), chat: readdirSync(join(r.b.data, "server", "chat")).map((x) => readFileSync(join(r.b.data, "server", "chat", x, "hidup.json"), "utf8")), log: r.log().slice(-900) }),
 	exists: (m) => ({ ok: existsSync(join(r.b.project, m.path)) }),
 	put: (m) => void r.b.put(m.path, m.text),
 	read: (m) => ({ text: readFileSync(join(r.b.project, m.path), "utf8") }),

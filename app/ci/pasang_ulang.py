@@ -353,7 +353,10 @@ time.sleep(1)
 for x in "1234":
     adb("shell", "input", "keyevent", str(7 + int(x)))
 adb("shell", "input", "keyevent", "66")
-time.sleep(3)
+for _ in range(4):
+    print("HASIL|", time.time(), [t for t, _ in layar()][-9:])
+print(adb("logcat", "-d", "-s", "flutter:*")[-3000:])
+print(json.dumps(minta("hidup"))[-1500:])
 ada = [t for t, _ in layar()]
 if not any("Bypass nyala" in t or "Bypass is on" in t for t in ada):
     print("HASIL| setelah PIN:", ada)
