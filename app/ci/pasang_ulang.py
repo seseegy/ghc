@@ -313,6 +313,47 @@ print("HASIL| ekspor tersimpan dan menu bagikan terbuka")
 adb("shell", "input", "keyevent", "4")
 time.sleep(1)
 
+# Bypass: ditolak selama mati di server, lalu perlu PIN HP, tampil jelas, dan dimatikan dengan satu ketukan.
+def pilih_bypass():
+    ketuk(tampil("Menu chat", "Chat menu"))
+    ketuk(tampil("Kapan agent bertanya", "When the agent asks"))
+    # Izinnya ditanyakan ke server begitu daftarnya terbuka.
+    time.sleep(2)
+    ketuk(tampil("Bypass"))
+
+
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
+time.sleep(2)
+for _ in range(4):
+    if any("Menu chat" in t or "Chat menu" in t for t, _ in layar()):
+        break
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(1)
+pilih_bypass()
+tampil("griphub server atur bypass nyala")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+minta("bypass", on=True)
+adb("shell", "locksettings", "set-pin", "1234")
+pilih_bypass()
+ketuk(tampil("Ya, bypass semua", "Yes, bypass everything"))
+time.sleep(3)
+foto("bypass-pin")
+adb("shell", "input", "text", "1234")
+adb("shell", "input", "keyevent", "66")
+tampil("Bypass nyala", "Bypass is on")
+foto("bypass-nyala")
+ketuk(tampil("Tanya lagi", "Ask again"))
+for _ in range(15):
+    if not any("Bypass nyala" in t or "Bypass is on" in t for t, _ in layar()):
+        break
+    time.sleep(1)
+else:
+    sys.exit("Bypass masih nyala setelah diminta bertanya lagi")
+adb("shell", "locksettings", "clear", "--old", "1234")
+minta("bypass", on=False)
+print("HASIL| Bypass perlu izin server dan PIN HP, dan mati dengan satu ketukan")
+
 # Pintasan ikon dan widget.
 if "baru" not in adb("shell", "dumpsys", "shortcut", ID):
     sys.exit("Pintasan ikon tidak terdaftar")
