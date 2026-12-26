@@ -198,7 +198,8 @@ describe("setiap pilihan sampai ke mesin", () => {
 
 	test("semua pilihan yang ditawarkan kartunya sudah dicoba di atas", () => {
 		assert.deepEqual([...offered].sort(), [...tried].sort());
-		assert.deepEqual([...new Set([...tried].map((x) => x.split(" ")[0]))].sort(), QUESTIONS.filter((k) => k !== "trust").sort());
+		// Dua ini tidak datang dari mesinnya: kepercayaan folder dan perintah ! dari HP, yang dites di hp-layanan dan hp-isi.
+		assert.deepEqual([...new Set([...tried].map((x) => x.split(" ")[0]))].sort(), QUESTIONS.filter((k) => k !== "trust" && k !== "shell").sort());
 	});
 });
 

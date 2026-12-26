@@ -4,12 +4,13 @@ import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { atomicWrite, backupOf, changeFact, cleanFact, isObject, MAX_FACT, type MemoryScope, plainText, readFacts, readStore, type StoreSpec, tokensOf, updateStore } from "@griphub-code/core";
+import { atomicWrite, backupOf, changeFact, cleanFact, MAX_FACT, type MemoryScope, plainText, readFacts, tokensOf, updateStore } from "@griphub-code/core";
 import type { ContextView } from "../agent/context.ts";
 import { cleanInstructions, MAX_INSTRUCTIONS } from "../agent/entries.ts";
 import type { Job } from "../agent/jobs.ts";
 import { exportItems, exportTarget, toHtml, toMarkdown, writeExport } from "../export.ts";
 import { bytes, credits, date, duration, tokens } from "../format.ts";
+import { marksStore, readMarks } from "../marks.ts";
 import { visible } from "../policy-check.ts";
 import type { Text } from "../text.ts";
 import type { App } from "./app.ts";
@@ -221,26 +222,7 @@ export async function queue(app: App): Promise<void> {
 
 // --- nama dan sematan ------------------------------------------------------------------------------------------------
 
-export interface ChatMarks {
-	pinned: string[];
-	names: Record<string, string>;
-}
-
-/** Kunci setiap chat adalah nama berkasnya, yang unik di semua proyek. */
-export const marksStore = (dir: string): StoreSpec<ChatMarks> => ({
-	file: join(dir, "chats.json"),
-	version: 1,
-	empty: () => ({ pinned: [], names: {} }),
-	valid: (v) => isObject(v) && Array.isArray(v.pinned) && v.pinned.every((x) => typeof x === "string") && isObject(v.names) && Object.values(v.names).every((x) => typeof x === "string"),
-});
-
-export const readMarks = (dir: string): ChatMarks => {
-	try {
-		return readStore(marksStore(dir));
-	} catch {
-		return { pinned: [], names: {} };
-	}
-};
+export { type ChatMarks, marksStore, readMarks } from "../marks.ts";
 
 const chatKey = (app: App): string | null => {
 	const f = app.engine.session.sessionManager.getSessionFile();

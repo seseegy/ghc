@@ -7,7 +7,7 @@ import { visible } from "../../cli/src/policy-check.ts";
 import type { Lang } from "../../cli/src/text.ts";
 import { admin } from "./hubungi.ts";
 import { KATA } from "./kata.ts";
-import { type Batas, LIMIT_RANGE, privateDir, readLimits, serverPaths } from "./tempat.ts";
+import { type Batas, LIMIT_RANGE, privateDir, readLimits, readShell, serverPaths } from "./tempat.ts";
 import { install, keeper, uninstall } from "./unit.ts";
 
 const LOG_LINES = 60;
@@ -57,13 +57,34 @@ function log(lang: Lang): number {
 }
 
 const NAMES: Record<string, keyof Batas> = { giliran: "turns", turns: "turns", chat: "chats", chats: "chats", diam: "idle", idle: "idle" };
+const SWITCH: Record<string, boolean> = { nyala: true, on: true, mati: false, off: false };
+
+function save(p: ReturnType<typeof serverPaths>, change: Record<string, unknown>): void {
+	let old: unknown = {};
+	try {
+		old = JSON.parse(readFileSync(p.config, "utf8"));
+	} catch {}
+	privateDir(p.dir);
+	atomicWrite(p.config, `${JSON.stringify({ ...(isObject(old) ? old : {}), ...change })}\n`);
+}
 
 async function limits(args: string[], lang: Lang): Promise<number> {
 	const t = KATA[lang].server.limits;
 	const p = serverPaths();
 	const now = readLimits(p);
 	if (!args.length) {
-		console.log([t.title, ...(["turns", "chats", "idle"] as const).map((k) => `  ${t[k].padEnd(8)} ${String(now[k]).padStart(4)}  ${t.about[k]}`)].join("\n"));
+		console.log([t.title, ...(["turns", "chats", "idle"] as const).map((k) => `  ${t[k].padEnd(8)} ${String(now[k]).padStart(4)}  ${t.about[k]}`), `  ${t.shell.padEnd(8)} ${t.state[readShell(p) ? "on" : "off"].padStart(5)}  ${t.aboutShell}`].join("\n"));
+		return 0;
+	}
+	if (/^(?:perintah|commands?)$/.test(args[0]!)) {
+		const on = args.length === 2 && Object.hasOwn(SWITCH, args[1]!) ? SWITCH[args[1]!]! : null;
+		if (on === null) {
+			console.error(t.badShell);
+			return 2;
+		}
+		// Dibaca ulang di setiap perintah, jadi layanan yang sedang jalan langsung mengikutinya.
+		save(p, { shell: on });
+		console.log(on ? t.shellOn : t.shellOff);
 		return 0;
 	}
 	const k = Object.hasOwn(NAMES, args[0]!) ? NAMES[args[0]!]! : null;
@@ -77,12 +98,7 @@ async function limits(args: string[], lang: Lang): Promise<number> {
 		console.error(t.bad(t[k], min, max));
 		return 2;
 	}
-	let old: unknown = {};
-	try {
-		old = JSON.parse(readFileSync(p.config, "utf8"));
-	} catch {}
-	privateDir(p.dir);
-	atomicWrite(p.config, `${JSON.stringify({ ...(isObject(old) ? old : {}), [k]: n })}\n`);
+	save(p, { [k]: n });
 	await admin({ do: "limits" });
 	console.log(t.set(t[k], n));
 	return 0;

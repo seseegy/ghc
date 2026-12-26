@@ -15,6 +15,8 @@ export interface Job {
 	code: number | null;
 	/** Akhir keluarannya selama berjalan; setelah selesai, keluaran penuh. */
 	output: string;
+	/** Seluruh keluarannya sejauh ini, selagi berjalan. */
+	whole?: () => string;
 	/** Siapa yang menghentikan. */
 	by: "user" | "agent" | null;
 	/** Diizinkan berjalan di luar sandbox. */
@@ -65,6 +67,7 @@ export class Jobs {
 			.catch((e): JobResult => ({ output: String((e as Error).message), code: null, ended: "exit" }))
 			.then((r) => {
 				j.output = r.output;
+				delete j.whole;
 				j.code = r.code;
 				j.ended = Date.now();
 				j.state = r.ended === "aborted" ? "stopped" : r.ended === "timeout" ? "timeout" : r.code === 0 ? "done" : "failed";

@@ -15,6 +15,7 @@ export interface Masuk {
 	text: string;
 	how: "steer" | "queue";
 	images?: { sha: string; mime: string }[];
+	files?: { sha: string; name: string; size: number }[];
 	device?: string;
 	lang?: Lang;
 	/** Tombol Lanjutkan: tidak membawa tulisan. */
@@ -36,6 +37,7 @@ export type Cut = { at: number; why: "restart" | "crash" };
 export const CHAT_KINDS = [
 	"chat.older", "queue.change", "answer", "stop", "set", "output", "diff", "diff.mark", "undo.plan", "undo", "redo",
 	"commit.plan", "commit.title", "commit", "chat.name", "chat.fork", "chat.compact",
+	"image", "file.read", "chat.info", "chat.prompt", "chat.export", "agents", "job.log", "undo.file", "test", "memory", "skills", "mcp", "shell",
 ] as const satisfies readonly PhoneKind[];
 export type ChatKind = (typeof CHAT_KINDS)[number];
 
@@ -59,7 +61,8 @@ export type KeChat =
 	  }
 	| { t: "open"; v: string; lang: Lang; after?: string; limit?: number; n: number }
 	| { t: "watching"; on: boolean }
-	| { t: "ask"; n: number; by: By; lang: Lang; m: Phone<ChatKind> }
+	/** `shell`: pemilik server mengizinkan `!perintah` dari HP. */
+	| { t: "ask"; n: number; by: By; lang: Lang; m: Phone<ChatKind>; shell?: boolean }
 	| { t: "limit"; n: number; credits: number }
 	| { t: "prompt"; item: Masuk }
 	/** Boleh mulai bekerja. */
@@ -84,6 +87,8 @@ export interface Hidup {
 	cut: Cut | null;
 	/** Kerja latar yang masih jalan. */
 	jobs: number;
+	/** Cara giliran terakhir berakhir. */
+	over?: "ok" | "failed" | "stopped";
 }
 
 export type DariChat =

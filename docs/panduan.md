@@ -98,7 +98,7 @@ Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. 
 |---|---|
 | `griphub server` | Memasang dan menyalakan layanan. Tanpa root: dijaga systemd milik pengguna, atau crontab bila systemd tidak ada. Kalau perlu satu langkah admin supaya hidup setelah restart, perintahnya ditampilkan |
 | `griphub server status`, `log` | Versi, memori, chat yang terbuka, HP yang tersambung, galat terakhir. Lognya tidak memuat isi chat |
-| `griphub server atur [giliran\|chat\|diam] <angka>` | Giliran yang boleh bekerja bersamaan, chat yang boleh terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. Bawaannya menurut memori server |
+| `griphub server atur [giliran\|chat\|diam] <angka>` | Giliran yang boleh bekerja bersamaan, chat yang boleh terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. Bawaannya menurut memori server. `atur perintah nyala` mengizinkan `!` dari HP |
 | `griphub server berhenti` | Mematikan layanan sampai `griphub server` dijalankan lagi, juga setelah restart |
 | `griphub server cek` | Memeriksa apakah layanan bisa jalan di sini |
 | `griphub server kembali` | Memakai lagi versi sebelumnya |

@@ -107,4 +107,13 @@ export function readLimits(p: Tempat, memory?: number): Batas {
 	return out;
 }
 
+/** `!perintah` dari HP. Mati sampai pemilik server menyalakannya, dan dibaca ulang setiap kali supaya mematikannya langsung berlaku. */
+export function readShell(p: Tempat): boolean {
+	try {
+		return JSON.parse(readFileSync(p.config, "utf8")).shell === true;
+	} catch {
+		return false;
+	}
+}
+
 export const home = homedir;

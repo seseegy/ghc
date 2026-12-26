@@ -8,7 +8,7 @@ const id = {
   griphub server                 pasang dan nyalakan layanan
   griphub server status          versi, memori, dan perangkat yang tersambung
   griphub server log             catatan terakhir (tanpa isi chat)
-  griphub server atur            batas giliran, chat, dan waktu diam
+  griphub server atur            batas giliran, chat, waktu diam, dan izin !
   griphub server berhenti        matikan layanan
   griphub server cek             periksa apakah layanan bisa jalan di sini
   griphub server kembali         pakai lagi versi sebelumnya
@@ -56,7 +56,13 @@ const id = {
 			idle: "diam",
 			about: { turns: "giliran yang boleh bekerja bersamaan", chats: "chat yang boleh terbuka di memori", idle: "menit sebelum chat yang diam ditutup dari memori" },
 			bad: (name: string, min: number, max: number) => `Nilai ${name} harus angka dari ${min} sampai ${max}.`,
-			unknown: "Yang bisa diatur: giliran, chat, dan diam.",
+			unknown: "Yang bisa diatur: giliran, chat, diam, dan perintah.",
+			shell: "perintah",
+			state: { on: "nyala", off: "mati" },
+			aboutShell: "`!perintah` dari HP (nyala atau mati)",
+			badShell: "Pakai: griphub server atur perintah nyala, atau mati.",
+			shellOn: "Perintah ! dari HP sekarang nyala. Setiap perintah tetap harus kamu setujui di HP, dan dijalankan tanpa sandbox sebagai akun ini.",
+			shellOff: "Perintah ! dari HP sekarang mati. HP hanya bisa mengirim pesan ke agent.",
 			set: (name: string, n: number) => `${name} sekarang ${n}.`,
 		},
 	},
@@ -164,7 +170,7 @@ const en: typeof id = {
   griphub server                 install and start the service
   griphub server status          version, memory, and connected devices
   griphub server log             recent records (without chat content)
-  griphub server atur            limits for turns, chats, and idle time
+  griphub server atur            limits for turns, chats, idle time, and !
   griphub server berhenti        turn the service off
   griphub server cek             check whether the service can run here
   griphub server kembali         go back to the previous version
@@ -212,7 +218,13 @@ const en: typeof id = {
 			idle: "diam",
 			about: { turns: "turns that may work at the same time", chats: "chats that may stay open in memory", idle: "minutes before an idle chat leaves memory" },
 			bad: (name, min, max) => `${name} must be a number from ${min} to ${max}.`,
-			unknown: "What can be set: giliran, chat, and diam.",
+			unknown: "What can be set: giliran, chat, diam, and perintah.",
+			shell: "perintah",
+			state: { on: "on", off: "off" },
+			aboutShell: "`!command` from the phone (on or off)",
+			badShell: "Use: griphub server atur perintah on, or off.",
+			shellOn: "Commands with ! from the phone are now on. You still approve each one on the phone, and they run without the sandbox as this account.",
+			shellOff: "Commands with ! from the phone are now off. The phone can only send messages to the agent.",
 			set: (name, n) => `${name} is now ${n}.`,
 		},
 	},

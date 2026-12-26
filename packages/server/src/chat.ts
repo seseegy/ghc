@@ -7,20 +7,22 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { AUTO_MODEL, plainText, repoState, RouterFailure, type Settings, type UndoPlan } from "@griphub-code/core";
+import { AUTO_MODEL, changeFact, cleanFact, floorOf, MAX_FACT, type MemoryScope, memoryFiles, plainText, readFacts, repoState, RouterFailure, saveTestApproval, type Settings, type UndoPlan } from "@griphub-code/core";
 import { type ChatSettings, HpError, type Phone, THINKING } from "@griphub-code/link/hp";
-import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, outOfCredits, outputDir, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
+import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, outOfCredits, outputDir, pastAgents, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
+import { chosenInstructions, cleanInstructions, MAX_INSTRUCTIONS } from "../../cli/src/agent/entries.ts";
 import { loadPi, type Pi } from "../../cli/src/agent/pi.ts";
 import { attach } from "../../cli/src/attach.ts";
 import { firstChoice, isSecretChange, secretsIn } from "../../cli/src/committing.ts";
 import { openFolder } from "../../cli/src/folder.ts";
-import { noModelText } from "../../cli/src/messages.ts";
+import { noModelText, testLine } from "../../cli/src/messages.ts";
 import { visible } from "../../cli/src/policy-check.ts";
 import type { Services } from "../../cli/src/services.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import type { ChatKind, Cut, Hidup, KeChat, Kirim, Masuk, Pilihan } from "./antar.ts";
 import { BerkasChat, toDisk } from "./berkas.ts";
+import { agentPage, costs, exportText, type Foto, holder, picture, piece, readProject, receive } from "./isi.ts";
 import * as kartu from "./kartu.ts";
 import { Siaran } from "./siaran.ts";
 import { drawBranch, type Drawn, Gambar, origins, textOf, typed } from "./tampil.ts";
@@ -28,7 +30,6 @@ import { type By, Pertanyaan, questions } from "./tanya.ts";
 import { Galat, hpErrorText, hpLimitText, TEKS } from "./teks.ts";
 
 export type Mulai = Extract<KeChat, { t: "start" }>;
-type Foto = { type: "image"; data: string; mimeType: string };
 
 const LANGS: Lang[] = ["id", "en"];
 /** Entri yang dikirim saat chat dibuka pertama kali; sisanya diminta dengan `chat.older`. */
@@ -36,6 +37,8 @@ const FIRST = 200;
 /** Menyusul lebih dari ini lebih mahal daripada mulai lagi dari yang terbaru. */
 const CATCH_UP = 1_000;
 const OUTPUT = 128 * 1024;
+/** Sisi terpanjang gambar pratinjau di HP. */
+const SMALL = 480;
 const LOOK_MS = 1_500;
 /** Server MCP yang lebih lambat dari ini menyusul di giliran berikutnya. */
 const MCP_WAIT_MS = 8_000;
@@ -86,6 +89,10 @@ export class Obrolan {
 	private slot: "none" | "wanted" | "mine" = "none";
 	private draining = false;
 	private stopPrepare: AbortController | null = null;
+	/** Perintah `!` atau tes yang sedang dijalankan atas permintaan pengguna. */
+	private byHand: AbortController | null = null;
+	private over: Hidup["over"];
+	private readonly small = new Map<string, Foto>();
 	/** Kartu rencana yang ditawarkan setelah giliran selesai, bukan dari dalam giliran. */
 	private offering: AbortController | null = null;
 	private planShown = false;
@@ -189,7 +196,7 @@ export class Obrolan {
 		const running = this.busy || this.slot === "mine";
 		const state: Hidup["state"] = this.terminal ? "terminal" : q ? "waiting" : phase === "queued" ? "queued" : running ? "running" : this.held ? "cut" : "idle";
 		const line = (lang: Lang) => (this.tanya.open(lang)?.card.title ?? (running ? this.siaran.now(lang) : "")).slice(0, 1_000);
-		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: this.engine?.jobs.active.length ?? 0 };
+		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: this.engine?.jobs.active.length ?? 0, ...(this.over && { over: this.over }) };
 		const now = JSON.stringify(live);
 		if (now === this.lastLive) return;
 		this.lastLive = now;
@@ -449,6 +456,7 @@ export class Obrolan {
 		// Yang masih mengantre setelah gilirannya gagal atau dihentikan tidak akan dibaca siapa pun.
 		for (const m of engine.takeWaiting()) for (const f of m.from ?? []) this.giveBack(this.handed.get(f.ref) ?? { ref: f.ref, text: m.text, how: m.how });
 		if (!u.unsent) this.handed.clear();
+		this.over = u.error ? "failed" : u.aborted ? "stopped" : "ok";
 		if (u.unsent && u.error && !outOfCredits(u.error)) this.notice("unsent", (l) => hpErrorText(u.error!, u.models.at(-1) ?? engine.currentModel(), l));
 		if (this.file) toDisk(this.file);
 		this.keepLimit(engine);
@@ -590,7 +598,10 @@ export class Obrolan {
 		const a = await attach(this.pi!, this.o.folder, this.s.paths.dir, item.text);
 		for (const p of a.problems) this.notice("attach", (l) => TEXT[l].attachProblem(visible(p.path), p.why));
 		for (const x of item.images ?? []) a.images.push(await this.picture(x));
-		if (a.files.length) a.text = await engine.screen(a.text, a.files.map((f) => visible(f.path)).join(", "), signal);
+		const sent = (item.files ?? []).map((x) => receive(this.o.images, x));
+		if (sent.length) a.text = `${a.text}\n\n${sent.map((x) => x.block).join("\n\n")}`;
+		const named = [...a.files.map((f) => visible(f.path)), ...(item.files ?? []).map((f) => visible(f.name))];
+		if (named.length) a.text = await engine.screen(a.text, named.join(", "), signal);
 		if (a.images.length && !engine.isAuto && !engine.canSee()) {
 			const said = await engine.describe(a.images, item.text, signal);
 			if (said === null) throw new Galat("choice", (l) => TEKS[l].notice.vision_no(engine.currentModel()));
@@ -694,8 +705,9 @@ export class Obrolan {
 		}
 	}
 
-	private async answer({ n, m, by, lang }: Extract<KeChat, { t: "ask" }>): Promise<void> {
+	private async answer({ n, m, by, lang, shell }: Extract<KeChat, { t: "ask" }>): Promise<void> {
 		try {
+			if (m.t === "shell" && !shell) throw new Galat("not_allowed", "shell_off");
 			const data = await this.handle(m, by, lang);
 			this.siaran.flush();
 			this.send({ t: "ok", n, ...(data !== undefined && { data }) });
@@ -785,17 +797,213 @@ export class Obrolan {
 				this.idle();
 				const engine = await this.need(false);
 				if (!this.s.key()) throw new Galat("login", (l) => TEKS[l].error.noKey);
-				this.slot = "mine";
-				engine.hold(true);
-				this.send({ t: "taken" });
-				try {
-					await engine.compact();
-				} finally {
-					this.wrote();
-					this.rest();
-				}
-				return;
+				return this.alone(engine, () => engine.compact());
 			}
+			case "image":
+				return this.image(m);
+			case "file.read":
+				return readProject(this.o.folder, this.s.paths.dir, m.path, m.from);
+			case "chat.info":
+				return this.info(lang);
+			case "chat.prompt": {
+				const text = cleanInstructions(m.text);
+				if (text.length > MAX_INSTRUCTIONS) throw new Galat("choice", (l) => TEKS[l].say.long_prompt(text.length, MAX_INSTRUCTIONS));
+				const key = this.s.key();
+				if (key && text.includes(key)) throw new Galat("not_allowed", "key");
+				const engine = await this.need(false);
+				if (text === (engine.instructions ?? "")) return;
+				engine.setInstructions(text || null);
+				return this.wrote();
+			}
+			case "chat.export":
+				return exportText(this.branch(), { project: this.o.folder, lang, name: this.name() });
+			case "agents": {
+				const live = this.engine?.isOpen ? this.engine.agentRecords() : pastAgents(this.branch()).reverse();
+				const g = new Gambar(lang, this.o.folder);
+				if (m.which === undefined) return { agents: live.map(({ view: v }) => ({ id: v.id, title: visible(v.title), state: v.state, ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls })) };
+				const a = live.find((x) => x.view.id === m.which);
+				if (!a) throw new Galat("no_chat", "no_output");
+				return agentPage(a, g);
+			}
+			case "job.log": {
+				const j = this.engine?.isOpen ? this.engine.jobs.find(m.job) : undefined;
+				if (!j) throw new Galat("no_chat", "no_output");
+				const text = plainText(j.whole?.() ?? j.output);
+				const from = Math.min(m.from ?? 0, text.length);
+				return { command: visible(j.command), title: visible(j.title), state: j.state, code: j.code, started: j.started, ...(j.ended !== null && { ended: j.ended }), text: text.slice(from, from + OUTPUT), from, size: text.length };
+			}
+			case "undo.file":
+				return this.undoFile(m);
+			case "test":
+				return this.test(m, lang);
+			case "memory":
+				return this.memory(m);
+			case "skills": {
+				const engine = await this.need(false);
+				return { skills: engine.session.resourceLoader.getSkills().skills.map((k) => ({ name: visible(k.name), about: plainText(k.description).replace(/\s+/g, " ").trim().slice(0, 1_000) })) };
+			}
+			case "mcp":
+				return this.mcp(m, lang);
+			case "shell":
+				return this.shell(m);
+		}
+	}
+
+	/** Pekerjaan yang diminta pengguna di luar giliran agent. Selama itu chat ini dianggap sedang bekerja. */
+	private async alone<T>(engine: Engine, work: () => Promise<T>): Promise<T> {
+		this.idle();
+		this.slot = "mine";
+		engine.hold(true);
+		this.send({ t: "taken" });
+		this.report();
+		try {
+			return await work();
+		} finally {
+			if (this.file) toDisk(this.file);
+			this.wrote();
+			this.rest();
+		}
+	}
+
+	private name(): string | null {
+		const e = this.branch().findLast((x) => x.type === "session_info");
+		return typeof e?.name === "string" && e.name.trim() ? visible(e.name.trim()) : null;
+	}
+
+	// --- isi yang diminta satu per satu ---------------------------------------------------------------------------------
+
+	private async image(m: Phone<"image">): Promise<unknown> {
+		const entry = holder(this.branch(), m);
+		if (!entry) throw new Galat("no_chat", "no_picture");
+		if (!m.small) {
+			const x = picture(entry, m.i, this.file);
+			return piece(x.mimeType, x.data, m.from);
+		}
+		const key = `${entry.id}:${m.i}`;
+		let x = this.small.get(key);
+		if (!x) {
+			const whole = picture(entry, m.i, this.file);
+			const pi = (this.pi ??= await loadPi(this.s.paths.agent));
+			const r = await pi.resizeImage(Buffer.from(whole.data, "base64"), whole.mimeType, { maxWidth: SMALL, maxHeight: SMALL, jpegQuality: 70 }).catch(() => null);
+			x = r ? { type: "image", data: r.data, mimeType: r.mimeType } : whole;
+			if (this.small.size >= 40) this.small.delete(this.small.keys().next().value!);
+			this.small.set(key, x);
+		}
+		return piece(x.mimeType, x.data, m.from);
+	}
+
+	private async info(lang: Lang): Promise<unknown> {
+		const { book, account } = this.s.account.snapshot();
+		// Selama dibuka di terminal, mesinnya tidak dimuat di sini; biayanya tetap terbaca dari berkas.
+		const engine = this.terminal ? null : await this.need(false);
+		const branch = this.branch();
+		const entries = engine ? (engine.session.sessionManager.getEntries() as any[]) : (this.berkas?.entries() ?? []);
+		const names = TEXT[lang].context.part;
+		const v = engine?.context();
+		return {
+			folder: this.o.folder, name: this.name(), prompt: chosenInstructions(entries), limit: engine ? (engine.chosenLimit ?? this.settings.sessionLimit) : (this.pick.limit ?? null),
+			messages: branch.filter((e) => e.type === "message" && e.message.role === "user").length, started: Date.parse(branch[0]?.timestamp ?? "") || null,
+			cost: costs(entries, (x) => floorOf(book, x), 1 - (account?.discount ?? 0), lang),
+			...(v && {
+				context: {
+					total: v.total, measured: v.measured, window: v.window, compactAt: v.compactAt, model: v.model, ...(v.carry && { carry: v.carry }),
+					parts: v.parts.map((p) => ({ name: names[p.kind], tokens: p.tokens })), largest: v.largest.map((l) => ({ tool: l.tool, what: visible(l.what.replace(/\s+/g, " ")).slice(0, 300), tokens: l.tokens })),
+				},
+			}),
+		};
+	}
+
+	private async undoFile(m: Phone<"undo.file">): Promise<unknown> {
+		this.idle();
+		const engine = await this.need(false);
+		const plan = await engine.undoFilePlan(m.path);
+		if (!plan) throw new Galat("plan_old", "same_file");
+		if (m.plan === undefined) return { plan: this.remember(m.path, plan).id, ...this.shown(plan) };
+		this.approved(m.plan, m.path, plan);
+		this.idle();
+		engine.hold(true);
+		try {
+			await engine.undoFile(plan);
+		} finally {
+			if (this.file) toDisk(this.file);
+			this.wrote();
+		}
+		return;
+	}
+
+	private async memory(m: Phone<"memory">): Promise<unknown> {
+		const files = memoryFiles(this.s.paths.dir, this.o.folder);
+		const scope: MemoryScope = m.scope ?? "project";
+		const title = scope === "user" ? "Ingatan umum GripHub Code" : `Ingatan GripHub Code untuk ${this.o.folder}`;
+		if (m.do === "add" || m.do === "edit") {
+			const c = cleanFact(m.text ?? "");
+			if (!c.ok) throw new Galat("choice", (l) => TEKS[l].say.fact[c.why]);
+			if (m.do === "edit" && !readFacts(files[scope]).includes(m.old ?? "")) throw new Galat("plan_old", "no_fact");
+			await changeFact(files[scope], m.do === "edit" ? m.old! : null, c.text, title);
+		} else if (m.do === "remove" && !(await changeFact(files[scope], m.old ?? "", null, title))) throw new Galat("plan_old", "no_fact");
+		return { on: this.settings.memory, max: MAX_FACT, facts: (["project", "user"] as const).flatMap((s) => readFacts(files[s]).map((text) => ({ scope: s, text }))) };
+	}
+
+	private async mcp(m: Phone<"mcp">, lang: Lang): Promise<unknown> {
+		const engine = await this.need(false);
+		const t = TEXT[lang].mcp;
+		if (m.do) {
+			const s = m.name === undefined ? undefined : engine.mcp.servers.get(m.name);
+			if (!s) throw new Galat("choice", "no_server");
+			if (m.do === "off") await engine.mcp.turnOff(s);
+			else await this.sebentar(engine.mcp.connect(s), MCP_WAIT_MS);
+		}
+		return {
+			servers: [...engine.mcp.servers.values()].map((s) => ({
+				name: visible(s.entry.name), state: s.state, line: s.state === "ready" ? t.tools(s.tools.length) : t.state[s.state], project: s.entry.origin === "project",
+				...(s.problem && { problem: visible(s.problem) }), tools: s.tools.slice(0, 200).map((x) => ({ name: visible(x.remote.name), about: visible(plainText(x.remote.description ?? "").split("\n")[0]!.slice(0, 200)) })),
+			})),
+		};
+	}
+
+	// --- atas nama pengguna ---------------------------------------------------------------------------------------------
+
+	private async test(m: Phone<"test">, lang: Lang): Promise<unknown> {
+		this.idle();
+		const engine = await this.need(false);
+		const cmd = await engine.verifier.detect();
+		if (!cmd) return { status: "none" };
+		if (m.again) await saveTestApproval(engine.testStore, this.o.folder, cmd, true);
+		const cut = (this.byHand = new AbortController());
+		try {
+			const o = await this.alone(engine, () => engine.test(cut.signal));
+			return { status: o.status, line: testLine(o, lang) };
+		} finally {
+			if (this.byHand === cut) this.byHand = null;
+		}
+	}
+
+	/**
+	 * `!perintah` dari HP. Induknya hanya meneruskan pesan ini bila pemilik server menyalakannya, dan setiap perintah tetap
+	 * disetujui satu per satu di kartu yang menampilkan perintahnya utuh.
+	 */
+	private async shell(m: Phone<"shell">): Promise<unknown> {
+		const command = m.command.trim();
+		if (!command) throw new Galat("bad_message", "bad_message");
+		this.idle();
+		const engine = await this.need(false);
+		const cut = (this.byHand = new AbortController());
+		try {
+			if (!(await this.tanya.ask("shell", kartu.shell(command, m.silent === true, this.o.folder), cut.signal))) return { ran: false };
+			return await this.alone(engine, async () => {
+				const step = this.siaran.shell(`sh_${this.o.mark}${++this.count}`, command);
+				let r: Awaited<ReturnType<Engine["shell"]>>;
+				try {
+					r = await engine.shell(command, m.silent === true, (tail) => step.set(tail), cut.signal);
+				} catch (e) {
+					step.end(false, "", 0);
+					throw e;
+				}
+				step.end(r.ended === "exit" && !r.code, r.code ? TEXT[this.o.lang].tool.code(r.code) : "", r.ms);
+				return { ran: true, code: r.code, ended: r.ended };
+			});
+		} finally {
+			if (this.byHand === cut) this.byHand = null;
 		}
 	}
 
@@ -813,6 +1021,7 @@ export class Obrolan {
 		const mine = this.waiting.splice(0);
 		const theirs = e?.takeWaiting() ?? [];
 		this.stopPrepare?.abort();
+		this.byHand?.abort();
 		this.offering?.abort();
 		for (const x of mine) this.giveBack(x);
 		for (const x of theirs) for (const f of x.from ?? []) this.giveBack(this.handed.get(f.ref) ?? { ref: f.ref, text: x.text, how: x.how });
@@ -1028,6 +1237,7 @@ export class Obrolan {
 		this.quitting = true;
 		if (this.look) clearInterval(this.look);
 		this.stopPrepare?.abort();
+		this.byHand?.abort();
 		this.offering?.abort();
 		this.tanya.stop();
 		const e = this.engine;

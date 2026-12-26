@@ -65,6 +65,12 @@ const tasks: Record<string, (m: any) => unknown> = {
 	setting: (m) => void r.b.setting({ model: "gpt-5.6-luna", verify: false, sandbox: false, ...m.set }),
 	mcp: (m) => void r.b.put(".mcp.json", JSON.stringify({ mcpServers: { uji: { command: process.execPath, args: [join(import.meta.dirname, "mcp-server.mjs")], env: { MCP_LOG: join(r.b.root, "mcp.log"), LAIN: m.env } } } })),
 	png: (m) => void writeFileSync(join(r.b.project, m.path), png()),
+	/** Seperti `griphub server atur perintah nyala|mati`. */
+	shell: (m) => {
+		const file = join(r.b.data, "server", "atur.json");
+		const now = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+		writeFileSync(file, JSON.stringify({ ...now, shell: m.on === true }), { mode: 0o600 });
+	},
 	exists: (m) => ({ ok: existsSync(join(r.b.project, m.path)) }),
 	put: (m) => void r.b.put(m.path, m.text),
 	read: (m) => ({ text: readFileSync(join(r.b.project, m.path), "utf8") }),

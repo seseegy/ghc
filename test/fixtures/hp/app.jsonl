@@ -44,3 +44,25 @@
 {"t":"pair.reveal","id":51,"nonce":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd","key":"ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBA=="}
 {"t":"pair.same","id":52,"ok":true}
 {"t":"notify","id":42,"kind":"off"}
+{"t":"prompt","id":61,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","ref":"p_01JAG","text":"Baca ini","files":[{"sha":"9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b","name":"laporan.pdf","size":20480}],"how":"queue"}
+{"t":"image","id":62,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"b20d77f1","i":0,"small":true}
+{"t":"image","id":63,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","call":"c6","i":1,"from":524288}
+{"t":"file.read","id":64,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","path":"src/ekspor.ts:12"}
+{"t":"chat.info","id":65,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"chat.prompt","id":66,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","text":"Jawab singkat"}
+{"t":"chat.export","id":67,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"agents","id":68,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"agents","id":69,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","which":"c9"}
+{"t":"job.log","id":70,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","job":1,"from":2000}
+{"t":"undo.file","id":71,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","path":"src/ekspor.ts"}
+{"t":"undo.file","id":72,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","path":"src/ekspor.ts","plan":"u_3"}
+{"t":"test","id":73,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","again":true}
+{"t":"memory","id":74,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"memory","id":75,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","do":"edit","scope":"project","text":"pakai pnpm","old":"pakai npm"}
+{"t":"skills","id":76,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"mcp","id":77,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"mcp","id":78,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","name":"uji","do":"again"}
+{"t":"shell","id":79,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","command":"git status","silent":true}
+{"t":"chat.mark","id":80,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","pin":true,"mute":false,"unread":true}
+{"t":"files","id":81,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","q":"ekspor"}
+{"t":"files","id":82,"folder":"/home/kamu/pakar","q":""}

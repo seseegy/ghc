@@ -5,7 +5,7 @@
  * Judul dan angka dibuat di sini dalam bahasa perangkatnya, memakai kalimat yang sama dengan terminal.
  */
 
-import { AUTO_MODEL, failureExcerpt, plainText, withoutNotes } from "@griphub-code/core";
+import { AUTO_MODEL, failureExcerpt, plainText, type RouteReason, withoutNotes } from "@griphub-code/core";
 import type { Block } from "@griphub-code/link/hp";
 import type { JobDetails, LimitEntry, Origin, PromptEntry, ResultEntry, Undone } from "../../cli/src/agent/engine.ts";
 import { chosenInstructions, ENTRY, userText } from "../../cli/src/agent/entries.ts";
@@ -16,6 +16,7 @@ import { visible } from "../../cli/src/policy-check.ts";
 import { type Lang, type Text, TEXT } from "../../cli/src/text.ts";
 import { changedLines, toolSide, toolTitle } from "../../cli/src/titles.ts";
 import { hpErrorText, TEKS } from "./teks.ts";
+import { sent } from "./isi.ts";
 
 const TAIL = 8 * 1024;
 const TITLE = 2_000;
@@ -100,7 +101,8 @@ export class Gambar {
 		if (m.role === "user") {
 			this.talked = true;
 			const images = Array.isArray(m.content) ? m.content.filter((c: any) => c.type === "image").map((c: any) => ({ mime: String(c.mimeType ?? "image/png"), size: c.size ?? Math.floor((String(c.data ?? "").length * 3) / 4) })) : [];
-			return [{ k: "user", text: typed(m), ...(images.length && { images }), ...(from && { ref: from.ref, ...(from.device && { device: from.device }) }) }];
+			const files = sent(m.content);
+			return [{ k: "user", text: typed(m), ...(images.length && { images }), ...(files.length && { files }), ...(from && { ref: from.ref, ...(from.device && { device: from.device }) }) }];
 		}
 		if (m.role === "assistant") {
 			const out: Block[] = [];
@@ -211,12 +213,18 @@ export class Gambar {
 	turn({ at, summary: u }: ResultEntry): Extract<Block, { k: "turn" }> {
 		return {
 			k: "turn", at, ms: Math.max(0, Math.round(u.ms)), models: u.models, auto: u.auto, requests: u.requests, tokens: Math.round(u.tokens), credits: Math.max(0, u.credits), agents: Math.max(0, u.agents),
-			settled: u.settled, aborted: u.aborted, changed: u.changed,
+			settled: u.settled, aborted: u.aborted, changed: u.changed, ...(u.auto && u.route && { why: routeText(u.route, this.lang) }),
 			...(u.error && { error: { kind: u.error.code?.startsWith("limit_") ? "limit" : u.error.kind, text: cut(hpErrorText(u.error, u.models.at(-1) ?? "", this.lang), 2_000) } }),
 			...(u.tests && { tests: testLine(u.tests, this.lang) }),
 		};
 	}
 }
+
+/** Kelas dan alasan Router Pintar, dengan kalimat yang sama seperti di terminal. */
+export const routeText = (r: { level: 0 | 1 | 2; reasons: RouteReason[] }, lang: Lang): string => {
+	const t = TEXT[lang].chat;
+	return t.route(r.level, r.reasons.map((x) => t.routeWhy[x]).filter(Boolean).join(", "));
+};
 
 /** `ref` setiap pesan pengguna di satu cabang, menurut entri pesannya. */
 export function origins(branch: any[]): Map<string, Origin> {
