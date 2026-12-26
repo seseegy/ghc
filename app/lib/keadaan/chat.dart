@@ -263,7 +263,12 @@ class RuangChat extends ChangeNotifier {
     }
   }
 
+  /// Layar yang sedang menampilkan chat ini. Saat dibuka lagi dari notifikasi, layar lamanya baru dibuang setelah yang baru
+  /// tampil, dan itu tidak boleh menghentikan isi yang mengalir ke layar baru.
+  int _layar = 0;
+
   void lihat() {
+    _layar++;
     dilihat = true;
     if (dimuat) _tandaiBaru();
     unawaited(tonton());
@@ -271,6 +276,7 @@ class RuangChat extends ChangeNotifier {
 
   void tinggalkan() {
     catatTerlihat();
+    if (_layar > 0 && --_layar > 0) return;
     dilihat = menonton = halus = false;
     _detik?.cancel();
     _detik = null;

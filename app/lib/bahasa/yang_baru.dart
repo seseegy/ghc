@@ -7,10 +7,12 @@ const yangBaru = <({String versi, List<String> id, List<String> en})>[
     id: [
       '**Geser turun** dengan jari untuk menutup panel bawah, melipat kartu izin, dan menutup gambar penuh.',
       '**Mode Bypass** bisa dipilih per chat setelah diizinkan di server, dan dimatikan dengan satu ketukan.',
+      '**Diperbaiki**: chat yang sedang terbuka lalu dibuka lagi dari notifikasi tidak lagi berhenti diperbarui.',
     ],
     en: [
       '**Swipe down** to close bottom panels, fold permission cards, and close full-screen images.',
       '**Bypass mode** can be chosen per chat once the server allows it, and turned off with one tap.',
+      '**Fixed**: a chat that was already open no longer stops updating after you open it again from a notification.',
     ],
   ),
   (

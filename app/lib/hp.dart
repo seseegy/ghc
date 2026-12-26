@@ -204,13 +204,8 @@ class HpAndroid implements Hp {
     final a = LocalAuthentication();
     try {
       if (!await a.isDeviceSupported()) return null;
-      final ya = await a.authenticate(localizedReason: alasan);
-      // ignore: avoid_print
-      print('kunci layar: $ya');
-      return ya;
+      return await a.authenticate(localizedReason: alasan);
     } on LocalAuthException catch (e) {
-      // ignore: avoid_print
-      print('kunci layar: ${e.code.name} ${e.description}');
       return e.code == LocalAuthExceptionCode.noCredentialsSet ? null : false;
     } on PlatformException {
       return false;

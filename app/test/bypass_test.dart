@@ -1,6 +1,8 @@
 // Mode Bypass di app: hanya bisa dipilih kalau server mengizinkan, dengan peringatan dan kunci layar, dan tidak pernah jadi bawaan.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/bagian/tombol.dart';
@@ -9,6 +11,7 @@ import 'package:griphub_code/keadaan/chat.dart';
 import 'package:griphub_code/layar/beranda.dart';
 import 'package:griphub_code/layar/chat.dart';
 import 'package:griphub_code/layar/mode.dart';
+import 'package:griphub_code/layar/rute.dart';
 import 'package:griphub_code/protokol/pesan.dart';
 
 import 'alat/isi.dart';
@@ -41,7 +44,7 @@ RuangChat siap(Naskah n, {bool boleh = true, Iterable<String> kuasa = const ['by
     ])
     ..hub.jawab = (m) => switch (m['t']) {
           'modes' => {'bypass': boleh},
-          'set' => <String, Object?>{},
+          'set' || 'chat.open' || 'chat.close' => <String, Object?>{},
           _ => null,
         };
   return r;
@@ -165,6 +168,26 @@ void main() {
     ]);
     await maju(t);
     expect(find.text(t0.bypassNyala), findsNothing);
+    await usai(t);
+  });
+
+  testWidgets('chat yang dibuka lagi dari notifikasi selagi layarnya terbuka tetap mengikuti server', (t) async {
+    final r = siap(selesai());
+    await pasang(t, p, LayarChat(ruang: r), diam: false);
+    await maju(t);
+    final n = Navigator.of(t.element(find.byType(LayarChat)));
+    unawaited(n.push(ruteKe<void>(LayarChat(ruang: r))));
+    await maju(t);
+    p.hub.terkirim.clear();
+    n.pop();
+    unawaited(n.push(ruteKe<void>(LayarChat(ruang: r))));
+    await maju(t);
+    await maju(t);
+    expect(kirim('chat.close'), isEmpty);
+    expect((r.dilihat, r.menonton), (true, true));
+    await t.pumpWidget(const SizedBox());
+    expect(kirim('chat.close'), hasLength(1), reason: 'ditutup sekali, setelah layar terakhirnya pergi');
+    expect(r.dilihat, isFalse);
     await usai(t);
   });
 
