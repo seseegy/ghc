@@ -123,6 +123,8 @@ object Jembatan {
                 "kabarSetelan" -> langsung { Kabar.bukaSetelan(ctx); null }
                 "kabar" -> langsung { Kabar.tampil(ctx, m.arguments as Map<*, *>); null }
                 "tutupKabar" -> langsung { Kabar.tutup(ctx, m.arguments as String); null }
+                "pasangPapan" -> langsung { Papan.pasang(ctx) }
+                "papan" -> langsung { Papan.isi(ctx, m.arguments as Map<*, *>); null }
                 "kabarAktif" -> langsung { Kabar.aktif(ctx) }
                 "jagaKerja" -> langsung { PenjagaKerja.atur(ctx, m.argument<Boolean>("nyala") == true, m.argument<String>("judul") ?: "", m.argument<String>("isi") ?: "", m.argument<Boolean>("bangun") != false); null }
                 "bersihkanGambar" -> latar { Gambar.bersihkan(ctx, (m.arguments as List<*>).map { "$it" }.toSet()); null }

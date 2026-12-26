@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/app.dart';
 import 'package:griphub_code/bahasa/teks.dart';
+import 'package:griphub_code/data/simpanan.dart';
 import 'package:griphub_code/keadaan/pengabar.dart';
 import 'package:griphub_code/layar/chat.dart';
 import 'package:griphub_code/layar/pengaturan.dart';
@@ -87,6 +88,20 @@ void main() {
     baris('done', isi: '3 berkas, tes lulus', akhir: 'ok');
     await t.pump();
     expect(tampil, isNull);
+    await usai(t);
+  });
+
+  testWidgets('chat baru yang belum sampai ke server sudah dijaga', (t) async {
+    await siap(t, belakang: false);
+    baris('done');
+    p.server.keluar.add(Pesanan(ref: 'r1', teks: 'kerja baru', dibuat: 1, folder: '/x'));
+    p.app.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await t.pump();
+    expect((p.hp.penjaga.single.$1, p.hp.penjaga.single.$2), (true, t0.pesanKirim));
+    p.server.keluar.clear();
+    baris('running');
+    await t.pump();
+    expect(p.hp.penjaga.last.$2, t0.chatBekerja(1));
     await usai(t);
   });
 

@@ -35,6 +35,7 @@ import 'model.dart';
 import 'pengaturan.dart';
 import 'rute.dart';
 import 'urus_chat.dart';
+import 'versi.dart';
 
 class LayarBeranda extends StatefulWidget {
   const LayarBeranda({super.key, required this.server, this.kini});
@@ -125,7 +126,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: s, builder: (context, _) => _bangun(context));
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([s, Lingkup.baca(context).pintasan]), builder: (context, _) => _bangun(context));
 
   Widget _bangun(BuildContext context) {
     final a = Lingkup.of(context), t = context.t;
@@ -144,6 +145,13 @@ class _LayarBerandaState extends State<LayarBeranda> {
     final khusus = dokSambungan(context, s, chat: false);
     final jalan = s.yangJalan;
     if (_pilih != null) return _memilih(context);
+    if (a.pintasan.value == 'baru') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || a.pintasan.value != 'baru') return;
+        a.pintasan.value = null;
+        _fokus.requestFocus();
+      });
+    }
     return Kerangka(
       kepala: _Kepala(s: s, jalan: jalan),
       isi: kosong ? _kosong(context, a, folder) : _daftar(context),
@@ -322,7 +330,9 @@ class _LayarBerandaState extends State<LayarBeranda> {
     // Yang masih bekerja tidak bisa dipilih, jadi tidak ditampilkan selagi memilih.
     final menunggu = memilih ? const <BarisChat>[] : s.kelompok(const {'waiting'}), jalan = memilih ? const <BarisChat>[] : s.kelompok(const {'running'}), antre = memilih ? const <BarisChat>[] : s.kelompok(const {'queued'}), semuaSelesai = s.kelompok(const {'done', 'cut', 'terminal'});
     final semat = [for (final b in semuaSelesai) if (b.disematkan) b], selesai = [for (final b in semuaSelesai) if (!b.disematkan) b];
+    final a = Lingkup.of(context), ada = memilih ? null : a.rilis.tersedia, terpasang = memilih ? null : a.baruTerpasang;
     final baris = <Widget Function()>[
+      if (ada != null && a.baca('rilis:tutup') != ada.versi) () => _KartuVersi(t.versiTersedia(ada.versi), tutup: () => a.tulis('rilis:tutup', ada.versi)) else if (terpasang != null) () => _KartuVersi(t.versiTerpasang(terpasang), tutup: () => a.tulis('versi:kabar', null)),
       if (menunggu.isNotEmpty) () => _Bagian(t.menungguKamu, warna: w.tanya, awal: true),
       for (final b in menunggu) () => _KartuMenunggu(b, kini: _kini, onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
       if (jalan.isNotEmpty) () => _Bagian(t.sedangJalan, awal: menunggu.isEmpty),
@@ -506,6 +516,43 @@ class BarisSelesai extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
       );
+}
+
+/// Ada versi baru, atau baru saja diperbarui. Ditutup sekali, tidak muncul lagi untuk versi itu.
+class _KartuVersi extends StatelessWidget {
+  const _KartuVersi(this.judul, {required this.tutup});
+  final String judul;
+  final VoidCallback tutup;
+  @override
+  Widget build(BuildContext context) {
+    final w = context.w, t = context.t;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+      child: Container(
+        decoration: BoxDecoration(color: w.kartu, borderRadius: Sudut.diRel),
+        child: Row(children: [
+          Expanded(
+            child: Tekan(
+              onTap: () {
+                tutup();
+                unawaited(buka(context, const LayarVersi()));
+              },
+              skala: .985,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 11, 4, 12),
+                child: Row(children: [
+                  GambarIkon(Ikon.bintang, ukuran: 20, warna: w.tautan),
+                  const SizedBox(width: 14),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(judul, style: Huruf.isi.copyWith(color: w.teks, fontWeight: FontWeight.w600)), Text(t.lihatYangBaru, style: Huruf.kecil.w(w.redup))])),
+                ]),
+              ),
+            ),
+          ),
+          TombolIkon(Ikon.silang, label: t.aTutup, ukuran: 16, onTap: tutup),
+        ]),
+      ),
+    );
+  }
 }
 
 class Centang extends StatelessWidget {

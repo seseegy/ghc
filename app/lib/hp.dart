@@ -87,7 +87,13 @@ abstract class Hp {
   /// Layanan di depan Android, supaya sambungannya tidak diputus selama app di belakang.
   Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true});
 
-  /// Notifikasi ditekan (`aksi` null) atau salah satu tombolnya.
+  /// Isi widget di layar utama: `judul`, `ket`, dan paling banyak tiga `baris`.
+  Future<void> papan(Map<String, Object?> isi);
+
+  /// Meminta Android menaruh widgetnya di layar utama. False kalau layar utamanya tidak bisa.
+  Future<bool> pasangPapan();
+
+  /// Pintasan ikon (`pintasan`), atau notifikasi ditekan (`aksi` null) atau salah satu tombolnya.
   Stream<Map<String, String?>> get aksiKabar;
 
   /// Menghapus salinan gambar selain yang masih ditunggu pesan di kotak keluar.
@@ -160,6 +166,10 @@ class HpAndroid implements Hp {
   Future<void> kabar(Map<String, Object?> isi) => _k.invokeMethod('kabar', isi);
   @override
   Future<void> tutupKabar(String chat) => _k.invokeMethod('tutupKabar', chat);
+  @override
+  Future<bool> pasangPapan() async => await _k.invokeMethod<bool>('pasangPapan') ?? false;
+  @override
+  Future<void> papan(Map<String, Object?> isi) => _k.invokeMethod('papan', isi);
   @override
   Future<List<String>> kabarAktif() async => await _k.invokeListMethod<String>('kabarAktif') ?? const [];
   @override

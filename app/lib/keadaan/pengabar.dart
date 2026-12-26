@@ -117,10 +117,13 @@ class Pengabar {
     final s = _s;
     if (s == null || !_belakang) return;
     final kerja = _yang(const {'running', 'queued'}).toList(), menunggu = _yang(const {'waiting'}).isNotEmpty;
-    if (kerja.isNotEmpty || !menunggu) {
+    // Pesan yang belum sampai dihitung bekerja: chatnya baru muncul di daftar setelah server menerimanya, dan saat itu
+    // Android sudah tidak mengizinkan layanannya dinyalakan dari belakang.
+    final mengirim = s.keluar.any((p) => !p.diterima), sibuk = kerja.isNotEmpty || mengirim;
+    if (sibuk || !menunggu) {
       _tungguHabis?.cancel();
       _tungguHabis = null;
-      if (kerja.isNotEmpty) _menungguHabis = false;
+      if (sibuk) _menungguHabis = false;
     } else {
       _tungguHabis ??= Timer(lamaMenunggu, () {
         _menungguHabis = true;
@@ -137,7 +140,7 @@ class Pengabar {
         _atur();
       });
     }
-    final perlu = _mengerjakan > 0 || (boleh && tingkat != 'mati' && !s.berhentiTotal && !_terputusLama && (kerja.isNotEmpty || (menunggu && !_menungguHabis)));
+    final perlu = _mengerjakan > 0 || (boleh && tingkat != 'mati' && !s.berhentiTotal && !_terputusLama && (sibuk || (menunggu && !_menungguHabis)));
     if (!perlu) {
       if (!_jaga) return;
       _hentikan();
@@ -145,13 +148,13 @@ class Pengabar {
       return;
     }
     final t = app.teks;
-    final judul = kerja.isEmpty ? t.menungguJawabanmu : t.chatBekerja(kerja.length);
+    final judul = kerja.isNotEmpty ? t.chatBekerja(kerja.length) : (mengirim ? t.pesanKirim : t.menungguJawabanmu);
     final isi = app.kunciApp ? '' : (kerja.length == 1 ? kerja.first.judul : kerja.map((b) => b.judul).join(', '));
-    final baru = '$judul|$isi|${kerja.isNotEmpty}';
+    final baru = '$judul|$isi|$sibuk';
     if (_jaga && baru == _tulisanJaga) return;
     _jaga = true;
     _tulisanJaga = baru;
-    void kirim() => unawaited(app.hp.jagaKerja(true, judul: judul, isi: isi, bangun: kerja.isNotEmpty || _mengerjakan > 0).catchError((Object _) {
+    void kirim() => unawaited(app.hp.jagaKerja(true, judul: judul, isi: isi, bangun: sibuk || _mengerjakan > 0).catchError((Object _) {
           // Android menolak, misalnya karena app sudah terlalu lama di belakang.
           _jaga = false;
         }));

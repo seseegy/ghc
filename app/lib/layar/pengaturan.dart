@@ -24,6 +24,7 @@ import '../rupa/rupa.dart';
 import 'dok_sambungan.dart';
 import 'qr.dart';
 import 'rute.dart';
+import 'versi.dart';
 
 class LayarPengaturan extends StatefulWidget {
   const LayarPengaturan({super.key, required this.server, this.awal, this.kini});
@@ -189,11 +190,16 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
               kanan: panah,
               onTap: _aturKabar,
             ),
+            BarisMenu(ikon: Ikon.hp, judul: t.pasangWidget, sub: t.pasangWidgetIsi, kanan: panah, onTap: () async {
+              final ya = await a.hp.pasangPapan().catchError((Object _) => false);
+              if (!ya) a.beriTahu(a.teks.widgetTakBisa);
+            }),
             BarisMenu(ikon: Ikon.gembok, judul: t.kunciApp, sub: t.kunciAppIsi, onTap: () => unawaited(a.aturKunci(!a.kunciApp)), kanan: ExcludeSemantics(child: Saklar(nyala: a.kunciApp, onUbah: (x) => unawaited(a.aturKunci(x))))),
             if (_besar != null) BarisMenu(ikon: Ikon.arsip, judul: t.ruangSimpan, sub: t.ruangSimpanSub(t.ukuran(_besar!)), kanan: panah, onTap: _kosongkan),
             BarisMenu(ikon: Ikon.terminal, judul: t.faktaServer, sub: s.versi.isEmpty ? s.kenal.tujuan.alamatPort : '${s.kenal.tujuan.alamatPort} · ${t.serverIsi(s.versi, s.yangJalan)}', kanan: panah, onTap: () => _sambungan(kini)),
             if (a.laporan.isNotEmpty) BarisMenu(ikon: Ikon.ringkas, judul: t.catatanGalat, sub: t.catatanGalatSub(a.laporan.length), kanan: panah, onTap: () => unawaited(buka(context, const LayarLaporan()))),
-            BarisMenu(ikon: Ikon.papanKlip, judul: t.lisensi, sub: t.versiApp(versiApp), kanan: panah, onTap: () => unawaited(buka(context, const LayarLisensi()))),
+            BarisMenu(ikon: Ikon.bintang, judul: t.yangBaru, sub: a.rilis.tersedia == null ? t.versiApp(versiApp) : t.versiTersedia(a.rilis.tersedia!.versi), warnaSub: a.rilis.tersedia == null ? null : w.tautan, kanan: panah, onTap: () => unawaited(buka(context, const LayarVersi()))),
+            BarisMenu(ikon: Ikon.papanKlip, judul: t.lisensi, kanan: panah, onTap: () => unawaited(buka(context, const LayarLisensi()))),
           ],
         ),
         dok: s.bisa.contains('pair') || s.versi.isEmpty

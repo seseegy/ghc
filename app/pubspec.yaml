@@ -1,7 +1,7 @@
 name: griphub_code
 description: "GripHub Code untuk HP: layar bagi griphub yang bekerja di servermu."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+1
 
 environment:
   sdk: ^3.14.4

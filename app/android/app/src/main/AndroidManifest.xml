@@ -28,6 +28,7 @@
               />
             <!-- Tautan pairing dibaca MainActivity, bukan navigasi bawaan Flutter. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -71,6 +72,12 @@
                 android:value="Menjaga sambungan SSH ke server milik pengguna selama agent di sana bekerja, supaya permintaan izinnya bisa dijawab. Berhenti begitu kerjaannya selesai"/>
         </service>
         <receiver android:name=".PenerimaAksi" android:exported="false"/>
+        <receiver android:name=".Papan" android:exported="false" android:label="@string/app">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan"/>
+        </receiver>
         <!-- Hanya berkas yang baru saja dibagikan pengguna, dan hanya untuk app yang dipilihnya. -->
         <provider
             android:name=".PenyediaBerkas"

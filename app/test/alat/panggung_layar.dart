@@ -77,6 +77,11 @@ class HpTiruan implements Hp {
 
   @override
   Future<void> tutupKabar(String chat) async => kabarTampil.remove(chat);
+  Map<String, Object?>? papanKini;
+  @override
+  Future<bool> pasangPapan() async => false;
+  @override
+  Future<void> papan(Map<String, Object?> isi) async => papanKini = isi;
   @override
   Future<List<String>> kabarAktif() async => kabarTampil.keys.toList();
   @override

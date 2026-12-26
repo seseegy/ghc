@@ -43,11 +43,12 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun terimaTautan(i: Intent) {
-        i.getStringExtra("chat")?.let { chat ->
-            // Layar yang dibuat ulang membaca intent yang sama; notifikasinya cukup dibuka sekali.
-            i.removeExtra("chat")
+        for (kunci in arrayOf("chat", "pintasan")) {
+            val nilai = i.getStringExtra(kunci) ?: continue
+            // Layar yang dibuat ulang membaca intent yang sama; notifikasi atau pintasannya cukup dibuka sekali.
+            i.removeExtra(kunci)
             i.data = null
-            if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Jembatan.aksi(mapOf("chat" to chat))
+            if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Jembatan.aksi(mapOf(kunci to nilai))
             return
         }
         if (i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE) return terimaBagikan(i)

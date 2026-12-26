@@ -7,4 +7,7 @@
     <string name="kabar_selesai">Finished or failed</string>
     <string name="kabar_jaga">While the agent works</string>
     <string name="kabar_mengirim">Sending your answer</string>
+    <string name="pintas_baru">New chat</string>
+    <string name="pintas_cari">Search chats</string>
+    <string name="papan_isi">Chats at work and waiting for you</string>
 </resources>

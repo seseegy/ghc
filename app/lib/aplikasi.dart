@@ -10,6 +10,8 @@ import 'package:flutter/widgets.dart';
 import 'bahasa/teks.dart';
 import 'data/simpanan.dart';
 import 'hp.dart';
+import 'keadaan/papan.dart';
+import 'keadaan/rilis.dart';
 import 'keadaan/chat.dart';
 import 'keadaan/pengabar.dart';
 import 'keadaan/server.dart';
@@ -17,7 +19,7 @@ import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
-const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.1.0');
+const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.2.0');
 const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.
@@ -35,6 +37,15 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
 
   Server? server;
   late final pengabar = Pengabar(this);
+  late final rilis = PemeriksaRilis(this);
+  late final papan = PenulisPapan(hp, () => isiPapan(teks, server?.baris.values, nama: server?.kenal.nama ?? '', rahasia: kunciApp));
+
+  /// Pintasan ikon atau widget yang ditekan: `baru` atau `cari`, menunggu dikerjakan oleh layar.
+  final pintasan = ValueNotifier<String?>(null);
+
+  /// Versi app yang baru saja menggantikan yang lama, sampai kabarnya dibaca atau ditutup.
+  String? get baruTerpasang => baca('versi:kabar') == versiApp ? versiApp : null;
+  void segarkan() => notifyListeners();
 
   /// Chat dari notifikasi yang ditekan, menunggu dibuka oleh layar.
   final bukaChat = ValueNotifier<String?>(null);
@@ -132,6 +143,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     final jadi = nyala && ya == true;
     tulis('kunci', jadi ? 'ya' : null);
     _rahasiakan(jadi);
+    papan.berubah();
   }
 
   void _rahasiakan(bool ya) => unawaited(hp.rahasiakan(ya).catchError((Object _) {}));
@@ -144,7 +156,20 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     final s = await simpanan?.server();
     if (s != null) await _pasang(s);
     // Di sini dan bukan di layar: tombol notifikasi bisa menghidupkan app tanpa layarnya.
-    _aksi = hp.aksiKabar.listen((x) async => bukaChat.value = await pengabar.aksi(x) ?? bukaChat.value);
+    _aksi = hp.aksiKabar.listen((x) async {
+      if (x['pintasan'] case final p?) {
+        pintasan.value = p;
+        return;
+      }
+      bukaChat.value = await pengabar.aksi(x) ?? bukaChat.value;
+    });
+    if (baca('versi') != versiApp) {
+      // Yang baru memasang app tidak perlu diberi tahu apa yang berubah.
+      if (s != null) tulis('versi:kabar', versiApp);
+      tulis('versi', versiApp);
+    }
+    papan.tulis();
+    unawaited(rilis.kalauPerlu());
     // Sisa gambar dari pesan yang batal ditulis sebelum app ditutup.
     unawaited(hp.bersihkanGambar([for (final p in server?.keluar ?? const <Pesanan>[]) for (final f in p.foto) f.sha]).catchError((Object _) {}));
     unawaited(simpanan?.batasi());
@@ -157,6 +182,8 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     await baru.mulai();
     pengabar.pasang(baru);
+    baru.addListener(papan.berubah);
+    papan.berubah();
     _jaringan ??= hp.jaringan.listen((j) {
       final ganti = j.ada && _idJaringan != null && j.id != _idJaringan;
       final kembali = j.ada && _adaJaringan == false;
@@ -201,6 +228,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     await _lepas();
     await hp.hapusKunci();
     _titik = null;
+    papan.tulis();
     notifyListeners();
   }
 
@@ -254,6 +282,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         _keBelakang = null;
         pengabar.keDepan();
         _kunciKalauLama();
+        unawaited(rilis.kalauPerlu());
         final h = server?.hub;
         if (h == null) return;
         if (_diBelakang) {
@@ -314,6 +343,8 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_jaringan?.cancel());
     server?.dispose();
     bukaChat.dispose();
+    pintasan.dispose();
+    papan.lepas();
     kabar.dispose();
     super.dispose();
   }

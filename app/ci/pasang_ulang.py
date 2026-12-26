@@ -173,8 +173,16 @@ ketuk(tampil("Kirim", "Send"))
 ketuk(tampil("Allow", "Izinkan"))
 time.sleep(1)
 adb("shell", "input", "keyevent", "3")
-time.sleep(2)
-if "PenjagaKerja" not in adb("shell", "dumpsys", "activity", "services", ID):
+for _ in range(10):
+    if "PenjagaKerja" in adb("shell", "dumpsys", "activity", "services", ID):
+        break
+    time.sleep(1)
+else:
+    print(adb("shell", "dumpsys", "activity", "services", ID)[-1500:])
+    print(adb("logcat", "-d", "-t", "400", "-s", "ActivityManager:W", "flutter:V", "AndroidRuntime:E")[-3000:])
+    adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
+    time.sleep(3)
+    print([t for t, _ in layar()])
     sys.exit("Layanan penjaga tidak menyala")
 adb("shell", "dumpsys", "battery", "unplug")
 adb("shell", "input", "keyevent", "223")
@@ -232,6 +240,32 @@ foto("bagikan")
 print("HASIL| ekspor tersimpan dan menu bagikan terbuka")
 adb("shell", "input", "keyevent", "4")
 time.sleep(1)
+
+# Pintasan ikon dan widget.
+if "baru" not in adb("shell", "dumpsys", "shortcut", ID):
+    sys.exit("Pintasan ikon tidak terdaftar")
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "cari")
+tampil("Cari judul", "Cari", "Search")
+foto("pintasan-cari")
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")
+time.sleep(3)
+if "mInputShown=true" not in adb("shell", "dumpsys", "input_method"):
+    sys.exit("Pintasan chat baru tidak menaruh kursor di kolom tulis")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+ketuk(tampil("Tersambung", "Connected"))
+for _ in range(2):
+    adb("shell", "input", "swipe", "500", "1700", "500", "600", "300")
+    time.sleep(1)
+ketuk(tampil("Pasang widget", "Add the widget"))
+ketuk(tampil("Add to home screen", "Add automatically", "Tambahkan ke layar utama", "Tambahkan"))
+time.sleep(2)
+adb("shell", "input", "keyevent", "3")
+tampil("Tidak ada yang bekerja", "Nothing at work")
+foto("widget")
+print("HASIL| pintasan ikon dan widget jalan")
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
+time.sleep(2)
 
 # Beranda bisa berasal dari simpanan. Kabar dicabut hanya sampai kalau app-nya sungguh tersambung dengan kunci lamanya.
 minta("revoke", device=hp[0]["id"])

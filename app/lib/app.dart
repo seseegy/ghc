@@ -10,6 +10,7 @@ import 'aplikasi.dart';
 import 'bahasa/lokal.dart';
 import 'bahasa/teks.dart';
 import 'layar/beranda.dart';
+import 'layar/cari.dart';
 import 'layar/chat.dart';
 import 'layar/kunci.dart';
 import 'layar/mulai.dart';
@@ -38,7 +39,11 @@ class _AppGriphubState extends State<AppGriphub> {
       widget.app.terimaBagikan(x.teks, x.foto);
     });
     widget.app.bukaChat.addListener(_kabarDitekan);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _kabarDitekan());
+    widget.app.pintasan.addListener(_pintasan);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _kabarDitekan();
+      _pintasan();
+    });
     _tautan = widget.app.hp.tautan.listen((s) {
       final t = Tautan.baca(s);
       if (t == null || widget.app.server != null) {
@@ -61,9 +66,21 @@ class _AppGriphubState extends State<AppGriphub> {
       ..push(ruteKe<void>(LayarChat(ruang: s.buka(chat))));
   }
 
+  /// `baru` diteruskan ke beranda, yang menaruh kursor di kolom tulisnya.
+  void _pintasan() {
+    final p = widget.app.pintasan.value, s = widget.app.server, terbuka = _nav.currentState;
+    if (p == null || !mounted || terbuka == null) return;
+    if (p == 'buka' || s == null) return widget.app.pintasan.value = null;
+    terbuka.popUntil((r) => r.isFirst);
+    if (p != 'cari') return;
+    widget.app.pintasan.value = null;
+    terbuka.push(ruteKe<void>(LayarCari(server: s)));
+  }
+
   @override
   void dispose() {
     widget.app.bukaChat.removeListener(_kabarDitekan);
+    widget.app.pintasan.removeListener(_pintasan);
     unawaited(_tautan?.cancel());
     unawaited(_bagikan?.cancel());
     super.dispose();

@@ -595,6 +595,26 @@ class Teks {
   /// Kelompok chat yang sudah selesai, menurut harinya.
   String hariSelesai(int hari) => switch (hari) { 0 => selesai, 1 => _('Kemarin', 'Yesterday'), 2 => _('Seminggu terakhir', 'Past week'), _ => _('Lebih lama', 'Older') };
 
+  // --- versi, pintasan, dan widget ---
+  String get yangBaru => _('Yang baru', 'What’s new');
+  String get terpasang => _('terpasang', 'installed');
+  String versiTersedia(String v) => _('Versi $v tersedia', 'Version $v is available');
+  String versiTerpasang(String v) => _('Versi $v terpasang', 'Version $v installed');
+  String get lihatYangBaru => _('Lihat yang baru', 'See what’s new');
+  String get periksaVersi => _('Periksa versi baru', 'Check for new versions');
+  String get periksaVersiIsi => _('Sehari sekali ke GitHub, tanpa mengirim data app', 'Once a day at GitHub, sending no app data');
+  String get periksaSekarang => _('Periksa sekarang', 'Check now');
+  String get periksaGagal => _('Belum bisa memeriksa. Coba lagi nanti.', 'Could not check. Try again later.');
+  String get sudahTerbaru => _('Ini sudah versi terbaru', 'This is the latest version');
+  String get bukaUnduhan => _('Buka halaman unduhan', 'Open the download page');
+  String get tanpaCatatan => _('Tidak ada catatan untuk versi ini.', 'No notes for this version.');
+  String get pasangWidget => _('Pasang widget', 'Add the widget');
+  String get pasangWidgetIsi => _('Chat yang bekerja dan yang menunggumu, di layar utama', 'Chats at work and waiting for you, on the home screen');
+  String get widgetTakBisa => _('Tekan lama layar utama HP, lalu pilih Widget', 'Long-press the home screen, then choose Widgets');
+  String get papanBelum => _('Belum tersambung ke server', 'Not connected to a server');
+  String papanMenunggu(int n) => _('$n menunggumu', '$n waiting for you');
+  String get papanTenang => _('Tidak ada yang bekerja', 'Nothing at work');
+
   // --- pemisah, tempelan, dan memilih banyak ---
   String get baruSejak => _('Baru', 'New');
   String hariTanda(int ms, DateTime kini) {
