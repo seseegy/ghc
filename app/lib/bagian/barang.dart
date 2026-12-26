@@ -39,7 +39,7 @@ class AksiChat {
   final ValueChanged<String>? bungkus;
   final VoidCallback? subagent;
 
-  /// Yang dipilih di bawah galat: `ulang`, `model`, `ringkas`, atau `kredit`.
+  /// Yang dipilih di bawah galat atau undo: `ulang`, `model`, `ringkas`, `kredit`, atau `redo`.
   final ValueChanged<String>? saatGagal;
 }
 
@@ -343,11 +343,12 @@ class GambarBarang extends StatelessWidget {
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
+          if (sebab == 'undo') cip('redo', t.batalkanUndo, Ikon.ulangi),
           if (sebab == 'context_too_long') cip('ringkas', t.ringkasChat, Ikon.ringkas),
           if (const {'credits_exhausted', 'limit'}.contains(sebab)) cip('kredit', t.lihatKredit, Ikon.perisai),
           if (const {'server', 'network', 'rate_limit', 'model_capacity', 'bad_request'}.contains(sebab)) cip('ulang', t.cobaLagi, Ikon.ulangi),
           if (const {'server', 'rate_limit', 'model_capacity', 'not_found', 'forbidden', 'content_policy', 'bad_request', 'context_too_long'}.contains(sebab)) cip('model', t.gantiModel, Ikon.bintang),
-          TombolSalin(() => teks, label: t.salinGalat),
+          if (sebab != 'undo') TombolSalin(() => teks, label: t.salinGalat),
         ],
       ),
     );

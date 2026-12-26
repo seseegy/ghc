@@ -111,6 +111,10 @@ void main() {
     await tekan(t, find.bySemanticsLabel(t0.kembali));
     await tekan(t, find.text(t0.cobaLagi));
     expect(kirim('prompt').single['text'], t0.cobaLagiPesan);
+    // Begitu pesan berikutnya masuk, tombol di bawah galat lama hilang.
+    p.pesan((gagal('server')..pesan.removeLast()..user('Lagi')..hidup(fase: 'thinking')).pesan.skip(2).toList());
+    await maju(t);
+    expect(find.text(t0.gantiModel), findsNothing);
     await bongkar(t);
     await chat(t, gagal('limit'));
     await tekan(t, find.text(t0.lihatKredit));

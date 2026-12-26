@@ -33,7 +33,9 @@ import 'kredit.dart';
 import 'model.dart';
 import 'pilih_teks.dart';
 import 'rute.dart';
+import 'simpan_git.dart';
 import 'tinjau.dart';
+import 'urungkan.dart';
 import 'urus_chat.dart';
 
 class LayarChat extends StatefulWidget {
@@ -135,6 +137,7 @@ class _LayarChatState extends State<LayarChat> {
     saatGagal: (x) => unawaited(switch (x) {
       'ulang' => r.kirim(context.t.cobaLagiPesan),
       'ringkas' => r.ringkas(),
+      'redo' => buka<void>(context, LayarUrungkan(ruang: r)),
       'kredit' => buka<void>(context, LayarKredit(server: s)),
       _ => buka<void>(context, LayarModel(server: s, ruang: r)),
     }),
@@ -167,6 +170,10 @@ class _LayarChatState extends State<LayarChat> {
           if (e != null) BarisMenu(ikon: Ikon.cabang, judul: t.forkSini, sub: b is BarangPesan ? t.forkPesanIsi : t.forkSiniIsi, onTap: !bisaFork ? null : () {
             tutup();
             unawaited(forkChat(context, s, r.chat!, e, folder: r.folder, ganti: true));
+          }),
+          if (e != null && b is BarangPesan) BarisMenu(ikon: Ikon.urungkan, judul: t.urungkanSini, sub: t.urungkanIsi, onTap: !bisaFork || r.k.terminal ? null : () {
+            tutup();
+            unawaited(buka(context, LayarUrungkan(ruang: r, e: e, pesan: b.teks)));
           }),
         ]));
   }
@@ -214,6 +221,7 @@ class _LayarChatState extends State<LayarChat> {
           };
       return [
         BarisMenu(ikon: Ikon.centang, judul: t.tinjauPerubahan, onTap: r.chat == null ? null : ke(LayarTinjau(ruang: r))),
+        if (r.baris?.cabang != null) BarisMenu(ikon: Ikon.cabang, judul: t.simpanGit, sub: t.keCabang(r.baris!.cabang!), onTap: r.chat == null || r.k.terminal ? null : ke(LayarSimpanGit(ruang: r))),
         BarisMenu(ikon: Ikon.subagent, judul: t.subagentLatar, sub: hidup > 0 ? t.jalan(hidup) : null, onTap: r.chat == null ? null : ke(LayarLatar(ruang: r))),
         BarisMenu(ikon: Ikon.bintang, judul: t.modelBerpikir, sub: set == null ? null : namaModel(set.model, t), onTap: ke(LayarModel(server: s, ruang: r))),
         BarisMenu(

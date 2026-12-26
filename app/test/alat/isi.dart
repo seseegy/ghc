@@ -158,3 +158,23 @@ Isi kreditUji() => {
       'balance': 5.1, 'today': 0.9, 'daily': 2, 'login': true, 'tier': 'Perak',
       'batches': [{'left': 3.6, 'expires': null}, {'left': 1.5, 'expires': '2026-12-24T17:00:00.000Z'}],
     };
+
+Isi rencanaUndo() => {
+      'plan': 'u_1',
+      'items': [
+        {'path': 'src/laporan.ts', 'action': 'restore', 'touched': false},
+        {'path': 'src/csv.ts', 'action': 'delete', 'touched': true},
+        {'path': 'test/lama.test.ts', 'action': 'recreate', 'touched': false},
+      ],
+      'skipped': ['data/besar.sqlite'],
+    };
+
+Isi rencanaGit() => {
+      'branch': 'fitur/ekspor', 'prefix': '',
+      'files': [
+        {'path': 'src/laporan.ts', 'kind': 'changed', 'staged': false, 'partial': false, 'secret': false, 'chosen': true},
+        {'path': 'src/csv.ts', 'kind': 'new', 'staged': false, 'partial': false, 'secret': false, 'chosen': true},
+        {'path': 'README.md', 'kind': 'changed', 'staged': false, 'partial': false, 'secret': false, 'chosen': false},
+        {'path': '.env', 'kind': 'new', 'staged': false, 'partial': false, 'secret': true, 'chosen': false},
+      ],
+    };

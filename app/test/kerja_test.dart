@@ -2,6 +2,8 @@
 @Timeout(Duration(minutes: 3))
 library;
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/keadaan/beda.dart';
 import 'package:griphub_code/keadaan/susunan.dart';
@@ -118,6 +120,73 @@ void main() {
     expect((await hp.s.ambilKredit())['daily'], 7.5);
     await hp.s.coba('limits.set', {'daily': lama});
     await sampai('batasnya kembali', () => hp.s.akun!.batas == lama);
+  });
+
+  test('undo dari HP: berkas dan chat kembali, pesannya siap diubah, lalu undonya dibatalkan', () async {
+    final f = File('${p.proyek}/undo.txt')..writeAsStringSync('awal\n');
+    await p.naskah([
+      ('ubah undo', [alat('edit', {'path': 'undo.txt', 'oldText': 'awal', 'newText': 'akhir'}), alat('write', {'path': 'undo-baru.txt', 'content': 'x\n'}), {'text': 'Sudah.'}]),
+    ]);
+    final r = await hp.baru('halo undo');
+    await r.selesai();
+    await r.kirim('ubah undo');
+    await r.selesai(ke: 2);
+    expect(f.readAsStringSync(), 'akhir\n');
+    final e = r.k.entri.lastWhere((x) => x.isi.any((b) => b.k == 'user')).e;
+    var d = await minta('undo.plan', {'chat': r.chat, 'e': e});
+    expect({for (final x in (d['items']! as List).cast<Isi>()) x['path']: (x['action'], x['touched'])}, {'undo.txt': ('restore', false), 'undo-baru.txt': ('delete', false)});
+    // Berkas yang berubah setelah daftarnya dibuat: ditolak, dan tidak ada yang ditimpa.
+    f.writeAsStringSync('diubah orang\n');
+    await expectLater(r.urungkan(e, 'both', d['plan']! as String), throwsA(isA<GalatServer>().having((x) => x.kode, 'kode', Kode.rencanaLama)));
+    expect(f.readAsStringSync(), 'diubah orang\n');
+    d = await minta('undo.plan', {'chat': r.chat, 'e': e});
+    expect((d['items']! as List).cast<Isi>().firstWhere((x) => x['path'] == 'undo.txt')['touched'], isTrue);
+    await r.urungkan(e, 'both', d['plan']! as String);
+    expect(f.readAsStringSync(), 'awal\n');
+    expect(File('${p.proyek}/undo-baru.txt').existsSync(), isFalse);
+    expect(r.tulisan.text, 'ubah undo');
+    await sampai('pesannya hilang dari chat', () => !r.isi.any((b) => b.k == 'user' && b.teks == 'ubah undo'));
+    expect(r.k.lompat, 0);
+    BarangKabar? undo() => r.tetap.whereType<BarangKabar>().where((x) => x.jenis == 'undo').lastOrNull;
+    await sampai('undo bisa dibatalkan', () => undo()?.sebab == 'undo');
+    final ulang = await minta('redo', {'chat': r.chat});
+    expect((ulang['items']! as List), isNotEmpty);
+    await r.batalUrungkan(ulang['plan']! as String);
+    expect(f.readAsStringSync(), 'diubah orang\n');
+    await sampai('pesannya kembali', () => r.isi.any((b) => b.k == 'user' && b.teks == 'ubah undo'));
+    expect(r.k.lompat, 0);
+  });
+
+  test('simpan ke git dari HP: hanya berkas yang dipilih yang tersimpan', () async {
+    String git(List<String> a) {
+      final x = Process.runSync('git', ['-c', 'user.name=Uji', '-c', 'user.email=uji@contoh.id', ...a], workingDirectory: p.proyek);
+      expect(x.exitCode, 0, reason: '${x.stderr}');
+      return '${x.stdout}'.trim();
+    }
+
+    final baru = !Directory('${p.proyek}/.git').existsSync();
+    if (baru) git(['init', '-q', '-b', 'utama']);
+    git(['config', 'user.name', 'Uji']);
+    git(['config', 'user.email', 'uji@contoh.id']);
+    git(['add', '-A']);
+    git(['commit', '-q', '--allow-empty', '-m', 'awal']);
+    await p.naskah([('tulis dua', [alat('write', {'path': 'git-a.txt', 'content': 'a\n'}), {'text': 'Sudah.'}])]);
+    final r = await hp.baru('tulis dua');
+    await r.selesai();
+    File('${p.proyek}/git-b.txt').writeAsStringSync('b\n');
+    final d = await minta('commit.plan', {'chat': r.chat});
+    final f = {for (final x in (d['files']! as List).cast<Isi>()) x['path']: x};
+    expect(f.keys, containsAll(['git-a.txt', 'git-b.txt']));
+    expect((f['git-a.txt']!['chosen'], f['git-a.txt']!['kind']), (true, 'new'));
+    final judul = await minta('commit.title', {'chat': r.chat, 'paths': ['git-a.txt']});
+    expect(judul.keys, containsAll(['message', 'risky']));
+    final x = await minta('commit', {'chat': r.chat, 'paths': ['git-a.txt'], 'message': 'Tambah a dari HP'});
+    expect(x['title'], 'Tambah a dari HP');
+    expect(git(['log', '-1', '--format=%s']), 'Tambah a dari HP');
+    expect(git(['show', '--name-only', '--format=', 'HEAD']), 'git-a.txt');
+    expect(git(['status', '--short']), contains('?? git-b.txt'));
+    await expectLater(minta('commit', {'chat': r.chat, 'paths': ['git-a.txt'], 'message': 'lagi'}), throwsA(isA<GalatServer>().having((x) => x.kode, 'kode', Kode.rencanaLama)));
+    if (baru) Directory('${p.proyek}/.git').deleteSync(recursive: true);
   });
 
   test('chat disalin ke chat baru', () async {

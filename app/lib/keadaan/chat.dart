@@ -382,6 +382,15 @@ class RuangChat extends ChangeNotifier {
   /// Mengembalikan null kalau gagal; sebabnya sudah dikabarkan.
   Future<Object?> _lakukan(String t, Isi isi) => server.coba(t, {'chat': chat, ...isi});
 
+  /// Kembali ke sebelum pesan [e]: `both`, `files`, atau `chat`. Pesannya kembali ke kolom tulis kalau chatnya ikut.
+  Future<void> urungkan(String e, String apa, String? rencana) async {
+    final d = await server.minta('undo', {'chat': chat, 'e': e, 'what': apa, if (apa != 'chat') 'plan': ?rencana});
+    if (d case {'text': final String teks}) _kembalikan(teks);
+    beri();
+  }
+
+  Future<void> batalUrungkan(String? rencana) => server.minta('redo', {'chat': chat, 'plan': ?rencana});
+
   /// Meringkas isinya sekarang, supaya konteksnya lega lagi.
   Future<void> ringkas() async {
     try {

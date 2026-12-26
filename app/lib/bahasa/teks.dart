@@ -273,6 +273,43 @@ class Teks {
   String get chatHilang => _('Chat ini sudah tidak ada', 'This chat no longer exists');
   String get gagalGambar => _('Bagian ini gagal digambar, jadi ditampilkan polos.', 'This part could not be drawn, so it is shown plain.');
 
+  // --- undo dan git ---
+  String get urungkanSini => _('Urungkan sampai sini', 'Undo to here');
+  String get urungkanIsi => _('Berkas dan chat kembali ke sebelum pesan ini', 'Files and chat go back to before this message');
+  String sebelumPesan(String p) => _('Kembali ke sebelum: “$p”', 'Back to before: “$p”');
+  String undoDari(String p) => _('Yang dibatalkan: undo ke “$p”', 'Cancels the undo to “$p”');
+  String get batalkanUndo => _('Batalkan undo', 'Redo');
+  String get tanpaBerkasUndo => _('Tidak ada berkas yang diubah agent sejak pesan ini.', 'The agent has not changed any file since this message.');
+  String aksiUndo(String a) => switch (a) {
+        'delete' => _('dihapus, karena dibuat oleh agent', 'deleted, because the agent created it'),
+        'recreate' => _('dibuat lagi, karena dihapus oleh agent', 'created again, because the agent deleted it'),
+        _ => _('kembali ke isi sebelumnya', 'back to its earlier content'),
+      };
+  String get berubahSetelahnya => _('berubah lagi setelahnya', 'changed again afterwards');
+  String get berubahIkutHilang => _('Sebagian berkas berubah lagi setelah agent selesai. Perubahan itu ikut hilang.', 'Some files changed again after the agent finished. Those changes will be lost too.');
+  String undoTidakIkut(String x, int n) => _('Tidak tersimpan, jadi tidak ikut kembali ($n): $x', 'Not saved, so not restored ($n): $x');
+  String get undoTidakBisa => _('Paket yang sudah dipasang, folder build, database, commit, dan yang sudah dikirim keluar tidak ikut kembali.', 'Installed packages, build folders, databases, commits, and anything already sent out are not restored.');
+  String get berkasSaja => _('Berkas saja', 'Files only');
+  String get chatSaja => _('Chat saja', 'Chat only');
+  String get berkasDanChat => _('Berkas dan chat', 'Files and chat');
+  String get berkasKembali => _('Berkas sudah dikembalikan', 'Files restored');
+  String get chatKembali => _('Chat sudah dikembalikan, berkas tidak berubah', 'Chat rolled back, files unchanged');
+  String get undoDibatalkan => _('Undo dibatalkan', 'Undo reverted');
+  String get simpanGit => _('Simpan ke git', 'Commit to git');
+  String keCabang(String c) => _('di cabang $c', 'on branch $c');
+  String get gitBersih => _('Tidak ada perubahan yang perlu disimpan', 'Nothing to commit');
+  String berkasDipilih(int n, int dari) => _('$n dari $dari berkas dipilih', '$n of $dari files selected');
+  String get pilihSemua => _('Pilih semua', 'Select all');
+  String get kosongkan => _('Kosongkan', 'Clear');
+  String jenisUbah(String k) => switch (k) { 'new' => berkasBaru, 'deleted' => berkasDihapus, _ => _('diubah', 'changed') };
+  String get mungkinRahasia => _('mungkin berisi rahasia', 'may contain secrets');
+  String get rahasiaDipilih => _('Ada berkas yang mungkin berisi rahasia. Yang sudah disimpan ke git sulit dihapus.', 'A selected file may contain secrets. Once committed, they are hard to remove.');
+  String get tungguAgent => _('Tunggu sampai agent selesai.', 'Wait until the agent is done.');
+  String get judulCommit => _('Judul perubahan ini, atau minta agent menuliskannya dengan sedikit kredit', 'A title for this change, or have the agent write it for a few credits');
+  String get tulisJudul => _('Tuliskan judul', 'Write a title');
+  String get tahanSimpan => _('Tahan untuk tetap menyimpan', 'Hold to commit anyway');
+  String tersimpanGit(String id) => id.isEmpty ? _('Tersimpan ke git', 'Committed to git') : _('Tersimpan ke git, $id', 'Committed to git, $id');
+
   // --- isi langkah ---
   String get bukaDaftar => _('Buka daftarnya', 'Show the list');
   String get cariKeluaran => _('Cari di keluaran ini', 'Search this output');

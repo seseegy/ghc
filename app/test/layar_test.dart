@@ -18,7 +18,9 @@ import 'package:griphub_code/layar/mulai.dart';
 import 'package:griphub_code/layar/pengaturan.dart';
 import 'package:griphub_code/layar/pilih_teks.dart';
 import 'package:griphub_code/layar/qr.dart';
+import 'package:griphub_code/layar/simpan_git.dart';
 import 'package:griphub_code/layar/tinjau.dart';
+import 'package:griphub_code/layar/urungkan.dart';
 import 'package:griphub_code/protokol/pesan.dart';
 import 'package:griphub_code/protokol/tautan.dart';
 import 'package:griphub_code/sambungan/penghubung.dart';
@@ -210,6 +212,14 @@ void main() {
     await t.pump(const Duration(milliseconds: 700));
     await t.pump(const Duration(milliseconds: 700));
   }, tema: [true]);
+  gambar('41-urungkan', (p) {
+    p.hub.jawab = (m) => m['t'] == 'undo.plan' ? rencanaUndo() : null;
+    return LayarUrungkan(ruang: bukaChat(p, selesai()).ruang, e: 'x', pesan: 'Tambahkan tombol ekspor CSV di laporan. Pakai titik koma, dibuka di Excel.');
+  });
+  gambar('42-simpan-git', (p) {
+    p.hub.jawab = (m) => m['t'] == 'commit.plan' ? rencanaGit() : null;
+    return LayarSimpanGit(ruang: bukaChat(p, selesai()).ruang);
+  });
   gambar('18-latar', (p) => LayarLatar(ruang: bukaChat(p, bekerja()..hidup(fase: 'tools', agent: [{'id': 'a1', 'title': 'Cari tabel lain yang serupa', 'profile': 'read', 'state': 'running', 'ms': 42000, 'credits': .01, 'calls': 14}, {'id': 'a2', 'title': 'Periksa format tanggal', 'profile': 'read', 'state': 'waiting', 'ms': 0, 'credits': 0, 'calls': 0}], latar: [{'id': 2, 'title': 'Unduh data contoh', 'state': 'failed', 'code': 1, 'started': jam(21, 1), 'ended': jam(21, 1, 12)}, {'id': 1, 'title': 'npm run build', 'state': 'running', 'code': null, 'started': jam(21, 1), 'tail': 'membangun 214 berkas'}])).ruang));
   gambar('22-pengaturan', (p) {
     p.pesan([{'t': 'welcome', 're': 1, 'v': 1, 'versi': '0.4.0', 'epoch': 'e', 'nama': 'vps-utama', 'device': 'd_1', 'lang': 'id', 'can': ['pair'], 'minApp': '0.1.0', 'now': DateTime.now().millisecondsSinceEpoch}, ...beranda]);

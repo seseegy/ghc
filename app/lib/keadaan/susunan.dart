@@ -148,7 +148,7 @@ typedef Terbuka = Set<String>;
 
 /// Yang sudah tetap disusun sekali per giliran lalu disimpan; hanya giliran terakhir yang disusun ulang.
 class Susunan {
-  final _simpan = <String, (List<Entri>, bool, int, List<Barang>)>{};
+  final _simpan = <String, (List<Entri>, bool, int, List<Barang>, bool)>{};
   final _urai = <String, (String, List<Blok>)>{};
   int _versiBuka = 0;
   Terbuka _terbuka = {};
@@ -206,12 +206,13 @@ class Susunan {
       final akhir = i == hasilTerakhir;
       final ada = _simpan[kunci];
       final hidup = i == giliran.length - 1;
-      if (!hidup && ada != null && ada.$2 == akhir && ada.$3 == _versiBuka && _sama(ada.$1, g)) {
+      // Giliran yang baru saja digantikan disusun sekali lagi, supaya tombol tindakannya hilang.
+      if (!hidup && ada != null && !ada.$5 && ada.$2 == akhir && ada.$3 == _versiBuka && _sama(ada.$1, g)) {
         out.addAll(ada.$4);
         continue;
       }
       final b = _giliran(g, k, akhir: akhir, hidup: hidup);
-      _simpan[kunci] = (g, akhir, _versiBuka, b);
+      _simpan[kunci] = (g, akhir, _versiBuka, b, hidup);
       out.addAll(b);
     }
     _simpan.removeWhere((x, _) => !dipakai.contains(x));
@@ -327,7 +328,8 @@ class Susunan {
                   : (buka != null ? KeadaanLangkah.jalan : (hidup && ringkas == null && k.bekerja ? KeadaanLangkah.menunggu : KeadaanLangkah.dihentikan)),
             ));
           case 'compact' || 'model' || 'undo' || 'redo':
-            ruas.add(BarangKabar('kabar:$kunci', b.k, isi: b));
+            // Undo hanya bisa dibatalkan selama belum ada yang terjadi sesudahnya.
+            ruas.add(BarangKabar('kabar:$kunci', b.k, isi: b, sebab: b.k == 'undo' && hidup && !k.bekerja && x == g.last && n == x.isi.length - 1 ? 'undo' : null));
           case 'news':
             ruas.add(BarangKabar('kabar:$kunci', b.k, isi: b, nada: b.j['state'] == 'done' ? Nada.baik : Nada.buruk));
           case 'note':
@@ -342,7 +344,7 @@ class Susunan {
     if (ringkas != null) {
       final galat = ringkas.galat;
       if (galat != null) {
-        out.add(BarangKabar('galat:${ringkas.waktu}', 'error', teks: galat.teks, nada: Nada.buruk, waktu: g.last.waktu, sebab: akhir && !k.bekerja ? galat.jenis : null));
+        out.add(BarangKabar('galat:${ringkas.waktu}', 'error', teks: galat.teks, nada: Nada.buruk, waktu: g.last.waktu, sebab: hidup && !k.bekerja ? galat.jenis : null));
       } else if (ringkas.dihentikan) {
         out.add(BarangKabar('henti:${ringkas.waktu}', 'stopped', waktu: g.last.waktu));
       }

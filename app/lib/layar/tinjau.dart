@@ -22,6 +22,8 @@ import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'dok_sambungan.dart';
+import 'rute.dart';
+import 'simpan_git.dart';
 
 /// Meninjau perubahan berkas demi berkas. Digeser kiri atau kanan untuk pindah.
 class LayarTinjau extends StatefulWidget {
@@ -263,6 +265,8 @@ class _LayarTinjauState extends State<LayarTinjau> {
                       )
                     else
                       Tombol(_i + 1 >= semua.length ? t.sudahSelesai : t.sudahBerikut, jenis: JenisTombol.utama, menunggu: _menandai, onTap: () => unawaited(_sudah())),
+                    // Setelah semuanya dilihat, langkah berikutnya biasanya menyimpannya.
+                    if (_i + 1 >= semua.length && r.baris?.cabang != null && !r.k.terminal) Padding(padding: const EdgeInsets.only(top: 10), child: Tombol(t.simpanGit, ikon: Ikon.cabang, onTap: () => unawaited(buka(context, LayarSimpanGit(ruang: r))))),
                   ],
                 ),
               ),
