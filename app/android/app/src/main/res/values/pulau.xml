@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hyper Island. Sama dengan lib/rupa/rupa.dart; dua temanya dipakai bersamaan, jadi tidak memakai values-night. -->
+<resources>
+    <color name="pulau_kartu_siang">#FFFFFF</color>
+    <color name="pulau_tombol_siang">#E6E2F5</color>
+    <color name="pulau_teks_siang">#17123A</color>
+    <color name="pulau_redup_siang">#5A5380</color>
+    <color name="pulau_aksi_siang">#5546DB</color>
+    <color name="pulau_diaksi_siang">#FFFFFF</color>
+    <color name="pulau_tanya_siang">#9A4D00</color>
+    <color name="pulau_ditanya_siang">#FFFFFF</color>
+    <color name="pulau_berhasil_siang">#137347</color>
+    <color name="pulau_gagal_siang">#C02638</color>
+    <color name="pulau_kartu_malam">#191630</color>
+    <color name="pulau_tombol_malam">#262147</color>
+    <color name="pulau_teks_malam">#F2F0FD</color>
+    <color name="pulau_redup_malam">#A9A3CC</color>
+    <color name="pulau_aksi_malam">#5F5CF5</color>
+    <color name="pulau_diaksi_malam">#FFFFFF</color>
+    <color name="pulau_tanya_malam">#FFB14A</color>
+    <color name="pulau_ditanya_malam">#0F0D1C</color>
+    <color name="pulau_berhasil_malam">#4ADE9C</color>
+    <color name="pulau_gagal_malam">#FF7A85</color>
+</resources>

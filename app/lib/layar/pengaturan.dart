@@ -14,6 +14,7 @@ import '../bagian/tombol.dart';
 import '../bagian/tekan.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/pengabar.dart';
+import '../keadaan/pulau.dart';
 import '../keadaan/server.dart';
 import '../laporan.dart';
 import '../protokol/kode.dart';
@@ -49,6 +50,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
     super.initState();
     if (widget.awal == null) unawaited(_ambil());
     unawaited(_ukur());
+    unawaited(_cekPulau());
     _kabar = s.kabarPairing.stream.listen((x) => unawaited(_ambil()));
   }
 
@@ -56,6 +58,12 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
   void dispose() {
     unawaited(_kabar?.cancel());
     super.dispose();
+  }
+
+  Future<void> _cekPulau() async {
+    final a = Lingkup.baca(context), x = await a.hp.pulau().catchError((Object _) => 'tidak');
+    if (!mounted || x == a.pengabar.pulauHp) return;
+    setState(() => a.pengabar.pulauHp = x);
   }
 
   Future<void> _ambil() async {
@@ -111,6 +119,30 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             }),
           ),
         ]));
+  }
+
+  void _aturPulau() {
+    final t = context.t, a = Lingkup.baca(context), p = a.pengabar;
+    unawaited(bukaPilihan(context, judul: t.pulauNama, isi: (tutup) => [
+          Text(t.pulauIsi, style: Huruf.kecil.w(context.w.redup)),
+          if (p.pulauHp == 'dilarang') ...[jarakDok, Text(t.pulauDilarang, style: Huruf.kecil.w(context.w.tanya))],
+          jarakDok,
+          BarisMenu(ikon: Ikon.hp, judul: t.pulauNyala, onTap: () => _gantiPulau(tutup, !p.pulauNyala), kanan: ExcludeSemantics(child: Saklar(nyala: p.pulauNyala, onUbah: (x) => _gantiPulau(tutup, x)))),
+          BarisMenu(ikon: Ikon.bintang, judul: t.pulauCoba, sub: t.pulauCobaIsi, onTap: () async {
+            tutup();
+            // Tanpa izin notifikasi, tidak ada yang bisa tampil.
+            p.boleh = await a.hp.kabarMinta().catchError((Object _) => false);
+            if (!p.boleh) return unawaited(a.hp.kabarSetelan().catchError((Object _) {}));
+            await a.hp.cobaPulau(pulauContoh(t, DateTime.now().millisecondsSinceEpoch)).catchError((Object _) {});
+          }),
+          if (p.pulauHp == 'dilarang') BarisMenu(ikon: Ikon.lonceng, judul: t.notifikasi, onTap: () => unawaited(a.hp.kabarSetelan().catchError((Object _) {}))),
+        ]));
+  }
+
+  void _gantiPulau(VoidCallback tutup, bool nyala) {
+    tutup();
+    Lingkup.baca(context).tulis('pulau', nyala ? null : 'mati');
+    setState(() {});
   }
 
   void _aturKabar() {
@@ -199,6 +231,8 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
               kanan: panah,
               onTap: _aturKabar,
             ),
+            if (a.pengabar.pulauHp != 'tidak')
+              BarisMenu(ikon: Ikon.hp, judul: t.pulauNama, sub: a.pengabar.pulauHp == 'dilarang' ? t.kabarDilarang : (a.pengabar.pulauNyala ? t.pulauNyala : t.kabarNama('mati')), warnaSub: a.pengabar.pulauHp == 'dilarang' ? w.tanya : null, kanan: panah, onTap: _aturPulau),
             BarisMenu(ikon: Ikon.hp, judul: t.pasangWidget, sub: t.pasangWidgetIsi, kanan: panah, onTap: () async {
               final ya = await a.hp.pasangPapan().catchError((Object _) => false);
               if (!ya) a.beriTahu(a.teks.widgetTakBisa);

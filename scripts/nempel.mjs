@@ -3,7 +3,7 @@
  * dihitung di sini, jadi griphub tinggal memilih gambar berikutnya. `--periksa` hanya membandingkan.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const at = (p) => new URL(`../${p}`, import.meta.url);
 const { bentuk } = JSON.parse(readFileSync(at("nempel/bentuk.json"), "utf8"));
@@ -103,7 +103,88 @@ ${Object.entries(besar).map(([k, v]) => `  '${k}': [${mata(v).flat().join(", ")}
 };
 `;
 
-const files = { "packages/cli/src/ui/nempel-bentuk.ts": ts, "app/lib/rupa/nempel_bentuk.dart": dart };
+// --- Android: frame Nempel untuk Hyper Island ------------------------------------------------------------------------
+
+// RemoteViews tidak bisa melukis, jadi setiap frame menjadi vector drawable. Warna dan frame "data masuk" diambil dari
+// berkas yang dipakai app, supaya island tidak pernah berbeda dari layar di dalamnya.
+const baca = (p) => readFileSync(at(p), "utf8");
+const gerak = baca("app/lib/rupa/nempel_gerak.dart");
+const palet = (nama) => Object.fromEntries([...gerak.match(new RegExp(`const ${nama} = \\{([\\s\\S]*?)\\};`))[1].matchAll(/'(.)': 0xFF([0-9A-F]{6})/g)].map((m) => [m[1], `#${m[2]}`]));
+const data = baca("app/lib/rupa/nempel_data.dart");
+const gambar = [...data.slice(data.indexOf("const gambarNempel")).matchAll(/^  \[(.*)\],$/gm)].map((m) => m[1].match(/'[^']*'/g).map((x) => x.slice(1, -1)));
+const app = baca("app/lib/rupa/nempel.dart");
+const TANGKAP = app.match(/const _tangkap = \[([\d, ]+)\]/)[1].split(",").map(Number);
+const TANYA = app.match(/const _tanya = \[(.*)\];/)[1].match(/'[^']*'/g).map((x) => x.slice(1, -1));
+const rupa = baca("app/lib/rupa/rupa.dart");
+const warnaTanya = (nama) => `#${rupa.match(new RegExp(`static const ${nama} = Warna\\(([\\s\\S]*?)\\);`))[1].match(/ tanya: Color\(0xFF([0-9A-F]{6})\)/)[1]}`;
+
+/** Satu frame, 14 x 13 satuan: satu baris lebih tinggi dari gambarnya supaya bisa naik setengah piksel. */
+function vektor(rows, warna, naik) {
+	const jalur = new Map();
+	rows.forEach((r, y) => {
+		for (let x = 0; x < r.length; ) {
+			let n = 1;
+			while (r[x + n] === r[x]) n++;
+			if (r[x] !== ".") jalur.set(warna[r[x]], `${jalur.get(warna[r[x]]) ?? ""}M${x},${y + 1 - naik}h${n}v1h-${n}z`);
+			x += n;
+		}
+	});
+	return `<?xml version="1.0" encoding="utf-8"?>
+<!-- ${kepala} -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="56dp" android:height="52dp" android:viewportWidth="14" android:viewportHeight="13">
+${[...jalur].map(([c, d]) => `    <path android:fillColor="${c}" android:pathData="${d}"/>`).join("\n")}
+</vector>
+`;
+}
+
+const RES = "app/android/app/src/main/res/drawable";
+const drawable = {};
+for (const [tema, nama, w] of [["malam", "_malam", "malam"], ["siang", "_siang", "siang"]]) {
+	const warna = palet(`_${tema}`);
+	const tanya = { ...warna, T: warnaTanya(w) };
+	const set = Object.fromEntries(["awan", "pembesar", "kertas", "pensil", "gir", "jam", "centang", "colokan"].map((k) => [k, [[besar[k], 0], [besar[k], 0.5]]]));
+	set.kerja = TANGKAP.map((i) => [gambar[i], 0]);
+	set.tanya = [[TANYA, 0], [TANYA, 1]];
+	for (const [k, frame] of Object.entries(set)) {
+		frame.forEach(([rows, naik], i) => (drawable[`${RES}/pulau_${k}_${i}${nama}.xml`] = vektor(rows, k === "tanya" ? tanya : warna, naik)));
+	}
+}
+
+// Rel dengan komet yang mengalir: tanda bahwa kerjaannya masih jalan.
+const warnaRupa = (tema, nama) => `#${rupa.match(new RegExp(`static const ${tema} = Warna\\(([\\s\\S]*?)\\);`))[1].match(new RegExp(` ${nama}: Color\\(0xFF([0-9A-F]{6})\\)`))[1]}`;
+const REL = 12;
+for (const tema of ["malam", "siang"]) {
+	const [garis, aksi] = [warnaRupa(tema, "garis"), warnaRupa(tema, "aksi")];
+	for (let i = 0; i < REL; i++) {
+		const x = Math.round((i * 132) / REL) - 12;
+		const kotak = (dx, w, a) => {
+			const [dari, ke] = [Math.max(0, x + dx), Math.min(120, x + dx + w)];
+			return ke > dari ? `\n    <path android:fillColor="${aksi}" android:fillAlpha="${a}" android:pathData="M${dari},0h${ke - dari}v3h-${ke - dari}z"/>` : "";
+		};
+		drawable[`${RES}/pulau_rel_${i}_${tema}.xml`] = `<?xml version="1.0" encoding="utf-8"?>
+<!-- ${kepala} -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="120dp" android:height="3dp" android:viewportWidth="120" android:viewportHeight="3">
+    <path android:fillColor="${garis}" android:pathData="M0,1h120v1h-120z"/>${kotak(0, 3, 0.25)}${kotak(4, 3, 0.6)}${kotak(8, 4, 1)}
+</vector>
+`;
+	}
+}
+
+const bentukPulau = [...new Set(Object.keys(drawable).map((p) => p.match(/pulau_([a-z]+)_/)[1]))].filter((k) => k !== "rel");
+const frameKotlin = (k, tema) => `intArrayOf(${Object.keys(drawable).filter((p) => p.match(new RegExp(`/pulau_${k}_\\d+_${tema}\\.xml$`))).map((p) => `R.drawable.${p.split("/").pop().slice(0, -4)}`).join(", ")})`;
+const kotlin = `// ${kepala}
+package id.griphub.code
+
+/** Frame animasi Hyper Island, per bentuk: tema terang lalu gelap. */
+object PulauGambar {
+    val nempel = mapOf(
+${bentukPulau.map((k) => `        "${k}" to (${frameKotlin(k, "siang")} to ${frameKotlin(k, "malam")}),`).join("\n")}
+    )
+    val rel = ${frameKotlin("rel", "siang")} to ${frameKotlin("rel", "malam")}
+}
+`;
+
+const files = { "app/android/app/src/main/kotlin/id/griphub/code/PulauGambar.kt": kotlin, "packages/cli/src/ui/nempel-bentuk.ts": ts, "app/lib/rupa/nempel_bentuk.dart": dart, ...drawable };
 const beda = Object.entries(files).filter(([p, isi]) => {
 	try {
 		return readFileSync(at(p), "utf8") !== isi;
@@ -114,4 +195,8 @@ const beda = Object.entries(files).filter(([p, isi]) => {
 if (process.argv.includes("--periksa")) {
 	if (beda.length) console.error(`Belum sama dengan nempel/bentuk.json: ${beda.map(([p]) => p).join(", ")}. Jalankan: npm run nempel`);
 	process.exitCode = beda.length ? 1 : 0;
-} else for (const [p, isi] of beda) writeFileSync(at(p), isi);
+} else {
+	// Frame yang tidak dibuat lagi ikut dibuang.
+	for (const f of readdirSync(at(RES))) if (/^pulau_[a-z]+_\d+_(malam|siang)\.xml$/.test(f) && !(`${RES}/${f}` in files)) rmSync(at(`${RES}/${f}`));
+	for (const [p, isi] of beda) writeFileSync(at(p), isi);
+}

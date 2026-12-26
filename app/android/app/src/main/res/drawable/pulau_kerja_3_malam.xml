@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dibuat oleh scripts/nempel.mjs dari nempel/bentuk.json. Jangan diubah di sini. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="56dp" android:height="52dp" android:viewportWidth="14" android:viewportHeight="13">
+    <path android:fillColor="#9FE8FF" android:pathData="M2,4h3v1h-3zM9,4h3v1h-3zM2,5h3v1h-3zM9,5h3v1h-3z"/>
+    <path android:fillColor="#F0C2FF" android:pathData="M6,4h2v1h-2zM6,5h2v1h-2z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M8,4h1v1h-1zM5,5h1v1h-1zM3,8h1v1h-1zM10,8h1v1h-1zM3,9h2v1h-2zM9,9h2v1h-2z"/>
+    <path android:fillColor="#4C76FF" android:pathData="M2,6h2v1h-2zM2,7h2v1h-2zM2,8h1v1h-1zM2,9h1v1h-1z"/>
+    <path android:fillColor="#5A72FF" android:pathData="M4,6h1v1h-1zM4,7h1v1h-1zM2,10h2v1h-2z"/>
+    <path android:fillColor="#7867FF" android:pathData="M9,6h1v1h-1zM7,7h2v1h-2zM7,8h2v1h-2zM5,11h2v1h-2z"/>
+    <path android:fillColor="#8B5EFF" android:pathData="M10,6h1v1h-1zM9,7h2v1h-2zM8,9h1v1h-1zM8,10h1v1h-1zM7,11h2v1h-2z"/>
+    <path android:fillColor="#9E56FF" android:pathData="M11,6h1v1h-1zM11,7h1v1h-1zM11,8h1v1h-1zM11,9h1v1h-1zM9,10h2v1h-2zM9,11h2v1h-2z"/>
+    <path android:fillColor="#686DFF" android:pathData="M5,7h2v1h-2zM5,8h2v1h-2zM5,9h1v1h-1zM4,10h2v1h-2zM3,11h2v1h-2z"/>
+    <path android:fillColor="#17123A" android:pathData="M4,8h1v1h-1zM9,8h1v1h-1zM6,9h2v1h-2zM6,10h2v1h-2z"/>
+    <path android:fillColor="#B14DFF" android:pathData="M11,10h1v1h-1z"/>
+    <path android:fillColor="#4B3BB8" android:pathData="M4,12h2v1h-2zM8,12h2v1h-2z"/>
+</vector>
