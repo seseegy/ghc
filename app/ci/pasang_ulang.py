@@ -298,10 +298,14 @@ print("HASIL| pintasan ikon dan widget jalan")
 adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
 time.sleep(2)
 
+timpa(BERIKUTNYA)
+tampil("Beres dikerjakan", "kerja di belakang", bukan=SAMBUNG)
+print("HASIL| ditimpa versi", versi(), "dan chatnya masih ada, tanpa pairing")
+
 # Kamera: app kamera milik Android menulis fotonya lewat penyedia berkas app ini.
-adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
-time.sleep(2)
-adb("shell", "input", "keyevent", "111")
+# Pintasan chat baru membawa ke kolom tulis dari layar mana pun.
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")
+time.sleep(3)
 ketuk(tampil("Lampirkan", "Attach"))
 ketuk(tampil("Memotret sekarang", "Take a photo now"))
 for _ in range(12):
@@ -319,10 +323,7 @@ else:
     sys.exit(f"Foto dari kamera tidak masuk: {[t for t, _ in layar()]}")
 print("HASIL| foto dari kamera masuk ke kolom tulis")
 
-timpa(BERIKUTNYA)
-tampil("Beres dikerjakan", "kerja di belakang", bukan=SAMBUNG)
-
 # Beranda bisa berasal dari simpanan. Kabar dicabut hanya sampai kalau app-nya sungguh tersambung dengan kunci lamanya.
 minta("revoke", device=hp[0]["id"])
 tampil("HP ini sudah dicabut", "This phone was removed")
-print("HASIL| ditimpa versi", versi(), "dan tersambung lagi tanpa pairing")
+print("HASIL| versi", versi(), "masih tersambung dengan kunci lamanya, lalu dicabut dari server")
