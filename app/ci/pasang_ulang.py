@@ -219,6 +219,17 @@ adb("shell", "dumpsys", "battery", "unplug")
 adb("shell", "input", "keyevent", "223")
 print("HASIL| tidur dalam:", adb("shell", "dumpsys", "deviceidle", "force-idle"))
 tunggu_kabar("node skrip.js", 90)
+# Penjaganya ikut diperbarui dari belakang, tanpa dinyalakan ulang.
+for _ in range(15):
+    jaga = [b for b in kabar_android() if re.search(r"\bid=3\b", b[:300])]
+    if any("waiting for your answer" in b or "menunggu jawabanmu" in b for b in jaga):
+        break
+    time.sleep(1)
+else:
+    sys.exit(f"Notifikasi penjaga tidak diperbarui: {[re.findall(r'android.(?:title|text)=.*', b) for b in jaga]}")
+if "PenjagaKerja" not in adb("shell", "dumpsys", "activity", "services", ID):
+    sys.exit("Layanan penjaga mati selagi menunggu jawaban")
+print("HASIL| penjaganya diperbarui dari belakang")
 adb("shell", "dumpsys", "deviceidle", "unforce")
 adb("shell", "input", "keyevent", "224")
 adb("shell", "wm", "dismiss-keyguard")

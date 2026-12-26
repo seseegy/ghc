@@ -128,22 +128,40 @@ class PenjagaKerja : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        // Habis sendiri kalau sisi Dart tidak memperpanjangnya, jadi CPU tidak pernah tertahan tanpa alasan.
+        tahan(intent.getBooleanExtra("bangun", true))
+        kini = this
+        return START_NOT_STICKY
+    }
+
+    /** Habis sendiri kalau sisi Dart tidak memperpanjangnya, jadi CPU tidak pernah tertahan tanpa alasan. */
+    private fun tahan(ya: Boolean) {
         val b = bangun ?: getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "griphub:kerja").also {
             it.setReferenceCounted(false)
             bangun = it
         }
-        if (intent.getBooleanExtra("bangun", true)) b.acquire(10 * 60_000L) else if (b.isHeld) b.release()
-        return START_NOT_STICKY
+        if (ya) b.acquire(10 * 60_000L) else if (b.isHeld) b.release()
     }
 
     override fun onDestroy() {
+        if (kini === this) kini = null
         bangun?.let { if (it.isHeld) it.release() }
         super.onDestroy()
     }
 
     companion object {
+        /** Yang sedang jalan. Hanya disentuh di jalur utama. */
+        private var kini: PenjagaKerja? = null
+
         fun atur(ctx: Context, nyala: Boolean, judul: String = "", isi: String = "", bangun: Boolean = true) {
+            // Yang sudah jalan diperbarui langsung. Memintanya ke Android lagi bisa ditolak selagi app di belakang, padahal
+            // kerjaan yang lama justru paling butuh diperpanjang.
+            val ada = kini
+            if (nyala && ada != null) {
+                ada.tahan(bangun)
+                ada.getSystemService(NotificationManager::class.java).notify(3, Kabar.penjaga(ada, judul, isi))
+                return
+            }
+            kini = null
             val i = Intent(ctx, PenjagaKerja::class.java).putExtra("judul", judul).putExtra("isi", isi).putExtra("bangun", bangun)
             if (!nyala) ctx.stopService(i) else if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
         }
