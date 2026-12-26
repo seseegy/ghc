@@ -275,7 +275,8 @@ export class AccountService {
 	/** Saldo, tarif, tier, dan status model. [maxAgeMs] memakai simpanan yang masih segar. */
 	async refresh(maxAgeMs = 0): Promise<Account> {
 		// Endpoint khusus tidak punya portal akun GripHub; saldo dan tarif tidak ditanyakan.
-		if (this.client.isCustom()) return this.cache.account ?? (await this.save((c) => ({ ...c, account: customAccount(this.client.now()) }))).account!;
+		// Tidak disimpan: layar tidak boleh menampilkan saldo yang tidak ada.
+		if (this.client.isCustom()) return customAccount(this.client.now());
 		const have = this.cache.account;
 		if (have && this.client.now() - have.fetchedAt < maxAgeMs) return have;
 		let full: ReturnType<typeof parseUserUsage> | null = null;

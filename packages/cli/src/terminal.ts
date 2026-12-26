@@ -76,13 +76,13 @@ export async function loginCommand(sv: Services): Promise<number> {
 	if (process.stdin.isTTY) console.error(`${sv.isCustom() ? t.customBody(sv.baseUrl()!) : t.dataNote}\n`);
 
 	for (let left = 3; left > 0; left--) {
-		const raw = await readSecret(t.prompt);
+		const raw = await readSecret(sv.isCustom() ? t.customPrompt : t.prompt);
 		if (raw === null) return 130;
 		const problem = await waiting(t.testing, sv.lang, () => tryKey(sv, raw, sv.lang));
 		if (problem === null) break;
 		console.error(problem);
 		// Kode 4 hanya untuk kunci yang memang ditolak; router yang tidak terjangkau bukan salah kuncinya.
-		if (left === 1 || !process.stdin.isTTY) return problem === t.rejected || problem === t.notAKey ? NO_KEY : 1;
+		if (left === 1 || !process.stdin.isTTY) return problem === t.rejected || problem === t.notAKey || (sv.isCustom() && problem === t.customRejected(sv.baseUrl()!)) ? NO_KEY : 1;
 	}
 	if (sv.isCustom()) {
 		console.log(t.customStored(sv.baseUrl()!));

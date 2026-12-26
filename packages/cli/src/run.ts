@@ -86,6 +86,7 @@ export async function run(o: RunOptions): Promise<number> {
 		rules.push(r);
 	}
 	if (o.maxCredits !== undefined && !(o.maxCredits > 0)) return misuse(t.badNumber("--max-credits"));
+	if (o.maxCredits !== undefined && s.isCustom()) say(t.noCredits);
 	if (o.maxTurns !== undefined && !(Number.isInteger(o.maxTurns) && o.maxTurns > 0)) return misuse(t.badNumber("--max-turns"));
 
 	const content = trustContent(project);
@@ -106,11 +107,11 @@ export async function run(o: RunOptions): Promise<number> {
 	} catch (e) {
 		const failure = e instanceof RouterFailure ? e.info : null;
 		if (failure?.kind === "invalid_key") {
-			say(errorText(failure, "", s.lang));
+			say(errorText(failure, "", s.lang, s.isCustom()));
 			return close("invalid_key", { error: "invalid_key" });
 		}
 		if (!s.models.snapshot().models.length) {
-			const message = failure ? errorText(failure, "", s.lang) : t.routerFailed(redactKeys((e as Error).message));
+			const message = failure ? errorText(failure, "", s.lang, s.isCustom()) : t.routerFailed(redactKeys((e as Error).message));
 			say(message);
 			return close("failed", { error: failure?.kind ?? "network" });
 		}
@@ -190,7 +191,7 @@ export async function run(o: RunOptions): Promise<number> {
 			mcp: async () => "deny",
 			vision: async () => false,
 			event: onEvent,
-			errorText: (e, m) => errorText(e, m, s.lang),
+			errorText: (e, m) => errorText(e, m, s.lang, s.isCustom()),
 			limitText: (c) => limitText(c, s.lang),
 			noModelText: (r) => noModelText(r, s.lang),
 		},
@@ -227,7 +228,7 @@ export async function run(o: RunOptions): Promise<number> {
 		const answer = engine.session.getLastAssistantText()?.trim();
 		spin?.stop();
 		if (!o.json && answer && !sum?.error) process.stdout.write(`${answer}\n`);
-		if (sum?.requests) say(sum.unpriced && !sum.settled ? t.costUnknown : t.cost(formatCredits(sum.credits, s.lang), sum.settled));
+		if (sum?.requests && !s.isCustom()) say(sum.unpriced && !sum.settled ? t.costUnknown : t.cost(formatCredits(sum.credits, s.lang), sum.settled));
 		if (signal) return close("interrupted", cost, signal);
 		if (engine.stopped === "budget") {
 			say(sum?.error?.text ?? "");

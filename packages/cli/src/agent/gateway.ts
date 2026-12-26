@@ -225,7 +225,8 @@ export class Gateway {
 			try {
 				const signals = [AbortSignal.timeout(o.timeoutMs ?? 90_000), ...(o.signal ? [o.signal] : [])];
 				const base = this.host.baseUrl();
-				const trimmed = /^\/v1(?=[/?]|$)/.test(path) ? path.slice(3) : path;
+				// Alamat khusus sudah berakhiran /v1; alamat GripHub tidak.
+				const trimmed = base.endsWith("/v1") ? path.replace(/^\/v1(?=[/?]|$)/, "") : path;
 				const res = await this.fetcher(failure)(`${base}${trimmed || "/"}`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: text, signal: AbortSignal.any(signals) });
 				if (res.ok) {
 					const reply: any = await res.json();

@@ -1,5 +1,6 @@
 /** Semua kartu: isinya, pilihannya, dan apa yang terjadi setelah dipilih. */
 
+import { askEndpoint, useEndpoint } from "./onboarding.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
@@ -525,7 +526,9 @@ export async function model(app: App, args = ""): Promise<void> {
 	const eachWidth = Math.max(...all.map((m) => each(m).length), 0);
 	let sort = 0;
 	const now = app.engine.isAuto ? AUTO_MODEL : app.engine.currentModel();
-	const priceWidth = Math.max(...all.map((m) => price(m, app.lang).length), 0);
+	// Harga endpoint khusus tidak diketahui, jadi kolomnya tidak diisi.
+	const priced = (m: CatalogEntry) => (app.s.isCustom() ? "" : price(m, app.lang));
+	const priceWidth = Math.max(...all.map((m) => priced(m).length), 0);
 	const can = (m: CatalogEntry) => [m.vision && t.can.vision, m.reasoning && t.can.thinking].filter(Boolean).join(" ");
 	const state = (m: CatalogEntry) => (m.down ? app.style.bad(`${app.style.sym.fail} ${app.t.health.down}`) : m.health.state === "degraded" ? app.style.warn(`! ${app.t.health.degraded}`) : "");
 	const stateWidth = Math.max(...all.map((m) => visibleWidth(state(m) || healthWord(m, app.lang))), 0);
@@ -539,12 +542,12 @@ export async function model(app: App, args = ""): Promise<void> {
 			...(seeing ? [] : [{ label: `${app.style.sym.auto} ${t.auto}`, detail: t.autoDetail, value: AUTO_MODEL, words: "auto otomatis pintar smart", current: now === AUTO_MODEL }]),
 			...list.map((m) => ({
 				label: m.id,
-				detail: `${eachWidth ? `${each(m).padEnd(eachWidth)}  ` : ""}${price(m, app.lang).padEnd(priceWidth)}  ${(m.contextWindow ? tokens(m.contextWindow, app.lang) : "?").padStart(6)}  ${marks(m)}  ${padEnd(state(m) || healthWord(m, app.lang), stateWidth)}`,
+				detail: `${eachWidth ? `${each(m).padEnd(eachWidth)}  ` : ""}${priced(m).padEnd(priceWidth)}  ${(m.contextWindow ? tokens(m.contextWindow, app.lang) : "?").padStart(6)}  ${marks(m)}  ${padEnd(state(m) || healthWord(m, app.lang), stateWidth)}`,
 				// Yang mati atau lambat tetap ditandai di lebar berapa pun; yang sehat boleh tanpa tanda.
 				brief: [
-					...(each(m) ? [[each(m), price(m, app.lang), marks(m), state(m)], [each(m), price(m, app.lang).split(" · ")[0]!, marks(m), state(m)]] : []),
-					[price(m, app.lang), marks(m), state(m)],
-					[price(m, app.lang).split(" · ")[0]!, marks(m), state(m)],
+					...(each(m) ? [[each(m), priced(m), marks(m), state(m)], [each(m), priced(m).split(" · ")[0]!, marks(m), state(m)]] : []),
+					[priced(m), marks(m), state(m)],
+					[priced(m).split(" · ")[0]!, marks(m), state(m)],
 					[marks(m), state(m)],
 					[state(m)],
 				].map((x) => x.filter((p) => p.trim()).join("  ")),
@@ -815,25 +818,26 @@ export async function settings(app: App): Promise<void> {
 			if (k === "verifyRounds") return t.rounds(Number(v));
 			if (k === "testCommand") return String(v);
 			if (k === "model") return v === AUTO_MODEL ? app.t.models.auto : String(v);
-			if (k === "baseUrl") return String(v) || "GripHub Router";
+			if (k === "baseUrl") return app.s.endpointFromEnv ? `${app.s.baseUrl() ?? "?"} (GRIPHUB_BASE_URL)` : String(v) || "GripHub Router";
 			if (k === "thinking") return app.t.thinking.level[v as Thinking];
 			if (k === "mode") return app.t.mode[v as Mode];
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
 		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "sandbox"];
+		// Batas dalam kredit tidak berlaku di endpoint khusus.
+		if (app.s.isCustom()) for (const x of ["dailyLimit", "sessionLimit", "agentCredits"] as const) keys.splice(keys.indexOf(x), 1);
 		const k = await app.card<Key>({ title: t.title, start: at, values: true, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: x === "sandbox" && app.s.settings.sandbox && box.why ? app.t.sandbox.off[box.why] : words(x, app.s.settings[x]), value: x })) });
 		if (!k) return;
 		at = keys.indexOf(k);
 		if (k === "model") await model(app);
 		else if (k === "baseUrl") {
-			const v = await app.ask({ title: t.names.baseUrl, body: (w) => wrap(t.baseUrlBody, w), placeholder: "https://api.example.com/v1", initial: app.s.settings.baseUrl, check: (x) => (x.trim() === "" || VALID.baseUrl(x.trim()) ? null : t.baseUrlBad) });
-			if (v === null) continue;
-			await app.saveSetting({ baseUrl: v.trim() });
-			app.s.reload();
-			await app.s.models.refresh(0).catch(() => {});
-			app.engine.registerModels();
-			app.note(app.s.isCustom() ? app.t.customBalance(app.s.baseUrl()!) : app.t.login.stored, "ok");
+			if (app.s.endpointFromEnv) {
+				app.note(t.baseUrlFromEnv, "warn");
+				continue;
+			}
+			const v = await askEndpoint(app);
+			if (v !== null) await useEndpoint(app, v);
 		}
 		else if (k === "thinking") await thinking(app);
 		else if (k === "blockedModels") await blockedModels(app);

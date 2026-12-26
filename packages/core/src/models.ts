@@ -161,6 +161,8 @@ export interface ModelsCache {
 
 const DAY = 24 * 3_600_000;
 
+const NOT_CHAT = /embed|whisper|transcri|\btts\b|tts-|dall-e|moderation|rerank/i;
+
 export class ModelService {
 	private readonly client: RouterClient;
 	private readonly spec: StoreSpec<ModelsCache>;
@@ -188,7 +190,8 @@ export class ModelService {
 		if (this.cache.fetchedAt !== null && this.cache.models.length && now - this.cache.fetchedAt < maxAgeMs) return this.cache.models;
 		const parsed = parseModels(await this.client.get("/v1/models"));
 		// Endpoint khusus diperlakukan sebagai OpenAI-compatible: semua model lewat chat completions.
-		const models = this.client.isCustom() ? parsed.map((m) => ({ ...m, endpoint: "chat" as Endpoint })) : parsed;
+		// Daftar OpenAI-compatible mencampur model yang tidak bisa dipakai chat tanpa menandainya.
+		const models = this.client.isCustom() ? parsed.filter((m) => !NOT_CHAT.test(m.id)).map((m) => ({ ...m, endpoint: "chat" as Endpoint })) : parsed;
 		// Daftar kosong hampir pasti gangguan: jangan menghapus daftar yang masih baik.
 		if (!models.length) throw new Error("the router returned no models");
 		this.cache = await updateStore(this.spec, (c) => ({ ...c, models, fetchedAt: now }));

@@ -23,6 +23,8 @@ export interface StatusInfo {
 	folder: string;
 	branch: string | null;
 	help: boolean;
+	/** Host endpoint khusus. Bila ada, saldo dan biaya kredit tidak digambar. */
+	host: string | null;
 }
 
 export function statusLines(i: StatusInfo, width: number, s: Style, t: Text, lang: Lang): string[] {
@@ -34,18 +36,20 @@ export function statusLines(i: StatusInfo, width: number, s: Style, t: Text, lan
 	const amount = i.balance === null ? "?" : `${i.stale ? "~" : ""}${n(i.balance)}`;
 	// Selain warna, saldo yang menipis juga diberi tanda.
 	const flag = i.level === "ok" ? "" : "!";
-	const balance = i.level === "ok" ? `${s.dim(t.status.balance)} ${amount}` : paintBalance(`${t.status.balance} ${amount}${flag}`);
-	const spent = i.session > 0 || i.limit > 0 ? `${t.status.session} ${i.estimated ? "~" : ""}${n(i.session)}${i.limit > 0 ? `/${n(i.limit)}` : ""}` : "";
+	// Di endpoint khusus, tempat saldo diisi nama host: ke mana chat ini dikirim selalu terlihat.
+	const balance = i.host !== null ? s.name(i.host) : i.level === "ok" ? `${s.dim(t.status.balance)} ${amount}` : paintBalance(`${t.status.balance} ${amount}${flag}`);
+	const spent = i.host === null && (i.session > 0 || i.limit > 0) ? `${t.status.session} ${i.estimated ? "~" : ""}${n(i.session)}${i.limit > 0 ? `/${n(i.limit)}` : ""}` : "";
 	const paintSpent = i.limit > 0 && i.session >= i.limit * 0.9 ? s.warn : (x: string) => x;
 	const dot = s.dim(` ${s.sym.dot} `);
 	const fits = (parts: string[], room = width) => {
 		const line = parts.filter(Boolean).join(dot);
 		return visibleWidth(line) + 2 <= room ? `  ${line}` : null;
 	};
-	if (width < 40) return [truncateToWidth(`${mode}${dot}${paintBalance(`${amount}${flag}`)}`, width, "")];
+	const short = i.host !== null ? s.name(i.host) : paintBalance(`${amount}${flag}`);
+	if (width < 40) return [truncateToWidth(`${mode}${dot}${short}`, width, "")];
 	const context = i.context === null ? "" : s.dim(`${i.context}%`);
 	const long = i.context === null ? "" : s.dim(`${t.status.context} ${i.context}%`);
-	if (width < 60) return [fits([mode, model]) ?? `  ${truncateToWidth(mode, width - 2, "")}`, fits([long, spent && paintSpent(spent), balance]) ?? fits([context, spent && paintSpent(`${i.estimated ? "~" : ""}${s.sym.minus}${n(i.session)}`), balance]) ?? `  ${balance}`];
+	if (width < 60) return [fits([mode, model]) ?? `  ${truncateToWidth(mode, width - 2, "")}`, fits([long, spent && paintSpent(spent), balance]) ?? fits([context, spent && paintSpent(`${i.estimated ? "~" : ""}${s.sym.minus}${n(i.session)}`), balance]) ?? truncateToWidth(`  ${balance}`, width, "")];
 	const help = i.help ? t.status.help.replace("?", s.name("?")).replace(/ .*/, (x) => s.dim(x)) : "";
 	const withHelp = (line: string) => (help && visibleWidth(line) + visibleWidth(help) + 4 <= width ? line + " ".repeat(width - visibleWidth(line) - visibleWidth(help) - 2) + help : line);
 	const cost = spent ? paintSpent(spent) : "";
@@ -55,7 +59,7 @@ export function statusLines(i: StatusInfo, width: number, s: Style, t: Text, lan
 		width >= 120
 			? [[mode, model, long, cost, balance, [where, branch].filter(Boolean).join(" ")], [mode, model, long, cost, balance, where], [mode, model, long, cost, balance]]
 			: [[mode, model, long, cost, balance]];
-	const brief = paintBalance(`${amount}${flag}`);
+	const brief = short;
 	tries.push([mode, model, context, spent && paintSpent(`${i.estimated ? "~" : ""}${s.sym.minus}${n(i.session)}`), brief], [mode, model, balance], [mode, balance]);
 	for (const parts of tries) {
 		const line = fits(parts);
