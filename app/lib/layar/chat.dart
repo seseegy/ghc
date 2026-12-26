@@ -72,6 +72,9 @@ class _LayarChatState extends State<LayarChat> {
   void initState() {
     super.initState();
     r.lihat();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && r.chat != null) Lingkup.baca(context).pengabar.lihat(r.chat!);
+    });
     _tanyaLama = r.k.tanya?.q;
     _kerjaLama = r.k.bekerja;
     r.addListener(_getar);
@@ -558,7 +561,10 @@ class _LayarChatState extends State<LayarChat> {
             petunjuk: putus ? t.dokNanti : (k.hidup.fase == 'queued' ? t.dokTambah : (jalan ? t.dokArahkan : t.dokLanjut)),
             onKirim: () {
               if (r.tulisan.text.trimLeft().startsWith('!') && r.chat != null) return unawaited(r.shell(r.tulisan.text.trim()));
-              if (!jalankanPerintah(r.tulisan, _perintah(), t, (x) => s.saatKabar?.call(x))) unawaited(r.kirim());
+              if (!jalankanPerintah(r.tulisan, _perintah(), t, (x) => s.saatKabar?.call(x))) {
+                unawaited(r.kirim());
+                unawaited(Lingkup.baca(context).pengabar.tawarkan());
+              }
             },
             berkas: s.bisa.contains('file'),
             foto: r.foto,

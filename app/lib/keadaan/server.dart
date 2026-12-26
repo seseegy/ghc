@@ -187,9 +187,26 @@ class Server extends ChangeNotifier {
     }
   }
 
+  /// App di belakang: chat yang terbuka di layar tidak lagi dianggap sedang dibaca, dan isinya tidak dialirkan.
+  bool _istirahat = false;
+  bool get istirahat => _istirahat;
+  set istirahat(bool ya) {
+    if (ya == _istirahat) return;
+    _istirahat = ya;
+    for (final r in ruang.values) {
+      if (!r.dilihat || r.chat == null) continue;
+      if (!ya) {
+        unawaited(r.tonton());
+      } else if (r.menonton) {
+        r.menonton = false;
+        if (tersambung) minta('chat.close', {'chat': r.chat}).ignore();
+      }
+    }
+  }
+
   void _susul() {
     for (final r in ruang.values) {
-      if (r.dilihat && r.chat != null) unawaited(r.tonton());
+      if (r.dilihat && r.chat != null && !_istirahat) unawaited(r.tonton());
     }
     // Yang sudah diterima juga: tahapnya bisa berubah selama putus, dan server mengenali ref yang sama.
     for (final p in List.of(keluar)) {

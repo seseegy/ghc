@@ -32,6 +32,8 @@ Foto berkasUji(String nama, String isi) {
 
 /// Chat yang agentnya membaca dua gambar, dan pesannya sendiri membawa satu gambar dan satu berkas.
 RuangChat siap({Iterable<String> kuasa = const ['image', 'file'], int potong = 1 << 30, bool ada = true}) {
+  final folder = Directory.systemTemp.createTempSync('gambar-chat-');
+  PemuatGambar.tempat = () => folder;
   p = Panggung();
   final r = p.server.buka(chatA);
   final gambar = [for (final w in const [(60, 140, 90), (200, 120, 40), (70, 90, 200)]) base64Encode(File(fotoUji(90, 70, warna: w).jalur).readAsBytesSync())];

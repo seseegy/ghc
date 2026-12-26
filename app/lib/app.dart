@@ -10,6 +10,7 @@ import 'aplikasi.dart';
 import 'bahasa/lokal.dart';
 import 'bahasa/teks.dart';
 import 'layar/beranda.dart';
+import 'layar/chat.dart';
 import 'layar/kunci.dart';
 import 'layar/mulai.dart';
 import 'layar/rute.dart';
@@ -36,6 +37,8 @@ class _AppGriphubState extends State<AppGriphub> {
       if (widget.app.server != null) _nav.currentState?.popUntil((r) => r.isFirst);
       widget.app.terimaBagikan(x.teks, x.foto);
     });
+    widget.app.bukaChat.addListener(_kabarDitekan);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _kabarDitekan());
     _tautan = widget.app.hp.tautan.listen((s) {
       final t = Tautan.baca(s);
       if (t == null || widget.app.server != null) {
@@ -48,8 +51,19 @@ class _AppGriphubState extends State<AppGriphub> {
     });
   }
 
+  /// Layar chatnya dibuka di atas beranda, supaya tombol kembali tidak keluar dari app.
+  void _kabarDitekan() {
+    final chat = widget.app.bukaChat.value, s = widget.app.server, terbuka = _nav.currentState;
+    if (chat == null || s == null || !mounted || terbuka == null) return;
+    widget.app.bukaChat.value = null;
+    terbuka
+      ..popUntil((r) => r.isFirst)
+      ..push(ruteKe<void>(LayarChat(ruang: s.buka(chat))));
+  }
+
   @override
   void dispose() {
+    widget.app.bukaChat.removeListener(_kabarDitekan);
     unawaited(_tautan?.cancel());
     unawaited(_bagikan?.cancel());
     super.dispose();

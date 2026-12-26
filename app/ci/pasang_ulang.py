@@ -112,12 +112,126 @@ else:
 uri = f"content://media/external/images/media/{ids[0]}"
 adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-d", uri, "-t", "image/png", "--grant-read-uri-permission", "--eu", "android.intent.extra.STREAM", uri, "-n", f"{ID}/.MainActivity")
 tampil("Hapus gambar 1", "Remove image 1")
-ketuk(tampil("Lampirkan gambar", "Attach images"))
+ketuk(tampil("Lampirkan", "Attach"))
+ketuk(tampil("Dari galeri", "From your gallery"))
 ketuk(tampil("Photo taken", "Media taken", "Foto diambil"))
 ketuk(tampil("Add (", "Add", "Done", "Tambahkan"))
 tampil("Hapus gambar 2", "Remove image 2", detik=20)
 open("../layar-gambar.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 print("HASIL| gambar dibagikan dan dipilih, keduanya tampil di kolom tulis")
+
+
+
+def foto(nama):
+    open(f"../layar-{nama}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+
+
+def tulis(s):
+    adb("shell", "input", "text", s.replace(" ", "%s"))
+    time.sleep(1)
+
+
+def kabar_android():
+    x = adb("shell", "dumpsys", "notification", "--noredact")
+    return [b for b in x.split("NotificationRecord(")[1:] if f"pkg={ID}" in b[:200]]
+
+
+def tunggu_kabar(isi, detik=60):
+    batas = time.time() + detik
+    while time.time() < batas:
+        if any(isi in b for b in kabar_android()):
+            return
+        time.sleep(1)
+    sys.exit(f"Notifikasi tidak muncul: {isi}. Yang ada: {[re.findall(r'android.(?:title|text)=.*', b) for b in kabar_android()]}")
+
+
+# Berkas selain gambar, lewat pemilih berkas milik Android.
+adb("shell", "sh", "-c", "'echo galat-dari-log-uji > /sdcard/Download/catatan-uji.txt'")
+adb("shell", "content", "call", "--uri", "content://media/", "--method", "scan_file", "--arg", "/sdcard/Download/catatan-uji.txt")
+ketuk(tampil("Lampirkan", "Attach"))
+ketuk(tampil("PDF, log, zip"))
+time.sleep(3)
+if not any("catatan-uji" in t for t, _ in layar()):
+    ketuk(tampil("Show roots", "Tampilkan root"))
+    ketuk(tampil("Downloads", "Download"))
+ketuk(tampil("catatan-uji"))
+tampil("Hapus catatan-uji.txt", "Remove catatan-uji.txt", detik=20)
+print("HASIL| berkas dipilih lewat pemilih Android")
+
+# Notifikasi: agent bekerja selagi app di belakang dan HP tertidur, meminta izin, lalu selesai.
+minta("put", path="skrip.js", text="console.log('jalan')")
+minta("scripts", list=[{"when": "kerja di belakang", "steps": [
+    {"tool": {"name": "bash", "arguments": {"command": "sleep 12"}}},
+    {"tool": {"name": "bash", "arguments": {"command": "node skrip.js"}}},
+    {"text": "Beres dikerjakan."},
+]}])
+ketuk(tampil(minta("kabar")["list"][0]["project"].rstrip("/").split("/")[-1]))
+a, b, c, d = tampil("Lampirkan", "Attach")
+ketuk((c + 100, b, c + 300, d))
+tulis("kerja di belakang")
+ketuk(tampil("Kirim", "Send"))
+ketuk(tampil("Allow", "Izinkan"))
+time.sleep(1)
+adb("shell", "input", "keyevent", "3")
+time.sleep(2)
+if "PenjagaKerja" not in adb("shell", "dumpsys", "activity", "services", ID):
+    sys.exit("Layanan penjaga tidak menyala")
+adb("shell", "dumpsys", "battery", "unplug")
+adb("shell", "input", "keyevent", "223")
+print("HASIL| tidur dalam:", adb("shell", "dumpsys", "deviceidle", "force-idle"))
+tunggu_kabar("node skrip.js", 90)
+adb("shell", "dumpsys", "deviceidle", "unforce")
+adb("shell", "input", "keyevent", "224")
+adb("shell", "wm", "dismiss-keyguard")
+adb("shell", "cmd", "statusbar", "expand-notifications")
+time.sleep(2)
+foto("notifikasi-izin")
+if not any("Izinkan sekali" in t or "Allow once" in t for t, _ in layar()):
+    # Notifikasinya masih terlipat di panel.
+    ketuk(tampil("node skrip.js", "Jalankan", "Run"))
+ketuk(tampil("Izinkan sekali", "Allow once"))
+print("HASIL| izin dijawab dari notifikasi")
+tunggu_kabar("Beres dikerjakan", 60)
+for _ in range(20):
+    if "PenjagaKerja" not in adb("shell", "dumpsys", "activity", "services", ID):
+        break
+    time.sleep(1)
+else:
+    sys.exit("Layanan penjaga masih menyala setelah selesai")
+adb("shell", "cmd", "statusbar", "expand-notifications")
+time.sleep(2)
+foto("notifikasi-selesai")
+ketuk(tampil("Beres dikerjakan"))
+tampil("Beres dikerjakan.")
+if any("Beres" in b for b in kabar_android()):
+    sys.exit("Notifikasinya masih ada setelah dibuka")
+foto("chat-dari-notifikasi")
+adb("shell", "dumpsys", "battery", "reset")
+c = minta("calls")
+if not any("galat-dari-log-uji" in u for u in c["users"]):
+    sys.exit("Isi berkas tidak sampai ke agent")
+print("HASIL| selesai dikabarkan, penjaganya berhenti, dan chatnya terbuka dari notifikasi")
+
+# Ekspor: disimpan lewat Android, lalu dibagikan ke app lain.
+ketuk(tampil("Menu"))
+ketuk(tampil("Info chat", "Chat info"))
+for _ in range(4):
+    adb("shell", "input", "swipe", "500", "1500", "500", "500", "200")
+ketuk(tampil("Ekspor chat", "Export chat"))
+ketuk(tampil("Simpan ke HP", "Save to the phone"))
+ketuk(tampil("SAVE", "Save", "Simpan", "SIMPAN"))
+time.sleep(3)
+if "Beres dikerjakan" not in adb("shell", "cat", "/sdcard/Download/*.md"):
+    sys.exit("Ekspornya tidak tersimpan: " + adb("shell", "ls", "/sdcard/Download"))
+ketuk(tampil("Ekspor chat", "Export chat"))
+ketuk(tampil("Bagikan", "Share"))
+time.sleep(3)
+if "Chooser" not in adb("shell", "dumpsys", "activity", "activities") and "Resolver" not in adb("shell", "dumpsys", "activity", "activities"):
+    sys.exit("Menu bagikan tidak terbuka")
+foto("bagikan")
+print("HASIL| ekspor tersimpan dan menu bagikan terbuka")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
 
 # Beranda bisa berasal dari simpanan. Kabar dicabut hanya sampai kalau app-nya sungguh tersambung dengan kunci lamanya.
 minta("revoke", device=hp[0]["id"])

@@ -374,6 +374,21 @@ class Teks {
   /// [apa] membuka kalimatnya, misalnya "Mengirim berkas".
   String perluServer(String apa) => _('$apa perlu griphub yang lebih baru di server. Jalankan griphub update di sana.', '$apa needs a newer griphub on the server. Run griphub update there.');
 
+  // --- notifikasi ---
+  String get notifikasi => _('Notifikasi', 'Notifications');
+  String kabarNama(String x) => switch (x) { 'perlu' => _('Hanya saat perlu kamu', 'Only when you are needed'), 'mati' => _('Mati', 'Off'), _ => _('Izin, selesai, dan gagal', 'Questions, finished, and failed') };
+  String? kabarNamaIsi(String x) => switch (x) { 'perlu' => _('agent menunggu jawabanmu, atau gagal', 'the agent waits for your answer, or failed'), 'mati' => _('sambungan diputus saat app ditutup', 'the connection ends when you leave the app'), _ => null };
+  String get kabarIsi => _('Selama agent bekerja, app tetap tersambung ke servermu sendiri di belakang. Tidak lewat Google. Satu chat bisa dibisukan dari menunya.', 'While the agent works, the app stays connected to your own server in the background. Nothing goes through Google. You can mute a chat from its menu.');
+  String get kabarDilarang => _('Belum diizinkan di Android', 'Not allowed in Android yet');
+  String chatBekerja(int n) => _('$n chat sedang bekerja', '$n ${n == 1 ? 'chat is' : 'chats are'} working');
+  String get menungguJawabanmu => _('Agent menunggu jawabanmu', 'The agent is waiting for your answer');
+  String get kerjaanBerhenti => _('Ada kerjaan yang berhenti', 'Some work has stopped');
+  String get kerjaanSelesai => _('Selesai', 'Finished');
+  String get kerjaanGagal => _('Berhenti sebelum selesai', 'Stopped before it finished');
+  String get balas => _('Balas', 'Reply');
+  String get arahkan => _('Beri arahan', 'Give direction');
+  String get belumTerkirimBuka => _('Jawabanmu belum terkirim. Buka app untuk mengulanginya.', 'Your answer was not sent. Open the app to try again.');
+
   // --- info chat ---
   String get infoChat => _('Info chat', 'Chat info');
   String get konteksJudul => _('Konteks', 'Context');

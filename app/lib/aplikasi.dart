@@ -11,6 +11,7 @@ import 'bahasa/teks.dart';
 import 'data/simpanan.dart';
 import 'hp.dart';
 import 'keadaan/chat.dart';
+import 'keadaan/pengabar.dart';
 import 'keadaan/server.dart';
 import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
@@ -33,6 +34,11 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   final Penghubung Function(ServerKenal, SetelanKerja)? _penghubung;
 
   Server? server;
+  late final pengabar = Pengabar(this);
+
+  /// Chat dari notifikasi yang ditekan, menunggu dibuka oleh layar.
+  final bukaChat = ValueNotifier<String?>(null);
+  StreamSubscription<void>? _aksi;
   Dicabut? dicabut;
   StreamSubscription<KabarJaringan>? _jaringan;
   String? _idJaringan;
@@ -137,6 +143,8 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     if (kunciApp) _rahasiakan(true);
     final s = await simpanan?.server();
     if (s != null) await _pasang(s);
+    // Di sini dan bukan di layar: tombol notifikasi bisa menghidupkan app tanpa layarnya.
+    _aksi = hp.aksiKabar.listen((x) async => bukaChat.value = await pengabar.aksi(x) ?? bukaChat.value);
     // Sisa gambar dari pesan yang batal ditulis sebelum app ditutup.
     unawaited(hp.bersihkanGambar([for (final p in server?.keluar ?? const <Pesanan>[]) for (final f in p.foto) f.sha]).catchError((Object _) {}));
     unawaited(simpanan?.batasi());
@@ -148,6 +156,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     final baru = server = Server(kenal: s, hub: hub, simpanan: simpanan, teks: teks, versiApp: versiApp, saatDicabut: _dicabut, saatKabar: beriTahu);
     notifyListeners();
     await baru.mulai();
+    pengabar.pasang(baru);
     _jaringan ??= hp.jaringan.listen((j) {
       final ganti = j.ada && _idJaringan != null && j.id != _idJaringan;
       final kembali = j.ada && _adaJaringan == false;
@@ -172,6 +181,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _lepas() async {
     final s = server;
+    pengabar.lepas();
     server = null;
     // Gambar yang belum terkirim ikut hilang bersama salinan lainnya.
     for (final f in [...?s?.fotoBaru, for (final p in s?.keluar ?? const <Pesanan>[]) ...p.foto, for (final r in s?.ruang.values ?? const <RuangChat>[]) ...r.foto]) {
@@ -242,6 +252,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
       case AppLifecycleState.resumed:
         _keBelakang?.cancel();
         _keBelakang = null;
+        pengabar.keDepan();
         _kunciKalauLama();
         final h = server?.hub;
         if (h == null) return;
@@ -254,14 +265,33 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
       case AppLifecycleState.paused || AppLifecycleState.hidden:
         unawaited(simpanan?.siram());
         if (kunciApp && !terkunci) _pergi ??= DateTime.now().millisecondsSinceEpoch;
-        // Sebentar berpindah app tidak perlu menyambung ulang.
-        _keBelakang ??= Timer(const Duration(seconds: 60), () {
-          _diBelakang = true;
-          server?.hub.berhenti();
-        });
+        if (!pengabar.keBelakang()) lepasJaga();
       default:
         break;
     }
+  }
+
+  bool get diDepan => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  /// Tidak ada lagi yang dijaga. Sebentar berpindah app tidak perlu menyambung ulang, jadi baru diputus setelah semenit.
+  void lepasJaga() {
+    if (diDepan) return;
+    _keBelakang?.cancel();
+    _keBelakang = Timer(const Duration(seconds: 60), () {
+      if (pengabar.menjaga) return;
+      _diBelakang = true;
+      server?.hub.berhenti();
+    });
+  }
+
+  /// Menyambung lagi dari belakang, untuk menjawab lewat notifikasi.
+  void sambungkan() {
+    _keBelakang?.cancel();
+    _keBelakang = null;
+    final h = server?.hub;
+    if (!_diBelakang || h == null) return;
+    _diBelakang = false;
+    h.mulai();
   }
 
   /// Mulai chat baru dengan pilihan terakhir. Layarnya terbuka sebelum server menjawab.
@@ -270,6 +300,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     final p = Pesanan(ref: Server.refBaru(), teks: teksPesan, dibuat: DateTime.now().millisecondsSinceEpoch, folder: folder, model: baca('baru:model'), berpikir: baca('baru:berpikir'), mode: baca('baru:mode'), foto: foto);
     final r = s.ruang[p.kunciChat] = RuangChat(s, pertama: p)..dimuat = true;
     unawaited(s.kirim(p));
+    unawaited(pengabar.tawarkan());
     return r;
   }
 
@@ -278,8 +309,11 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _kabar?.cancel();
     _keBelakang?.cancel();
+    pengabar.lepas();
+    unawaited(_aksi?.cancel());
     unawaited(_jaringan?.cancel());
     server?.dispose();
+    bukaChat.dispose();
     kabar.dispose();
     super.dispose();
   }

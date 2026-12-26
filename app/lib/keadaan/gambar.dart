@@ -34,7 +34,11 @@ class AsalGambar {
 }
 
 class PemuatGambar {
-  PemuatGambar(this.server, {Directory? folder}) : _folder = folder ?? Directory('${Directory.systemTemp.path}/gambar-chat');
+  PemuatGambar(this.server, {Directory? folder}) : _folder = folder ?? tempat();
+
+  /// Folder sementara app, yang juga dibersihkan Android saat penyimpanannya hampir penuh.
+  @visibleForTesting
+  static Directory Function() tempat = () => Directory('${Directory.systemTemp.path}/gambar-chat');
   final Server server;
   final Directory _folder;
 

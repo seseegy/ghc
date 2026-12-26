@@ -54,6 +54,36 @@ class HpTiruan implements Hp {
     return jadiSimpan;
   }
 
+  /// Notifikasi yang sedang tampil, menurut chatnya, dan semua yang pernah dikirim.
+  final kabarTampil = <String, Map<String, Object?>>{};
+  final kabarSemua = <Map<String, Object?>>[];
+  final penjaga = <(bool, String, String)>[];
+  bool izinKabar = true;
+  int dimintaKabar = 0;
+  final aksi = StreamController<Map<String, String?>>.broadcast();
+  @override
+  Future<bool> kabarBoleh() async => izinKabar;
+  @override
+  Future<bool> kabarMinta() async {
+    dimintaKabar++;
+    return izinKabar;
+  }
+
+  @override
+  Future<void> kabar(Map<String, Object?> isi) async {
+    kabarSemua.add(isi);
+    kabarTampil[isi['chat']! as String] = isi;
+  }
+
+  @override
+  Future<void> tutupKabar(String chat) async => kabarTampil.remove(chat);
+  @override
+  Future<List<String>> kabarAktif() async => kabarTampil.keys.toList();
+  @override
+  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true}) async => penjaga.add((nyala, judul, isi));
+  @override
+  Stream<Map<String, String?>> get aksiKabar => aksi.stream;
+
   @override
   Stream<KabarJaringan> get jaringan => const Stream.empty();
   @override

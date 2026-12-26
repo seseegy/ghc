@@ -70,6 +70,26 @@ abstract class Hp {
   /// Menyimpan ke tempat yang dipilih pengguna. False kalau batal.
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi);
 
+  /// Apakah Android mengizinkan notifikasi app ini.
+  Future<bool> kabarBoleh();
+
+  /// Meminta izinnya. Di Android 12 ke bawah tidak ada yang ditanyakan.
+  Future<bool> kabarMinta();
+  Future<void> kabarSetelan();
+
+  /// Menampilkan atau mengganti notifikasi satu chat.
+  Future<void> kabar(Map<String, Object?> isi);
+  Future<void> tutupKabar(String chat);
+
+  /// Kunci chat yang notifikasinya masih tampil.
+  Future<List<String>> kabarAktif();
+
+  /// Layanan di depan Android, supaya sambungannya tidak diputus selama app di belakang.
+  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true});
+
+  /// Notifikasi ditekan (`aksi` null) atau salah satu tombolnya.
+  Stream<Map<String, String?>> get aksiKabar;
+
   /// Menghapus salinan gambar selain yang masih ditunggu pesan di kotak keluar.
   Future<void> bersihkanGambar(Iterable<String> dipakai);
 }
@@ -130,6 +150,22 @@ class HpAndroid implements Hp {
   Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) => _k.invokeMethod('bagikanBerkas', {'nama': nama, 'mime': mime, 'isi': isi});
   @override
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async => await _k.invokeMethod<bool>('simpanBerkas', {'nama': nama, 'mime': mime, 'isi': isi}) ?? false;
+  @override
+  Future<bool> kabarBoleh() async => await _k.invokeMethod<bool>('kabarBoleh') ?? false;
+  @override
+  Future<bool> kabarMinta() async => await _k.invokeMethod<bool>('kabarMinta') ?? false;
+  @override
+  Future<void> kabarSetelan() => _k.invokeMethod('kabarSetelan');
+  @override
+  Future<void> kabar(Map<String, Object?> isi) => _k.invokeMethod('kabar', isi);
+  @override
+  Future<void> tutupKabar(String chat) => _k.invokeMethod('tutupKabar', chat);
+  @override
+  Future<List<String>> kabarAktif() async => await _k.invokeListMethod<String>('kabarAktif') ?? const [];
+  @override
+  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true}) => _k.invokeMethod('jagaKerja', {'nyala': nyala, 'judul': judul, 'isi': isi, 'bangun': bangun});
+  @override
+  late final Stream<Map<String, String?>> aksiKabar = const EventChannel('griphub/aksi').receiveBroadcastStream().map((x) => (x as Map).cast<String, String?>());
   @override
   Future<void> bersihkanGambar(Iterable<String> dipakai) => _k.invokeMethod('bersihkanGambar', dipakai.toList());
 

@@ -11,6 +11,7 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 /** Satu-satunya layar Android. Mesin Flutter-nya milik proses, jadi layar yang dibuat ulang tidak memulai app dari awal. */
 class MainActivity : FlutterFragmentActivity() {
     private var izinKamera: ((Boolean) -> Unit)? = null
+    private var izinKabar: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Jembatan.siapkan(applicationContext)
@@ -42,6 +43,13 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun terimaTautan(i: Intent) {
+        i.getStringExtra("chat")?.let { chat ->
+            // Layar yang dibuat ulang membaca intent yang sama; notifikasinya cukup dibuka sekali.
+            i.removeExtra("chat")
+            i.data = null
+            if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Jembatan.aksi(mapOf("chat" to chat))
+            return
+        }
         if (i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE) return terimaBagikan(i)
         val alamat = i.data ?: return
         // Dibuka dari daftar app terakhir: tautannya sudah pernah diterima.
@@ -69,8 +77,20 @@ class MainActivity : FlutterFragmentActivity() {
         requestPermissions(arrayOf(Manifest.permission.CAMERA), IZIN_KAMERA)
     }
 
+    /** Hanya Android 13 ke atas yang bertanya; setelah ditolak dua kali Android tidak menampilkan apa pun lagi. */
+    fun mintaKabar(jawab: () -> Unit) {
+        if (Build.VERSION.SDK_INT < 33 || Kabar.boleh(this)) return jawab()
+        izinKabar?.invoke()
+        izinKabar = jawab
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), IZIN_KABAR)
+    }
+
     override fun onRequestPermissionsResult(kode: Int, izin: Array<String>, hasil: IntArray) {
         super.onRequestPermissionsResult(kode, izin, hasil)
+        if (kode == IZIN_KABAR) {
+            izinKabar?.invoke()
+            izinKabar = null
+        }
         if (kode != IZIN_KAMERA) return
         izinKamera?.invoke(hasil.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         izinKamera = null
@@ -88,11 +108,14 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         izinKamera?.invoke(false)
         izinKamera = null
+        izinKabar?.invoke()
+        izinKabar = null
         if (Jembatan.layar === this) Jembatan.layar = null
         super.onDestroy()
     }
 
     private companion object {
         const val IZIN_KAMERA = 7
+        const val IZIN_KABAR = 11
     }
 }

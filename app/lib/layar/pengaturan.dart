@@ -13,6 +13,7 @@ import '../bagian/salin.dart';
 import '../bagian/tombol.dart';
 import '../bagian/tekan.dart';
 import '../bahasa/teks.dart';
+import '../keadaan/pengabar.dart';
 import '../keadaan/server.dart';
 import '../laporan.dart';
 import '../protokol/kode.dart';
@@ -109,6 +110,25 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
         ]));
   }
 
+  void _aturKabar() {
+    final t = context.t, a = Lingkup.baca(context), p = a.pengabar;
+    unawaited(bukaPilihan(context, judul: t.notifikasi, isi: (tutup) => [
+          Text(t.kabarIsi, style: Huruf.kecil.w(context.w.redup)),
+          jarakDok,
+          for (final x in tingkatKabar)
+            BarisMenu(ikon: x == 'mati' ? Ikon.loncengMati : Ikon.lonceng, judul: t.kabarNama(x), sub: t.kabarNamaIsi(x), terpilih: p.tingkat == x, onTap: () async {
+              tutup();
+              a.tulis('kabar', x == 'semua' ? null : x);
+              if (x == 'mati') return;
+              a.tulis('kabar:tanya', 'ya');
+              p.boleh = await a.hp.kabarMinta().catchError((Object _) => false);
+              // Android hanya bertanya dua kali; sesudahnya hanya bisa lewat setelannya.
+              if (!p.boleh) unawaited(a.hp.kabarSetelan().catchError((Object _) {}));
+              if (mounted) setState(() {});
+            }),
+        ]));
+  }
+
   void _sambungan(DateTime kini) {
     final jawab = s.tersambung ? s.ukurJawab() : Future<int?>.value();
     unawaited(bukaPilihan(context, judul: s.kenal.nama, isi: (_) => [FaktaSambungan(server: s, jawab: jawab, kini: kini)]));
@@ -154,6 +174,14 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             BarisMenu(ikon: Ikon.tema, judul: t.tema, sub: t.temaNama(a.tema), kanan: panah, onTap: () => _pilihSetelan(t.tema, 'tema', [for (final x in [null, 'gelap', 'terang']) (x, t.temaNama(x ?? 'ikut'))], a.baca('tema'), (v) => switch (v) { 'gelap' => Ikon.bulan, 'terang' => Ikon.matahari, _ => Ikon.hp })),
             BarisMenu(ikon: Ikon.bahasa, judul: t.bahasa, sub: switch (a.baca('bahasa')) { 'id' => 'Indonesia', 'en' => 'English', _ => t.bahasaIkut }, kanan: panah, onTap: () => _pilihSetelan(t.bahasa, 'bahasa', [(null, t.bahasaIkut), ('id', 'Indonesia'), ('en', 'English')], a.baca('bahasa'))),
             BarisMenu(ikon: Ikon.bintang, judul: t.kurangiGerak, sub: t.kurangiGerakIsi, onTap: () => a.tulis('gerak', a.kurangiGerak ? null : 'kurang'), kanan: ExcludeSemantics(child: Saklar(nyala: a.kurangiGerak, onUbah: (x) => a.tulis('gerak', x ? 'kurang' : null)))),
+            BarisMenu(
+              ikon: a.pengabar.tingkat == 'mati' ? Ikon.loncengMati : Ikon.lonceng,
+              judul: t.notifikasi,
+              sub: a.pengabar.tingkat != 'mati' && !a.pengabar.boleh ? t.kabarDilarang : t.kabarNama(a.pengabar.tingkat),
+              warnaSub: a.pengabar.tingkat != 'mati' && !a.pengabar.boleh ? w.tanya : null,
+              kanan: panah,
+              onTap: _aturKabar,
+            ),
             BarisMenu(ikon: Ikon.gembok, judul: t.kunciApp, sub: t.kunciAppIsi, onTap: () => unawaited(a.aturKunci(!a.kunciApp)), kanan: ExcludeSemantics(child: Saklar(nyala: a.kunciApp, onUbah: (x) => unawaited(a.aturKunci(x))))),
             if (_besar != null) BarisMenu(ikon: Ikon.arsip, judul: t.ruangSimpan, sub: t.ruangSimpanSub(t.ukuran(_besar!)), kanan: panah, onTap: _kosongkan),
             BarisMenu(ikon: Ikon.terminal, judul: t.faktaServer, sub: s.versi.isEmpty ? s.kenal.tujuan.alamatPort : '${s.kenal.tujuan.alamatPort} · ${t.serverIsi(s.versi, s.yangJalan)}', kanan: panah, onTap: () => _sambungan(kini)),

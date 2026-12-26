@@ -32,7 +32,11 @@ object Jembatan {
     private val tautan = Saluran()
     private val pindaian = Saluran()
     private val bagikan = Saluran()
+    private val aksi = Saluran()
     private var kamera: Kamera? = null
+
+    /** Notifikasi ditekan, atau tombolnya. */
+    fun aksi(x: Map<String, String?>) = aksi.kirim(x)
 
     fun siapkan(ctx: Context) {
         if (FlutterEngineCache.getInstance().contains(MESIN)) return
@@ -55,6 +59,7 @@ object Jembatan {
         EventChannel(pos, "griphub/tautan").setStreamHandler(tautan)
         EventChannel(pos, "griphub/pindaian").setStreamHandler(pindaian)
         EventChannel(pos, "griphub/bagikan").setStreamHandler(bagikan)
+        EventChannel(pos, "griphub/aksi").setStreamHandler(aksi)
         EventChannel(pos, "griphub/jaringan").setStreamHandler(Jaringan(ctx))
         MethodChannel(pos, "griphub/hp").setMethodCallHandler { m, jawab ->
             /** Keystore bisa puluhan milidetik, jadi tidak di jalur layar. */
@@ -113,6 +118,13 @@ object Jembatan {
                         }
                     }
                 }
+                "kabarBoleh" -> langsung { Kabar.boleh(ctx) }
+                "kabarMinta" -> layar?.mintaKabar { jawab.success(Kabar.boleh(ctx)) } ?: jawab.success(Kabar.boleh(ctx))
+                "kabarSetelan" -> langsung { Kabar.bukaSetelan(ctx); null }
+                "kabar" -> langsung { Kabar.tampil(ctx, m.arguments as Map<*, *>); null }
+                "tutupKabar" -> langsung { Kabar.tutup(ctx, m.arguments as String); null }
+                "kabarAktif" -> langsung { Kabar.aktif(ctx) }
+                "jagaKerja" -> langsung { PenjagaKerja.atur(ctx, m.argument<Boolean>("nyala") == true, m.argument<String>("judul") ?: "", m.argument<String>("isi") ?: "", m.argument<Boolean>("bangun") != false); null }
                 "bersihkanGambar" -> latar { Gambar.bersihkan(ctx, (m.arguments as List<*>).map { "$it" }.toSet()); null }
                 else -> jawab.notImplemented()
             }

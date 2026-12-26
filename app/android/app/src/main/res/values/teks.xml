@@ -3,4 +3,8 @@
     <string name="app">GripHub Code</string>
     <string name="pairing">Menyambungkan server</string>
     <string name="pairing_isi">Bandingkan empat kata di HP dan di server.</string>
+    <string name="kabar_tanya">Agent menunggu jawabanmu</string>
+    <string name="kabar_selesai">Selesai atau gagal</string>
+    <string name="kabar_jaga">Selama agent bekerja</string>
+    <string name="kabar_mengirim">Mengirim jawabanmu</string>
 </resources>

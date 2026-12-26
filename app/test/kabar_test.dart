@@ -1,0 +1,267 @@
+// Notifikasi: kapan muncul dan hilang, tombol apa yang ada, dan kapan sambungannya dijaga di belakang.
+library;
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:griphub_code/app.dart';
+import 'package:griphub_code/bahasa/teks.dart';
+import 'package:griphub_code/keadaan/pengabar.dart';
+import 'package:griphub_code/layar/chat.dart';
+import 'package:griphub_code/layar/pengaturan.dart';
+import 'package:griphub_code/protokol/pesan.dart';
+import 'package:griphub_code/protokol/sidik.dart';
+import 'package:griphub_code/sambungan/penghubung.dart';
+
+import 'alat/isi.dart';
+import 'alat/panggung_layar.dart';
+
+const t0 = Teks.indonesia;
+late Panggung p;
+Iterable<Isi> kirim(String t) => p.hub.terkirim.where((m) => m['t'] == t);
+
+Isi izin({bool berat = false}) => {
+      't': 'question', 'chat': chatA, 'q': 'q_1', 'kind': 'permission',
+      'card': {
+        'title': 'Jalankan perintah ini?', 'tone': 'warn', 'body': [{'code': 'docker compose up -d'}, {'text': 'Menyalakan tiga layanan.'}],
+        'options': [
+          {'id': 'once', 'label': 'Izinkan sekali', 'main': true, if (berat) 'hold': true},
+          {'id': 'always', 'label': 'Selalu'},
+          {'id': 'deny', 'label': 'Tolak', 'note': {'title': 'Beri arahan', 'hint': 'Misalnya: pakai pnpm'}},
+          {'id': 'stop', 'label': 'Hentikan', 'stop': true},
+        ],
+      },
+    };
+
+void baris(String keadaan, {String isi = '', bool baru = false, String? akhir, bool bisu = false, int waktu = 0}) {
+  final b = p.server.baris[chatA]!;
+  p.pesan([
+    {'t': 'chat.meta', 'chat': chatA, 'row': {...b.j, 'state': keadaan, 'line': isi, 'unread': baru, 'over': ?akhir, if (bisu) 'muted': true, 'time': b.waktu + waktu}..removeWhere((k, v) => k == 'over' && akhir == null)},
+  ]);
+}
+
+/// Satu chat yang bekerja, dan app yang baru saja ditinggalkan.
+Future<void> siap(WidgetTester t, {Map<String, String> setelan = const {}, bool izinAndroid = true, bool berat = false, bool belakang = true}) async {
+  p = Panggung(setelan: setelan)..pesan(beranda);
+  for (final b in p.server.baris.values.toList()) {
+    if (b.chat != chatA) p.server.baris.remove(b.chat);
+  }
+  baris('running', isi: 'Berpikir');
+  p.hp.izinKabar = izinAndroid;
+  p.hub.jawab = (m) {
+    if (m['t'] == 'chat.open') {
+      final n = selesai()..hidup(fase: 'tools');
+      Future.microtask(() => p.pesan([...n.pesan, izin(berat: berat)]));
+      return <String, Object?>{};
+    }
+    return const {'chat.close', 'answer', 'prompt'}.contains(m['t']) ? <String, Object?>{} : null;
+  };
+  p.app.pengabar.pasang(p.server);
+  await t.pump(const Duration(milliseconds: 10));
+  if (belakang) {
+    p.app.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await t.pump(const Duration(milliseconds: 10));
+  }
+}
+
+Future<void> usai(WidgetTester t) async {
+  p.app.pengabar.lepas();
+  p.app.didChangeAppLifecycleState(AppLifecycleState.resumed);
+  await t.pump(const Duration(minutes: 20));
+}
+
+Map<String, Object?>? get tampil => p.hp.kabarTampil[chatA];
+List<Object?> get tombol => [for (final a in tampil!['aksi']! as List) (a as Map)['label']];
+
+void main() {
+  testWidgets('selama ada yang bekerja sambungannya dijaga, sesudahnya dilepas lalu diputus', (t) async {
+    await siap(t);
+    expect(p.hp.penjaga.single, (true, t0.chatBekerja(1), p.server.baris[chatA]!.judul));
+    await t.pump(const Duration(minutes: 4));
+    expect(p.server.tersambung, isTrue);
+    baris('done', isi: '3 berkas, tes lulus', baru: true, akhir: 'ok');
+    await t.pump();
+    expect(p.hp.penjaga.last.$1, isFalse);
+    expect((tampil!['saluran'], tampil!['isi']), ('selesai', '${t0.kerjaanSelesai}: 3 berkas, tes lulus'));
+    expect(tombol, [t0.balas]);
+    // Dibaca dari perangkat lain.
+    baris('done', isi: '3 berkas, tes lulus', akhir: 'ok');
+    await t.pump();
+    expect(tampil, isNull);
+    await usai(t);
+  });
+
+  testWidgets('di depan tidak ada notifikasi', (t) async {
+    await siap(t, belakang: false);
+    baris('waiting', isi: 'docker compose up -d');
+    await t.pump(const Duration(seconds: 5));
+    baris('done', baru: true, akhir: 'ok');
+    await t.pump();
+    expect(p.hp.kabarSemua, isEmpty);
+    expect(p.hp.penjaga, isEmpty);
+    await usai(t);
+  });
+
+  testWidgets('izin ringan bisa dijawab dari notifikasi, dengan kartu yang sama persis', (t) async {
+    await siap(t);
+    baris('waiting', isi: 'docker compose up -d');
+    await t.pump(const Duration(seconds: 1));
+    expect((tampil!['saluran'], tampil!['isi']), ('tanya', 'Jalankan perintah ini?'));
+    expect(tampil!['panjang'], contains('docker compose up -d'));
+    expect(tombol, ['Izinkan sekali', 'Tolak', t0.arahkan]);
+    expect(kirim('chat.close'), isNotEmpty, reason: 'isinya tidak terus dialirkan');
+    final a = (tampil!['aksi']! as List).first as Map;
+    expect((a['aman'], (tampil!['aksi']! as List)[1]['aman']), (false, true), reason: 'yang mengizinkan perlu kunci layar HP');
+    await p.app.pengabar.aksi({'chat': chatA, 'aksi': 'once', 'tanya': a['tanya'] as String, 'sidik': a['sidik'] as String});
+    expect(kirim('answer').single, allOf(containsPair('choice', 'once'), containsPair('q', 'q_1'), containsPair('seen', sidikKartu(Tanya(izin()).kartu))));
+    expect(tampil, isNull);
+    await usai(t);
+  });
+
+  testWidgets('arahan ikut terkirim, dan kartu yang sudah berbeda tidak dijawab', (t) async {
+    await siap(t);
+    baris('waiting', isi: 'x');
+    await t.pump(const Duration(seconds: 1));
+    final a = (tampil!['aksi']! as List).last as Map;
+    await t.runAsync(() => p.app.pengabar.aksi({'chat': chatA, 'aksi': a['id'] as String, 'tanya': 'q_1', 'sidik': 'beda'}));
+    expect(kirim('answer'), isEmpty);
+    expect(tampil, isNotNull);
+    await t.runAsync(() => p.app.pengabar.aksi({'chat': chatA, 'aksi': a['id'] as String, 'tanya': 'q_1', 'sidik': a['sidik'] as String, 'teks': ' pakai podman '}));
+    expect(kirim('answer').single, allOf(containsPair('choice', 'deny'), containsPair('note', 'pakai podman')));
+    await usai(t);
+  });
+
+  testWidgets('yang harus ditahan tidak punya tombol setuju, dan tidak bisa dijawab diam-diam', (t) async {
+    await siap(t, berat: true);
+    baris('waiting', isi: 'x');
+    await t.pump(const Duration(seconds: 1));
+    expect(tombol, ['Tolak', t0.arahkan]);
+    final sidik = (tampil!['aksi']! as List).first['sidik'] as String;
+    await t.runAsync(() => p.app.pengabar.aksi({'chat': chatA, 'aksi': 'once', 'tanya': 'q_1', 'sidik': sidik}));
+    expect(kirim('answer'), isEmpty);
+    await usai(t);
+  });
+
+  testWidgets('dijawab dari tempat lain: notifikasinya hilang', (t) async {
+    await siap(t);
+    baris('waiting', isi: 'x');
+    await t.pump(const Duration(seconds: 1));
+    expect(tampil, isNotNull);
+    baris('running');
+    await t.pump();
+    expect(tampil, isNull);
+    await usai(t);
+  });
+
+  testWidgets('tingkat, bisu, dan dihentikan sendiri', (t) async {
+    await siap(t, setelan: {'kabar': 'perlu'});
+    baris('done', baru: true, akhir: 'ok');
+    await t.pump();
+    expect(tampil, isNull, reason: 'selesai tidak dikabarkan di tingkat ini');
+    baris('running');
+    baris('done', baru: true, akhir: 'failed', isi: 'Kredit habis');
+    await t.pump();
+    expect(tampil!['isi'], startsWith(t0.kerjaanGagal));
+    await usai(t);
+
+    await siap(t);
+    baris('done', baru: true, akhir: 'stopped');
+    await t.pump();
+    expect(tampil, isNull);
+    await usai(t);
+
+    await siap(t);
+    baris('running', bisu: true);
+    await t.pump();
+    expect(p.hp.penjaga.last.$1, isFalse, reason: 'chat yang dibisukan tidak menahan sambungan');
+    baris('done', baru: true, akhir: 'ok', bisu: true);
+    await t.pump();
+    expect(tampil, isNull);
+    await usai(t);
+
+    for (final (s, izinAndroid) in [({'kabar': 'mati'}, true), (const <String, String>{}, false)]) {
+      await siap(t, setelan: s, izinAndroid: izinAndroid);
+      expect(p.hp.penjaga, isEmpty);
+      baris('done', baru: true, akhir: 'ok');
+      await t.pump();
+      expect(p.hp.kabarSemua, isEmpty);
+      await usai(t);
+    }
+  });
+
+  testWidgets('menunggu terlalu lama atau server hilang: tidak dijaga selamanya', (t) async {
+    await siap(t);
+    baris('waiting', isi: 'x');
+    await t.pump(const Duration(minutes: 9));
+    expect(p.hp.penjaga.last.$1, isTrue);
+    await t.pump(const Duration(minutes: 2));
+    expect(p.hp.penjaga.last.$1, isFalse);
+    expect(tampil, isNotNull, reason: 'notifikasinya tetap ada');
+    await usai(t);
+
+    await siap(t);
+    p.hub.fase(FaseSambung.menyambung);
+    await t.pump(const Duration(minutes: 14));
+    expect(p.hp.penjaga.last.$1, isTrue);
+    await t.pump(const Duration(minutes: 2));
+    expect(p.hp.penjaga.last.$1, isFalse);
+    await usai(t);
+  });
+
+  testWidgets('balasan dari notifikasi menjadi pesan berikutnya', (t) async {
+    await siap(t);
+    baris('done', baru: true, akhir: 'ok');
+    await t.pump();
+    await p.app.pengabar.aksi({'chat': chatA, 'aksi': 'balas', 'teks': 'sekarang rapikan tesnya'});
+    await t.pump();
+    expect(kirim('prompt').single, allOf(containsPair('chat', chatA), containsPair('text', 'sekarang rapikan tesnya')));
+    expect(tampil, isNull);
+    await usai(t);
+  });
+
+  testWidgets('kunci app: isinya tidak tampil dan tidak ada tombolnya', (t) async {
+    await siap(t, setelan: {'kunci': 'ya'});
+    expect(p.hp.penjaga.single.$3, '');
+    baris('waiting', isi: 'docker compose up -d');
+    await t.pump(const Duration(seconds: 1));
+    expect('${p.hp.kabarSemua}', isNot(contains('docker')));
+    expect('${p.hp.kabarSemua}', isNot(contains(p.server.baris[chatA]!.judul)));
+    expect(tampil!['aksi'], isEmpty);
+    await usai(t);
+  });
+
+  testWidgets('menekan notifikasi membuka chatnya di atas beranda', (t) async {
+    p = Panggung()..pesan(beranda);
+    await t.runAsync(siapkanHuruf);
+    await t.pumpWidget(AppGriphub(p.app));
+    await t.pump(const Duration(seconds: 1));
+    p.app.pengabar.pasang(p.server);
+    p.hp.kabarTampil[chatA] = {};
+    p.app.bukaChat.value = await p.app.pengabar.aksi({'chat': chatA});
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(t.widget<LayarChat>(find.byType(LayarChat)).ruang.chat, chatA);
+    await t.pump(const Duration(seconds: 2));
+    p.app.pengabar.lepas();
+    await bongkar(t);
+  });
+
+  testWidgets('57-notifikasi', (t) async {
+    p = Panggung()..pesan(beranda);
+    p.hp.izinKabar = false;
+    await pasang(t, p, LayarPengaturan(server: p.server, kini: kiniUji));
+    expect(find.text(t0.kabarDilarang), findsOneWidget);
+    await t.tap(find.text(t0.notifikasi));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await expectLater(find.byType(WidgetsApp), matchesGoldenFile('emas/57-notifikasi.png'));
+    p.hp.izinKabar = true;
+    await t.tap(find.text(t0.kabarNama('perlu')));
+    await t.pump(const Duration(seconds: 1));
+    expect(p.app.pengabar.tingkat, 'perlu');
+    expect(p.hp.dimintaKabar, 1);
+    await t.pump(const Duration(seconds: 1));
+    await bongkar(t);
+  });
+
+  test('tingkatnya tiga', () => expect(tingkatKabar, ['semua', 'perlu', 'mati']));
+}

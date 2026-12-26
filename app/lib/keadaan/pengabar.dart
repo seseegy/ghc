@@ -1,0 +1,339 @@
+/// Notifikasi: kapan muncul, apa isinya, dan apa yang terjadi saat tombolnya ditekan. Kabarnya datang lewat sambungan ke
+/// server sendiri, yang dijaga tetap hidup hanya selama ada chat yang bekerja. Tidak lewat Google atau pihak lain.
+library;
+
+import 'dart:async';
+
+import '../aplikasi.dart';
+import '../protokol/kode.dart';
+import '../protokol/pesan.dart';
+import '../protokol/sidik.dart';
+import '../sambungan/penghubung.dart' show FaseSambung;
+import 'chat.dart';
+import 'server.dart';
+
+/// `semua`: izin, selesai, dan gagal. `perlu`: hanya yang menunggu jawaban dan yang gagal. `mati`: tidak ada.
+const tingkatKabar = ['semua', 'perlu', 'mati'];
+
+class Pengabar {
+  Pengabar(this.app);
+  final Aplikasi app;
+
+  /// Chat yang sedang tidak menghasilkan apa-apa tetapi menunggu jawaban masih dijaga selama ini.
+  static Duration lamaMenunggu = const Duration(minutes: 10);
+
+  /// Server yang tidak bisa dihubungi tidak dijaga selamanya.
+  static Duration lamaPutus = const Duration(minutes: 15);
+
+  String get tingkat => app.baca('kabar') ?? 'semua';
+  bool boleh = false;
+  bool _belakang = false, _jaga = false;
+  bool get menjaga => _jaga;
+  Server? _s;
+
+  /// Keadaan terakhir setiap chat, untuk mengenali yang baru berubah.
+  final _dulu = <String, String>{};
+
+  /// Notifikasi yang sedang tampil: `tanya` atau `selesai`.
+  final _tampil = <String, String>{};
+  Timer? _perpanjang, _tungguHabis, _putusHabis;
+  bool _menungguHabis = false, _terputusLama = false;
+  String _tulisanJaga = '';
+  int _mengerjakan = 0;
+
+  // --- server dan depan-belakang ---
+
+  void pasang(Server s) {
+    lepas();
+    _s = s;
+    for (final b in s.baris.values) {
+      _dulu[b.chat] = _tanda(b);
+    }
+    s.addListener(_berubah);
+    unawaited(_segarkanIzin());
+    unawaited(app.hp.kabarAktif().then((l) {
+      for (final c in l) {
+        _tampil.putIfAbsent(c, () => 'lama');
+      }
+      _berubah();
+    }).catchError((Object _) {}));
+  }
+
+  void lepas() {
+    _s?.removeListener(_berubah);
+    _s = null;
+    _dulu.clear();
+    for (final c in _tampil.keys.toList()) {
+      _tutup(c);
+    }
+    _hentikan();
+  }
+
+  Future<void> _segarkanIzin() async {
+    try {
+      boleh = await app.hp.kabarBoleh();
+    } catch (_) {
+      boleh = false;
+    }
+  }
+
+  /// Dipanggil setelah pengguna menyuruh agent bekerja, saat gunanya jelas. Hanya sekali; sesudahnya lewat pengaturan.
+  Future<void> tawarkan() async {
+    if (tingkat == 'mati' || app.baca('kabar:tanya') != null) return;
+    app.tulis('kabar:tanya', 'ya');
+    try {
+      boleh = await app.hp.kabarMinta();
+    } catch (_) {
+      // Tanpa izin, app tetap berjalan seperti biasa.
+    }
+  }
+
+  /// Mengembalikan true kalau sambungannya dijaga, jadi tidak perlu diputus.
+  bool keBelakang() {
+    _belakang = true;
+    _menungguHabis = _terputusLama = false;
+    _atur();
+    _s?.istirahat = true;
+    return _jaga;
+  }
+
+  void keDepan() {
+    _belakang = false;
+    _s?.istirahat = false;
+    _hentikan();
+    unawaited(_segarkanIzin());
+  }
+
+  /// Chat ini sedang dilihat.
+  void lihat(String chat) {
+    if (_tampil.containsKey(chat)) _tutup(chat);
+  }
+
+  // --- menjaga sambungan ---
+
+  Iterable<BarisChat> _yang(Set<String> k) => _s!.baris.values.where((b) => k.contains(b.keadaan) && !b.bisu);
+
+  void _atur() {
+    final s = _s;
+    if (s == null || !_belakang) return;
+    final kerja = _yang(const {'running', 'queued'}).toList(), menunggu = _yang(const {'waiting'}).isNotEmpty;
+    if (kerja.isNotEmpty || !menunggu) {
+      _tungguHabis?.cancel();
+      _tungguHabis = null;
+      if (kerja.isNotEmpty) _menungguHabis = false;
+    } else {
+      _tungguHabis ??= Timer(lamaMenunggu, () {
+        _menungguHabis = true;
+        _atur();
+      });
+    }
+    if (s.tersambung) {
+      _putusHabis?.cancel();
+      _putusHabis = null;
+      _terputusLama = false;
+    } else {
+      _putusHabis ??= Timer(lamaPutus, () {
+        _terputusLama = true;
+        _atur();
+      });
+    }
+    final perlu = _mengerjakan > 0 || (boleh && tingkat != 'mati' && !s.berhentiTotal && !_terputusLama && (kerja.isNotEmpty || (menunggu && !_menungguHabis)));
+    if (!perlu) {
+      if (!_jaga) return;
+      _hentikan();
+      app.lepasJaga();
+      return;
+    }
+    final t = app.teks;
+    final judul = kerja.isEmpty ? t.menungguJawabanmu : t.chatBekerja(kerja.length);
+    final isi = app.kunciApp ? '' : (kerja.length == 1 ? kerja.first.judul : kerja.map((b) => b.judul).join(', '));
+    final baru = '$judul|$isi|${kerja.isNotEmpty}';
+    if (_jaga && baru == _tulisanJaga) return;
+    _jaga = true;
+    _tulisanJaga = baru;
+    void kirim() => unawaited(app.hp.jagaKerja(true, judul: judul, isi: isi, bangun: kerja.isNotEmpty || _mengerjakan > 0).catchError((Object _) {
+          // Android menolak, misalnya karena app sudah terlalu lama di belakang.
+          _jaga = false;
+        }));
+    kirim();
+    _perpanjang?.cancel();
+    _perpanjang = Timer.periodic(const Duration(minutes: 5), (_) => kirim());
+  }
+
+  void _hentikan() {
+    _perpanjang?.cancel();
+    _tungguHabis?.cancel();
+    _putusHabis?.cancel();
+    _perpanjang = _tungguHabis = _putusHabis = null;
+    _tulisanJaga = '';
+    if (!_jaga) return;
+    _jaga = false;
+    unawaited(app.hp.jagaKerja(false).catchError((Object _) {}));
+  }
+
+  // --- kapan memberi tahu ---
+
+  /// Pertanyaan baru punya baris yang berbeda walau keadaannya sama.
+  static String _tanda(BarisChat b) => b.keadaan == 'waiting' ? 'waiting:${b.baris}' : b.keadaan;
+
+  void _berubah() {
+    final s = _s;
+    if (s == null) return;
+    for (final b in s.baris.values.toList()) {
+      final lama = _dulu[b.chat], kini = _tanda(b);
+      _dulu[b.chat] = kini;
+      final jenis = _tampil[b.chat];
+      // Sudah dijawab atau dibaca, dari sini maupun dari perangkat lain.
+      if (jenis != null && s.tersambung && (jenis == 'tanya' ? b.keadaan != 'waiting' : jenis == 'selesai' ? !b.belumDibaca : (b.keadaan != 'waiting' && !b.belumDibaca))) _tutup(b.chat);
+      if (kini == lama || lama == null || !_belakang || !boleh || tingkat == 'mati' || b.bisu) continue;
+      if (b.keadaan == 'waiting') {
+        unawaited(_kabariTanya(b));
+      } else if (const {'done', 'cut'}.contains(b.keadaan) && (lama.startsWith('waiting') || const {'running', 'queued'}.contains(lama))) {
+        _kabariSelesai(b);
+      }
+    }
+    for (final c in _tampil.keys.toList()) {
+      if (s.tersambung && s.dimuat && !s.baris.containsKey(c)) _tutup(c);
+    }
+    _atur();
+  }
+
+  void _tutup(String chat) {
+    _tampil.remove(chat);
+    unawaited(app.hp.tutupKabar(chat).catchError((Object _) {}));
+  }
+
+  void _kirim(BarisChat b, String jenis, {required String isi, String? panjang, List<Map<String, Object?>> aksi = const [], bool diam = false}) {
+    final t = app.teks, tutupi = app.kunciApp;
+    _tampil[b.chat] = jenis;
+    final publik = jenis == 'tanya' ? t.agentMenunggu : t.kerjaanBerhenti;
+    unawaited(app.hp.kabar({
+      'chat': b.chat, 'saluran': jenis == 'tanya' ? 'tanya' : 'selesai', 'judul': tutupi ? 'GripHub Code' : b.judul, 'isi': tutupi ? publik : isi, 'panjang': tutupi ? publik : panjang ?? isi, //
+      'publik': publik, 'waktu': b.waktu, 'aksi': tutupi ? const <Object>[] : aksi, 'diam': diam,
+    }).catchError((Object _) {}));
+  }
+
+  void _kabariSelesai(BarisChat b) {
+    final t = app.teks;
+    final gagal = b.keadaan == 'cut' || b.akhir == 'failed';
+    if (b.akhir == 'stopped' || (tingkat == 'perlu' && !gagal)) return;
+    final baris = b.baris.trim();
+    _kirim(b, 'selesai', isi: [gagal ? t.kerjaanGagal : t.kerjaanSelesai, if (baris.isNotEmpty) baris].join(': '), aksi: [if (b.keadaan != 'cut') {'id': 'balas', 'label': t.balas, 'petunjuk': t.dokLanjut, 'aman': false}]);
+  }
+
+  /// Kartunya diambil dulu, supaya yang tampil di notifikasi sama dengan yang akan dijawab.
+  Future<void> _kabariTanya(BarisChat b) async {
+    final t = app.teks;
+    _kirim(b, 'tanya', isi: b.baris.isEmpty ? t.agentMenunggu : b.baris);
+    final q = await _ambilTanya(b.chat);
+    // Sementara itu bisa sudah dijawab dari tempat lain.
+    if (q == null || _tampil[b.chat] != 'tanya') return;
+    final isi = isiKartu(q.kartu);
+    _kirim(b, 'tanya', isi: q.kartu.judul, panjang: [q.kartu.judul, if (isi.isNotEmpty) isi].join('\n'), aksi: aksiKartu(q), diam: true);
+  }
+
+  Future<Tanya?> _ambilTanya(String chat) async {
+    final s = _s;
+    if (s == null) return null;
+    final r = s.buka(chat);
+    for (var i = 0; i < 40 && !r.dimuat; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    if (!r.menonton) await r.tonton();
+    for (var i = 0; i < 60 && r.k.tanya == null && r.baris?.keadaan == 'waiting'; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    final q = r.k.tanya;
+    if ((!r.dilihat || s.istirahat) && r.menonton && s.tersambung) {
+      r.menonton = false;
+      s.minta('chat.close', {'chat': chat}).ignore();
+    }
+    return q;
+  }
+
+  /// Isi kartu sebagai beberapa baris tulisan.
+  static String isiKartu(Kartu k) => [
+        for (final x in k.isi)
+          for (final n in const ['code', 'path', 'text', 'md', 'dim'])
+            if (x[n] case final String s) s,
+      ].join('\n').split('\n').take(8).join('\n');
+
+  /// Tombol di notifikasi. Yang harus ditahan atau dibuka dengan kunci layar di app tidak pernah ditawarkan di sini:
+  /// untuk itu notifikasinya ditekan, dan kartunya dijawab di app. Menolak selalu boleh.
+  List<Map<String, Object?>> aksiKartu(Tanya q) {
+    final sidik = sidikKartu(q.kartu), pilihan = q.kartu.pilihan;
+    Map<String, Object?> satu(Pilihan p, {required bool aman, String? petunjuk}) => {'id': p.id, 'label': p.label, 'tanya': q.q, 'sidik': sidik, 'aman': aman, 'petunjuk': ?petunjuk};
+    final ya = pilihan.where((p) => p.utama && !p.tahan && !p.sidik && !p.henti && !(p.catatan?.wajib ?? false)).firstOrNull;
+    final tidak = pilihan.where((p) => p.id == 'deny' || p.id == 'no').firstOrNull;
+    // Selama satu saja pilihan utamanya berat, menyetujuinya hanya di app.
+    final berat = pilihan.any((p) => p.utama && (p.tahan || p.sidik));
+    return [
+      if (ya != null && !berat) satu(ya, aman: false),
+      if (tidak != null) ...[satu(tidak, aman: true), if (tidak.catatan case final c? when !c.wajib) satu(tidak, aman: false, petunjuk: c.contoh ?? c.judul)..['id'] = '${tidak.id}+'..['label'] = app.teks.arahkan],
+    ].take(3).toList();
+  }
+
+  // --- tombolnya ditekan ---
+
+  /// Mengembalikan chat yang harus dibuka, atau null kalau sudah diurus di sini.
+  Future<String?> aksi(Map<String, String?> x) async {
+    final chat = x['chat'], apa = x['aksi'];
+    if (chat == null) return null;
+    if (apa == null) {
+      _tampil.remove(chat);
+      return chat;
+    }
+    _mengerjakan++;
+    _belakang = !app.diDepan;
+    // Layanannya sudah dinyalakan Android saat tombolnya ditekan.
+    _jaga = true;
+    app.sambungkan();
+    try {
+      final s = _s;
+      final siap = s != null && await _tersambung(s);
+      final b = s?.baris[chat];
+      if (!siap || b == null) {
+        if (b != null) _kirim(b, 'tanya', isi: app.teks.belumTerkirimBuka);
+        return null;
+      }
+      apa == 'balas' ? await _balas(s, b, x['teks'] ?? '') : await _jawab(s, b, x);
+    } finally {
+      _mengerjakan--;
+      _tulisanJaga = '';
+      _belakang ? _atur() : _hentikan();
+    }
+    return null;
+  }
+
+  Future<bool> _tersambung(Server s) async {
+    for (var i = 0; i < 300 && !(s.tersambung && s.dimuat) && !s.berhentiTotal; i++) {
+      if (i % 50 == 0 && s.fase == FaseSambung.mati) s.hub.cobaSekarang();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return s.tersambung;
+  }
+
+  Future<void> _balas(Server s, BarisChat b, String teks) async {
+    if (teks.trim().isEmpty) return;
+    _tutup(b.chat);
+    final RuangChat r = s.buka(b.chat);
+    await r.kirim(teks);
+  }
+
+  Future<void> _jawab(Server s, BarisChat b, Map<String, String?> x) async {
+    final t = app.teks;
+    final q = await _ambilTanya(b.chat);
+    if (q == null) return _tutup(b.chat);
+    final id = x['aksi']!, arahan = id.endsWith('+'), pilih = arahan ? id.substring(0, id.length - 1) : id;
+    // Yang disetujui harus persis kartu yang tadi tampil di notifikasi.
+    if (q.q != x['tanya'] || sidikKartu(q.kartu) != x['sidik'] || !aksiKartu(q).any((a) => a['id'] == id)) return _kabariTanya(b);
+    try {
+      await s.minta('answer', {'chat': b.chat, 'q': q.q, 'choice': pilih, if (arahan && (x['teks'] ?? '').trim().isNotEmpty) 'note': x['teks']!.trim(), 'seen': x['sidik']});
+      _tutup(b.chat);
+    } on GalatServer catch (e) {
+      e.kode == Kode.ditutup ? _tutup(b.chat) : _kirim(b, 'tanya', isi: e.teks);
+    } on Terputus {
+      _kirim(b, 'tanya', isi: t.belumTerkirimBuka);
+    }
+  }
+}
