@@ -290,8 +290,11 @@ class _GarisTahan extends CustomPainter {
 }
 
 class Cip extends StatelessWidget {
-  const Cip(this.label, {super.key, required this.onTap, this.ikon, this.aktif = false, this.warnaIkon});
-  final String label;
+  const Cip(this.teks, {super.key, required this.onTap, this.ikon, this.aktif = false, this.warnaIkon, this.label});
+  final String teks;
+
+  /// Untuk pembaca layar, kalau tulisannya sendiri tidak menjelaskan apa-apa.
+  final String? label;
   final VoidCallback? onTap;
   final Ikon? ikon;
   final Color? warnaIkon;
@@ -302,7 +305,7 @@ class Cip extends StatelessWidget {
     final w = context.w;
     return Tekan(
       onTap: onTap,
-      label: label,
+      label: label ?? teks,
       terpilih: aktif ? true : null,
       sentuh: const Size(44, 44),
       child: Opacity(
@@ -315,7 +318,7 @@ class Cip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (ikon != null) ...[GambarIkon(ikon!, ukuran: 14, tebal: 2.4, warna: aktif ? w.diAksi : (warnaIkon ?? w.redup)), const SizedBox(width: 7)],
-              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.kecil.copyWith(color: aktif ? w.diAksi : w.teks, fontWeight: aktif ? FontWeight.w600 : FontWeight.w500))),
+              Flexible(child: Text(teks, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.kecil.copyWith(color: aktif ? w.diAksi : w.teks, fontWeight: aktif ? FontWeight.w600 : FontWeight.w500))),
             ],
           ),
         ),

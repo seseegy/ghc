@@ -63,7 +63,7 @@ App Android membuka chat di servermu lewat SSH. Kerjanya tetap di server, jadi a
 2. Di server, jalankan `griphub server`, lalu `griphub hp`.
 3. Pindai kodenya dari app, samakan empat katanya, lalu setujui di server.
 
-APK versi berikutnya dipasang di atas yang lama, tanpa menyambung ulang. `griphub perangkat cabut <nama>` memutus HP yang hilang. Yang belum ada: notifikasi dan perintah garis miring. Perintah server lainnya di [panduan](docs/panduan.md#layanan-untuk-app-griphub-code-di-hp).
+APK versi berikutnya dipasang di atas yang lama, tanpa menyambung ulang. `griphub perangkat cabut <nama>` memutus HP yang hilang. Yang belum ada: notifikasi, perintah `!`, dan sebagian perintah garis miring. Perintah server lainnya di [panduan](docs/panduan.md#layanan-untuk-app-griphub-code-di-hp).
 
 ## Cek biaya dengan permintaan nyata
 

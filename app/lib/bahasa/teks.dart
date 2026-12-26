@@ -273,6 +273,47 @@ class Teks {
   String get chatHilang => _('Chat ini sudah tidak ada', 'This chat no longer exists');
   String get gagalGambar => _('Bagian ini gagal digambar, jadi ditampilkan polos.', 'This part could not be drawn, so it is shown plain.');
 
+  // --- perintah garis miring; kalimatnya sama dengan di CLI ---
+  String get perintah => _('Perintah', 'Commands');
+  String hanyaTerminal(String x) => _('Perintah /$x baru bisa di terminal', 'The /$x command only works in the terminal for now');
+  String get seruBelum => _('Perintah dengan ! belum bisa dijalankan dari HP. Ini akan terkirim sebagai pesan biasa.', 'Commands with ! cannot be run from the phone yet. This will be sent as a normal message.');
+  String get belumAdaJawaban => _('Belum ada jawaban untuk disalin', 'There is no answer to copy yet');
+  String get belumAdaPesan => _('Belum ada pesan yang bisa diurungkan', 'There is no message to undo yet');
+  String get sebutkanJelaskan => _('Sebutkan yang mau dijelaskan, misalnya /explain src/bayar.ts', 'Say what to explain, for example /explain src/pay.ts');
+  String perintahIsi(String x) => switch (x) {
+        'model' => _('pilih model', 'choose a model'),
+        'thinking' => _('tingkat berpikir', 'thinking level'),
+        'mode' => _('kapan agent perlu bertanya', 'when the agent has to ask'),
+        'plan' => _('baca dulu, ubah setelah rencananya disetujui', 'read first, change after you approve the plan'),
+        'balance' => _('saldo dan masa berlakunya', 'balance and when it expires'),
+        'limit' => _('batas kredit harian', 'daily credit limit'),
+        'undo' => _('kembalikan berkas dan chat ke sebelum pesan terakhir', 'put files and chat back to before your last message'),
+        'redo' => _('batalkan undo terakhir', 'reverse the last undo'),
+        'diff' => _('tinjau perubahan di chat ini', 'review the changes in this chat'),
+        'commit' => _('pilih berkas, tinjau pesannya, lalu commit', 'pick files, review the message, then commit'),
+        'agents' => _('lihat atau hentikan subagent dan pekerjaan latar', 'see or stop subagents and background jobs'),
+        'review' => _('tinjau perubahan yang belum di-commit', 'review the changes that are not committed'),
+        'explain' => _('jelaskan berkas atau bagian kode', 'explain a file or a part of the code'),
+        'fix' => _('cari sebab lalu perbaiki', 'find the cause, then fix it'),
+        'init' => _('tulis AGENTS.md, aturan proyek untuk setiap chat', 'write AGENTS.md, project rules for every chat'),
+        'copy' => _('salin jawaban terakhir; /copy code: kodenya saja', 'copy the last answer; /copy code: only its code'),
+        'compact' => _('ringkas chat sekarang', 'summarize the chat now'),
+        'new' => _('chat baru', 'new chat'),
+        'resume' => _('lanjutkan chat lain', 'continue another chat'),
+        'delete' => _('hapus chat ini', 'delete this chat'),
+        'fork' => _('salin ke chat baru dan ambil arah lain', 'copy to a new chat and take another direction'),
+        'rename' => _('beri nama chat ini', 'name this chat'),
+        'reload' => _('ambil ulang isi chat dari server', 'fetch this chat from the server again'),
+        'settings' => _('pengaturan', 'settings'),
+        _ => '',
+      };
+  String mintaTinjau(String x) => _('Tinjau ${x.isEmpty ? 'perubahan yang belum di-commit' : x}. Cari bug, kasus tepi yang terlewat, masalah keamanan, dan tes yang kurang. Sebutkan path:baris dan akibatnya, urut dari yang terparah, dan abaikan soal selera. Jangan ubah apa pun.', 'Review ${x.isEmpty ? 'the changes that are not committed yet' : x}. Look for bugs, missed edge cases, security problems and missing tests. Give path:line and the consequence, worst first, and leave out matters of taste. Do not change anything.');
+  String mintaJelaskan(String x) => _('Jelaskan $x: untuk apa, bagaimana jalannya dari awal sampai akhir, dan bagian yang mudah salah dipahami. Sebutkan path:baris. Jangan ubah apa pun.', 'Explain $x: what it is for, how it works from start to end, and the parts that are easy to misunderstand. Give path:line. Do not change anything.');
+  String mintaFix(String x) => x.isEmpty
+      ? _('Jalankan pemeriksaan proyek ini (tes, tipe, dan lint yang tersedia), lalu perbaiki yang gagal mulai dari sebab utamanya. Jangan melemahkan tesnya.', "Run this project's checks (the tests, types and lint it has), then fix what fails, starting from the root cause. Do not weaken the tests.")
+      : _('Perbaiki ini: $x\n\nUlangi dulu masalahnya, cari sebab utamanya, lalu perbaiki dengan perubahan sekecil mungkin dan buktikan dengan tes.', 'Fix this: $x\n\nReproduce the problem first, find the root cause, then fix it with the smallest change that works and prove it with a test.');
+  String mintaInit(String x) => _('Tulis AGENTS.md di akar proyek ini, atau perbarui kalau sudah ada, berisi yang perlu diketahui agent di setiap chat: untuk apa proyeknya, letak bagian pentingnya, perintah untuk memasang, menjalankan, dan menguji, serta kebiasaan kode yang benar-benar terlihat di repo. Baca dulu README, berkas konfigurasi, dan beberapa berkas kodenya. Tulis hanya yang kamu temukan, jangan menebak. Paling banyak 60 baris, karena isinya dibayar di setiap permintaan. Pertahankan aturan yang sudah ditulis pengguna.${x.isEmpty ? '' : ' Perhatikan juga: $x'}', 'Write AGENTS.md at the root of this project, or update it if it exists, with what an agent needs in every chat: what the project is for, where the important parts are, the commands to install, run and test it, and the code conventions that are really visible in the repo. Read the README, the configuration files and some of the code first. Write only what you found, do not guess. At most 60 lines, because it is paid for in every request. Keep the rules the user already wrote.${x.isEmpty ? '' : ' Also consider: $x'}');
+
   // --- kunci app, simpanan, dan sambungan ---
   String get kunciApp => _('Kunci app', 'App lock');
   String get kunciAppIsi => _('Minta sidik jari atau PIN HP saat dibuka', 'Ask for your fingerprint or phone PIN on open');

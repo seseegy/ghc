@@ -8,6 +8,7 @@ import '../aplikasi.dart';
 import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kolom.dart';
+import '../bagian/perintah.dart';
 import '../bagian/rel.dart';
 import '../bagian/salin.dart';
 import '../bagian/segarkan.dart';
@@ -140,7 +141,10 @@ class _LayarBerandaState extends State<LayarBeranda> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (s.putusTampak) ...[KepalaPutus(s: s, isi: jalan > 0 ? t.putusIsi : t.putusDiam), jarakDok],
-                    KolomTulis(isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () => unawaited(_kirim(a)), foto: s.fotoBaru, onFoto: (x) {
+                    SaranPerintah(tulis: _tulis, semua: () => _perintah(a), fokus: _fokus, kabar: a.beriTahu),
+                    KolomTulis(isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () {
+                      if (!jalankanPerintah(_tulis, _perintah(a), t, a.beriTahu)) unawaited(_kirim(a));
+                    }, foto: s.fotoBaru, onFoto: (x) {
                       final lama = s.fotoBaru;
                       setState(() => s.fotoBaru = x);
                       s.buangFoto([for (final f in lama) if (!x.any((y) => y.sha == f.sha)) f]);
@@ -159,6 +163,34 @@ class _LayarBerandaState extends State<LayarBeranda> {
                 ),
               ),
     );
+  }
+
+  /// Yang masuk akal sebelum ada chat; permintaan siap pakai memulai chat baru.
+  List<Perintah> _perintah(Aplikasi a) {
+    final t = context.t;
+    void ke(Widget l) => unawaited(buka(context, l));
+    void minta(String isi) {
+      _tulis.text = isi;
+      unawaited(_kirim(a));
+    }
+
+    return [
+      Perintah('model', (_) => ke(LayarModel(server: s))),
+      Perintah('thinking', alias: const ['berpikir'], (_) => ke(LayarModel(server: s))),
+      Perintah('mode', (_) => unawaited(_mode(context, a))),
+      Perintah('plan', alias: const ['rencana'], isian: true, (x) {
+        a.tulis('baru:mode', 'plan');
+        if (x.isNotEmpty) minta(x);
+      }),
+      Perintah('review', alias: const ['tinjau'], isian: true, (x) => minta(t.mintaTinjau(x))),
+      Perintah('explain', alias: const ['jelaskan'], isian: true, (x) => x.isEmpty ? a.beriTahu(t.sebutkanJelaskan) : minta(t.mintaJelaskan(x))),
+      Perintah('fix', alias: const ['perbaiki'], isian: true, (x) => minta(t.mintaFix(x))),
+      Perintah('init', alias: const ['mulai'], isian: true, (x) => minta(t.mintaInit(x))),
+      Perintah('resume', alias: const ['lanjut'], (_) => ke(LayarCari(server: s))),
+      Perintah('balance', alias: const ['saldo'], (_) => ke(LayarKredit(server: s))),
+      Perintah('limit', alias: const ['batas'], (_) => ke(LayarKredit(server: s))),
+      Perintah('settings', alias: const ['setelan'], (_) => ke(LayarPengaturan(server: s))),
+    ];
   }
 
   Future<void> _mode(BuildContext context, Aplikasi a) => bukaPilihan(context, judul: context.t.modeJudul, isi: (tutup) => [

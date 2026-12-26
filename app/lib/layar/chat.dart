@@ -12,6 +12,7 @@ import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
 import '../bagian/kolom.dart';
+import '../bagian/perintah.dart';
 import '../bagian/rel.dart';
 import '../bagian/salin.dart';
 import '../bagian/tombol.dart';
@@ -26,11 +27,13 @@ import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
+import 'cari.dart';
 import 'dok_sambungan.dart';
 import 'langkah.dart';
 import 'latar.dart';
 import 'kredit.dart';
 import 'model.dart';
+import 'pengaturan.dart';
 import 'pilih_teks.dart';
 import 'rute.dart';
 import 'simpan_git.dart';
@@ -250,6 +253,60 @@ class _LayarChatState extends State<LayarChat> {
     }));
   }
 
+  List<Perintah> _perintah() {
+    final t = context.t, k = r.k, chat = r.chat;
+    final putus = s.tersambung ? null : t.putusJudul;
+    final kerja = putus ?? (k.bekerja ? t.hentikanDulu : (chat == null ? t.belumAdaJawaban : null));
+    void ke(Widget l) => unawaited(buka(context, l));
+    void minta(String isi) {
+      r.tulisan.text = isi;
+      unawaited(r.kirim());
+    }
+
+    return [
+      Perintah('model', (_) => ke(LayarModel(server: s, ruang: r))),
+      Perintah('thinking', alias: const ['berpikir'], (_) => ke(LayarModel(server: s, ruang: r))),
+      Perintah('mode', sebab: kerja, (_) => _mode()),
+      Perintah('plan', alias: const ['rencana'], isian: true, sebab: kerja, (x) async {
+        await r.atur(mode: 'plan');
+        if (x.isNotEmpty) minta(x);
+      }),
+      Perintah('undo', alias: const ['urungkan'], sebab: kerja, (_) {
+        final b = r.tetap.whereType<BarangPesan>().where((b) => b.e != null).lastOrNull;
+        b == null ? s.saatKabar?.call(t.belumAdaPesan) : ke(LayarUrungkan(ruang: r, e: b.e, pesan: b.teks));
+      }),
+      Perintah('redo', sebab: kerja, (_) => ke(LayarUrungkan(ruang: r))),
+      Perintah('diff', alias: const ['perubahan'], sebab: chat == null ? kerja : putus, (_) => ke(LayarTinjau(ruang: r))),
+      Perintah('commit', sebab: kerja, (_) => ke(LayarSimpanGit(ruang: r))),
+      Perintah('review', alias: const ['tinjau'], isian: true, (x) => minta(t.mintaTinjau(x))),
+      Perintah('explain', alias: const ['jelaskan'], isian: true, (x) => x.isEmpty ? s.saatKabar?.call(t.sebutkanJelaskan) : minta(t.mintaJelaskan(x))),
+      Perintah('fix', alias: const ['perbaiki'], isian: true, (x) => minta(t.mintaFix(x))),
+      Perintah('init', alias: const ['mulai'], isian: true, (x) => minta(t.mintaInit(x))),
+      Perintah('copy', alias: const ['salin'], (x) {
+        final jawaban = r.tetap.whereType<BarangHasil>().where((b) => b.jawaban.isNotEmpty).lastOrNull?.jawaban;
+        final isi = jawaban != null && const {'code', 'kode'}.contains(x.toLowerCase()) ? uraikan(jawaban).whereType<BlokKode>().lastOrNull?.teks : jawaban;
+        if (isi == null) return s.saatKabar?.call(t.belumAdaJawaban);
+        unawaited(salinTeks(isi));
+        s.saatKabar?.call(t.tersalin);
+      }),
+      Perintah('compact', alias: const ['ringkas'], sebab: kerja, (_) => unawaited(r.ringkas())),
+      Perintah('agents', alias: const ['agen'], (_) => ke(LayarLatar(ruang: r))),
+      Perintah('fork', alias: const ['cabang'], sebab: kerja, (_) {
+        if (k.ujung case final e?) unawaited(forkChat(context, s, chat!, e, folder: r.folder, ganti: true));
+      }),
+      Perintah('rename', alias: const ['namai'], isian: true, sebab: chat == null ? kerja : putus, (x) => unawaited(x.isEmpty ? gantiNama(context, s, chat!, r.judul) : s.coba('chat.name', {'chat': chat, 'name': x.length > 200 ? x.substring(0, 200) : x}))),
+      Perintah('delete', alias: const ['hapus'], sebab: kerja, (_) => unawaited(hapusChat(context, s, chat!, r.judul, diDalam: true))),
+      Perintah('new', alias: const ['baru', 'clear'], (_) => Navigator.of(context).popUntil((x) => x.isFirst)),
+      Perintah('resume', alias: const ['lanjut'], (_) => ke(LayarCari(server: s))),
+      Perintah('balance', alias: const ['saldo'], (_) => ke(LayarKredit(server: s))),
+      Perintah('limit', alias: const ['batas'], (_) => ke(LayarKredit(server: s))),
+      Perintah('reload', alias: const ['muatulang'], sebab: chat == null ? kerja : putus, (_) => unawaited(r.muatUlang().then((ya) {
+            if (ya) s.saatKabar?.call(s.teks.dimuatUlang);
+          }))),
+      Perintah('settings', alias: const ['setelan'], (_) => ke(LayarPengaturan(server: s))),
+    ];
+  }
+
   void _mode() {
     final t = context.t;
     unawaited(bukaPilihan(context, judul: t.modeJudul, isi: (tutup) => [
@@ -437,11 +494,14 @@ class _LayarChatState extends State<LayarChat> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (kepala != null) ...[kepala, jarakDok],
+          SaranPerintah(tulis: r.tulisan, semua: _perintah, fokus: r.fokus, kabar: (x) => s.saatKabar?.call(x)),
           KolomTulis(
             isi: r.tulisan,
             fokus: r.fokus,
             petunjuk: putus ? t.dokNanti : (k.hidup.fase == 'queued' ? t.dokTambah : (jalan ? t.dokArahkan : t.dokLanjut)),
-            onKirim: () => unawaited(r.kirim()),
+            onKirim: () {
+              if (!jalankanPerintah(r.tulisan, _perintah(), t, (x) => s.saatKabar?.call(x))) unawaited(r.kirim());
+            },
             foto: r.foto,
             onFoto: (x) {
               final lama = r.foto;
@@ -457,6 +517,10 @@ class _LayarChatState extends State<LayarChat> {
               if (k.bekerja) Cip(r.cara == 'steer' ? t.cipArahkan : t.cipAntre, ikon: r.cara == 'steer' ? Ikon.bawah : Ikon.jam, onTap: () {
                 r.cara = r.cara == 'steer' ? 'queue' : 'steer';
                 r.beri();
+              }),
+              Cip('/', label: t.perintah, onTap: () {
+                r.tulisan.value = const TextEditingValue(text: '/', selection: TextSelection.collapsed(offset: 1));
+                r.fokus.requestFocus();
               }),
               if (set != null) CipModel(set.model, onTap: () => unawaited(buka(context, LayarModel(server: s, ruang: r)))),
               if (set != null && !k.bekerja) Cip(t.mode(set.mode), ikon: Ikon.perisai, onTap: _mode),
