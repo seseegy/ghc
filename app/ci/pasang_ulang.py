@@ -338,10 +338,26 @@ minta("bypass", on=True)
 adb("shell", "locksettings", "set-pin", "1234")
 pilih_bypass()
 ketuk(tampil("Ya, bypass semua", "Yes, bypass everything"))
-time.sleep(3)
+# Layar PIN milik Android menampilkan alasan dari app. Angkanya baru diketik setelah layar itu siap.
+for _ in range(20):
+    ada = [t for t, _ in layar()]
+    if not any("Your message" in t or "Pesanmu" in t for t in ada) and any("PIN" in t for t in ada):
+        break
+    time.sleep(1)
+else:
+    print(adb("logcat", "-d", "-t", "3000")[-6000:])
+    sys.exit(f"Layar PIN tidak muncul: {ada}")
+print("HASIL| layar PIN:", ada)
 foto("bypass-pin")
-adb("shell", "input", "text", "1234")
+time.sleep(1)
+for x in "1234":
+    adb("shell", "input", "keyevent", str(7 + int(x)))
 adb("shell", "input", "keyevent", "66")
+time.sleep(3)
+ada = [t for t, _ in layar()]
+if not any("Bypass nyala" in t or "Bypass is on" in t for t in ada):
+    print("HASIL| setelah PIN:", ada)
+    print("\n".join(x for x in adb("logcat", "-d", "-t", "4000").splitlines() if re.search(r"iometric|redential|flutter|LockSettings|Keyguard", x))[-6000:])
 tampil("Bypass nyala", "Bypass is on")
 foto("bypass-nyala")
 ketuk(tampil("Tanya lagi", "Ask again"))
