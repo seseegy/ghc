@@ -111,13 +111,13 @@ class TombolKirim extends StatelessWidget {
 
 /// Kolom satu baris, misalnya untuk mencari folder atau menulis alamat.
 class KolomSatu extends StatelessWidget {
-  const KolomSatu({super.key, required this.isi, required this.petunjuk, this.fokus, this.ikon, this.onUbah, this.onSelesai, this.mono = false});
+  const KolomSatu({super.key, required this.isi, required this.petunjuk, this.fokus, this.ikon, this.onUbah, this.onSelesai, this.mono = false, this.angka = false});
   final TextEditingController isi;
   final FocusNode? fokus;
   final String petunjuk;
   final Ikon? ikon;
   final ValueChanged<String>? onUbah, onSelesai;
-  final bool mono;
+  final bool mono, angka;
   @override
   Widget build(BuildContext context) {
     final w = context.w;
@@ -139,7 +139,7 @@ class KolomSatu extends StatelessWidget {
               onChanged: onUbah,
               onSubmitted: onSelesai,
               textInputAction: onSelesai == null ? TextInputAction.search : TextInputAction.go,
-              keyboardType: mono ? TextInputType.url : TextInputType.text,
+              keyboardType: angka ? const TextInputType.numberWithOptions(decimal: true) : (mono ? TextInputType.url : TextInputType.text),
               inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
               style: gaya.w(w.teks),
               cursorColor: w.tautan,

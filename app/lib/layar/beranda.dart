@@ -27,6 +27,7 @@ import 'cari.dart';
 import 'chat.dart';
 import 'dok_sambungan.dart';
 import 'folder.dart';
+import 'kredit.dart';
 import 'model.dart';
 import 'pengaturan.dart';
 import 'rute.dart';
@@ -302,8 +303,8 @@ class _Kepala extends StatelessWidget {
           TombolIkon(Ikon.cari, label: t.cariChat, ukuran: 22, warna: w.teks, onTap: () => unawaited(buka(context, LayarCari(server: s)))),
           const SizedBox(width: 6),
           Tekan(
-            onTap: () => unawaited(buka(context, LayarModel(server: s))),
-            label: '${t.modelKredit}. ${s.akun?.saldo == null ? t.saldoTakTahu : '${t.angka(s.akun!.saldo!, 1)} ${t.kreditTersisa}'}',
+            onTap: () => unawaited(buka(context, LayarKredit(server: s))),
+            label: '${t.kreditJudul}. ${s.akun?.saldo == null ? t.saldoTakTahu : '${t.angka(s.akun!.saldo!, 1)} ${t.kreditTersisa}'}',
             child: Container(
               constraints: const BoxConstraints(minWidth: 65, minHeight: 56),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),

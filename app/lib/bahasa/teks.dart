@@ -346,7 +346,7 @@ class Teks {
   String konteks(int n) => _('Konteks terisi $n%', 'Context $n% full');
 
   // --- model dan kredit ---
-  String get modelKredit => _('Model dan kredit', 'Model and credits');
+  String get kreditJudul => _('Kredit', 'Credits');
   String get kreditTersisa => _('kredit tersisa', 'credits left');
   String hariIni(String n) => _('Hari ini $n', 'Today $n');
   String batasHarian(String n) => _('batas harian $n', 'daily limit $n');
@@ -354,7 +354,46 @@ class Teks {
   String get untukChat => _('Untuk chat ini', 'For this chat');
   String get untukBaru => _('Untuk chat baru', 'For new chats');
   /// Tarif model, bukan biaya satu pesan.
-  String get perJutaToken => _('kredit per 1 juta token', 'credits per 1M tokens');
+  String get angkaTarif => _('Angka di kanan: kredit per 1 juta token.', 'Numbers on the right: credits per 1M tokens.');
+  String get tarif => _('Tarif', 'Price');
+  String tarifIsi(String n) => _('$n kredit per 1 juta token', '$n credits per 1M tokens');
+  String get palingSedikit => _('Paling sedikit', 'Minimum');
+  String palingSedikitIsi(String n) => _('$n kredit per permintaan', '$n credits per request');
+  String get belumTahu => _('belum diketahui', 'unknown');
+  String get konteksModel => _('Konteks', 'Context');
+  String konteksSingkat(String n) => _('konteks $n', '$n context');
+  String get jawabanModel => _('Jawaban maks', 'Longest answer');
+  String get bacaGambar => _('Baca gambar', 'Reads images');
+  String get alatModel => _('Pakai alat', 'Uses tools');
+  String get cariWeb => _('Cari web', 'Web search');
+  String get keadaanModel => _('Keadaan', 'State');
+  String get claudeMahal => _('Router bisa menghitung token model Claude jauh lebih banyak dari yang dikirim. Pantau biayanya.', 'The router can count far more tokens for Claude models than were sent. Watch the cost.');
+  String get favorit => _('Favorit', 'Favorites');
+  String get jadikanFavorit => _('Jadikan favorit', 'Add to favorites');
+  String get lepasFavorit => _('Lepas favorit', 'Remove favorite');
+  String get modelTerakhir => _('Terakhir dipakai', 'Recently used');
+  String get modelTakKetemu => _('Tidak ada model yang cocok', 'No matching models');
+  String get semuaModel => _('Semua model', 'All models');
+  String get sedangMati => _('Sedang mati', 'Down right now');
+  String modelMatiTanya(String m) => _('$m sedang mati', '$m is down');
+  String get modelMatiIsi => _('Menurut router, model ini sedang tidak menjawab. Pesanmu kemungkinan gagal sampai modelnya hidup lagi.', 'The router says this model is not answering. Your message will probably fail until it is back.');
+  String get tetapPakai => _('Tetap pakai', 'Use anyway');
+  String get pakaiModel => _('Pakai model ini', 'Use this model');
+  String get termurah => _('Termurah', 'Cheapest');
+  String get konteksTerbesar => _('Konteks terbesar', 'Largest context');
+  String rincian(String m) => _('Rincian $m', 'Details of $m');
+  String get paketKredit => _('Paket kredit', 'Credit packs');
+  String paketSisa(String n) => _('$n kredit', '$n credits');
+  String hangus(String tgl) => _('hangus $tgl', 'expires $tgl');
+  String get tidakHangus => _('tidak hangus', 'never expires');
+  String get tingkatAkun => _('Tingkat akun', 'Account tier');
+  String get batasHarianJudul => _('Batas harian', 'Daily limit');
+  String batasHarianIsi(String n) => _('$n kredit per hari, untuk semua chat di server ini', '$n credits a day, for every chat on this server');
+  String get batasHarianMati => _('Mati. Pemakaian per hari tidak dibatasi.', 'Off. Daily use is not limited.');
+  String get batasPetunjuk => _('Kredit per hari, misalnya 5', 'Credits a day, such as 5');
+  String get batasNaik => _('Menaikkan atau mematikan batas perlu kunci layar HP.', 'Raising the limit or turning it off needs your screen lock.');
+  String get matikanBatas => _('Matikan batas', 'Turn off the limit');
+  String get batasTersimpan => _('Batas harian diganti', 'Daily limit changed');
   String get seberapaDalam => _('Seberapa dalam berpikir', 'How deep to think');
   String tingkat(String t) => switch (t) {
         'off' => _('Mati', 'Off'),
@@ -443,6 +482,8 @@ class Teks {
     if (hari < 36) return _('Kemarin', 'Yesterday');
     return '${w.day} ${(id ? _bulan : _month)[w.month - 1]}${w.year == kini.year ? '' : ' ${w.year}'}';
   }
+
+  String tanggal(DateTime w, DateTime kini) => '${w.day} ${(id ? _bulan : _month)[w.month - 1]}${w.year == kini.year ? '' : ' ${w.year}'}';
 
   String kapanLengkap(int ms, DateTime kini) {
     final w = DateTime.fromMillisecondsSinceEpoch(ms);

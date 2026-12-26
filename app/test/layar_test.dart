@@ -12,6 +12,7 @@ import 'package:griphub_code/layar/chat.dart';
 import 'package:griphub_code/layar/folder.dart';
 import 'package:griphub_code/layar/langkah.dart';
 import 'package:griphub_code/layar/latar.dart';
+import 'package:griphub_code/layar/kredit.dart';
 import 'package:griphub_code/layar/model.dart';
 import 'package:griphub_code/layar/mulai.dart';
 import 'package:griphub_code/layar/pengaturan.dart';
@@ -155,10 +156,18 @@ void main() {
   });
   gambar('05-model', (p) {
     p.pesan(beranda);
-    return LayarModel(server: p.server, awal: {
-      'auto': {'id': 'auto', 'name': 'Pintar', 'about': 'Memilih yang termurah yang sanggup'}, 'chosen': 'auto', 'thinking': 'medium', 'mode': 'ask_risky',
-      'models': [for (final (id, k, mati) in [('gpt-5.6-luna', .01, ''), ('deepseek-v4.1-flash', .03, ''), ('gpt-6.1-terra', .09, ''), ('gpt-6.3-astra', .11, 'sering gagal'), ('gpt-6.1-sol', .15, '')]) {'id': id, 'credits': k, 'health': mati, 'down': mati.isNotEmpty, 'thinking': ['off', 'low', 'medium', 'high'], 'vision': true}],
-    });
+    p.app.tulis('model:favorit', 'claude-sonnet-5');
+    p.app.tulis('model:terakhir', 'deepseek-v4.1-flash');
+    return LayarModel(server: p.server, awal: modelUji());
+  });
+  gambar('36-rincian-model', (p) {
+    p.pesan(beranda);
+    return LayarModel(server: p.server, awal: modelUji());
+  }, lalu: (t) => t.tap(find.bySemanticsLabel('Rincian claude-sonnet-5')));
+  gambar('37-kredit', (p) {
+    p.pesan(beranda);
+    p.hub.jawab = (m) => m['t'] == 'account' ? kreditUji() : null;
+    return LayarKredit(server: p.server, kini: kiniUji);
   });
   gambar('06-pindai', (p) => LayarPindai(contoh: Builder(builder: (c) => const Center(child: SizedBox(width: 180, child: GambarQr('x'))))));
   final tautan = Tautan(alamat: 'vps.contoh.id', port: 22, akun: 'kamu', jenisHost: 'ssh-ed25519', sidikHost: 'A' * 43, nama: 'vps-utama', sampai: kiniUji.add(const Duration(minutes: 9)).millisecondsSinceEpoch ~/ 1000, benih: Uint8List(32));

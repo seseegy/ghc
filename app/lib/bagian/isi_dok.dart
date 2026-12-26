@@ -144,7 +144,8 @@ class _KotakPerintahState extends State<KotakPerintah> {
 
 /// Nama dan isi. Saat huruf HP besar, isinya pindah ke bawah namanya.
 class DaftarFakta extends StatelessWidget {
-  const DaftarFakta(this.fakta, {super.key});
+  const DaftarFakta(this.fakta, {super.key, this.lebar = 70});
+  final double lebar;
   final List<(String, String, Color?)> fakta;
   @override
   Widget build(BuildContext context) {
@@ -160,7 +161,7 @@ class DaftarFakta extends StatelessWidget {
               direction: besar ? Axis.vertical : Axis.horizontal,
               crossAxisAlignment: besar ? CrossAxisAlignment.stretch : CrossAxisAlignment.start,
               children: [
-                SizedBox(width: besar ? null : 70, child: Text(nama, style: Huruf.kecil.w(w.redup))),
+                SizedBox(width: besar ? null : lebar, child: Text(nama, style: Huruf.kecil.w(w.redup))),
                 if (besar) Text(isi, style: Huruf.kecil.w(warna ?? w.teks)) else Expanded(child: Text(isi, style: Huruf.kecil.w(warna ?? w.teks))),
               ],
             ),

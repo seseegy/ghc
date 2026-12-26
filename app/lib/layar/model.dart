@@ -5,9 +5,11 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../aplikasi.dart';
+import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kolom.dart';
 import '../bagian/memuat.dart';
+import '../bagian/salin.dart';
 import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
@@ -17,6 +19,9 @@ import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'dok_sambungan.dart';
+import 'kredit.dart';
+import 'rute.dart';
 
 const modelPintar = 'auto';
 
@@ -31,7 +36,18 @@ class CipModel extends StatelessWidget {
   Widget build(BuildContext context) => Cip(namaModel(model, context.t), ikon: Ikon.bintang, warnaIkon: context.w.kunci, onTap: onTap);
 }
 
-/// Saldo, pilihan model, dan seberapa dalam berpikir. Untuk satu chat, atau untuk chat baru kalau [ruang] kosong.
+/// Panjang konteks dari tulisan server (`400k`, `1,05jt`), untuk mengurutkan. Yang tidak diketahui paling kecil.
+double panjangKonteks(Isi m) {
+  final x = RegExp(r'^([\d.,]+)(k|jt|M)?$').firstMatch('${(m['facts'] as Map?)?['context'] ?? ''}');
+  if (x == null) return 0;
+  final angka = x[2] == null ? x[1]!.replaceAll(RegExp('[.,]'), '') : x[1]!.replaceAll(',', '.');
+  return (double.tryParse(angka) ?? 0) * switch (x[2]) { 'k' => 1e3, null => 1, _ => 1e6 };
+}
+
+/// Biaya paling sedikit per permintaan, dari kalimat tarif server (`0,03/1jt · min 0,01`).
+String? biayaMinimum(Isi m) => RegExp(r'min ([\d.,]+)$').firstMatch(m['price'] as String? ?? '')?[1];
+
+/// Pilihan model dan seberapa dalam berpikir. Untuk satu chat, atau untuk chat baru kalau [ruang] kosong.
 class LayarModel extends StatefulWidget {
   const LayarModel({super.key, required this.server, this.ruang, this.awal});
   final Server server;
@@ -49,6 +65,7 @@ class _LayarModelState extends State<LayarModel> {
   late Isi? _isi = widget.awal ?? _terakhir;
   String? _galat;
   final _cari = TextEditingController();
+  bool _terpanjang = false, _gambar = false;
 
   @override
   void initState() {
@@ -79,6 +96,68 @@ class _LayarModelState extends State<LayarModel> {
     }
   }
 
+  static List<String> _daftar(Aplikasi a, String k) => (a.baca(k) ?? '').split('\n').where((x) => x.isNotEmpty).toList();
+
+  void _ganti(String id, {bool mati = false}) {
+    final a = Lingkup.baca(context), r = widget.ruang, t = context.t;
+    void jadi() {
+      if (id != modelPintar) a.tulis('model:terakhir', {id, ..._daftar(a, 'model:terakhir')}.take(3).join('\n'));
+      if (r == null) {
+        a.tulis('baru:model', id);
+      } else {
+        unawaited(r.atur(model: id));
+      }
+    }
+
+    if (!mati) return jadi();
+    unawaited(bukaPilihan(context, judul: t.modelMatiTanya(namaTerakhir(id)), isi: (tutup) => [
+          Text(t.modelMatiIsi, style: Huruf.isi.w(context.w.redup)),
+          jarakDok,
+          TombolBerdua(Tombol(t.batal, onTap: tutup), Tombol(t.tetapPakai, jenis: JenisTombol.tanya, onTap: () {
+            tutup();
+            jadi();
+          })),
+        ]));
+  }
+
+  void _suka(String id) {
+    final a = Lingkup.baca(context), x = _daftar(a, 'model:favorit');
+    x.remove(id) ? null : x.add(id);
+    a.tulis('model:favorit', x.isEmpty ? null : x.join('\n'));
+  }
+
+  /// Semua yang diketahui server tentang satu model.
+  void _rinci(Isi m) {
+    final t = context.t, w = context.w, a = Lingkup.baca(context), id = m['id']! as String;
+    final f = (m['facts'] as Map?)?.cast<String, Object?>() ?? const <String, Object?>{};
+    final harga = m['credits'] as num?, paling = biayaMinimum(m), suka = _daftar(a, 'model:favorit').contains(id), mati = m['down'] == true;
+    final sehat = m['health'] as String? ?? '';
+    final ukur = (f['measured'] as List?)?.cast<String>() ?? const <String>[];
+    unawaited(bukaPilihan(context, judul: namaTerakhir(id), isi: (tutup) => [
+          if (namaTerakhir(id) != id) Text(id, style: Huruf.monoKecil.w(w.redup)),
+          jarakDok,
+          DaftarFakta(lebar: 104, [
+            (t.tarif, harga == null ? t.belumTahu : t.tarifIsi(t.angka(harga)), null),
+            if (paling != null) (t.palingSedikit, t.palingSedikitIsi(paling), null),
+            for (final (k, nama) in [('context', t.konteksModel), ('output', t.jawabanModel), ('vision', t.bacaGambar), ('thinking', t.berpikir), ('tools', t.alatModel), ('pdf', 'PDF'), ('search', t.cariWeb)])
+              if (f[k] case final String x) (nama, x, null),
+            if (sehat.isNotEmpty) (t.keadaanModel, [sehat, ...ukur].join(' · '), mati ? w.tanya : null),
+          ]),
+          if (id.toLowerCase().contains('claude')) Padding(padding: const EdgeInsets.only(top: 12, left: 3), child: Text(t.claudeMahal, style: Huruf.kecil.w(w.tanya))),
+          jarakDok,
+          TombolBerdua(
+            Tombol(suka ? t.lepasFavorit : t.jadikanFavorit, onTap: () {
+              tutup();
+              _suka(id);
+            }),
+            Tombol(t.pakaiModel, jenis: JenisTombol.utama, tinggi: 48, onTap: () {
+              tutup();
+              _ganti(id, mati: mati);
+            }),
+          ),
+        ]));
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([widget.server, widget.ruang]), builder: (context, _) => _bangun(context));
 
@@ -88,41 +167,55 @@ class _LayarModelState extends State<LayarModel> {
     final pilih = r == null ? (a.baca('baru:model') ?? d?['chosen'] as String? ?? modelPintar) : (set?.model ?? modelPintar);
     final dalam = r == null ? (a.baca('baru:berpikir') ?? d?['thinking'] as String? ?? 'medium') : (set?.berpikir ?? 'medium');
     final semua = (d?['models'] as List? ?? const []).cast<Isi>().toList();
-    final q = _cari.text.trim().toLowerCase();
-    final tampil = q.isEmpty ? semua : [for (final m in semua) if ((m['id']! as String).toLowerCase().contains(q)) m];
-    final maks = semua.map((m) => m['credits']).whereType<num>().fold<double>(0, (a, b) => b > a ? b.toDouble() : a);
     final kini = semua.where((m) => m['id'] == pilih).firstOrNull;
     final tingkat = (kini?['thinking'] as List?)?.cast<String>().toList() ?? tingkatBerpikir;
-
-    void ganti(String id) {
-      if (r == null) {
-        a.tulis('baru:model', id);
-      } else {
-        unawaited(r.atur(model: id));
-      }
-    }
-
     final auto = d?['auto'] as Isi?;
+
+    final kata = _cari.text.trim().toLowerCase().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+    final cocok = [
+      for (final m in semua)
+        if ((!_gambar || m['vision'] == true) && kata.every((k) => (m['id']! as String).toLowerCase().contains(k))) m,
+    ];
+    // Server mengirimnya dari yang termurah.
+    if (_terpanjang) {
+      final urut = {for (final (i, m) in cocok.indexed) m: i};
+      cocok.sort((x, y) {
+        final b = panjangKonteks(y).compareTo(panjangKonteks(x));
+        return b != 0 ? b : urut[x]! - urut[y]!;
+      });
+    }
+    final suka = _daftar(a, 'model:favorit'), terakhir = {if (kini != null) pilih, ..._daftar(a, 'model:terakhir')};
+    // Setiap model muncul sekali. Yang mati selalu paling bawah, juga kalau favorit.
+    final bagian = <(String, List<Isi>)>[('', []), (t.favorit, []), (t.modelTerakhir, []), (t.semuaModel, []), (t.sedangMati, [])];
+    for (final m in cocok) {
+      final id = m['id']! as String;
+      bagian[m['down'] == true ? 4 : (kata.isNotEmpty ? 0 : (suka.contains(id) ? 1 : (terakhir.contains(id) ? 2 : 3)))].$2.add(m);
+    }
+    final isi = <Object>[
+      for (final (judul, x) in bagian)
+        if (x.isNotEmpty) ...[if (judul.isNotEmpty) judul, ...x],
+    ];
     return Kerangka(
       nempel: false,
-      kepala: Kepala(judul: t.modelKredit),
+      kepala: Kepala(judul: t.modelBerpikir, sub: r == null ? t.untukBaru : t.untukChat, kanan: _Sisa(widget.server)),
       isi: ListView.builder(
         padding: const EdgeInsets.only(bottom: Kerangka.balik + 16),
-        itemCount: tampil.length + 1,
+        itemCount: isi.length + 1,
         itemBuilder: (context, i) {
-          if (i > 0) return _Model(tampil[i - 1], maks: maks, dipilih: tampil[i - 1]['id'] == pilih, onTap: () => ganti(tampil[i - 1]['id']! as String));
+          if (i > 0) {
+            return switch (isi[i - 1]) {
+              final String judul => Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 2), child: Semantics(header: true, child: Text(judul, style: Huruf.kecil.w(w.redup)))),
+              final m => _Model(m as Isi, dipilih: m['id'] == pilih, onTap: () => _ganti(m['id']! as String, mati: m['down'] == true && m['id'] != pilih), onRinci: () => _rinci(m)),
+            };
+          }
           return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Saldo(widget.server.akun),
-                const SizedBox(height: 22),
-                Row(children: [Expanded(child: Text(r == null ? t.untukBaru : t.untukChat, style: Huruf.subjudul.w(w.teks))), Text(t.perJutaToken, style: Huruf.kecil.w(w.redup))]),
-                const SizedBox(height: 10),
                 if (auto != null)
                   Tekan(
-                    onTap: () => ganti(modelPintar),
+                    onTap: () => _ganti(modelPintar),
                     terpilih: pilih == modelPintar,
                     skala: .985,
                     child: Container(
@@ -139,7 +232,18 @@ class _LayarModelState extends State<LayarModel> {
                     ),
                   ),
                 if (d == null) Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: _galat == null ? const Memuat() : Text(_galat!, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup))),
-                if (semua.length > 12) Padding(padding: const EdgeInsets.only(top: 12), child: KolomSatu(isi: _cari, petunjuk: t.cariModel, ikon: Ikon.cari, onUbah: (_) => setState(() {}))),
+                if (semua.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  KolomSatu(isi: _cari, petunjuk: t.cariModel, ikon: Ikon.cari, onUbah: (_) => setState(() {})),
+                  const SizedBox(height: 6),
+                  DeretCip([
+                    Cip(t.termurah, aktif: !_terpanjang, onTap: () => setState(() => _terpanjang = false)),
+                    if (semua.any((m) => panjangKonteks(m) > 0)) Cip(t.konteksTerbesar, aktif: _terpanjang, onTap: () => setState(() => _terpanjang = true)),
+                    Cip(t.bacaGambar, ikon: Ikon.gambar, aktif: _gambar, onTap: () => setState(() => _gambar = !_gambar)),
+                  ]),
+                  Padding(padding: const EdgeInsets.only(top: 6), child: Text(t.angkaTarif, style: Huruf.kecil.w(w.redup))),
+                  if (cocok.isEmpty) Padding(padding: const EdgeInsets.only(top: 18), child: Text(t.modelTakKetemu, style: Huruf.isi.w(w.redup))),
+                ],
               ],
             ),
           );
@@ -165,25 +269,19 @@ class _LayarModelState extends State<LayarModel> {
   }
 }
 
-class _Saldo extends StatelessWidget {
-  const _Saldo(this.akun);
-  final Akun? akun;
+/// Saldo di pojok; ditekan untuk membuka rinciannya.
+class _Sisa extends StatelessWidget {
+  const _Sisa(this.server);
+  final Server server;
   @override
   Widget build(BuildContext context) {
-    final t = context.t, w = context.w, a = akun;
-    final saldo = a?.saldo;
-    if (a == null || saldo == null) return Text(t.saldoTakTahu, style: Huruf.isi.w(w.redup));
-    final bagian = a.batas > 0 ? (a.hariIni / a.batas).clamp(0.0, 1.0).toDouble() : 0.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MergeSemantics(
-          child: Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, children: [Text(t.angka(saldo, 1), style: Huruf.angka.w(w.teks)), Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(t.kreditTersisa, style: Huruf.isi.w(w.redup)))]),
-        ),
-        const SizedBox(height: 8),
-        Row(children: [Expanded(child: Text(t.hariIni(t.angka(a.hariIni)), style: Huruf.kecil.w(w.teks))), Text(a.batas > 0 ? t.batasHarian(t.angka(a.batas)) : t.tanpaBatas, style: Huruf.kecil.w(w.redup))]),
-        if (a.batas > 0) Padding(padding: const EdgeInsets.only(top: 7), child: Batang(bagian, tinggi: 8, warna: bagian >= .9 ? w.tanya : w.aksi)),
-      ],
+    final t = context.t, w = context.w, saldo = server.akun?.saldo;
+    if (saldo == null) return const SizedBox();
+    return Tekan(
+      onTap: () => unawaited(buka(context, LayarKredit(server: server))),
+      label: '${t.kreditJudul}. ${t.angka(saldo, 1)} ${t.kreditTersisa}',
+      sentuh: const Size(44, 44),
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('${t.angka(saldo, 1)} ${t.kredit}', style: Huruf.kecil.copyWith(color: w.tautan, fontWeight: FontWeight.w600))),
     );
   }
 }
@@ -203,44 +301,53 @@ class Batang extends StatelessWidget {
 }
 
 class _Model extends StatelessWidget {
-  const _Model(this.m, {required this.maks, required this.dipilih, required this.onTap});
+  const _Model(this.m, {required this.dipilih, required this.onTap, required this.onRinci});
   final Isi m;
-  final double maks;
   final bool dipilih;
-  final VoidCallback onTap;
+  final VoidCallback onTap, onRinci;
   @override
   Widget build(BuildContext context) {
-    final t = context.t, w = context.w;
+    final t = context.t, w = context.w, id = m['id']! as String;
     final harga = m['credits'] as num?, sehat = m['health'] as String? ?? '', mati = m['down'] == true;
-    final bisa = [if (m['vision'] == true) t.bisaGambar, if ((m['thinking'] as List?)?.isNotEmpty ?? false) t.bisaBerpikir].join(' · ');
-    return Tekan(
-      onTap: onTap,
-      terpilih: dipilih,
-      skala: .985,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 62),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final lambat = const {'lambat', 'slow'}.contains(sehat);
+    final bisa = [
+      if ((mati || lambat) && sehat.isNotEmpty) sehat,
+      if (panjangKonteks(m) > 0) t.konteksSingkat((m['facts']! as Map)['context'] as String),
+      if (m['vision'] == true) t.bisaGambar,
+      if ((m['thinking'] as List?)?.any((x) => x != 'off') ?? false) t.bisaBerpikir,
+    ].join(' · ');
+    return Row(
+      children: [
+        Expanded(
+          child: Tekan(
+            onTap: onTap,
+            onLongPress: onRinci,
+            terpilih: dipilih,
+            skala: .985,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 60),
+                child: Row(
                   children: [
-                    Text(m['id']! as String, style: Huruf.mono.copyWith(color: w.teks, fontSize: 13)),
-                    if (mati && sehat.isNotEmpty) Text(sehat, style: Huruf.kecil.w(w.tanya)) else if (bisa.isNotEmpty) Text(bisa, style: Huruf.kecil.w(w.redup)),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [Text(id, style: Huruf.mono.copyWith(color: mati ? w.redup : w.teks, fontSize: 13)), if (bisa.isNotEmpty) Text(bisa, style: Huruf.kecil.w(mati || lambat ? w.tanya : w.redup))],
+                      ),
+                    ),
+                    if (dipilih) Padding(padding: const EdgeInsets.only(left: 8), child: GambarIkon(Ikon.centang, ukuran: 18, warna: w.tautan)),
+                    ConstrainedBox(constraints: const BoxConstraints(minWidth: 48), child: Text(harga == null ? '–' : t.angka(harga), textAlign: TextAlign.right, style: Huruf.monoKecil.w(w.teks))),
                   ],
                 ),
               ),
-              if (dipilih) Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: GambarIkon(Ikon.centang, ukuran: 18, warna: w.tautan)),
-              const SizedBox(width: 8),
-              if (harga != null) SizedBox(width: 64, child: Batang(maks == 0 ? 0 : (harga / maks).clamp(.06, 1), warna: w.tautan)),
-              ConstrainedBox(constraints: const BoxConstraints(minWidth: 48), child: Text(harga == null ? '–' : t.angka(harga), textAlign: TextAlign.right, style: Huruf.monoKecil.w(w.teks))),
-            ],
+            ),
           ),
         ),
-      ),
+        TombolIkon(Ikon.titikTiga, label: t.rincian(id), onTap: onRinci),
+        const SizedBox(width: 8),
+      ],
     );
   }
 }

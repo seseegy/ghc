@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/keadaan/beda.dart';
 import 'package:griphub_code/keadaan/susunan.dart';
 import 'package:griphub_code/protokol/kode.dart';
+import 'package:griphub_code/layar/model.dart';
 import 'package:griphub_code/protokol/pesan.dart';
 import 'package:griphub_code/sambungan/penghubung.dart';
 
@@ -93,6 +94,11 @@ void main() {
     final m = await minta('models');
     final ids = (m['models']! as List).cast<Isi>().map((x) => x['id']).toList();
     expect(ids, contains('claude-sonnet-5'));
+    // Yang ditampilkan di rincian model, dalam bentuk yang dikirim server sekarang.
+    final sonnet = (m['models']! as List).cast<Isi>().firstWhere((x) => x['id'] == 'claude-sonnet-5');
+    expect((sonnet['facts']! as Map).keys, containsAll(['context', 'output', 'vision', 'thinking', 'tools', 'pdf', 'search', 'measured']));
+    expect(panjangKonteks(sonnet), greaterThan(0));
+    expect(biayaMinimum(sonnet), isNotNull);
     await r.atur(model: 'claude-sonnet-5', berpikir: 'high');
     await sampai('setelannya kembali dari server', () => r.k.setelan!.model == 'claude-sonnet-5' && r.k.setelan!.berpikir == 'high');
     final sebelum = hp.s.akun!.hariIni;
@@ -101,6 +107,17 @@ void main() {
     final giliran = r.isi.lastWhere((b) => b.k == 'turn');
     expect(giliran.j['models'], ['claude-sonnet-5']);
     await sampai('biaya hari ini naik', () => hp.s.akun!.hariIni > sebelum);
+  });
+
+  test('rincian kredit dari server, dan batas harian yang diganti dari HP', () async {
+    final d = await hp.s.ambilKredit();
+    expect(d['batches'], isA<List<Object?>>());
+    final lama = hp.s.akun!.batas;
+    expect(await hp.s.coba('limits.set', {'daily': 7.5}), isNotNull);
+    await sampai('batasnya dikabarkan', () => hp.s.akun!.batas == 7.5);
+    expect((await hp.s.ambilKredit())['daily'], 7.5);
+    await hp.s.coba('limits.set', {'daily': lama});
+    await sampai('batasnya kembali', () => hp.s.akun!.batas == lama);
   });
 
   test('chat disalin ke chat baru', () async {

@@ -270,6 +270,14 @@ class Server extends ChangeNotifier {
     }
   }
 
+  /// Saldo beserta paket dan tanggal hangusnya.
+  Future<Isi> ambilKredit() async {
+    final d = await minta('account') as Isi;
+    akun = Akun(d);
+    notifyListeners();
+    return d;
+  }
+
   /// Chat yang cocok dengan [cari], dari server. Tidak masuk ke beranda.
   Future<({List<BarisChat> baris, String? berikut})> cariChat({String cari = '', String? folder, bool arsip = false, String? sesudah}) async {
     final d = await minta('chats.list', {if (cari.isNotEmpty) 'q': cari, 'folder': ?folder, if (arsip) 'archived': true, 'after': ?sesudah}) as Isi;

@@ -133,3 +133,28 @@ final pertanyaan = <String, Isi>{
   '20-rencana': tanya('plan', 'Jalankan rencana ini?', nada: null, isi: [{'md': '1. Tambah koneksi baru di `db.ts`, yang lama tetap jalan.\n2. Buat migrasi untuk 6 tabel.\n3. Salin data, lalu bandingkan jumlah barisnya.\n4. Ganti koneksi dan jalankan semua tes.'}], pilihan: [pilih('run', 'Setujui dan jalankan', rincian: 'mode Yang berisiko', utama: true), pilih('change', 'Ubah rencananya', catatan: {'title': 'Ubah rencananya', 'needed': true}), pilih('exit', 'Keluar dari mode rencana')]),
   '21-saldo': tanya('empty', 'Saldo habis', nada: 'bad', isi: [{'text': 'Pekerjaanmu tersimpan di chat ini. Kirim pesan lagi untuk melanjutkan setelah saldo terisi.'}], pilihan: [pilih('cheaper', 'Lanjut dengan gpt-5.6-luna'), pilih('stop', 'Berhenti', henti: true)]),
 };
+
+/// Jawaban `models`, sama bentuknya dengan server.
+Isi modelUji() {
+  Isi m(String id, num? kredit, String konteks, {bool gambar = true, String sehat = 'bekerja', bool mati = false, String? minimum = '0,01', List<String> ukur = const ['99,2% berhasil', 'mulai menjawab 1,2 dtk', '84 token/dtk'], String jawaban = '128k'}) => {
+        'id': id, 'credits': kredit, 'price': kredit == null ? 'tarif belum diketahui' : '${'$kredit'.replaceAll('.', ',')}/1jt · min ${minimum ?? '?'}', 'health': sehat, 'down': mati,
+        'thinking': ['off', 'low', 'medium', 'high'], 'vision': gambar,
+        'facts': {'vision': gambar ? 'bisa' : 'tidak', 'thinking': 'Rendah sampai Tinggi', 'tools': 'bisa', 'pdf': 'tidak', 'search': 'belum diketahui', 'context': konteks, 'output': jawaban, 'measured': ukur},
+      };
+  return {
+    'auto': {'id': 'auto', 'name': 'Pintar', 'about': 'Memilih yang termurah yang sanggup'}, 'chosen': 'auto', 'thinking': 'medium', 'mode': 'ask_risky',
+    'models': [
+      m('gpt-5.6-luna', .01, '400k'),
+      m('deepseek-v4.1-flash', .03, '1,05jt', gambar: false),
+      m('gpt-6.1-terra', .09, '400k', sehat: 'lambat', ukur: const ['91% berhasil', 'mulai menjawab 6,4 dtk']),
+      m('claude-sonnet-5', .12, '200k', minimum: '0,05'),
+      m('gpt-6.1-sol', .15, '1jt'),
+      m('gpt-6.3-astra', .11, '400k', sehat: 'mati', mati: true, ukur: const []),
+    ],
+  };
+}
+
+Isi kreditUji() => {
+      'balance': 5.1, 'today': 0.9, 'daily': 2, 'login': true, 'tier': 'Perak',
+      'batches': [{'left': 3.6, 'expires': null}, {'left': 1.5, 'expires': '2026-12-24T17:00:00.000Z'}],
+    };
