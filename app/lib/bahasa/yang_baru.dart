@@ -13,6 +13,7 @@ const yangBaru = <({String versi, List<String> id, List<String> en})>[
       '**Undo dan git**: kembali ke sebelum satu pesan, membatalkan satu berkas, dan menyimpan ke git.',
       '**Lebih dari satu server**, dengan statusnya masing-masing.',
       '**Layar model** dengan tarif, konteks, urutan, dan favorit.',
+      '**Rumus dan diagram** Mermaid tampil sebagai gambar.',
       '**Kunci app**, detail langkah, pintasan ikon, dan widget di layar utama.',
     ],
     en: [
@@ -24,6 +25,7 @@ const yangBaru = <({String versi, List<String> id, List<String> en})>[
       '**Undo and git**: go back to before a message, undo one file, and commit.',
       '**More than one server**, each with its status.',
       '**Model screen** with rates, context, sorting, and favorites.',
+      '**Formulas and Mermaid diagrams** show as pictures.',
       '**App lock**, step detail, icon shortcuts, and a home screen widget.',
     ],
   ),

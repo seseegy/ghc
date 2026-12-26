@@ -12,6 +12,8 @@ String satu(Blok b) => switch (b) {
       BlokKode(:final bahasa, :final teks) => '```$bahasa|${teks.replaceAll('\n', '⏎')}',
       Tabel(:final baris, :final rata) => 'tabel ${rata.map((x) => x.name).join(',')} ${baris.length}',
       BlokGambar(:final nama, :final alamat) => 'gambar $nama|$alamat',
+      BlokRumus(:final teks) => 'rumus|${teks.replaceAll('\n', '⏎')}',
+      BlokDiagram(:final diagram) => 'diagram ${diagram.runtimeType}',
       Pemisah() => '---',
     };
 List<String> urai(String s) => uraikan(s).map(satu).toList();

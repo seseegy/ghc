@@ -4,20 +4,26 @@ library;
 
 import 'dart:math';
 
+import 'diagram.dart';
+import 'rumus.dart';
+
 /// Sepotong tulisan dengan satu gaya.
 class Run {
-  const Run(this.teks, {this.tebal = false, this.miring = false, this.kode = false, this.coret = false, this.tautan});
+  const Run(this.teks, {this.tebal = false, this.miring = false, this.kode = false, this.coret = false, this.tautan, this.rumus = false});
   final String teks;
+
+  /// [teks] adalah LaTeX yang sudah pasti bisa digambar.
+  final bool rumus;
   final bool tebal, miring, kode, coret;
   final String? tautan;
-  bool get polos => !tebal && !miring && !kode && !coret && tautan == null;
+  bool get polos => !tebal && !miring && !kode && !coret && !rumus && tautan == null;
 
   @override
-  bool operator ==(Object other) => other is Run && other.teks == teks && other.tebal == tebal && other.miring == miring && other.kode == kode && other.coret == coret && other.tautan == tautan;
+  bool operator ==(Object other) => other is Run && other.teks == teks && other.tebal == tebal && other.miring == miring && other.kode == kode && other.coret == coret && other.tautan == tautan && other.rumus == rumus;
   @override
-  int get hashCode => Object.hash(teks, tebal, miring, kode, coret, tautan);
+  int get hashCode => Object.hash(teks, tebal, miring, kode, coret, tautan, rumus);
   @override
-  String toString() => '${tebal ? 'b' : ''}${miring ? 'i' : ''}${kode ? 'k' : ''}${coret ? 's' : ''}“$teks”${tautan == null ? '' : '($tautan)'}';
+  String toString() => '${tebal ? 'b' : ''}${miring ? 'i' : ''}${kode ? 'k' : ''}${coret ? 's' : ''}${rumus ? 'r' : ''}“$teks”${tautan == null ? '' : '($tautan)'}';
 }
 
 sealed class Blok {
@@ -27,7 +33,7 @@ sealed class Blok {
   String get polos;
 }
 
-String _polos(List<Run> r) => r.map((x) => x.teks).join();
+String _polos(List<Run> r) => r.map((x) => x.rumus ? '\$${x.teks}\$' : x.teks).join();
 
 class Paragraf extends Blok {
   const Paragraf(this.isi);
@@ -99,6 +105,24 @@ class Tabel extends Blok {
   String get polos => baris.map((b) => b.map(_polos).join('\t')).join('\n');
 }
 
+/// Rumus yang berdiri sendiri.
+class BlokRumus extends Blok {
+  const BlokRumus(this.teks);
+  final String teks;
+  @override
+  String get polos => '\$\$\n$teks\n\$\$';
+}
+
+class BlokDiagram extends Blok {
+  const BlokDiagram(this.teks, this.diagram);
+
+  /// Kode Mermaid-nya.
+  final String teks;
+  final Diagram diagram;
+  @override
+  String get polos => teks;
+}
+
 class Pemisah extends Blok {
   const Pemisah();
   @override
@@ -162,9 +186,20 @@ List<Blok> _uraikan(List<String> asal, Map<String, String>? rujukanLuar, int dal
         isi.add(_tanpaLekuk(baris[i], pagar[1]!.length));
         i++;
       }
-      i++;
-      out.add(BlokKode(pagar[3]!.toLowerCase(), isi.join('\n')));
+      final selesai = i++ < baris.length, bahasa = pagar[3]!.toLowerCase(), teks = isi.join('\n');
+      // Yang pagarnya belum ditutup masih ditulis, jadi tetap kode.
+      final diagram = selesai && bahasa == 'mermaid' ? uraikanDiagram(teks) : null;
+      out.add(diagram != null ? BlokDiagram(teks, diagram) : (selesai && bahasa == 'math' && uraikanRumus(teks) != null ? BlokRumus(teks.trim()) : BlokKode(bahasa, teks)));
       continue;
+    }
+    if (_awalRumus.firstMatch(b) case final m?) {
+      final (teks, akhir) = _rumusDari(baris, i, m);
+      if (teks != null) {
+        tutup();
+        out.add(uraikanRumus(teks) == null ? BlokKode('latex', teks) : BlokRumus(teks));
+        i = akhir;
+        continue;
+      }
     }
     if (b.contains('<')) {
       if (_komentar.hasMatch(b) || _bungkusTag.hasMatch(b)) {
@@ -277,7 +312,7 @@ List<Blok> _uraikan(List<String> asal, Map<String, String>? rujukanLuar, int dal
       i++;
       while (i < baris.length) {
         final l = baris[i];
-        if (l.trim().isEmpty || _butir.hasMatch(l) || _pagar.hasMatch(l) || _judul.hasMatch(l) || _garis.hasMatch(l) || _kutip.hasMatch(l) || _gambarDari(l.trim()) != null || !RegExp(r'^\s').hasMatch(l) && l.contains('|')) break;
+        if (l.trim().isEmpty || _butir.hasMatch(l) || _pagar.hasMatch(l) || _judul.hasMatch(l) || _garis.hasMatch(l) || _kutip.hasMatch(l) || _gambarDari(l.trim()) != null || _bukaRumus(baris, i) || !RegExp(r'^\s').hasMatch(l) && l.contains('|')) break;
         isi.add(l.trim());
         i++;
       }
@@ -297,6 +332,36 @@ List<Blok> _uraikan(List<String> asal, Map<String, String>? rujukanLuar, int dal
   tutup();
   return out;
 }
+
+final _awalRumus = RegExp(r'^\s*(\$\$|\\\[)(.*)$');
+
+bool _bukaRumus(List<String> baris, int i) {
+  final m = _awalRumus.firstMatch(baris[i]);
+  return m != null && _rumusDari(baris, i, m).$1 != null;
+}
+
+/// Isi rumus yang dibuka di baris [i] dan baris sesudah penutupnya. Null kalau penutupnya tidak ada di dekatnya, atau
+/// masih ada kalimat di belakangnya.
+(String?, int) _rumusDari(List<String> baris, int i, RegExpMatch m) {
+  final penutup = m[1] == r'$$' ? r'$$' : r'\]', isi = <String>[];
+  for (var j = i; j < baris.length && j < i + 60; j++) {
+    final b = j == i ? m[2]! : baris[j];
+    if (j > i && (b.trim().isEmpty || _pagar.hasMatch(b))) break;
+    final k = b.indexOf(penutup);
+    if (k < 0) {
+      isi.add(b.trim());
+      continue;
+    }
+    if (!RegExp(r'^\s*[.,;]?\s*$').hasMatch(b.substring(k + 2))) break;
+    isi.add(b.substring(0, k).trim());
+    final teks = isi.join('\n').trim();
+    return (teks.isEmpty ? null : teks, j + 1);
+  }
+  return (null, i);
+}
+
+/// Rumus di tengah kalimat: `$…$`, `$$…$$`, atau `\(…\)`. Harga dan nama variabel shell tidak memenuhi syaratnya.
+final _rumusBaris = RegExp(r'\$\$([^$\n]+?)\$\$|\$(?![\s$])((?:[^$\\\n]|\\.)+?)(?<!\s)\$(?![\d$])|\\\(([^\n]+?)\\\)');
 
 /// Alamat yang disebut di tempat lain: `[nama]: https://…`. Yang ada di dalam kode bukan rujukan.
 Map<String, String> _kumpulkanRujukan(List<String> baris) {
@@ -400,6 +465,15 @@ List<Run> uraiBaris(String s, {bool tebal = false, bool miring = false, bool cor
   var i = 0;
   while (i < s.length) {
     final c = s[i];
+    if ((c == r'$' && !kata(i - 1)) || (c == r'\' && i + 1 < s.length && s[i + 1] == '(')) {
+      final m = _rumusBaris.matchAsPrefix(s, i), isi = (m?[1] ?? m?[2] ?? m?[3])?.trim();
+      if (isi != null && sepertiRumus(isi) && uraikanRumus(isi) != null) {
+        tutup();
+        out.add(Run(isi, rumus: true, tebal: tebal, miring: miring, coret: coret));
+        i = m!.end;
+        continue;
+      }
+    }
     if (c == r'\' && i + 1 < s.length && r'\`*_{}[]()#+-.!|~<>'.contains(s[i + 1])) {
       kini.write(s[i + 1]);
       i += 2;

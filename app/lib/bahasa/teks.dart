@@ -594,6 +594,13 @@ class Teks {
   /// Kelompok chat yang sudah selesai, menurut harinya.
   String hariSelesai(int hari) => switch (hari) { 0 => selesai, 1 => _('Kemarin', 'Yesterday'), 2 => _('Seminggu terakhir', 'Past week'), _ => _('Lebih lama', 'Older') };
 
+  // --- diagram ---
+  String get diagram => _('Diagram', 'Diagram');
+  String get lihatDiagram => _('Lihat diagramnya', 'Show the diagram');
+  String get lihatKode => _('Lihat kodenya', 'Show the code');
+  String get ketukPenuh => _('Ketuk untuk melihat semuanya', 'Tap to see all of it');
+  String get bukaPenuh => _('buka penuh', 'open full screen');
+
   // --- lebih dari satu server ---
   String get server => _('Server', 'Servers');
   String get tambahServer => _('Tambah server', 'Add a server');

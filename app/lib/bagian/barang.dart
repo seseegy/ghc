@@ -19,9 +19,11 @@ import '../rupa/rupa.dart';
 import 'kode.dart';
 import 'lampiran.dart';
 import 'pewarna.dart';
+import 'diagram.dart';
 import 'gambar_jauh.dart';
 import 'pikiran.dart';
 import 'rel.dart';
+import 'rumus.dart';
 import 'salin.dart';
 import 'tekan.dart';
 import 'tombol.dart';
@@ -120,7 +122,7 @@ class GambarBarang extends StatelessWidget {
 
   bool _sambungTeks(Barang? x) => x is BarangKode || (x is BarangBlok && !x.awal);
   VoidCallback? _tahan(Barang b) => aksi.pilihan == null ? null : () => aksi.pilihan!(b);
-  static double _jarakAtas(Blok b) => switch (b) { Judul() => 10, Butiran() => 2, Kutipan() || BlokGambar() || Tabel() => 8, _ => 4 };
+  static double _jarakAtas(Blok b) => switch (b) { Judul() => 10, Butiran() => 2, Kutipan() || BlokGambar() || Tabel() || BlokDiagram() || BlokRumus() => 8, _ => 4 };
   static double _jarakBawah(Blok b) => switch (b) { Butiran() => 2, Judul() => 2, _ => 6 };
 
   Widget _tanda(BuildContext context, BarangTanda b) {
@@ -693,6 +695,14 @@ class BlokTulisan extends StatelessWidget {
       Kutipan(:final anak, :final jenis) => _kutipan(context, anak, jenis),
       BlokGambar() => GambarJauh(b as BlokGambar, aksi: aksi),
       Tabel(:final baris, :final rata) => _tabel(context, baris, rata),
+      BlokRumus(:final teks) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Builder(builder: (context) => GambarRumus(teks, tampil: true, gaya: dasar.copyWith(fontSize: MediaQuery.textScalerOf(context).scale((gaya.fontSize ?? 16) + 1)))),
+          ),
+        ),
+      BlokDiagram() => KartuDiagram(b as BlokDiagram),
       Pemisah() => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SizedBox(height: 1, child: ColoredBox(color: w.garis))),
       // Kode di dalam kutipan dan pikiran, dengan kepala dan tombol salin yang sama.
       BlokKode(:final bahasa, :final teks) => Column(
@@ -805,6 +815,8 @@ class _TeksKayaState extends State<TeksKaya> {
         for (final r in widget.isi)
           if (r.kode && r.tautan == null && widget.onBerkas != null && sebutanBerkas(r.teks))
             TextSpan(text: r.teks, style: _gaya(r, w).copyWith(color: w.tautan), recognizer: _sentuh['berkas:${r.teks}'] ??= TapGestureRecognizer()..onTap = () => widget.onBerkas!(r.teks))
+          else if (r.rumus)
+            WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: GambarRumus(r.teks, gaya: widget.gaya.copyWith(fontWeight: r.tebal ? FontWeight.w700 : null)))
           else
             TextSpan(
               text: r.teks,

@@ -15,6 +15,7 @@ concurrency:
 
 env:
   FLUTTER: 3.50.4
+  LAMA: 240e403f08cb34f52a93e97dc16c5c351cab01a6
   FLUTTER_SHA256: 42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468
 
 jobs:
@@ -124,6 +125,14 @@ jobs:
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk "$RUNNER_TEMP/berikutnya.apk"
           bangun android-arm64,android-x64 build/simbol ${{ github.run_number }}
           cp "$RUNNER_TEMP/berikutnya.apk" build/app/outputs/flutter-apk/
+          # Versi yang sudah dipakai orang, dari main sebelum 0.2.0. Di emulator ia ditimpa versi ini, dengan datanya.
+          git fetch -q --depth=1 origin "$LAMA"
+          git worktree add -q "$RUNNER_TEMP/lama" "$LAMA"
+          cd "$RUNNER_TEMP/lama/app"
+          flutter pub get --enforce-lockfile >/dev/null
+          VERSI=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' pubspec.yaml)
+          bangun android-x64 build/simbol $((${{ github.run_number }} - 1))
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk "$GITHUB_WORKSPACE/app/build/app/outputs/flutter-apk/lama.apk"
       - if: always()
         run: rm -f "$RUNNER_TEMP/kunci.p12" ~/.android/debug.keystore
       - name: Periksa isi dan ukuran APK
@@ -146,6 +155,7 @@ jobs:
           path: |
             app/build/app/outputs/flutter-apk/app-x86_64-release.apk
             app/build/app/outputs/flutter-apk/berikutnya.apk
+            app/build/app/outputs/flutter-apk/lama.apk
           if-no-files-found: error
           retention-days: 7
       # Untuk membaca catatan galat yang disalin dari HP.
@@ -206,12 +216,12 @@ jobs:
           PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb install -r apk/app-x86_64-release.apk
           python3 app/ci/rilis.py
-      - name: Ditimpa APK berikutnya tanpa pairing ulang
+      - name: Versi lama ditimpa versi ini dan versi berikutnya, tanpa pairing ulang
         working-directory: app
         run: |
           PATH="$ANDROID_HOME/platform-tools:$PATH"
           python3 ci/pembantu.py >/tmp/pembantu.log 2>&1 &
-          python3 ci/pasang_ulang.py ../apk/berikutnya.apk || { cat /tmp/pembantu.log; adb exec-out screencap -p > ../layar-gagal.png; exit 1; }
+          python3 ci/pasang_ulang.py ../apk/lama.apk ../apk/app-x86_64-release.apk ../apk/berikutnya.apk || { cat /tmp/pembantu.log; adb exec-out screencap -p > ../layar-gagal.png; exit 1; }
       - if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: layar, path: layar-*.png, if-no-files-found: ignore }

@@ -1,9 +1,10 @@
-"""APK rilis di emulator: disambungkan ke server uji, ditimpa APK berikutnya, lalu harus tersambung lagi tanpa pairing.
-Dipakai: pasang_ulang.py <apk berikutnya>. pembantu.py harus sudah jalan."""
+"""APK rilis di emulator: versi lama disambungkan ke server uji dan dipakai, ditimpa versi ini, lalu ditimpa versi
+berikutnya. Setiap kali, chat dan sambungannya harus tetap ada tanpa pairing lagi.
+Dipakai: pasang_ulang.py <apk lama> <apk ini> <apk berikutnya>. pembantu.py harus sudah jalan."""
 import html, json, re, socket, struct, subprocess, sys, time, zlib
 
 ID = "id.griphub.code"
-APK = sys.argv[1]
+LAMA, INI, BERIKUTNYA = sys.argv[1:4]
 
 
 def adb(*a):
@@ -40,14 +41,14 @@ def layar():
     return ada
 
 
-def tampil(*salah_satu, bukan=(), detik=60):
+def tampil(*salah_satu, bukan=(), detik=60, persis=False):
     batas = time.time() + detik
     while True:
         ada = layar()
         for t, k in ada:
             if any(b in t for b in bukan):
                 sys.exit(f"Muncul: {t}")
-            if any(s in t for s in salah_satu):
+            if any(s == t if persis else s in t for s in salah_satu):
                 return k
         if time.time() > batas:
             sys.exit(f"Tidak tampil: {salah_satu}. Di layar: {[t for t, _ in ada]}")
@@ -59,6 +60,33 @@ def versi():
 
 SAMBUNG = ("Sambungkan server", "Connect a server")
 BERANDA = ("Mau mulai di folder mana", "Which folder do you want")
+
+
+def ketuk(k):
+    adb("shell", "input", "tap", str((k[0] + k[2]) // 2), str((k[1] + k[3]) // 2))
+    time.sleep(1)
+
+
+def tulis(s):
+    adb("shell", "input", "text", s.replace(" ", "%s"))
+    time.sleep(1)
+
+
+def timpa(apk):
+    """Memasang di atas yang ada. Versinya harus naik, dan server harus tetap mengenal HP yang sama."""
+    dulu = versi()
+    hasil = adb("install", "-r", apk)
+    if "Success" not in hasil:
+        sys.exit(f"{apk} ditolak: {hasil}")
+    if versi() <= dulu:
+        sys.exit(f"Versinya tidak naik: {dulu} lalu {versi()}")
+    adb("shell", "am", "start", "-W", "-n", f"{ID}/.MainActivity")
+
+
+adb("uninstall", ID)
+hasil = adb("install", LAMA)
+if "Success" not in hasil:
+    sys.exit(f"Versi lama ditolak: {hasil}")
 adb("shell", "am", "start", "-W", "-n", f"{ID}/.MainActivity")
 tampil(*SAMBUNG)
 minta("tautan", link=minta("pair", address="10.0.2.2")["link"])
@@ -75,21 +103,23 @@ tampil(*BERANDA)
 awal, hp = versi(), minta("devices")["list"]
 print("HASIL| tersambung, versi", awal, "dan", len(hp), "HP terdaftar")
 
-hasil = adb("install", "-r", APK)
-if "Success" not in hasil:
-    sys.exit(f"APK berikutnya ditolak: {hasil}")
-if versi() <= awal:
-    sys.exit(f"Versinya tidak naik: {awal} lalu {versi()}")
-adb("shell", "am", "start", "-W", "-n", f"{ID}/.MainActivity")
-tampil(*BERANDA, bukan=SAMBUNG)
+PROYEK = minta("kabar")["list"][0]["project"].rstrip("/").split("/")[-1]
+minta("scripts", list=[{"when": "halo lama", "steps": [{"text": "Jawaban untuk versi lama."}]}])
+ketuk(tampil(PROYEK))
+ketuk(tampil("Your message", "Pesanmu"))
+tulis("halo lama")
+ketuk(tampil("Kirim", "Send"))
+tampil("Jawaban untuk versi lama")
+time.sleep(3)
+
+timpa(INI)
+ketuk(tampil("halo lama", "Jawaban untuk versi lama", bukan=SAMBUNG))
+tampil("Jawaban untuk versi lama")
+adb("shell", "input", "keyevent", "4")
+time.sleep(2)
 if [x["id"] for x in minta("devices")["list"]] != [x["id"] for x in hp]:
     sys.exit("Daftar HP di server berubah")
-
-
-def ketuk(k):
-    adb("shell", "input", "tap", str((k[0] + k[2]) // 2), str((k[1] + k[3]) // 2))
-    time.sleep(1)
-
+print("HASIL| ditimpa dari versi lama ke", versi(), "dan chatnya masih ada, tanpa pairing")
 
 # Gambar: dibagikan dari app lain, lalu dipilih lewat pemilih gambar milik Android.
 def bagian(jenis, isi):
@@ -126,11 +156,6 @@ def foto(nama):
     open(f"../layar-{nama}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 
 
-def tulis(s):
-    adb("shell", "input", "text", s.replace(" ", "%s"))
-    time.sleep(1)
-
-
 def kabar_android():
     x = adb("shell", "dumpsys", "notification", "--noredact")
     return [b for b in x.split("NotificationRecord(")[1:] if f"pkg={ID}" in b[:200]]
@@ -165,12 +190,16 @@ minta("scripts", list=[{"when": "kerja di belakang", "steps": [
     {"tool": {"name": "bash", "arguments": {"command": "node skrip.js"}}},
     {"text": "Beres dikerjakan."},
 ]}])
-ketuk(tampil(minta("kabar")["list"][0]["project"].rstrip("/").split("/")[-1]))
+if any(b in t for b in BERANDA for t, _ in layar()):
+    ketuk(tampil(PROYEK))
 a, b, c, d = tampil("Lampirkan", "Attach")
 ketuk((c + 100, b, c + 300, d))
 tulis("kerja di belakang")
 ketuk(tampil("Kirim", "Send"))
-ketuk(tampil("Allow", "Izinkan"))
+# Judul dialognya juga memuat kata "Allow", jadi tombolnya dicari persis.
+ketuk(tampil("Allow", "Izinkan", persis=True))
+if "POST_NOTIFICATIONS: granted=true" not in adb("shell", "dumpsys", "package", ID):
+    sys.exit("Izin notifikasi tidak diberikan")
 time.sleep(1)
 adb("shell", "input", "keyevent", "3")
 for _ in range(10):
@@ -221,7 +250,7 @@ if not any("galat-dari-log-uji" in u for u in c["users"]):
 print("HASIL| selesai dikabarkan, penjaganya berhenti, dan chatnya terbuka dari notifikasi")
 
 # Ekspor: disimpan lewat Android, lalu dibagikan ke app lain.
-ketuk(tampil("Menu"))
+ketuk(tampil("Menu chat", "Chat menu"))
 ketuk(tampil("Info chat", "Chat info"))
 for _ in range(4):
     adb("shell", "input", "swipe", "500", "1500", "500", "500", "200")
@@ -266,6 +295,9 @@ foto("widget")
 print("HASIL| pintasan ikon dan widget jalan")
 adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
 time.sleep(2)
+
+timpa(BERIKUTNYA)
+tampil("Beres dikerjakan", "kerja di belakang", bukan=SAMBUNG)
 
 # Beranda bisa berasal dari simpanan. Kabar dicabut hanya sampai kalau app-nya sungguh tersambung dengan kunci lamanya.
 minta("revoke", device=hp[0]["id"])

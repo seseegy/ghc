@@ -326,7 +326,13 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> _hapus(Server s) async {
+  /// Diputus dari HP ini membuat server juga mengabarkan pencabutannya, jadi keduanya bisa tiba bersamaan.
+  final _menghapus = <Server, Future<void>>{};
+  Future<void> _hapus(Server s) => _menghapus[s] ??= _hapusSatu(s).whenComplete(() {
+        _menghapus.remove(s);
+      });
+
+  Future<void> _hapusSatu(Server s) async {
     await s.gambar.kosongkan();
     await _lepas(s);
     if (_semua.isEmpty) {
