@@ -37,6 +37,8 @@ class LayarLangkah extends StatelessWidget {
       judul: langkah.judul,
       samping: langkah.samping,
       bahasa: langkah.alat == 'edit' ? 'diff' : (langkah.alat == 'read' || langkah.alat == 'write' ? RegExp(r'\.([A-Za-z0-9]+)').allMatches(nama).lastOrNull?.group(1)?.toLowerCase() ?? '' : null),
+      // `berkas.ts:120-200` dibaca mulai dari baris 120.
+      nomor: langkah.alat == 'read' || langkah.alat == 'write' ? int.tryParse(RegExp(r':(\d+)(?:-\d+)?$').firstMatch(nama)?.group(1) ?? '1') : null,
     );
   }
 }
@@ -118,12 +120,15 @@ class SumberBerkas extends SumberTeks {
 
 /// Tulisan panjang yang bisa dicari, dipatahkan, dan disalin.
 class LayarKeluaran extends StatefulWidget {
-  const LayarKeluaran({super.key, required this.sumber, required this.judul, this.samping = '', this.bahasa, this.baris, this.onHenti});
+  const LayarKeluaran({super.key, required this.sumber, required this.judul, this.samping = '', this.bahasa, this.nomor, this.baris, this.onHenti});
   final SumberTeks sumber;
   final String judul, samping;
 
   /// Null: keluaran perintah, diwarnai menurut tandanya. Selain itu, isi berkas berbahasa ini.
   final String? bahasa;
+
+  /// Nomor baris pertamanya di berkas aslinya. Null: tanpa nomor.
+  final int? nomor;
 
   /// Baris yang langsung dituju, mulai dari 1.
   final int? baris;
@@ -274,7 +279,7 @@ class _LayarKeluaranState extends State<LayarKeluaran> {
     final app = Lingkup.baca(context), t = context.t;
     if (!_semua) await _bukaSemua();
     if (!mounted || !_semua) return;
-    final nama = widget.judul.split('/').last.replaceAll(RegExp(r'[^\p{L}\p{N}._-]+', unicode: true), '-').replaceAll(RegExp(r'^[-.]+|[-.]+$'), '');
+    final nama = (widget.bahasa == null ? widget.judul : widget.judul.split(RegExp(r'[\s/]')).last.replaceFirst(RegExp(r':\d+(-\d+)?$'), '')).split('/').last.replaceAll(RegExp(r'[^\p{L}\p{N}._-]+', unicode: true), '-').replaceAll(RegExp(r'^[-.]+|[-.]+$'), '');
     final pendek = nama.length > 60 ? nama.substring(0, 60) : (nama.isEmpty ? 'keluaran' : nama);
     try {
       await app.hp.bagikanBerkas(widget.bahasa == null ? '$pendek.txt' : pendek, 'text/plain', Uint8List.fromList(utf8.encode(_teks)));
@@ -287,7 +292,10 @@ class _LayarKeluaranState extends State<LayarKeluaran> {
   Widget build(BuildContext context) {
     final t = context.t, w = context.w, judul = widget.judul;
     final skala = MediaQuery.textScalerOf(context);
-    final lebar = _lebar * lebarHuruf(Huruf.monoKecil, skala) + 34;
+    // Yang tampil baru ekornya: belum diketahui baris ke berapa.
+    final nomor = !_semua && _dari > 0 ? null : widget.nomor;
+    final digit = nomor == null ? 0 : '${nomor + _baris.length - 1}'.length;
+    final lebar = (_lebar + (nomor == null ? 0 : digit + 2)) * lebarHuruf(Huruf.monoKecil, skala) + 34;
     final bahasa = widget.bahasa;
     final patah = _patah && !_mencari, kata = _cari.text.toLowerCase();
     final kini = _temuan.isEmpty ? -1 : _temuan[_ke];
@@ -314,7 +322,7 @@ class _LayarKeluaranState extends State<LayarKeluaran> {
         final n = (i - (kurangAtas ? 1 : 0)) * barisSekode;
         if (kurangBawah && n >= _baris.length) return Padding(padding: const EdgeInsets.only(top: 10), child: Text(t.baruAwal(t.ukuran(_ukuran)), style: Huruf.kecil.w(w.redup)));
         final sampai = (n + barisSekode).clamp(0, _baris.length);
-        return Text.rich(TextSpan(children: [for (var x = n; x < sampai; x++) ...[if (x > n) const TextSpan(text: '\n'), satu(x)]]), softWrap: patah, style: Huruf.monoKecil.w(w.teks));
+        return Text.rich(TextSpan(children: [for (var x = n; x < sampai; x++) ...[if (x > n) const TextSpan(text: '\n'), if (nomor != null) TextSpan(text: '${'${nomor + x}'.padLeft(digit)}  ', style: TextStyle(color: w.redup)), satu(x)]]), softWrap: patah, style: Huruf.monoKecil.w(w.teks));
       },
     );
     return PopScope(

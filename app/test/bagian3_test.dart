@@ -180,6 +180,16 @@ void main() {
 
   // --- keluaran ---
 
+  testWidgets('68-berkas-bernomor', (t) async {
+    await keluaran(t, "import { x } from './x';\n\n/* komentar\n   dua baris */\nexport const a = angka(1);\n${'// panjang ' * 9}\nreturn a;", judul: 'Membaca src/laporan.ts:98-104', alat: 'read');
+    expect(find.textContaining(' 98  import', findRichText: true), findsOneWidget);
+    expect(find.textContaining('104  return a;', findRichText: true), findsOneWidget);
+    await expectLater(find.byType(WidgetsApp), matchesGoldenFile('emas/68-berkas-bernomor.png'));
+    await tekan(t, find.bySemanticsLabel(t0.bagikanKeluaran));
+    expect(p.hp.keluar.single.$2, 'laporan.ts');
+    await bongkar(t);
+  });
+
   testWidgets('keluaran: dicari, berpindah temuan sampai ke baris yang jauh, lalu ditutup', (t) async {
     await keluaran(t, [for (var i = 0; i < 600; i++) i % 200 == 150 ? 'baris $i GAGAL' : 'baris $i'].join('\n'));
     await tekan(t, find.bySemanticsLabel(t0.cariKeluaran));

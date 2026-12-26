@@ -51,6 +51,7 @@ Future<void> bukaBerkas(BuildContext context, RuangChat r, String sebutan) async
     sumber: SumberBerkas(potong, d),
     judul: namaTerakhir(nyata),
     samping: nyata.contains('/') ? nyata.substring(0, nyata.lastIndexOf('/')) : t.ukuran(d['bytes']! as int),
+    nomor: 1,
     bahasa: nyata.contains('.') ? nyata.split('.').last.toLowerCase() : '',
     baris: m == null ? null : int.parse(m[1]!),
   )));
