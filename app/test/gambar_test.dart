@@ -47,6 +47,13 @@ Future<void> maju(WidgetTester t) async {
   await t.pump(const Duration(milliseconds: 400));
 }
 
+Future<void> dariGaleri(WidgetTester t) async {
+  await t.tap(find.bySemanticsLabel(t0.lampirkanGambar));
+  await maju(t);
+  await t.tap(find.text(t0.gambarSatu));
+  await maju(t);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -146,8 +153,7 @@ void main() {
     final semua = [for (var i = 0; i < 9; i++) fotoUji(8, 8, benih: i)];
     p.app.hp as HpTiruan;
     p.hp.gambar = [semua[0], null, semua[1], semua[1]];
-    await t.tap(find.bySemanticsLabel(t0.lampirkanGambar));
-    await maju(t);
+    await dariGaleri(t);
     expect(r.foto.length, 2, reason: 'yang rusak dilewati, yang sama tidak dua kali');
     expect(p.hp.diminta, [Batas.gambarSekali]);
     expect(find.byType(DeretFoto), findsOneWidget);
@@ -155,10 +161,41 @@ void main() {
     await maju(t);
     expect(r.foto.single.sha, semua[1].sha);
     p.hp.gambar = semua;
-    await t.tap(find.bySemanticsLabel(t0.lampirkanGambar));
-    await maju(t);
+    await dariGaleri(t);
     expect(r.foto.length, Batas.gambarSekali);
     expect(p.hp.diminta.last, Batas.gambarSekali - 1);
+    await t.pump(const Duration(seconds: 5));
+    await bongkar(t);
+  });
+
+  testWidgets('kamera, dan gambar yang baru disalin', (t) async {
+    final r = siap();
+    await pasang(t, p, LayarChat(ruang: r));
+    p.hp.foto = [fotoUji(8, 8)];
+    Future<void> lewat(String judul) async {
+      await t.tap(find.bySemanticsLabel(t0.lampirkanGambar));
+      await maju(t);
+      await t.tap(find.text(judul));
+      await maju(t);
+      await maju(t);
+    }
+
+    await lewat(t0.potret);
+    expect(r.foto, hasLength(1));
+    p.hp.foto = null;
+    await lewat(t0.potret);
+    expect(r.foto, hasLength(1));
+    expect(find.text(t0.potretDitolak), findsOneWidget);
+    // Hanya ditawarkan kalau yang terakhir disalin memang gambar.
+    await t.tap(find.bySemanticsLabel(t0.lampirkanGambar));
+    await maju(t);
+    expect(find.text(t0.tempelGambar), findsNothing);
+    await t.tapAt(const Offset(200, 60));
+    await maju(t);
+    await maju(t);
+    p.hp.tempelan = [fotoUji(8, 8, benih: 3)];
+    await lewat(t0.tempelGambar);
+    expect(r.foto, hasLength(2));
     await t.pump(const Duration(seconds: 5));
     await bongkar(t);
   });
@@ -216,8 +253,7 @@ void main() {
     await pasang(t, p, LayarBeranda(server: p.server, kini: kiniUji));
     final f = fotoUji(8, 8);
     p.hp.gambar = [f];
-    await t.tap(find.bySemanticsLabel(t0.lampirkanGambar));
-    await maju(t);
+    await dariGaleri(t);
     await maju(t);
     await maju(t);
     await t.tap(find.bySemanticsLabel(t0.kirim));

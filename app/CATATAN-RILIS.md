@@ -1,23 +1,23 @@
-App Android pertama untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
+App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
-**Yang bisa dilakukan**
+**Yang baru di 0.2.0**
 
-- Memulai kerjaan di folder mana pun di server, dan melihat jawaban, pikiran, serta langkah agent selagi ditulis.
-- Menjawab izin dari HP. Yang tidak bisa dikembalikan harus ditahan, bukan sekadar diketuk.
-- Meninjau perubahan per berkas, dan mengganti model, tingkat berpikir, serta kapan agent bertanya.
-- Melihat sekilas apa yang sedang dikerjakan dari bentuk Nempel di atas kolom tulis, dan mengetuknya untuk bermain.
-- Menulis pesan saat sinyal putus: pesannya menunggu di HP dan terkirim sekali saat tersambung.
+- **Notifikasi** saat agent menunggu izin, selesai, atau gagal. Yang ringan bisa dijawab langsung dari sana.
+- **Gambar dan berkas** bisa dikirim dari galeri, kamera, papan klip, atau app lain. Gambar yang dibaca agent tampil di chat.
+- **Tombol salin** di blok kode dan di bawah jawaban, dan menu tekan lama untuk memilih, mengutip, atau fork.
+- **Urus chat**: hapus, arsipkan, ganti nama, sematkan, bisukan, cari, saring per folder, ekspor, dan muat ulang.
+- **Perintah garis miring** seperti di terminal, saran berkas dengan `@`, dan `!perintah` setelah dinyalakan di server.
+- **Undo dan git**: kembali ke sebelum satu pesan, membatalkan satu berkas, dan menyimpan ke git.
+- **Layar model** dengan tarif, konteks, kecepatan, urutan, dan favorit. Batas kredit bisa diatur per hari dan per chat.
+- **Beberapa server**, kunci app, detail langkah, pintasan ikon, dan widget.
+- **Markdown** lebih lengkap: tabel, kutipan, catatan kaki, rumus, dan diagram Mermaid.
 
 **Cara memasang**
 
-1. Pasang `griphub-code.apk`. Perlu Android 7.0 ke atas dengan prosesor arm64.
-2. Di server, jalankan `griphub update`, lalu `griphub hp`. Kalau layanannya belum ada, jalankan `griphub server` dulu.
-3. Pindai kodenya dari app, samakan empat katanya, dan setujui di server.
+1. Pasang `griphub-code.apk`. Perlu Android 7.0 ke atas dengan prosesor arm64. Kalau sudah punya versi sebelumnya, pasang di atasnya: chat dan sambungannya tetap ada.
+2. Di server, jalankan `griphub update`. Tanpa itu app tetap jalan, tetapi sebagian fitur baru menunggu.
+3. Baru pertama kali: jalankan `griphub server` dan `griphub hp` di server, pindai kodenya dari app, samakan empat katanya, lalu setujui di server.
 
-APK uji sebelum 24 Desember 2026 memakai kunci lain, jadi harus dihapus dulu. Mulai versi ini, APK berikutnya dipasang di atas yang lama tanpa menyambung ulang.
-
-**Yang belum ada**
-
-Notifikasi, kirim gambar, undo, simpan ke git, kunci app, serta cari, arsip, dan ganti nama chat. Di belakang layar, sambungan ditahan 60 detik; agent di server tetap bekerja.
+APK sebelum 24 Desember 2026 memakai kunci lain, jadi harus dihapus dulu.
 
 `griphub-code.apk.sha256` berisi jumlah pemeriksa berkasnya.

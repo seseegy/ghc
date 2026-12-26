@@ -136,7 +136,8 @@ final pertanyaan = <String, Isi>{
 
 /// Jawaban `models`, sama bentuknya dengan server.
 Isi modelUji() {
-  Isi m(String id, num? kredit, String konteks, {bool gambar = true, String sehat = 'bekerja', bool mati = false, String? minimum = '0,01', List<String> ukur = const ['99,2% berhasil', 'mulai menjawab 1,2 dtk', '84 token/dtk'], String jawaban = '128k'}) => {
+  Isi m(String id, num? kredit, String konteks, {bool gambar = true, String sehat = 'bekerja', bool mati = false, String? minimum = '0,01', List<String> ukur = const ['99,2% berhasil', 'mulai menjawab 1,2 dtk', '84 token/dtk'], String jawaban = '128k', int? tunggu, int? dipakai}) => {
+        'wait': tunggu, 'used': dipakai,
         'id': id, 'credits': kredit, 'price': kredit == null ? 'tarif belum diketahui' : '${'$kredit'.replaceAll('.', ',')}/1jt · min ${minimum ?? '?'}', 'health': sehat, 'down': mati,
         'thinking': ['off', 'low', 'medium', 'high'], 'vision': gambar,
         'facts': {'vision': gambar ? 'bisa' : 'tidak', 'thinking': 'Rendah sampai Tinggi', 'tools': 'bisa', 'pdf': 'tidak', 'search': 'belum diketahui', 'context': konteks, 'output': jawaban, 'measured': ukur},
@@ -144,10 +145,10 @@ Isi modelUji() {
   return {
     'auto': {'id': 'auto', 'name': 'Pintar', 'about': 'Memilih yang termurah yang sanggup'}, 'chosen': 'auto', 'thinking': 'medium', 'mode': 'ask_risky',
     'models': [
-      m('gpt-5.6-luna', .01, '400k'),
+      m('gpt-5.6-luna', .01, '400k', tunggu: 7100, dipakai: 40),
       m('deepseek-v4.1-flash', .03, '1,05jt', gambar: false),
       m('gpt-6.1-terra', .09, '400k', sehat: 'lambat', ukur: const ['91% berhasil', 'mulai menjawab 6,4 dtk']),
-      m('claude-sonnet-5', .12, '200k', minimum: '0,05'),
+      m('claude-sonnet-5', .12, '200k', minimum: '0,05', tunggu: 5200, dipakai: 900),
       m('gpt-6.1-sol', .15, '1jt'),
       m('gpt-6.3-astra', .11, '400k', sehat: 'mati', mati: true, ukur: const []),
     ],

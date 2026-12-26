@@ -1,6 +1,7 @@
 package id.griphub.code
 
 import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -23,6 +24,7 @@ import java.security.MessageDigest
  */
 object Gambar {
     const val PILIH = 8
+    const val POTRET = 11
     const val PALING = 8
     private const val SISI = 2048
     private val lahir = System.currentTimeMillis()
@@ -47,6 +49,36 @@ object Gambar {
             }
         }
         dipilih(null)
+    }
+
+    /** Foto baru lewat app kamera milik HP. Hasilnya ditulis ke satu berkas sementara, yang dihapus begitu selesai dibaca. */
+    fun potret(l: MainActivity, lalu: (List<Uri>) -> Unit) {
+        jawab?.invoke(emptyList())
+        jawab = lalu
+        PenyediaBerkas.potret(l).delete()
+        val uri = PenyediaBerkas.alamatPotret(l)
+        val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        i.clipData = android.content.ClipData.newRawUri(null, uri)
+        try {
+            @Suppress("DEPRECATION")
+            l.startActivityForResult(i, POTRET)
+        } catch (_: ActivityNotFoundException) {
+            dipilih(null)
+        }
+    }
+
+    fun dipotret(l: MainActivity, jadi: Boolean) {
+        val ada = jadi && PenyediaBerkas.potret(l).length() > 0
+        jawab?.invoke(if (ada) listOf(PenyediaBerkas.alamatPotret(l)) else emptyList())
+        jawab = null
+    }
+
+    /** Gambar yang baru disalin di app lain. Memeriksa jenisnya saja tidak membaca isinya, jadi Android tidak memberi peringatan. */
+    fun adaTempelan(ctx: Context) = ctx.getSystemService(ClipboardManager::class.java).primaryClipDescription?.hasMimeType("image/*") == true
+
+    fun tempelan(ctx: Context): List<Uri> {
+        val c = ctx.getSystemService(ClipboardManager::class.java).primaryClip ?: return emptyList()
+        return List(c.itemCount) { c.getItemAt(it).uri }.filterNotNull().filter { it.scheme == "content" }
     }
 
     fun dipilih(data: Intent?) {

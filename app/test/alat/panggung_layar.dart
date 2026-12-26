@@ -41,6 +41,16 @@ class HpTiruan implements Hp {
     return gambar;
   }
 
+  /// Null: izin kameranya ditolak.
+  List<Foto?>? foto = const [];
+  @override
+  Future<List<Foto?>?> potret() async => foto;
+  List<Foto?> tempelan = const [];
+  @override
+  Future<bool> adaGambarTempelan() async => tempelan.isNotEmpty;
+  @override
+  Future<List<Foto?>> gambarTempelan(int paling) async => tempelan;
+
   /// Yang dikembalikan pemilih berkas berikutnya.
   List<Foto?> berkas = const [];
   @override

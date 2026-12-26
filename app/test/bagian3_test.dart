@@ -195,6 +195,10 @@ void main() {
     expect(find.text(t0.temuan(0, 0)), findsOneWidget);
     await tekan(t, find.bySemanticsLabel(t0.tutupCari));
     expect(find.byType(TextField), findsNothing);
+    await tekan(t, find.bySemanticsLabel(t0.bagikanKeluaran));
+    expect(p.hp.keluar.single.$1, 'bagikan');
+    expect(p.hp.keluar.single.$2, endsWith('.txt'));
+    expect(p.hp.keluar.single.$4, greaterThan(5000), reason: 'seluruhnya, bukan hanya yang tampil');
     await bongkar(t);
   });
 

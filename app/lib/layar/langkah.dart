@@ -1,9 +1,12 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
+import '../aplikasi.dart';
 import '../bagian/salin.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
@@ -266,6 +269,20 @@ class _LayarKeluaranState extends State<LayarKeluaran> {
     }
   }
 
+  /// Seluruhnya, bukan hanya potongan yang sedang tampil.
+  Future<void> _bagikan() async {
+    final app = Lingkup.baca(context), t = context.t;
+    if (!_semua) await _bukaSemua();
+    if (!mounted || !_semua) return;
+    final nama = widget.judul.split('/').last.replaceAll(RegExp(r'[^\p{L}\p{N}._-]+', unicode: true), '-').replaceAll(RegExp(r'^[-.]+|[-.]+$'), '');
+    final pendek = nama.length > 60 ? nama.substring(0, 60) : (nama.isEmpty ? 'keluaran' : nama);
+    try {
+      await app.hp.bagikanBerkas(widget.bahasa == null ? '$pendek.txt' : pendek, 'text/plain', Uint8List.fromList(utf8.encode(_teks)));
+    } catch (_) {
+      app.beriTahu(t.gambarGagalSimpan);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.t, w = context.w, judul = widget.judul;
@@ -314,6 +331,7 @@ class _LayarKeluaranState extends State<LayarKeluaran> {
               ? null
               : Row(mainAxisSize: MainAxisSize.min, children: [
                   if (_patah || lebar > MediaQuery.sizeOf(context).width - 32) TombolIkon(Ikon.bungkus, label: _patah ? t.kodeGeser : t.kodePatah, ukuran: 20, warna: _patah ? w.tautan : w.teks, onTap: _mencari ? null : () => setState(() => _patah = !_patah)),
+                  if (!_mencari) TombolIkon(Ikon.bagikan, label: t.bagikanKeluaran, ukuran: 20, warna: w.teks, onTap: () => unawaited(_bagikan())),
                   TombolIkon(_mencari ? Ikon.silang : Ikon.cari, label: _mencari ? t.tutupCari : t.cariKeluaran, ukuran: 20, warna: w.teks, onTap: () => _aturCari(!_mencari)),
                 ]),
         ),

@@ -113,24 +113,42 @@ class KolomTulis extends StatelessWidget {
   }
 
   Future<void> _pilih(BuildContext context) async {
-    if (!berkas) return _ambil(Lingkup.baca(context), false);
     final app = Lingkup.baca(context), t = context.t;
+    var tempel = false;
+    try {
+      tempel = await app.hp.adaGambarTempelan();
+    } catch (_) {
+      // Tanpa itu, pilihannya saja yang tidak ditawarkan.
+    }
+    if (!context.mounted) return;
     await bukaPilihan(context, judul: t.lampirkan, isi: (tutup) => [
           BarisMenu(ikon: Ikon.gambar, judul: t.gambarSatu, sub: t.lampirkanGambarIsi, onTap: () {
             tutup();
-            unawaited(_ambil(app, false));
+            unawaited(_ambil(app, app.hp.pilihGambar));
           }),
-          BarisMenu(ikon: Ikon.berkas, judul: t.lampirkanBerkas, sub: t.lampirkanBerkasIsi, onTap: () {
+          BarisMenu(ikon: Ikon.kamera, judul: t.potret, sub: t.potretIsi, onTap: () {
             tutup();
-            unawaited(_ambil(app, true));
+            unawaited(_ambil(app, (_) async {
+              final x = await app.hp.potret();
+              if (x == null) app.beriTahu(t.potretDitolak);
+              return x ?? const [];
+            }));
+          }),
+          if (tempel) BarisMenu(ikon: Ikon.papanKlip, judul: t.tempelGambar, sub: t.tempelGambarIsi, onTap: () {
+            tutup();
+            unawaited(_ambil(app, app.hp.gambarTempelan));
+          }),
+          if (berkas) BarisMenu(ikon: Ikon.berkas, judul: t.lampirkanBerkas, sub: t.lampirkanBerkasIsi, onTap: () {
+            tutup();
+            unawaited(_ambil(app, app.hp.pilihBerkas, berkas: true));
           }),
         ]);
   }
 
-  Future<void> _ambil(Aplikasi app, bool berkas) async {
+  Future<void> _ambil(Aplikasi app, Future<List<Foto?>> Function(int paling) dari, {bool berkas = false}) async {
     final n = Batas.gambarSekali - foto.length;
     try {
-      final semua = app.tambahFoto(foto, berkas ? await app.hp.pilihBerkas(n) : await app.hp.pilihGambar(n), berkas: berkas);
+      final semua = app.tambahFoto(foto, await dari(n), berkas: berkas);
       if (semua.length != foto.length) onFoto!(semua);
     } on PlatformException {
       app.beriTahu(berkas ? app.teks.berkasTakTerbaca : app.teks.gambarTakTerbaca);

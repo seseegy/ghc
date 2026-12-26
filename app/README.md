@@ -29,8 +29,11 @@ Tes yang memakai server menyalakan `test/fixtures/panggung-app.ts`: layanan sung
 - Teks dua bahasa ada di satu berkas bertipe, `lib/bahasa/teks.dart`, bukan `.arb`.
 - Baris `chat` dan `keluar` menyimpan isi pesannya sebagai JSON, jadi kolom baru dari server tidak mengubah tabel.
 - Pesan di kotak keluar dihapus setelah dibaca agent atau dikembalikan, bukan setelah diterima server.
-- Di belakang, sambungan ditahan 60 detik lalu diputus, juga saat ada kerja. Layanan latar menyusul bersama notifikasi di Tahap 3.
-- Belum ada: notifikasi, dan perintah yang butuh server: `!`, `/test`, `/context`, `/cost`, `/memory`, `/prompt`, `/skills`, `/mcp`, `/pin`, `/export`.
+- Di belakang, sambungan dijaga layanan di depan Android (`PenjagaKerja`) selama ada chat yang bekerja, supaya notifikasi izin, selesai, dan gagal tiba tanpa Google. Kalau tidak ada yang bekerja, sambungannya diputus setelah 60 detik.
+- Beberapa server hidup bersamaan. Yang pertama memakai `griphub.db`, yang lain `griphub-<id>.db`, jadi data dari versi 0.1.0 dipakai apa adanya.
+- Yang butuh griphub baru di server dikenali dari `can` di sapaan server. Kalau belum ada, app menyebut `griphub update`, dan tulisannya tidak hilang. `test/server_lama_test.dart` menjalankannya melawan griphub sebelum 0.2.0.
+- Rumus dan diagram Mermaid digambar sendiri (`bagian/rumus.dart`, `bagian/diagram.dart`): alur, keadaan, dan urutan. Yang tidak dikenali tetap tampil sebagai kode.
+- Dikte diserahkan ke papan ketik HP.
 - Perintah garis miring memakai nama yang sama dengan CLI dan membuka layar yang sudah ada. `/review`, `/explain`, `/fix`, dan `/init` dikirim sebagai pesan biasa. Tulisan seperti `/etc/hosts` tidak dianggap perintah.
 - Gambar yang dikirim dibuat ulang jadi JPEG paling besar 2048 piksel: lokasi dan data kameranya tidak ikut. Diunggah sebelum pesannya, dan menunggu di kotak keluar saat sinyal putus.
 - Kunci app (mati dari awal) memakai kunci layar HP dan mengunci lagi setelah 30 detik ditinggalkan. Kalau kunci layar HP dihapus, kunci app ikut mati, supaya app tidak terkunci selamanya.

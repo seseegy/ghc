@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         # Yang memakai server sungguhan dipisah supaya jalan bersamaan.
-        bagian: [layar, sambungan, pertanyaan, kotak_keluar, kerja]
+        bagian: [layar, sambungan, pertanyaan, kotak_keluar, kerja, server_lama]
     steps:
       - &ambil
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -53,6 +53,13 @@ jobs:
           sudo mkdir -p /run/sshd
       - run: flutter pub get --enforce-lockfile
         working-directory: app
+      - if: matrix.bagian == 'server_lama'
+        name: Siapkan griphub versi lama
+        run: |
+          git fetch -q --depth=1 origin "$LAMA"
+          git worktree add -q "$RUNNER_TEMP/lama" "$LAMA"
+          (cd "$RUNNER_TEMP/lama" && npm ci --ignore-scripts)
+          echo "GRIPHUB_LAMA=$RUNNER_TEMP/lama" >> "$GITHUB_ENV"
       - if: matrix.bagian == 'layar'
         run: flutter analyze
         working-directory: app

@@ -21,8 +21,8 @@ class Panggung {
   late Map<String, dynamic> info;
   int _n = 0;
 
-  static Future<Panggung> buka([Map<String, Object?> o = const {}]) async {
-    final p = Panggung._(await Process.start('node', ['../test/fixtures/panggung-app.ts', jsonEncode(o)]));
+  static Future<Panggung> buka([Map<String, Object?> o = const {}, String naskah = '../test/fixtures/panggung-app.ts']) async {
+    final p = Panggung._(await Process.start('node', [naskah, jsonEncode(o)]));
     p._p.stderr.transform(utf8.decoder).listen(stderr.write);
     p._p.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((b) {
       if (!b.startsWith('{')) return;

@@ -185,7 +185,7 @@ class _LayarChatState extends State<LayarChat> {
           if (semua != null && semua.trim() != isi.trim()) BarisSalin(t.salinJawaban, semua.trim(), tutup: tutup),
           BarisMenu(ikon: Ikon.papanKlip, judul: t.pilihTeks, onTap: () {
             tutup();
-            unawaited(buka(context, LayarPilihTeks(b is BarangBlok ? [for (final x in uraikan(b.md)) x.polos].join('\n\n') : isi, mono: b is BarangKode)));
+            unawaited(buka(context, LayarPilihTeks(b is BarangBlok ? [for (final x in uraikan(b.md)) x.polos].join('\n\n') : isi, mono: b is BarangKode, onKutip: _kutip)));
           }),
           if (e != null) BarisMenu(ikon: Ikon.cabang, judul: t.forkSini, sub: b is BarangPesan ? t.forkPesanIsi : t.forkSiniIsi, onTap: !bisaFork ? null : () {
             tutup();
@@ -196,6 +196,12 @@ class _LayarChatState extends State<LayarChat> {
             unawaited(buka(context, LayarUrungkan(ruang: r, e: e, pesan: b.teks)));
           }),
         ]));
+  }
+
+  void _kutip(String x) {
+    final lama = r.tulisan.text.trimRight(), teks = '${lama.isEmpty ? '' : '$lama\n\n'}${kutipan(x)}';
+    r.tulisan.value = TextEditingValue(text: teks, selection: TextSelection.collapsed(offset: teks.length));
+    r.fokus.requestFocus();
   }
 
   /// Alamatnya ditampilkan utuh dulu: tulisannya dari agent dan bisa berbeda dengan tujuannya.

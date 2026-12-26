@@ -159,6 +159,9 @@ export function modelFacts(m: CatalogEntry, lang: Lang) {
 
 export const price = (m: CatalogEntry, lang: Lang): string => (m.credits === undefined ? TEXT[lang].models.noPrice : TEXT[lang].models.price(plain(m.credits, lang), m.floor === undefined ? "?" : plain(m.floor, lang)));
 
+/** Menunggu ditambah menulis 500 token, dalam milidetik. Tanpa pengukuran: tak hingga. */
+export const waitOf = (m: CatalogEntry): number => (m.health.ttftMs === undefined || !m.health.tokensPerSecond ? Number.POSITIVE_INFINITY : m.health.ttftMs + 500_000 / m.health.tokensPerSecond);
+
 export type SortBy = "recommended" | "cheapest" | "fastest" | "popular";
 
 /**
@@ -169,13 +172,12 @@ export type SortBy = "recommended" | "cheapest" | "fastest" | "popular";
 export function sortModels(all: CatalogEntry[], by: SortBy, o: { perTurn: (m: string) => number | null; success: (m: string) => number; known: (m: string) => boolean; rank: Record<string, number> }): CatalogEntry[] {
 	const bands = priceBands(all);
 	const cost = (m: CatalogEntry) => o.perTurn(m.id) ?? (m.credits === undefined ? Number.POSITIVE_INFINITY : Math.max(m.floor ?? 0, m.credits * 0.02));
-	const wait = (m: CatalogEntry) => (m.health.ttftMs === undefined || !m.health.tokensPerSecond ? Number.POSITIVE_INFINITY : m.health.ttftMs + 500_000 / m.health.tokensPerSecond);
 	const place = (m: CatalogEntry) => (m.tools === false ? 4 : m.health.state === "degraded" || (needsProof(m) && !o.known(m.id)) ? 3 : [2, 0, 1][bandOf(m, bands)]!);
 	const less = (a: number, b: number) => (a === b ? 0 : a - b);
 	const order: Record<SortBy, (a: CatalogEntry, b: CatalogEntry) => number> = {
 		recommended: (a, b) => less(place(a), place(b)) || less(cost(a) / o.success(a.id), cost(b) / o.success(b.id)),
 		cheapest: (a, b) => less(cost(a), cost(b)),
-		fastest: (a, b) => less(wait(a), wait(b)),
+		fastest: (a, b) => less(waitOf(a), waitOf(b)),
 		popular: (a, b) => less(o.rank[b.id] ?? 0, o.rank[a.id] ?? 0),
 	};
 	return [...all].sort((a, b) => Number(a.down) - Number(b.down) || order[by](a, b) || less(a.credits ?? 1e9, b.credits ?? 1e9) || a.id.localeCompare(b.id));

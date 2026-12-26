@@ -106,9 +106,13 @@ object Berkas {
     }
 }
 
-/** Membukakan berkas di folder `bagikan`, hanya untuk dibaca, dan hanya untuk app yang diberi izin lewat menu bagikan. */
+/**
+ * Membukakan berkas di folder `bagikan`, hanya untuk dibaca, dan hanya untuk app yang diberi izin lewat menu bagikan.
+ * Satu-satunya yang boleh ditulis dari luar adalah foto yang sedang diminta dari app kamera.
+ */
 class PenyediaBerkas : ContentProvider() {
     private fun berkas(uri: Uri): File {
+        if (uri.pathSegments == listOf("potret", "foto.jpg")) return potret(context!!)
         val folder = File(context!!.cacheDir, "bagikan").canonicalFile
         val f = File(folder, uri.lastPathSegment ?: "").canonicalFile
         if (uri.pathSegments.size != 1 || f.parentFile != folder || !f.isFile) throw FileNotFoundException("$uri")
@@ -117,7 +121,7 @@ class PenyediaBerkas : ContentProvider() {
 
     override fun onCreate() = true
 
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(berkas(uri), ParcelFileDescriptor.MODE_READ_ONLY)
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = berkas(uri).let { ParcelFileDescriptor.open(it, if (mode != "r" && it == potret(context!!)) ParcelFileDescriptor.parseMode(mode) else ParcelFileDescriptor.MODE_READ_ONLY) }
 
     override fun query(uri: Uri, kolom: Array<String>?, a: String?, b: Array<String>?, c: String?): Cursor {
         val f = berkas(uri)
@@ -130,4 +134,9 @@ class PenyediaBerkas : ContentProvider() {
     override fun insert(uri: Uri, v: ContentValues?): Uri? = null
     override fun delete(uri: Uri, a: String?, b: Array<String>?) = 0
     override fun update(uri: Uri, v: ContentValues?, a: String?, b: Array<String>?) = 0
+
+    companion object {
+        fun potret(ctx: Context) = File(File(ctx.cacheDir, "potret").also { it.mkdirs() }, "foto.jpg")
+        fun alamatPotret(ctx: Context): Uri = Uri.Builder().scheme("content").authority("${ctx.packageName}.berkas").appendPath("potret").appendPath("foto.jpg").build()
+    }
 }

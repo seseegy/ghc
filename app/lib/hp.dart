@@ -61,6 +61,13 @@ abstract class Hp {
   /// Membuka pemilih gambar Android. Null di dalamnya: berkas itu tidak bisa dibaca.
   Future<List<Foto?>> pilihGambar(int paling);
 
+  /// Memotret lewat app kamera milik HP. Null kalau izin kameranya ditolak; kosong kalau batal.
+  Future<List<Foto?>?> potret();
+
+  /// Apakah yang terakhir disalin di HP adalah gambar, tanpa membacanya.
+  Future<bool> adaGambarTempelan();
+  Future<List<Foto?>> gambarTempelan(int paling);
+
   /// Membuka pemilih berkas Android. Null di dalamnya: berkas itu tidak bisa dibaca, atau terlalu besar.
   Future<List<Foto?>> pilihBerkas(int paling);
 
@@ -150,6 +157,16 @@ class HpAndroid implements Hp {
 
   @override
   Future<List<Foto?>> pilihGambar(int paling) async => _foto(await _k.invokeListMethod<Object?>('gambar', paling));
+  @override
+  Future<List<Foto?>?> potret() async {
+    final l = await _k.invokeListMethod<Object?>('potret');
+    return l == null ? null : _foto(l);
+  }
+
+  @override
+  Future<bool> adaGambarTempelan() async => await _k.invokeMethod<bool>('adaTempelan') ?? false;
+  @override
+  Future<List<Foto?>> gambarTempelan(int paling) async => _foto(await _k.invokeListMethod<Object?>('tempelan', paling));
   @override
   Future<List<Foto?>> pilihBerkas(int paling) async => _foto(await _k.invokeListMethod<Object?>('berkas', paling));
   @override

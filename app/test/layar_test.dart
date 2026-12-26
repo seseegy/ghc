@@ -29,6 +29,8 @@ import 'package:material_ui/material_ui.dart';
 import 'alat/isi.dart';
 import 'alat/panggung_layar.dart';
 
+void _diam(String _) {}
+
 typedef Buat = Widget Function(Panggung p);
 
 LayarChat bukaChat(Panggung p, Naskah n, {UjiDok? uji}) {
@@ -136,7 +138,7 @@ void main() {
     p.hub.jawab = (m) => m['t'] == 'chats.list' ? {'rows': [for (final x in beranda.first['rows']! as List) x, baris('c9', 'Pindahkan gambar ke CDN', 'toko-kopi', 'done', '12 berkas', DateTime(2026, 12, 2).millisecondsSinceEpoch)], 'more': true, 'next': '1:c9'} : null;
     return LayarCari(server: p.server, kini: kiniUji);
   });
-  gambar('34-pilih-teks', (p) => const LayarPilihTeks('Tombolnya sudah ada di pojok kanan tabel. Pemisahnya titik koma.'), tema: [true]);
+  gambar('34-pilih-teks', (p) => const LayarPilihTeks('Tombolnya sudah ada di pojok kanan tabel. Pemisahnya titik koma.', onKutip: _diam), tema: [true]);
   gambar('35-nama', (p) {
     p.pesan(beranda);
     return LayarBeranda(server: p.server, kini: kiniUji);

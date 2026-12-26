@@ -103,6 +103,7 @@ class MainActivity : FlutterFragmentActivity() {
         super.onActivityResult(kode, hasil, data)
         val isi = if (hasil == RESULT_OK) data else null
         if (kode == Gambar.PILIH) Gambar.dipilih(isi)
+        if (kode == Gambar.POTRET) Gambar.dipotret(this, hasil == RESULT_OK)
         if (kode == Berkas.PILIH || kode == Berkas.SIMPAN) Berkas.hasil(kode, isi)
     }
 

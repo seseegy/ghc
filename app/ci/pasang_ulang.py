@@ -106,7 +106,9 @@ print("HASIL| tersambung, versi", awal, "dan", len(hp), "HP terdaftar")
 PROYEK = minta("kabar")["list"][0]["project"].rstrip("/").split("/")[-1]
 minta("scripts", list=[{"when": "halo lama", "steps": [{"text": "Jawaban untuk versi lama."}]}])
 ketuk(tampil(PROYEK))
-ketuk(tampil("Your message", "Pesanmu"))
+# Kolomnya sendiri tidak bernama di versi lama; letaknya di kiri tombol kirim.
+a, b, c, d = tampil("Kirim", "Send")
+ketuk((a - 300, b, a - 100, d))
 tulis("halo lama")
 ketuk(tampil("Kirim", "Send"))
 tampil("Jawaban untuk versi lama")
@@ -295,6 +297,27 @@ foto("widget")
 print("HASIL| pintasan ikon dan widget jalan")
 adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
 time.sleep(2)
+
+# Kamera: app kamera milik Android menulis fotonya lewat penyedia berkas app ini.
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
+time.sleep(2)
+adb("shell", "input", "keyevent", "111")
+ketuk(tampil("Lampirkan", "Attach"))
+ketuk(tampil("Memotret sekarang", "Take a photo now"))
+for _ in range(12):
+    ada = {t: k for t, k in layar()}
+    if any(t.startswith(("Hapus gambar 1", "Remove image 1")) for t in ada):
+        break
+    # Izin kamera, sapaan pertama app kamera, tombol jepret, lalu tanda jadi.
+    for t in ("While using the app", "Done", "NEXT", "Next", "Shutter", "Shutter button", "Take photo"):
+        if t in ada:
+            ketuk(ada[t])
+            break
+    time.sleep(2)
+else:
+    foto("kamera-gagal")
+    sys.exit(f"Foto dari kamera tidak masuk: {[t for t, _ in layar()]}")
+print("HASIL| foto dari kamera masuk ke kolom tulis")
 
 timpa(BERIKUTNYA)
 tampil("Beres dikerjakan", "kerja di belakang", bukan=SAMBUNG)

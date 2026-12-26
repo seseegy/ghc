@@ -20,6 +20,37 @@ import '../rupa/rupa.dart';
 import 'dok_sambungan.dart';
 import 'model.dart';
 
+Future<bool> bolehUbahBatas(Aplikasi app, num lama, double baru) async {
+  if (lama == 0 || (baru != 0 && baru <= lama)) return true;
+  final ya = await app.periksaKunci(app.teks.sidikAlasan);
+  if (ya == null) app.beriTahu(app.teks.sidikTakAda);
+  return ya == true;
+}
+
+/// Batas kredit satu chat. [sesudah] dipanggil kalau jadi diganti.
+Future<void> aturBatasChat(BuildContext context, Server s, String chat, num lama, VoidCallback sesudah) {
+  final app = Lingkup.baca(context), t = context.t;
+  return bukaPilihan(context, judul: t.batasChatJudul, isi: (tutup) => [
+        Text(t.batasNaik, style: Huruf.kecil.w(context.w.redup)),
+        jarakDok,
+        KolomBatas(lama, petunjuk: t.batasChatPetunjuk, simpan: (x) {
+          tutup();
+          unawaited(() async {
+            if (x == lama || !await bolehUbahBatas(app, lama, x)) return;
+            try {
+              await s.minta('limits.set', {'chat': chat, 'session': x});
+            } on GalatServer catch (e) {
+              return app.beriTahu(e.teks);
+            } on Terputus {
+              return app.beriTahu(app.teks.putusJudul);
+            }
+            app.beriTahu(app.teks.batasChatTersimpan);
+            sesudah();
+          }());
+        }),
+      ]);
+}
+
 class LayarKredit extends StatefulWidget {
   const LayarKredit({super.key, required this.server, this.kini});
   final Server server;
@@ -54,12 +85,7 @@ class _LayarKreditState extends State<LayarKredit> {
   /// Menurunkan batas boleh kapan saja. Menaikkan atau mematikannya diperiksa seperti di kartu batas: dengan kunci layar.
   Future<void> _simpan(double baru) async {
     final app = Lingkup.baca(context), lama = s.akun?.batas ?? 0;
-    if (baru == lama) return;
-    if (lama > 0 && (baru == 0 || baru > lama)) {
-      final ya = await app.periksaKunci(app.teks.sidikAlasan);
-      if (ya == null) app.beriTahu(app.teks.sidikTakAda);
-      if (ya != true) return;
-    }
+    if (baru == lama || !await bolehUbahBatas(app, lama, baru)) return;
     if (await s.coba('limits.set', {'daily': baru}) == null) return;
     app.beriTahu(app.teks.batasTersimpan);
     await _ambil();
@@ -70,7 +96,7 @@ class _LayarKreditState extends State<LayarKredit> {
     unawaited(bukaPilihan(context, judul: t.batasHarianJudul, isi: (tutup) => [
           Text(t.batasNaik, style: Huruf.kecil.w(context.w.redup)),
           jarakDok,
-          _KolomBatas(lama, simpan: (x) {
+          KolomBatas(lama, simpan: (x) {
             tutup();
             unawaited(_simpan(x));
           }),
@@ -131,15 +157,16 @@ class _LayarKreditState extends State<LayarKredit> {
   }
 }
 
-class _KolomBatas extends StatefulWidget {
-  const _KolomBatas(this.lama, {required this.simpan});
+class KolomBatas extends StatefulWidget {
+  const KolomBatas(this.lama, {super.key, required this.simpan, this.petunjuk});
   final num lama;
+  final String? petunjuk;
   final ValueChanged<double> simpan;
   @override
-  State<_KolomBatas> createState() => _KolomBatasState();
+  State<KolomBatas> createState() => _KolomBatasState();
 }
 
-class _KolomBatasState extends State<_KolomBatas> {
+class _KolomBatasState extends State<KolomBatas> {
   final _isi = TextEditingController();
 
   @override
@@ -160,7 +187,7 @@ class _KolomBatasState extends State<_KolomBatas> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KolomSatu(isi: _isi, petunjuk: t.batasPetunjuk, angka: true, onSelesai: (_) {
+        KolomSatu(isi: _isi, petunjuk: widget.petunjuk ?? t.batasPetunjuk, angka: true, onSelesai: (_) {
           if (_angka case final x?) widget.simpan(x);
         }),
         jarakDok,

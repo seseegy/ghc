@@ -61,7 +61,7 @@ Menghapus: `/delete` untuk satu chat, `griphub logout` untuk kunci, dan `rm -rf 
 
 ## App Android
 
-App hanya berhubungan dengan servermu, lewat SSH, tanpa perantara. Salinan chat disimpan di HP dan tidak ikut cadangan Android. Catatan galat app tetap di HP sampai kamu menyalinnya sendiri.
+App berhubungan dengan servermu lewat SSH, tanpa perantara, juga untuk notifikasi. Selain itu ia hanya membuka GitHub untuk memeriksa versi baru, paling sering sekali sehari dan bisa dimatikan, dan situs yang kamu buka sendiri: gambar dari internet di jawaban baru dimuat setelah diketuk. Foto yang kamu kirim dibuat ulang di HP, jadi lokasi dan data kameranya tidak ikut. Salinan chat disimpan di HP dan tidak ikut cadangan Android. Catatan galat app tetap di HP sampai kamu menyalinnya sendiri.
 
 ## Laporan masalah
 

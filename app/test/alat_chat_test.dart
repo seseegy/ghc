@@ -61,7 +61,7 @@ Object? jawab(Isi m) => switch (m['t']) {
       'chat.export' => {'name': 'tambah-ekspor-csv.md', 'text': '# Tambah ekspor CSV\n\nisi', 'hidden': 1},
       'agents' => m['which'] == null ? {'agents': [{'id': 'a1', 'title': 'Cari pemakaian ekspor', 'state': 'done', 'ms': 41000, 'credits': 0.03, 'calls': 3}]} : agentUji(),
       'files' => {'paths': m['q'] == 'src/' ? ['src/laporan.ts'] : ['src/', 'src/csv.ts', 'test/csv.test.ts']},
-      'chat.mark' || 'chat.prompt' || 'shell' => <String, Object?>{},
+      'chat.mark' || 'chat.prompt' || 'limits.set' || 'shell' => <String, Object?>{},
       'file.read' when m['path'] == 'csv.ts' => {'t': 'error', 're': m['id'], 'code': 'no_folder', 'text': 'Ada dua.', 'retry': false, 'data': {'paths': ['src/csv.ts', 'test/csv.ts']}},
       'file.read' when m['path'] == 'data.bin' => {'path': 'data.bin', 'bytes': 2048, 'binary': true},
       'file.read' => {'path': m['path'], 'bytes': 60, 'text': m['from'] == 30 ? 'const b = 2;\n' : "import { x } from './x';\nconst a = 1;\n", 'from': m['from'] ?? 0, 'next': m['from'] == 30 ? 60 : 30},
@@ -122,6 +122,31 @@ void main() {
       await usai(t);
     });
   }
+
+  testWidgets('batas chat: menaikkannya perlu kunci layar, dan yang ditolak server dijelaskan', (t) async {
+    final r = siap();
+    await pasang(t, p, LayarInfo(ruang: r));
+    await maju(t);
+    await t.scrollUntilVisible(find.text(t0.batasChatJudul), 200, scrollable: find.byType(Scrollable).first);
+    p.hp.kunci = false;
+    Future<void> isi(String x) async {
+      await t.tap(find.text(t0.batasChatJudul));
+      await maju(t);
+      await t.enterText(find.byType(EditableText), x);
+      await maju(t);
+      await t.tap(find.text(t0.simpan));
+      await maju(t);
+    }
+
+    await isi('900');
+    expect(kirim('limits.set'), isEmpty);
+    p.hp.kunci = true;
+    await isi('900');
+    expect(kirim('limits.set').single, allOf(containsPair('session', 900), containsPair('chat', r.chat)));
+    await isi('1');
+    expect(kirim('limits.set').length, 2);
+    await usai(t);
+  });
 
   testWidgets('server lama: layarnya mengatakan perlu griphub baru, dan tidak meminta apa pun', (t) async {
     final r = siap(kuasa: const ['pair']);

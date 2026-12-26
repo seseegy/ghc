@@ -364,6 +364,14 @@ class Teks {
   String keDari(int n, int dari) => _('$n dari $dari', '$n of $dari');
   String get bagikan => _('Bagikan', 'Share');
   String get lampirkan => _('Lampirkan', 'Attach');
+  String get potret => _('Kamera', 'Camera');
+  String get potretIsi => _('Memotret sekarang', 'Take a photo now');
+  String get potretDitolak => _('Izin kamera ditolak. Buka lagi di setelan Android.', 'Camera permission was denied. Turn it on in Android settings.');
+  String get tempelGambar => _('Tempel gambar', 'Paste the image');
+  String get tempelGambarIsi => _('Yang terakhir disalin di HP', 'The last one you copied on this phone');
+  String get kutip => _('Kutip ke pesan', 'Quote in a message');
+  String get kutipSemua => _('Kutip semua', 'Quote it all');
+  String get bagikanKeluaran => _('Bagikan', 'Share');
   String get lampirkanBerkas => _('Berkas', 'File');
   String get lampirkanBerkasIsi => _('PDF, log, zip, atau apa saja, paling besar 10 MB', 'PDF, log, zip, or anything else, up to 10 MB');
   String get lampirkanGambarIsi => _('Dari galeri, dikecilkan kalau perlu', 'From your gallery, resized if needed');
@@ -701,6 +709,8 @@ class Teks {
   String get tetapPakai => _('Tetap pakai', 'Use anyway');
   String get pakaiModel => _('Pakai model ini', 'Use this model');
   String get termurah => _('Termurah', 'Cheapest');
+  String get tercepat => _('Tercepat', 'Fastest');
+  String get terpopuler => _('Terpopuler', 'Most popular');
   String get konteksTerbesar => _('Konteks terbesar', 'Largest context');
   String rincian(String m) => _('Rincian $m', 'Details of $m');
   String get paketKredit => _('Paket kredit', 'Credit packs');
@@ -712,6 +722,11 @@ class Teks {
   String batasHarianIsi(String n) => _('$n kredit per hari, untuk semua chat di server ini', '$n credits a day, for every chat on this server');
   String get batasHarianMati => _('Mati. Pemakaian per hari tidak dibatasi.', 'Off. Daily use is not limited.');
   String get batasPetunjuk => _('Kredit per hari, misalnya 5', 'Credits a day, such as 5');
+  String get batasChatJudul => _('Batas chat ini', 'Limit for this chat');
+  String batasChatIsi(String n) => _('Agent bertanya di 90% dan berhenti di $n kredit', 'The agent asks at 90% and stops at $n credits');
+  String get batasChatMati => _('Tanpa batas', 'No limit');
+  String get batasChatPetunjuk => _('Kredit untuk chat ini, misalnya 20', 'Credits for this chat, such as 20');
+  String get batasChatTersimpan => _('Batas chat diganti', 'Chat limit changed');
   String get batasNaik => _('Menaikkan atau mematikan batas perlu kunci layar HP.', 'Raising the limit or turning it off needs your screen lock.');
   String get matikanBatas => _('Matikan batas', 'Turn off the limit');
   String get batasTersimpan => _('Batas harian diganti', 'Daily limit changed');

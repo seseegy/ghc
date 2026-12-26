@@ -65,7 +65,9 @@ class _LayarModelState extends State<LayarModel> {
   late Isi? _isi = widget.awal ?? _terakhir;
   String? _galat;
   final _cari = TextEditingController();
-  bool _terpanjang = false, _gambar = false;
+  /// `murah`, `cepat`, `populer`, atau `konteks`.
+  String _urut = 'murah';
+  bool _gambar = false;
 
   @override
   void initState() {
@@ -177,10 +179,11 @@ class _LayarModelState extends State<LayarModel> {
         if ((!_gambar || m['vision'] == true) && kata.every((k) => (m['id']! as String).toLowerCase().contains(k))) m,
     ];
     // Server mengirimnya dari yang termurah.
-    if (_terpanjang) {
+    if (_urut != 'murah') {
       final urut = {for (final (i, m) in cocok.indexed) m: i};
+      num nilai(Isi m) => switch (_urut) { 'cepat' => m['wait'] as num? ?? double.infinity, 'populer' => -(m['used'] as num? ?? 0), _ => -panjangKonteks(m) };
       cocok.sort((x, y) {
-        final b = panjangKonteks(y).compareTo(panjangKonteks(x));
+        final b = nilai(x).compareTo(nilai(y));
         return b != 0 ? b : urut[x]! - urut[y]!;
       });
     }
@@ -237,8 +240,10 @@ class _LayarModelState extends State<LayarModel> {
                   KolomSatu(isi: _cari, petunjuk: t.cariModel, ikon: Ikon.cari, onUbah: (_) => setState(() {})),
                   const SizedBox(height: 6),
                   DeretCip([
-                    Cip(t.termurah, aktif: !_terpanjang, onTap: () => setState(() => _terpanjang = false)),
-                    if (semua.any((m) => panjangKonteks(m) > 0)) Cip(t.konteksTerbesar, aktif: _terpanjang, onTap: () => setState(() => _terpanjang = true)),
+                    Cip(t.termurah, aktif: _urut == 'murah', onTap: () => setState(() => _urut = 'murah')),
+                    if (semua.any((m) => m['wait'] is num)) Cip(t.tercepat, aktif: _urut == 'cepat', onTap: () => setState(() => _urut = 'cepat')),
+                    if (semua.any((m) => m['used'] is num)) Cip(t.terpopuler, aktif: _urut == 'populer', onTap: () => setState(() => _urut = 'populer')),
+                    if (semua.any((m) => panjangKonteks(m) > 0)) Cip(t.konteksTerbesar, aktif: _urut == 'konteks', onTap: () => setState(() => _urut = 'konteks')),
                     Cip(t.bacaGambar, ikon: Ikon.gambar, aktif: _gambar, onTap: () => setState(() => _gambar = !_gambar)),
                   ]),
                   Padding(padding: const EdgeInsets.only(top: 6), child: Text(t.angkaTarif, style: Huruf.kecil.w(w.redup))),

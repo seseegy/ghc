@@ -77,6 +77,15 @@ void main() {
     await bongkar(t);
   });
 
+  testWidgets('tercepat dan terpopuler memakai angka router; yang belum terukur menyusul', (t) async {
+    await model(t);
+    await tekan(t, find.text(t0.tercepat));
+    expect(urutan(t).take(2), ['claude-sonnet-5', 'gpt-5.6-luna']);
+    await tekan(t, find.text(t0.terpopuler));
+    expect(urutan(t).take(3), ['claude-sonnet-5', 'gpt-5.6-luna', 'deepseek-v4.1-flash']);
+    await bongkar(t);
+  });
+
   testWidgets('cari: beberapa kata, dan kalimatnya jelas kalau tidak ada', (t) async {
     await model(t);
     await t.enterText(find.byType(TextField), 'gpt 6.1');

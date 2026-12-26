@@ -12,7 +12,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { AUTO_MODEL, atomicWrite, isObject, listFiles, RouterFailure, saveSettings, searchPaths, thinkingLevels, updateStore, wibDay } from "@griphub-code/core";
 import { BadShape, type ChatRow, type Code, type FromPhone, HP_VERSION, HpError, LIMITS, MIN_APP, olderThan, type Phone, type PhoneKind, readPhone, SERVER_CAN, type Server, TIMES } from "@griphub-code/link/hp";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
-import { allModels, healthWord, modelFacts, orderModels, price } from "../../cli/src/info.ts";
+import { allModels, healthWord, modelFacts, orderModels, price, waitOf } from "../../cli/src/info.ts";
 import { marksStore, readMarks } from "../../cli/src/marks.ts";
 import { visible } from "../../cli/src/policy-check.ts";
 import type { Services } from "../../cli/src/services.ts";
@@ -1347,12 +1347,13 @@ export class Layanan {
 	}
 
 	private async models(lang: Lang): Promise<unknown> {
-		await Promise.all([this.s.models.refresh(), this.s.account.refresh(5 * 60_000), this.s.models.refreshHealth()].map((p) => p.catch(() => {})));
-		const all = orderModels(allModels(this.s));
+		await Promise.all([this.s.models.refresh(), this.s.account.refresh(5 * 60_000), this.s.models.refreshHealth(), this.s.models.refreshRank()].map((p) => p.catch(() => {})));
+		const all = orderModels(allModels(this.s)), rank = this.s.models.snapshot().rank ?? {};
+		const wait = (x: (typeof all)[number]) => (Number.isFinite(waitOf(x)) ? Math.round(waitOf(x)) : null);
 		return {
 			auto: { id: AUTO_MODEL, name: TEKS[lang].model.auto, about: TEXT[lang].models.aboutAuto },
 			chosen: this.s.settings.model, thinking: this.s.settings.thinking, mode: this.s.settings.mode,
-			models: all.map((x) => ({ id: x.id, price: price(x, lang), credits: x.credits ?? null, health: healthWord(x, lang), down: x.down, thinking: thinkingLevels(x), vision: x.vision ?? null, facts: modelFacts(x, lang) })),
+			models: all.map((x) => ({ id: x.id, price: price(x, lang), credits: x.credits ?? null, health: healthWord(x, lang), down: x.down, thinking: thinkingLevels(x), vision: x.vision ?? null, facts: modelFacts(x, lang), wait: wait(x), used: rank[x.id] ?? null })),
 		};
 	}
 

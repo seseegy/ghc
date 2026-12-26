@@ -92,7 +92,7 @@ Yang tidak pernah ikut: kunci API, token, kunci SSH, setelan, berkas rahasia (`.
 
 ## Layanan untuk app GripHub Code di HP
 
-Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. App Android-nya, `griphub-code.apk`, ada di GitHub Releases repo ini begitu terbit; di perangkat lain pakai `griphub server coba`. Yang belum ada di app: notifikasi, kirim gambar, undo, dan simpan ke git. Ini terpisah dari app GripHub di bagian sebelumnya.
+Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. App Android-nya, `griphub-code.apk`, ada di GitHub Releases repo ini begitu terbit; di perangkat lain pakai `griphub server coba`. Fitur app yang lebih baru dari griphub di server mengatakannya sendiri dan menunggu `griphub update`. Ini terpisah dari app GripHub di bagian sebelumnya.
 
 | Perintah | Guna |
 |---|---|

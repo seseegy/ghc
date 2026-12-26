@@ -268,6 +268,17 @@ void main() {
     await sampai('batasnya kembali', () => hp.s.akun!.batas == lama);
   });
 
+  test('batas satu chat diganti dari HP, dan urutan model punya angkanya', () async {
+    final r = await hp.baru('halo batas');
+    await r.selesai();
+    await minta('limits.set', {'chat': r.chat, 'session': 7.5});
+    expect((await minta('chat.info', {'chat': r.chat}))['limit'], 7.5);
+    await minta('limits.set', {'chat': r.chat, 'session': 0});
+    expect((await minta('chat.info', {'chat': r.chat}))['limit'], anyOf(0, isNull));
+    final m = ((await minta('models'))['models']! as List).cast<Map<String, dynamic>>();
+    expect(m.every((x) => x.containsKey('wait') && x.containsKey('used')), isTrue);
+  });
+
   test('undo dari HP: berkas dan chat kembali, pesannya siap diubah, lalu undonya dibatalkan', () async {
     final f = File('${p.proyek}/undo.txt')..writeAsStringSync('awal\n');
     await p.naskah([

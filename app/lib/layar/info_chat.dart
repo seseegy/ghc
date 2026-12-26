@@ -24,6 +24,7 @@ import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'alat_chat.dart';
 import 'dok_sambungan.dart';
+import 'kredit.dart';
 import 'model.dart';
 import 'rute.dart';
 
@@ -62,6 +63,13 @@ class LayarInfo extends StatelessWidget {
         ..._konteks(context, k),
       JudulBagian(t.kreditChat),
       MergeSemantics(child: Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, children: [Text(t.biaya(t.angka(biaya['total']! as num), biaya['estimated'] != true), style: Huruf.judul.w(w.teks)), if (batas > 0) Padding(padding: const EdgeInsets.only(bottom: 3), child: Text(t.dariBatas(t.angka(batas)), style: Huruf.kecil.w(w.redup)))])),
+      BarisMenu(
+        ikon: Ikon.perisai,
+        judul: t.batasChatJudul,
+        sub: r.k.terminal ? t.tutupTerminal : (batas > 0 ? t.batasChatIsi(t.angka(batas)) : t.batasChatMati),
+        kanan: panah,
+        onTap: r.k.terminal || !s.tersambung ? null : () => unawaited(aturBatasChat(context, s, r.chat!, batas, () => unawaited(lakukan(() => s.minta('chat.info', {'chat': r.chat}))))),
+      ),
       for (final m in model) BarisFakta(m['model']! as String, t.angka(m['credits']! as num), mono: true, sub: [t.permintaan(m['requests']! as int), '${t.token(m['tokens']! as num)} token', if ((m['floored']! as int) > 0) t.kenaMinimum(m['floored']! as int)].join(' · ')),
       if (untuk.length > 1) ...[const SizedBox(height: 6), for (final x in untuk) BarisFakta(x['name']! as String, t.angka(x['credits']! as num))],
       if (alasan != null) ...[

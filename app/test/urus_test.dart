@@ -151,7 +151,7 @@ void main() {
   });
 
   testWidgets('tekan lama paragraf: tidak langsung menyalin, tetapi membuka menu', (t) async {
-    await chat(t, berkode());
+    final r = await chat(t, berkode());
     await t.longPress(find.textContaining('Selesai.', findRichText: true));
     await maju(t);
     expect(papan, isNull);
@@ -166,6 +166,15 @@ void main() {
     await tekan(t, t0.pilihTeks);
     expect(find.byType(LayarPilihTeks), findsOneWidget);
     expect(t.widget<SelectableText>(find.byType(SelectableText)).data, contains('Ini caranya:'));
+    // Sebagian dipilih, lalu dikutip ke kolom tulis tanpa menghapus yang sudah ditulis.
+    r.tulisan.text = 'Sudah kutulis';
+    t.widget<SelectableText>(find.byType(SelectableText)).onSelectionChanged!(const TextSelection(baseOffset: 0, extentOffset: 11), null);
+    await t.pump();
+    await tekan(t, t0.kutip);
+    expect(find.byType(LayarPilihTeks), findsNothing);
+    expect(r.tulisan.text, startsWith('Sudah kutulis\n\n> '));
+    expect(r.tulisan.text, endsWith('\n\n'));
+    expect(r.tulisan.text.split('\n').where((b) => b.startsWith('>')).join('').length, lessThan(20));
     await bongkar(t);
   });
 

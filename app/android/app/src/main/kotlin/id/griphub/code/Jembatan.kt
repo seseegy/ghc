@@ -103,6 +103,16 @@ object Jembatan {
                     val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
                     Gambar.pilih(l, m.arguments as Int) { uri -> latar { uri.map { Gambar.simpan(ctx, it) } } }
                 }
+                // App ini punya izin kamera di daftarnya, jadi Android mensyaratkannya juga untuk app kamera milik HP.
+                "potret" -> {
+                    val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
+                    l.mintaKamera { boleh ->
+                        if (!boleh) return@mintaKamera jawab.success(null)
+                        Gambar.potret(l) { uri -> latar { uri.map { Gambar.simpan(ctx, it) }.also { PenyediaBerkas.potret(ctx).delete() } } }
+                    }
+                }
+                "adaTempelan" -> langsung { Gambar.adaTempelan(ctx) }
+                "tempelan" -> latar { Gambar.tempelan(ctx).take(m.arguments as Int).map { Gambar.simpan(ctx, it) } }
                 "berkas" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
                     Berkas.pilih(l, m.arguments as Int) { uri -> latar { uri.take(Gambar.PALING).map { Berkas.salin(ctx, it) } } }
