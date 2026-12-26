@@ -3,6 +3,22 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.4.1": {
+		id: ["Mode Bypass bisa dipilih dari app HP 0.2.1, per chat, setelah kamu mengizinkannya di server: griphub server atur bypass nyala."],
+		en: ["Bypass mode can be chosen in the phone app 0.2.1, per chat, once you allow it on the server: griphub server atur bypass nyala."],
+	},
+	"0.4.0": {
+		id: [
+			"App GripHub Code 0.2.0 di HP sekarang bisa mengirim gambar dan berkas, memakai perintah garis miring, undo, menyimpan ke git, dan menjawab izin lewat notifikasi.",
+			"`!perintah` dari HP mati dari awal. Nyalakan dengan: griphub server atur perintah nyala. Setiap perintah tetap kamu setujui di HP.",
+			"griphub update tidak lagi mengganti versi yang terpasang dengan versi yang lebih lama.",
+		],
+		en: [
+			"The GripHub Code 0.2.0 phone app can now send images and files, run slash commands, undo, save to git, and answer permissions from notifications.",
+			"`!command` from the phone is off by default. Turn it on with: griphub server atur perintah nyala. You still approve every command on the phone.",
+			"griphub update no longer replaces the installed version with an older one.",
+		],
+	},
 	"0.4.0-uji.9": {
 		id: [
 			"Nempel berubah bentuk menurut yang dikerjakan agent: awan saat berpikir, kaca pembesar saat mencari, kertas saat membaca, gir saat menjalankan, dan cincin berputar saat menunggu lama.",

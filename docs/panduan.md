@@ -92,13 +92,13 @@ Yang tidak pernah ikut: kunci API, token, kunci SSH, setelan, berkas rahasia (`.
 
 ## Layanan untuk app GripHub Code di HP
 
-Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. App Android-nya, `griphub-code.apk`, ada di GitHub Releases repo ini begitu terbit; di perangkat lain pakai `griphub server coba`. Yang belum ada di app: notifikasi, kirim gambar, undo, dan simpan ke git. Ini terpisah dari app GripHub di bagian sebelumnya.
+Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. App Android-nya, `griphub-code.apk`, ada di GitHub Releases repo ini begitu terbit; di perangkat lain pakai `griphub server coba`. App memberi tahu kalau butuh griphub yang lebih baru (`griphub update`). Ini terpisah dari app GripHub di bagian sebelumnya.
 
 | Perintah | Guna |
 |---|---|
-| `griphub server` | Memasang dan menyalakan layanan. Tanpa root: dijaga systemd milik pengguna, atau crontab bila systemd tidak ada. Kalau perlu satu langkah admin supaya hidup setelah restart, perintahnya ditampilkan |
+| `griphub server` | Memasang dan menyalakan layanan. Tanpa root: dijaga systemd milik pengguna, atau crontab bila systemd tidak ada. Kalau perlu langkah admin, perintahnya ditampilkan |
 | `griphub server status`, `log` | Versi, memori, chat yang terbuka, HP yang tersambung, galat terakhir. Lognya tidak memuat isi chat |
-| `griphub server atur [giliran\|chat\|diam] <angka>` | Giliran yang boleh bekerja bersamaan, chat yang boleh terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. Bawaannya menurut memori server |
+| `griphub server atur [giliran\|chat\|diam] <angka>` | Giliran yang boleh bekerja bersamaan, chat yang boleh terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. Bawaannya menurut memori server. `atur perintah nyala` mengizinkan `!` dari HP, `atur bypass nyala` mode Bypass |
 | `griphub server berhenti` | Mematikan layanan sampai `griphub server` dijalankan lagi, juga setelah restart |
 | `griphub server cek` | Memeriksa apakah layanan bisa jalan di sini |
 | `griphub server kembali` | Memakai lagi versi sebelumnya |

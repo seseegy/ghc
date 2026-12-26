@@ -15,7 +15,7 @@ import { visible } from "../../cli/src/policy-check.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { cleanPass } from "../../cli/src/agent/verify.ts";
 import { drafted, drafting } from "../../cli/src/titles.ts";
-import { drawBranch, type Drawn, Gambar, tail, textOf } from "./tampil.ts";
+import { drawBranch, type Drawn, Gambar, routeText, tail, textOf } from "./tampil.ts";
 import { TEKS } from "./teks.ts";
 
 const LANGS: Lang[] = ["id", "en"];
@@ -51,11 +51,14 @@ export class Siaran {
 	private credits = 0;
 	private steps: Step[] = [];
 	private model: string | null = null;
+	private route: Parameters<typeof routeText>[0] | null = null;
 	private retry: { until: number; attempt: number; of: number; kind: keyof (typeof TEXT)["id"]["why"] } | null = null;
 	private place: number | null = null;
 	cut: Live["cut"] | null = null;
 	private readonly open = new Map<string, Buka>();
 	private readonly agents = new Map<string, AgentView>();
+	/** Judul langkah yang bukan panggilan tool. */
+	private readonly titles = new Map<string, string>();
 	private text = "";
 	private thought = "";
 	private testing: { command: string; tail: string } | null = null;
@@ -143,6 +146,7 @@ export class Siaran {
 			...(this.since !== null && { since: this.since }),
 			...(this.credits > 0 && { credits: this.credits }),
 			...(this.model && { model: this.model }),
+			...(this.model && this.route && { why: routeText(this.route, lang) }),
 			...(this.retry && { retry: { until: this.retry.until, attempt: this.retry.attempt, of: this.retry.of, why: TEXT[lang].why[this.retry.kind] } }),
 			...(this.place !== null && { place: this.place }),
 			...(this.cut && { cut: this.cut }),
@@ -219,11 +223,33 @@ export class Siaran {
 		return { id: j.id, title: visible(j.title).slice(0, 500), state: j.state, code: j.code, started: j.started, ...(j.ended !== null && { ended: j.ended }), ...(out && { tail: out }) };
 	}
 
+	/** Perintah pengguna sendiri: tampil sebagai langkah selagi berjalan, lalu digantikan entrinya. */
+	shell(call: string, command: string): { set: (tail: string) => void; end: (ok: boolean, side: string, ms: number) => void } {
+		const c: Buka = { name: "shell", args: {}, at: Date.now(), out: "" };
+		const title = `$ ${visible(command)}`.slice(0, 2_000);
+		this.open.set(call, c);
+		this.titles.set(call, title);
+		this.setPhase("tools");
+		this.out({ t: "step", call, do: "start", title, tool: "shell", at: c.at });
+		return {
+			set: (text) => {
+				c.out = tail(plainText(text), OUT).text;
+				this.soon(`out:${call}`, () => this.open.has(call) && this.send(null, { t: "delta", k: "output", call, set: c.out }));
+			},
+			end: (ok, side, ms) => {
+				this.open.delete(call);
+				this.titles.delete(call);
+				this.out({ t: "step", call, do: "end", ok, ...(side && { side }), ms: Math.max(0, Math.round(ms)) });
+			},
+		};
+	}
+
 	/** Satu baris tentang yang sedang dikerjakan, untuk daftar chat. */
 	now(lang: Lang): string {
 		const step = this.steps.find((s) => s.state === "active");
-		const c = [...this.open.values()].at(-1);
-		return step ? visible(step.text) : c ? this.draw[lang].title(c.name, c.args) : "";
+		if (step) return visible(step.text);
+		const [call, c] = [...this.open].at(-1) ?? [];
+		return c ? (this.titles.get(call!) ?? this.draw[lang].title(c.name, c.args)) : "";
 	}
 
 	/** Keluaran sejauh ini dari satu tool yang masih jalan. */
@@ -237,7 +263,7 @@ export class Siaran {
 		const live = [...this.agents.values()].filter((v) => ["waiting", "running", "closing"].includes(v.state));
 		return {
 			...this.stateOf(lang),
-			open: [...this.open].map(([call, c]) => ({ call, title: g.title(c.name, c.args), tool: c.name, at: c.at, ...(c.out && { out: c.out }) })),
+			open: [...this.open].map(([call, c]) => ({ call, title: this.titles.get(call) ?? g.title(c.name, c.args), tool: c.name, at: c.at, ...(c.out && { out: c.out }) })),
 			text: this.text,
 			...(this.thought && { thought: this.thought }),
 			queue: this.queue(),
@@ -270,6 +296,7 @@ export class Siaran {
 			}
 			case "route":
 				this.model = e.model;
+				this.route = { level: e.level, reasons: e.reasons };
 				return this.soon("state", () => this.state());
 			case "steps":
 				this.steps = e.steps;

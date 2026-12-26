@@ -13,6 +13,7 @@ import '../rupa/rupa.dart';
 import 'barang.dart';
 import 'kode.dart';
 import 'kolom.dart';
+import 'salin.dart';
 import 'tekan.dart';
 import 'tombol.dart';
 
@@ -20,10 +21,11 @@ const jarakDok = SizedBox(height: 12);
 
 /// Judul kecil, keterangan, dan paling banyak satu tombol di kanan.
 class KepalaDok extends StatelessWidget {
-  const KepalaDok({super.key, required this.judul, this.sub, this.kanan, this.ikon});
+  const KepalaDok({super.key, required this.judul, this.sub, this.kanan, this.ikon, this.warnaIkon});
   final String judul;
   final Widget? sub, kanan;
   final Ikon? ikon;
+  final Color? warnaIkon;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +45,7 @@ class KepalaDok extends StatelessWidget {
       child: Row(
         children: [
           const SizedBox(width: 3),
-          if (ikon != null) ...[GambarIkon(ikon!, ukuran: 20), const SizedBox(width: 14)],
+          if (ikon != null) ...[GambarIkon(ikon!, ukuran: 20, warna: warnaIkon), const SizedBox(width: 14)],
           Expanded(child: teks),
           if (kanan != null) ...[const SizedBox(width: 10), ConstrainedBox(constraints: const BoxConstraints(maxWidth: 190), child: IntrinsicWidth(child: kanan))],
         ],
@@ -143,7 +145,8 @@ class _KotakPerintahState extends State<KotakPerintah> {
 
 /// Nama dan isi. Saat huruf HP besar, isinya pindah ke bawah namanya.
 class DaftarFakta extends StatelessWidget {
-  const DaftarFakta(this.fakta, {super.key});
+  const DaftarFakta(this.fakta, {super.key, this.lebar = 70});
+  final double lebar;
   final List<(String, String, Color?)> fakta;
   @override
   Widget build(BuildContext context) {
@@ -159,7 +162,7 @@ class DaftarFakta extends StatelessWidget {
               direction: besar ? Axis.vertical : Axis.horizontal,
               crossAxisAlignment: besar ? CrossAxisAlignment.stretch : CrossAxisAlignment.start,
               children: [
-                SizedBox(width: besar ? null : 70, child: Text(nama, style: Huruf.kecil.w(w.redup))),
+                SizedBox(width: besar ? null : lebar, child: Text(nama, style: Huruf.kecil.w(w.redup))),
                 if (besar) Text(isi, style: Huruf.kecil.w(warna ?? w.teks)) else Expanded(child: Text(isi, style: Huruf.kecil.w(warna ?? w.teks))),
               ],
             ),
@@ -213,10 +216,23 @@ class BarisMenu extends StatelessWidget {
   }
 }
 
+/// Memisahkan dua kelompok di dalam menu.
+class GarisMenu extends StatelessWidget {
+  const GarisMenu({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3), child: SizedBox(height: 1, child: ColoredBox(color: context.w.garis)));
+}
+
 /// Satu pertanyaan dari agent. Isinya bergulir kalau panjang, tombolnya tetap di tempat.
 class KartuTanya extends StatefulWidget {
-  const KartuTanya({super.key, required this.tanya, required this.onJawab, this.menjawab, this.galat, this.mati = false, this.kunciLayar, this.siapSejakAwal = false, this.awalCatatan, this.isiTahan = 0});
+  const KartuTanya({super.key, required this.tanya, required this.onJawab, this.menjawab, this.galat, this.mati = false, this.kunciLayar, this.siapSejakAwal = false, this.awalCatatan, this.isiTahan = 0, this.onLipat, this.onCatat});
   final Tanya tanya;
+
+  /// Menyingkirkan kartunya sementara, tanpa menjawab.
+  final VoidCallback? onLipat;
+
+  /// Mulai dan selesai menulis catatan di kartu ini.
+  final ValueChanged<bool>? onCatat;
   final void Function(Pilihan p, String? catatan) onJawab;
 
   /// Id pilihan yang sudah ditekan dan belum dibalas.
@@ -269,6 +285,7 @@ class _KartuTanyaState extends State<KartuTanya> {
     if (p.catatan case final c?) {
       _tulis.text = c.teks ?? '';
       setState(() => _catat = p);
+      widget.onCatat?.call(true);
       WidgetsBinding.instance.addPostFrameCallback((_) => _fokus.requestFocus());
       return;
     }
@@ -295,7 +312,12 @@ class _KartuTanyaState extends State<KartuTanya> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Semantics(liveRegion: true, header: true, child: Text(c?.catatan!.judul ?? _k.judul, style: Huruf.judul.w(w.teks))),
+                  Row(
+                    children: [
+                      Expanded(child: Semantics(liveRegion: true, header: true, child: Text(c?.catatan!.judul ?? _k.judul, style: Huruf.judul.w(w.teks)))),
+                      if (c == null && widget.onLipat != null) TombolIkon(Ikon.bawah, label: context.t.lipatKartu, ukuran: 20, onTap: widget.onLipat),
+                    ],
+                  ),
                   if (c == null) ..._isi(context),
                 ],
               ),
@@ -372,7 +394,10 @@ class _KartuTanyaState extends State<KartuTanya> {
     yield ValueListenableBuilder(
       valueListenable: _tulis,
       builder: (context, v, _) => TombolBerdua(
-        Tombol(t.batal, onTap: widget.menjawab != null ? null : () => setState(() => _catat = null)),
+        Tombol(t.batal, onTap: widget.menjawab != null ? null : () {
+          setState(() => _catat = null);
+          widget.onCatat?.call(false);
+        }),
         Tombol(
           p.catatan!.teks == null ? t.kirimArahan : p.label,
           jenis: JenisTombol.tanya,
@@ -441,9 +466,10 @@ class _KotakKartu extends StatelessWidget {
           _ => const TextSpan(),
         },
     ];
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(color: w.latar, borderRadius: Sudut.diRel),
+    // Yang disalin hanya perintah, kode, atau perubahannya, tanpa keterangan di bawahnya.
+    final salinan = [for (final b in baris) switch (b) { {'add': final String s} => '+$s', {'del': final String s} => '-$s', {'code': final String s} => s, _ => null }].nonNulls.join('\n');
+    final teks = Padding(
+      padding: EdgeInsets.fromLTRB(16, 14, salinan.isEmpty ? 16 : 0, 14),
       // Ribuan baris tidak disusun sebagai satu paragraf.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -452,6 +478,10 @@ class _KotakKartu extends StatelessWidget {
             Text.rich(TextSpan(children: [for (final (n, x) in isi.skip(i).take(40).indexed) ...[if (n > 0) const TextSpan(text: '\n'), x]]), style: Huruf.mono.copyWith(height: beda ? 19 / 13 : 23.5 / 13)),
         ],
       ),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(color: w.latar, borderRadius: Sudut.diRel),
+      child: salinan.isEmpty ? teks : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: teks), Padding(padding: const EdgeInsets.only(top: 2, right: 2), child: TombolSalin(() => salinan, label: context.t.salin))]),
     );
   }
 }

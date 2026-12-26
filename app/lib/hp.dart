@@ -6,6 +6,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
+import 'data/simpanan.dart' show Foto;
+
 class KabarJaringan {
   const KabarJaringan({required this.ada, this.id, this.siap = false});
   final bool ada, siap;
@@ -33,6 +35,9 @@ abstract class Hp {
   /// Tautan `griphub-code://` yang membuka app.
   Stream<String> get tautan;
 
+  /// Tulisan dan gambar yang dibagikan dari app lain. Null di dalam daftar: gambar itu tidak bisa dibaca.
+  Stream<({String teks, List<Foto?> foto})> get bagikan;
+
   /// Menjaga proses tetap hidup selama pengguna berpindah ke terminal saat pairing.
   Future<void> jagaPairing(bool nyala);
   Future<void> bukaAlamat(String url);
@@ -49,6 +54,57 @@ abstract class Hp {
 
   /// Null kalau HP tidak punya kunci layar.
   Future<bool?> kunciLayar(String alasan);
+
+  /// Menutupi isi app di daftar app terakhir (Android 13 ke atas).
+  Future<void> rahasiakan(bool ya);
+
+  /// Membuka pemilih gambar Android. Null di dalamnya: berkas itu tidak bisa dibaca.
+  Future<List<Foto?>> pilihGambar(int paling);
+
+  /// Memotret lewat app kamera milik HP. Null kalau izin kameranya ditolak; kosong kalau batal.
+  Future<List<Foto?>?> potret();
+
+  /// Apakah yang terakhir disalin di HP adalah gambar, tanpa membacanya.
+  Future<bool> adaGambarTempelan();
+  Future<List<Foto?>> gambarTempelan(int paling);
+
+  /// Membuka pemilih berkas Android. Null di dalamnya: berkas itu tidak bisa dibaca, atau terlalu besar.
+  Future<List<Foto?>> pilihBerkas(int paling);
+
+  /// Membuka menu bagikan Android untuk satu berkas.
+  Future<void> bagikanBerkas(String nama, String mime, Uint8List isi);
+
+  /// Menyimpan ke tempat yang dipilih pengguna. False kalau batal.
+  Future<bool> simpanBerkas(String nama, String mime, Uint8List isi);
+
+  /// Apakah Android mengizinkan notifikasi app ini.
+  Future<bool> kabarBoleh();
+
+  /// Meminta izinnya. Di Android 12 ke bawah tidak ada yang ditanyakan.
+  Future<bool> kabarMinta();
+  Future<void> kabarSetelan();
+
+  /// Menampilkan atau mengganti notifikasi satu chat.
+  Future<void> kabar(Map<String, Object?> isi);
+  Future<void> tutupKabar(String chat);
+
+  /// Kunci chat yang notifikasinya masih tampil.
+  Future<List<String>> kabarAktif();
+
+  /// Layanan di depan Android, supaya sambungannya tidak diputus selama app di belakang.
+  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true});
+
+  /// Isi widget di layar utama: `judul`, `ket`, dan paling banyak tiga `baris`.
+  Future<void> papan(Map<String, Object?> isi);
+
+  /// Meminta Android menaruh widgetnya di layar utama. False kalau layar utamanya tidak bisa.
+  Future<bool> pasangPapan();
+
+  /// Pintasan ikon (`pintasan`), atau notifikasi ditekan (`aksi` null) atau salah satu tombolnya.
+  Stream<Map<String, String?>> get aksiKabar;
+
+  /// Menghapus salinan gambar selain yang masih ditunggu pesan di kotak keluar.
+  Future<void> bersihkanGambar(Iterable<String> dipakai);
 }
 
 class HpAndroid implements Hp {
@@ -72,6 +128,9 @@ class HpAndroid implements Hp {
   });
   @override
   late final Stream<String> tautan = _t.receiveBroadcastStream().cast<String>();
+  @override
+  late final Stream<({String teks, List<Foto?> foto})> bagikan = const EventChannel('griphub/bagikan').receiveBroadcastStream().map((x) => (teks: ((x as Map)['teks'] as String? ?? '').trim(), foto: _foto(x['gambar'] as List)));
+  static List<Foto?> _foto(List<Object?>? l) => [for (final x in l ?? const <Object?>[]) x == null ? null : Foto.dari((x as Map).cast())];
   @override
   Future<void> jagaPairing(bool nyala) => _k.invokeMethod('jaga', nyala);
   @override
@@ -97,12 +156,61 @@ class HpAndroid implements Hp {
   Future<void> tutupKamera() => _k.invokeMethod('tutupKamera');
 
   @override
+  Future<List<Foto?>> pilihGambar(int paling) async => _foto(await _k.invokeListMethod<Object?>('gambar', paling));
+  @override
+  Future<List<Foto?>?> potret() async {
+    final l = await _k.invokeListMethod<Object?>('potret');
+    return l == null ? null : _foto(l);
+  }
+
+  @override
+  Future<bool> adaGambarTempelan() async => await _k.invokeMethod<bool>('adaTempelan') ?? false;
+  @override
+  Future<List<Foto?>> gambarTempelan(int paling) async => _foto(await _k.invokeListMethod<Object?>('tempelan', paling));
+  @override
+  Future<List<Foto?>> pilihBerkas(int paling) async => _foto(await _k.invokeListMethod<Object?>('berkas', paling));
+  @override
+  Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) => _k.invokeMethod('bagikanBerkas', {'nama': nama, 'mime': mime, 'isi': isi});
+  @override
+  Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async => await _k.invokeMethod<bool>('simpanBerkas', {'nama': nama, 'mime': mime, 'isi': isi}) ?? false;
+  @override
+  Future<bool> kabarBoleh() async => await _k.invokeMethod<bool>('kabarBoleh') ?? false;
+  @override
+  Future<bool> kabarMinta() async => await _k.invokeMethod<bool>('kabarMinta') ?? false;
+  @override
+  Future<void> kabarSetelan() => _k.invokeMethod('kabarSetelan');
+  @override
+  Future<void> kabar(Map<String, Object?> isi) => _k.invokeMethod('kabar', isi);
+  @override
+  Future<void> tutupKabar(String chat) => _k.invokeMethod('tutupKabar', chat);
+  @override
+  Future<bool> pasangPapan() async => await _k.invokeMethod<bool>('pasangPapan') ?? false;
+  @override
+  Future<void> papan(Map<String, Object?> isi) => _k.invokeMethod('papan', isi);
+  @override
+  Future<List<String>> kabarAktif() async => await _k.invokeListMethod<String>('kabarAktif') ?? const [];
+  @override
+  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true}) => _k.invokeMethod('jagaKerja', {'nyala': nyala, 'judul': judul, 'isi': isi, 'bangun': bangun});
+  @override
+  late final Stream<Map<String, String?>> aksiKabar = const EventChannel('griphub/aksi').receiveBroadcastStream().map((x) => (x as Map).cast<String, String?>());
+  @override
+  Future<void> bersihkanGambar(Iterable<String> dipakai) => _k.invokeMethod('bersihkanGambar', dipakai.toList());
+
+  @override
+  Future<void> rahasiakan(bool ya) => _k.invokeMethod('rahasia', ya);
+
+  @override
   Future<bool?> kunciLayar(String alasan) async {
     final a = LocalAuthentication();
     try {
       if (!await a.isDeviceSupported()) return null;
-      return await a.authenticate(localizedReason: alasan);
+      final ya = await a.authenticate(localizedReason: alasan);
+      // ignore: avoid_print
+      print('kunci layar: $ya');
+      return ya;
     } on LocalAuthException catch (e) {
+      // ignore: avoid_print
+      print('kunci layar: ${e.code.name} ${e.description}');
       return e.code == LocalAuthExceptionCode.noCredentialsSet ? null : false;
     } on PlatformException {
       return false;

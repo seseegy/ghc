@@ -7,10 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../aplikasi.dart';
-import '../bagian/barang.dart' show salinTeks;
 import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kolom.dart';
+import '../bagian/salin.dart';
 import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
@@ -91,7 +91,7 @@ class LayarDicabut extends StatelessWidget {
       kepala: const SizedBox(),
       isi: _Tengah(
         sikap: SikapNempel.putus,
-        judul: t.cabutJudul,
+        judul: d.nama == null ? t.cabutJudul : t.serverTercabut(d.nama!),
         isi: t.cabutIsi,
         tambahan: d.pesan.isEmpty ? null : Padding(padding: const EdgeInsets.only(top: 16), child: Text(t.cabutTertahan(d.pesan.length), textAlign: TextAlign.center, style: Huruf.kecil.w(context.w.tanya))),
       ),
@@ -108,6 +108,7 @@ class LayarDicabut extends StatelessWidget {
               }),
               jarakDok,
             ],
+            if (d.nama != null) ...[Tombol(t.keServerLain, onTap: Lingkup.baca(context).tutupDicabut), jarakDok],
             Tombol(t.sambungLagi, jenis: JenisTombol.utama, onTap: () => unawaited(buka(context, const LayarPindai()))),
           ],
         ),

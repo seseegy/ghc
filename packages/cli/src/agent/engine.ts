@@ -484,7 +484,7 @@ export class Engine {
 		this.jobs = new Jobs({
 			run: async (j, signal, seconds, onData) => {
 				const box = await this.confine(j.command, j.outside);
-				const r = await runShell(this.pi.createLocalBashOperations(), { command: box.command, cwd: this.project, env: this.shellEnv(), timeout: seconds, signal, onData });
+				const r = await runShell(this.pi.createLocalBashOperations(), { command: box.command, cwd: this.project, env: this.shellEnv(), timeout: seconds, signal, onData, peek: (read) => (j.whole = read) });
 				return r.ended === "exit" && r.code && looksBlocked(r.output) && box.note ? { ...r, output: `${r.output.trimEnd()}\n\n${box.note}` } : r;
 			},
 			ended: (j) => void this.jobEnded(j).catch((e) => this.s.log("job", e)),
@@ -796,16 +796,7 @@ export class Engine {
 	/** Percakapan subagent: di memori, tanpa skill, dengan penjaga izin yang sama dan tool yang lebih sedikit. */
 	/** Semua subagent di chat ini, terbaru lebih dulu; yang dari sebelum chat dibuka lagi disusun dari riwayatnya. */
 	agentRecords(): AgentRecord[] {
-		const out: AgentRecord[] = [];
-		const tasks = new Map<string, string>();
-		for (const e of this.session.sessionManager.getBranch() as any[]) {
-			const m = e.type === "message" ? e.message : null;
-			if (m?.role === "assistant") for (const c of m.content) if (c.type === "toolCall" && c.name === "subagent") tasks.set(c.id, plainText(String(c.arguments?.task ?? "")));
-			if (m?.role !== "toolResult" || m.toolName !== "subagent" || !m.details?.state || this.agents.all.has(m.toolCallId)) continue;
-			const said = plainText(m.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n")).trim();
-			out.push({ view: { ...m.details, steps: Array.isArray(m.details.steps) ? m.details.steps : [] }, task: tasks.get(m.toolCallId) ?? "", report: said, outputs: new Map() });
-		}
-		return [...out, ...this.agents.all.values()].reverse();
+		return [...pastAgents(this.session.sessionManager.getBranch() as any[], (id) => this.agents.all.has(id)), ...this.agents.all.values()].reverse();
 	}
 
 	private async openAgent(a: Subagent): Promise<AgentSession> {
@@ -1498,6 +1489,26 @@ export class Engine {
 		this.host.event({ type: "steps", steps: [] });
 		this.host.event({ type: "opened" });
 		return text;
+	}
+
+	/** Mengembalikan satu berkas ke keadaan sebelum chat ini. [path] seperti di [review]; null bila berkasnya sudah sama. */
+	async undoFilePlan(path: string): Promise<UndoPlan | null> {
+		const all = await (await this.points()).plan(this.turns().map((t) => t.turn));
+		const items = all.items.filter((i) => i.path === path);
+		if (!items.length) return null;
+		const at = resolve(this.project, path);
+		return { items, targets: all.targets.filter((t) => t.file === at), skipped: [], emptyDirs: [] };
+	}
+
+	/** Gilirannya tetap berlaku, jadi `/undo` untuk berkas lain tidak berubah; `/redo` mengembalikan yang ini. */
+	async undoFile(plan: UndoPlan): Promise<void> {
+		const cp = await this.points();
+		const saved = await cp.apply(plan);
+		const after = await cp.take();
+		for (const t of plan.targets) await cp.keep(after, t.file);
+		const path = plan.items[0]!.path;
+		this.session.sessionManager.appendCustomEntry(ENTRY.undone, { v: 1, what: "files", leaf: this.session.sessionManager.getLeafId(), turns: [], files: 1, label: path, saved, after } satisfies Undone);
+		await this.session.sendCustomMessage({ customType: "griphub.undo", content: `The user undid file changes. This file is back to its state before this chat; read it again before using it: ${path}`, display: false, details: undefined });
 	}
 
 	/** Undo terakhir yang masih bisa dibatalkan: belum ada pesan baru sesudahnya. */
@@ -2476,6 +2487,20 @@ export class Engine {
 }
 
 // --- pembantu ---------------------------------------------------------------------------------------------------------
+
+/** Subagent dari riwayat satu cabang, terlama lebih dulu. */
+export function pastAgents(branch: any[], skip: (id: string) => boolean = () => false): AgentRecord[] {
+	const out: AgentRecord[] = [];
+	const tasks = new Map<string, string>();
+	for (const e of branch) {
+		const m = e.type === "message" ? e.message : null;
+		if (m?.role === "assistant") for (const c of m.content) if (c.type === "toolCall" && c.name === "subagent") tasks.set(c.id, plainText(String(c.arguments?.task ?? "")));
+		if (m?.role !== "toolResult" || m.toolName !== "subagent" || !m.details?.state || skip(m.toolCallId)) continue;
+		const said = plainText(m.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n")).trim();
+		out.push({ view: { ...m.details, steps: Array.isArray(m.details.steps) ? m.details.steps : [] }, task: tasks.get(m.toolCallId) ?? "", report: said, outputs: new Map() });
+	}
+	return out;
+}
 
 /** Letak chat sebuah proyek, sama seperti penamaan pi. */
 export const sessionDir = (agentDir: string, project: string): string => join(agentDir, "sessions", `--${project.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`);

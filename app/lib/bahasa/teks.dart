@@ -66,7 +66,6 @@ class Teks {
   String alamatIsi(String alamat) => _('Alamat $alamat tidak menjawab. Kalau server punya alamat lain, tulis di sini.', '$alamat did not answer. If the server has another address, enter it here.');
   String get pasanganGagal => _('Belum berhasil menyambung', 'Could not connect');
 
-  String get sudahTersambung => _('HP ini sudah tersambung ke satu server. Putuskan dulu di Pengaturan.', 'This phone is already connected to a server. Disconnect it in Settings first.');
 
   // --- beranda ---
   String get tersambung => _('Tersambung', 'Connected');
@@ -129,9 +128,24 @@ class Teks {
         'ask_risky' => _('Agent bertanya hanya untuk perintah yang berisiko', 'The agent asks only for risky commands'),
         'ask_all' => _('Agent bertanya sebelum setiap perubahan dan perintah', 'The agent asks before every change and command'),
         'plan' => _('Agent hanya membaca, lalu mengajukan rencana', 'The agent only reads, then proposes a plan'),
+        'bypass' => _('Agent tidak bertanya sama sekali', 'The agent never asks'),
         _ => '',
       };
   String get modeJudul => _('Kapan agent harus bertanya?', 'When should the agent ask?');
+  String get bypassMode => _('Mode Bypass', 'Bypass mode');
+  String get bypassMati => _('Belum diizinkan. Ketuk untuk caranya.', 'Not allowed yet. Tap to see how.');
+  String get bypassCaraJudul => _('Izinkan Bypass di server', 'Allow Bypass on the server');
+  String get bypassCara => _('HP tidak bisa mengizinkannya sendiri. Jalankan ini di terminal server, lalu buka daftar mode lagi.', 'The phone cannot allow it by itself. Run this in the server\'s terminal, then open the mode list again.');
+  String get bypassJudul => _('Jalankan semuanya tanpa bertanya?', 'Run everything without asking?');
+  String get bypassIsi => _('Agent bisa menghapus berkas, memasang paket, membaca rahasia, dan mengirim data keluar tanpa bertanya, dengan hak penuh akunmu. Pakai hanya di mesin yang boleh rusak.', 'The agent can delete files, install packages, read secrets, and send data out without asking, with your account\'s full rights. Only use this on a machine that may break.');
+  String get bypassChatIni => _('Berlaku untuk chat ini saja, sampai kamu menggantinya.', 'Applies to this chat only, until you change it.');
+  String get bypassSekali => _('Berlaku untuk satu chat yang kamu mulai berikutnya saja.', 'Applies only to the next chat you start.');
+  String get bypassTidak => _('Tidak', 'No');
+  String get bypassYa => _('Ya, bypass semua', 'Yes, bypass everything');
+  String get bypassAlasan => _('Menyalakan mode Bypass', 'Turn on Bypass mode');
+  String get bypassTanpaKunci => _('HP ini belum punya kunci layar, jadi mode Bypass tidak bisa dinyalakan.', 'This phone has no screen lock, so Bypass mode cannot be turned on.');
+  String get bypassNyala => _('Bypass nyala', 'Bypass is on');
+  String get bypassBertanya => _('Tanya lagi', 'Ask again');
   String modeKepala(String m) => _('mode ${mode(m)}', '${mode(m)} mode');
   String fase(String f) => switch (f) {
         'starting' || 'waiting' => _('Menunggu jawaban model', 'Waiting for the model'),
@@ -241,6 +255,25 @@ class Teks {
   String get bukaSemua => _('Buka semua', 'Show all');
   String barisLagi(int n) => _('$n baris lagi', '$n more lines');
   String get salin => _('Salin', 'Copy');
+  String get salinPesanIni => _('Salin pesan', 'Copy message');
+  String get salinBagian => _('Salin bagian ini', 'Copy this part');
+  String get salinKode => _('Salin kode', 'Copy code');
+  String get salinJawaban => _('Salin seluruh jawaban', 'Copy the whole answer');
+  String get salinSemua => _('Salin semua', 'Copy all');
+  String get jawaban => _('Jawaban', 'Answer');
+  String get pilihTeks => _('Pilih sebagian teks', 'Select text');
+  String get pilihanLain => _('Pilihan lain', 'More options');
+  String get kodeSaja => _('kode', 'code');
+  String get kodePatah => _('Patahkan baris panjang', 'Wrap long lines');
+  String get kodeGeser => _('Jangan patahkan baris', 'Do not wrap lines');
+  String get forkSini => _('Fork dari sini', 'Fork from here');
+  String get forkSiniIsi => _('Chat baru dengan isi sampai di sini', 'A new chat with everything up to here');
+  String get forkPesanIsi => _('Chat baru sampai sebelum pesan ini, lalu pesannya bisa diubah', 'A new chat up to just before this message, which you can then edit');
+  String sebutan(String jenis) => switch (jenis) { 'tip' => _('Saran', 'Tip'), 'important' => _('Penting', 'Important'), 'warning' => _('Peringatan', 'Warning'), 'caution' => _('Hati-hati', 'Caution'), _ => _('Catatan', 'Note') };
+  String get gambarSatu => _('Gambar', 'Image');
+  String gambarDari(String situs) => _('Dari $situs. Tekan untuk memuat', 'From $situs. Tap to load');
+  String gambarServer(String alamat) => _('$alamat, ada di server', '$alamat, on the server');
+  String get gambarGagal => _('Tidak bisa dimuat. Tekan untuk mencoba lagi', 'Could not be loaded. Tap to try again');
   String get bukaTautan => _('Buka tautan ini?', 'Open this link?');
   String get buka => _('Buka', 'Open');
   String get keBawah => _('Ke bawah', 'To the bottom');
@@ -254,7 +287,272 @@ class Teks {
   String get chatHilang => _('Chat ini sudah tidak ada', 'This chat no longer exists');
   String get gagalGambar => _('Bagian ini gagal digambar, jadi ditampilkan polos.', 'This part could not be drawn, so it is shown plain.');
 
+  // --- perintah garis miring; kalimatnya sama dengan di CLI ---
+  String get perintah => _('Perintah', 'Commands');
+  String hanyaTerminal(String x) => _('Perintah /$x baru bisa di terminal', 'The /$x command only works in the terminal for now');
+  String get seruBelum => perluServer(_('Perintah dengan !', 'Running commands with !'));
+  String get seruDiChat => _('Perintah dengan ! dijalankan dari dalam chat. Di sini akan terkirim sebagai pesan biasa.', 'Commands with ! run from inside a chat. Here this is sent as a normal message.');
+  String get seruIsi => _('Dijalankan di server setelah kamu setujui, dan agent membaca hasilnya', 'Runs on the server after you approve it, and the agent reads the result');
+  String get seruDiam => _('Dijalankan di server setelah kamu setujui, tanpa dibaca agent', 'Runs on the server after you approve it, and the agent does not read it');
+  String bukaChatDulu(String x) => _('Buka chat dulu untuk memakai /$x', 'Open a chat first to use /$x');
+  String get belumAdaJawaban => _('Belum ada jawaban untuk disalin', 'There is no answer to copy yet');
+  String get belumAdaPesan => _('Belum ada pesan yang bisa diurungkan', 'There is no message to undo yet');
+  String get sebutkanJelaskan => _('Sebutkan yang mau dijelaskan, misalnya /explain src/bayar.ts', 'Say what to explain, for example /explain src/pay.ts');
+  String perintahIsi(String x) => switch (x) {
+        'model' => _('pilih model', 'choose a model'),
+        'thinking' => _('tingkat berpikir', 'thinking level'),
+        'mode' => _('kapan agent perlu bertanya', 'when the agent has to ask'),
+        'plan' => _('baca dulu, ubah setelah rencananya disetujui', 'read first, change after you approve the plan'),
+        'balance' => _('saldo dan masa berlakunya', 'balance and when it expires'),
+        'limit' => _('batas kredit harian', 'daily credit limit'),
+        'undo' => _('kembalikan berkas dan chat ke sebelum pesan terakhir', 'put files and chat back to before your last message'),
+        'redo' => _('batalkan undo terakhir', 'reverse the last undo'),
+        'diff' => _('tinjau perubahan di chat ini', 'review the changes in this chat'),
+        'commit' => _('pilih berkas, tinjau pesannya, lalu commit', 'pick files, review the message, then commit'),
+        'agents' => _('lihat atau hentikan subagent dan pekerjaan latar', 'see or stop subagents and background jobs'),
+        'review' => _('tinjau perubahan yang belum di-commit', 'review the changes that are not committed'),
+        'explain' => _('jelaskan berkas atau bagian kode', 'explain a file or a part of the code'),
+        'fix' => _('cari sebab lalu perbaiki', 'find the cause, then fix it'),
+        'init' => _('tulis AGENTS.md, aturan proyek untuk setiap chat', 'write AGENTS.md, project rules for every chat'),
+        'copy' => _('salin jawaban terakhir; /copy code: kodenya saja', 'copy the last answer; /copy code: only its code'),
+        'compact' => _('ringkas chat sekarang', 'summarize the chat now'),
+        'new' => _('chat baru', 'new chat'),
+        'resume' => _('lanjutkan chat lain', 'continue another chat'),
+        'delete' => _('hapus chat ini', 'delete this chat'),
+        'fork' => _('salin ke chat baru dan ambil arah lain', 'copy to a new chat and take another direction'),
+        'rename' => _('beri nama chat ini', 'name this chat'),
+        'reload' => _('ambil ulang isi chat dari server', 'fetch this chat from the server again'),
+        'settings' => _('pengaturan', 'settings'),
+        'context' => _('isi konteks dan yang paling besar', 'what fills the context and what is largest'),
+        'cost' => _('kredit chat ini per model', "this chat's credits per model"),
+        'memory' => _('yang diingat antar chat; /memory lalu tulis untuk menambah', 'what is remembered between chats; type after /memory to add'),
+        'prompt' => _('instruksi khusus untuk chat ini', 'custom instructions for this chat'),
+        'skills' => _('skill yang bisa dipakai agent', 'skills the agent can use'),
+        'mcp' => _('server MCP dan keadaannya', 'MCP servers and their state'),
+        'test' => _('jalankan tes proyek ini', "run this project's tests"),
+        'pin' => _('sematkan chat ini di atas daftar, atau lepaskan', 'pin this chat to the top of the list, or unpin it'),
+        'export' => _('simpan atau bagikan chat sebagai Markdown', 'save or share the chat as Markdown'),
+        _ => '',
+      };
+  String mintaTinjau(String x) => _('Tinjau ${x.isEmpty ? 'perubahan yang belum di-commit' : x}. Cari bug, kasus tepi yang terlewat, masalah keamanan, dan tes yang kurang. Sebutkan path:baris dan akibatnya, urut dari yang terparah, dan abaikan soal selera. Jangan ubah apa pun.', 'Review ${x.isEmpty ? 'the changes that are not committed yet' : x}. Look for bugs, missed edge cases, security problems and missing tests. Give path:line and the consequence, worst first, and leave out matters of taste. Do not change anything.');
+  String mintaJelaskan(String x) => _('Jelaskan $x: untuk apa, bagaimana jalannya dari awal sampai akhir, dan bagian yang mudah salah dipahami. Sebutkan path:baris. Jangan ubah apa pun.', 'Explain $x: what it is for, how it works from start to end, and the parts that are easy to misunderstand. Give path:line. Do not change anything.');
+  String mintaFix(String x) => x.isEmpty
+      ? _('Jalankan pemeriksaan proyek ini (tes, tipe, dan lint yang tersedia), lalu perbaiki yang gagal mulai dari sebab utamanya. Jangan melemahkan tesnya.', "Run this project's checks (the tests, types and lint it has), then fix what fails, starting from the root cause. Do not weaken the tests.")
+      : _('Perbaiki ini: $x\n\nUlangi dulu masalahnya, cari sebab utamanya, lalu perbaiki dengan perubahan sekecil mungkin dan buktikan dengan tes.', 'Fix this: $x\n\nReproduce the problem first, find the root cause, then fix it with the smallest change that works and prove it with a test.');
+  String mintaInit(String x) => _('Tulis AGENTS.md di akar proyek ini, atau perbarui kalau sudah ada, berisi yang perlu diketahui agent di setiap chat: untuk apa proyeknya, letak bagian pentingnya, perintah untuk memasang, menjalankan, dan menguji, serta kebiasaan kode yang benar-benar terlihat di repo. Baca dulu README, berkas konfigurasi, dan beberapa berkas kodenya. Tulis hanya yang kamu temukan, jangan menebak. Paling banyak 60 baris, karena isinya dibayar di setiap permintaan. Pertahankan aturan yang sudah ditulis pengguna.${x.isEmpty ? '' : ' Perhatikan juga: $x'}', 'Write AGENTS.md at the root of this project, or update it if it exists, with what an agent needs in every chat: what the project is for, where the important parts are, the commands to install, run and test it, and the code conventions that are really visible in the repo. Read the README, the configuration files and some of the code first. Write only what you found, do not guess. At most 60 lines, because it is paid for in every request. Keep the rules the user already wrote.${x.isEmpty ? '' : ' Also consider: $x'}');
+
+  // --- kunci app, simpanan, dan sambungan ---
+  String get kunciApp => _('Kunci app', 'App lock');
+  String get kunciAppIsi => _('Minta sidik jari atau PIN HP saat dibuka', 'Ask for your fingerprint or phone PIN on open');
+  String get kunciAlasan => _('Membuka GripHub Code', 'Open GripHub Code');
+  String get kunciTakAda => _('HP ini belum punya kunci layar, jadi kunci app tidak bisa dipakai.', 'This phone has no screen lock, so the app lock cannot be used.');
+  String get appTerkunci => _('GripHub Code terkunci', 'GripHub Code is locked');
+  String get bukaKunci => _('Buka kunci', 'Unlock');
+  String get ruangSimpan => _('Ruang simpan', 'Storage');
+  String ruangSimpanSub(String besar) => _('$besar salinan chat di HP ini', '$besar of chat copies on this phone');
+  String get kosongkanTanya => _('Kosongkan salinan chat?', 'Clear chat copies?');
+  String get kosongkanIsi => _('Chatnya tetap ada di server dan diambil lagi saat dibuka. Draf dan pesan yang belum terkirim tidak ikut dihapus.', 'The chats stay on the server and are fetched again when opened. Drafts and unsent messages are kept.');
+  String get dikosongkan => _('Salinan chat dikosongkan', 'Chat copies cleared');
+  String get fAlamat => _('Alamat', 'Address');
+  String get fAkun => _('Akun', 'Account');
+  String get fVersi => _('Versi', 'Version');
+  String get fJawab => _('Kecepatan', 'Response');
+  String fJawabIsi(int? ms) => ms == null ? _('belum terukur', 'not measured') : _('$ms milidetik bolak-balik', '$ms ms round trip');
+  String get fSambungan => _('Sambungan', 'Connection');
+  String fSejak(String kapan) => _('tersambung sejak $kapan', 'connected since $kapan');
+  String fTerakhir(String? kapan) => kapan == null ? _('terputus', 'disconnected') : _('terputus, terakhir $kapan', 'disconnected, last $kapan');
+  String get fSidik => _('Sidik', 'Fingerprint');
+
+  // --- gambar yang dikirim ---
+  String get lampirkanGambar => _('Lampirkan gambar', 'Attach images');
+  String hapusGambar(int n) => _('Hapus gambar $n', 'Remove image $n');
+  String hapusBerkas(String nama) => _('Hapus $nama', 'Remove $nama');
+  String get gambarTakTerbaca => _('Sebagian gambar tidak bisa dibaca', 'Some images could not be read');
+  String lampiranPaling(int n) => _('Paling banyak $n lampiran per pesan', 'At most $n attachments per message');
+  String get bagikanBelum => _('Sambungkan server dulu, lalu bagikan lagi', 'Connect a server first, then share again');
+  String get gambarHilang => _('Lampirannya sudah tidak ada di HP ini. Lampirkan lagi.', 'The attachment is no longer on this phone. Attach it again.');
+
+  String bukaGambar(int n, int dari) => dari == 1 ? _('Buka gambar', 'Open image') : _('Buka gambar $n dari $dari', 'Open image $n of $dari');
+  String get gambarTiada => _('Gambarnya tidak ada lagi di server', 'The image is no longer on the server');
+  String get gambarTersimpan => _('Gambar tersimpan', 'Image saved');
+  String get gambarGagalSimpan => _('Gambarnya tidak bisa disimpan di sana', 'The image could not be saved there');
+  String keDari(int n, int dari) => _('$n dari $dari', '$n of $dari');
+  String get bagikan => _('Bagikan', 'Share');
+  String get lampirkan => _('Lampirkan', 'Attach');
+  String get potret => _('Kamera', 'Camera');
+  String get potretIsi => _('Memotret sekarang', 'Take a photo now');
+  String get potretDitolak => _('Izin kamera ditolak. Buka lagi di setelan Android.', 'Camera permission was denied. Turn it on in Android settings.');
+  String get tempelGambar => _('Tempel gambar', 'Paste the image');
+  String get tempelGambarIsi => _('Yang terakhir disalin di HP', 'The last one you copied on this phone');
+  String get kutip => _('Kutip ke pesan', 'Quote in a message');
+  String get kutipSemua => _('Kutip semua', 'Quote it all');
+  String get bagikanKeluaran => _('Bagikan', 'Share');
+  String get lampirkanBerkas => _('Berkas', 'File');
+  String get lampirkanBerkasIsi => _('PDF, log, zip, atau apa saja, paling besar 10 MB', 'PDF, log, zip, or anything else, up to 10 MB');
+  String get lampirkanGambarIsi => _('Dari galeri, dikecilkan kalau perlu', 'From your gallery, resized if needed');
+  String get berkasTakTerbaca => _('Sebagian berkas tidak bisa dibaca, atau lebih dari 10 MB', 'Some files could not be read, or are over 10 MB');
+  String get kirimBerkas => _('Mengirim berkas', 'Sending files');
+
+  /// [apa] membuka kalimatnya, misalnya "Mengirim berkas".
+  String perluServer(String apa) => _('$apa perlu griphub yang lebih baru di server. Jalankan griphub update di sana.', '$apa needs a newer griphub on the server. Run griphub update there.');
+
+  // --- notifikasi ---
+  String get notifikasi => _('Notifikasi', 'Notifications');
+  String kabarNama(String x) => switch (x) { 'perlu' => _('Hanya saat perlu kamu', 'Only when you are needed'), 'mati' => _('Mati', 'Off'), _ => _('Izin, selesai, dan gagal', 'Questions, finished, and failed') };
+  String? kabarNamaIsi(String x) => switch (x) { 'perlu' => _('agent menunggu jawabanmu, atau gagal', 'the agent waits for your answer, or failed'), 'mati' => _('sambungan diputus saat app ditutup', 'the connection ends when you leave the app'), _ => null };
+  String get kabarIsi => _('Selama agent bekerja, app tetap tersambung ke servermu sendiri di belakang. Tidak lewat Google. Satu chat bisa dibisukan dari menunya.', 'While the agent works, the app stays connected to your own server in the background. Nothing goes through Google. You can mute a chat from its menu.');
+  String get kabarDilarang => _('Belum diizinkan di Android', 'Not allowed in Android yet');
+  String chatBekerja(int n) => _('$n chat sedang bekerja', '$n ${n == 1 ? 'chat is' : 'chats are'} working');
+  String get menungguJawabanmu => _('Agent menunggu jawabanmu', 'The agent is waiting for your answer');
+  String get kerjaanBerhenti => _('Ada kerjaan yang berhenti', 'Some work has stopped');
+  String get kerjaanSelesai => _('Selesai', 'Finished');
+  String get kerjaanGagal => _('Berhenti sebelum selesai', 'Stopped before it finished');
+  String get balas => _('Balas', 'Reply');
+  String get arahkan => _('Beri arahan', 'Give direction');
+  String get belumTerkirimBuka => _('Jawabanmu belum terkirim. Buka app untuk mengulanginya.', 'Your answer was not sent. Open the app to try again.');
+
+  // --- info chat ---
+  String get infoChat => _('Info chat', 'Chat info');
+  String get konteksJudul => _('Konteks', 'Context');
+  String get konteksTerminal => _('Chat ini sedang dibuka di terminal, jadi rincian konteksnya ada di sana.', 'This chat is open in a terminal, so its context details are there.');
+  String get konteksBelum => _('Belum ada isi yang dihitung', 'Nothing counted yet');
+  String konteksDari(String n, String dari, bool pasti) => _('${pasti ? '' : '~'}$n dari $dari token', '${pasti ? '' : '~'}$n of $dari tokens');
+  String diringkasDi(String n) => _('diringkas otomatis di $n', 'summarized automatically at $n');
+  String get palingBesar => _('Hasil yang paling besar', 'Largest results');
+  String get kreditChat => _('Kredit chat ini', "This chat's credits");
+  String dariBatas(String n) => _('dari batas $n', 'of a $n limit');
+  String permintaan(int n) => _('$n permintaan', '$n ${n == 1 ? 'request' : 'requests'}');
+  String kenaMinimum(int n) => _('$n kena minimum', '$n at the minimum');
+  String get alasanPintar => _('Pilihan Router Pintar terakhir', "Smart Router's last choice");
+  String get chatIni => _('Chat ini', 'This chat');
+  String get mulaiPada => _('Mulai', 'Started');
+  String get pesanmuJumlah => _('Pesanmu', 'Your messages');
+  String get instruksiKhusus => _('Instruksi khusus', 'Custom instructions');
+  String get instruksiKosong => _('belum ada', 'none yet');
+  String get instruksiIsi => _('Selalu diikuti agent di chat ini saja. Kosongkan untuk menghapusnya.', 'The agent always follows this, in this chat only. Leave empty to remove it.');
+  String get instruksiPetunjuk => _('Misalnya: jawab singkat dan pakai pnpm', 'For example: answer briefly and use pnpm');
+  String get instruksiSimpan => _('Instruksi tersimpan', 'Instructions saved');
+  String get instruksiHapus => _('Instruksi dihapus', 'Instructions removed');
+  String get ingatan => _('Ingatan', 'Memory');
+  String get ingatanSub => _('yang diingat antar chat', 'what is remembered between chats');
+  String get ingatanMati => _('Ingatan sedang dimatikan di setelan griphub, jadi ini tidak dibaca agent.', 'Memory is turned off in the griphub settings, so the agent does not read this.');
+  String get ingatanProyek => _('Proyek ini', 'This project');
+  String get ingatanUmum => _('Semua proyek', 'All projects');
+  String get ingatanKosong => _('Belum ada yang diingat untuk proyek ini', 'Nothing remembered for this project yet');
+  String get ingatanUmumKosong => _('Belum ada yang diingat untuk semua proyek', 'Nothing remembered for all projects yet');
+  String get ingatanProyekIsi => _('Dibaca agent di setiap chat di folder proyek ini.', "The agent reads this in every chat in this project's folder.");
+  String get ingatanUmumIsi => _('Dibaca agent di setiap chat, di semua proyek di server ini.', 'The agent reads this in every chat, in all projects on this server.');
+  String get tambahIngatan => _('Tambah ingatan', 'Add to memory');
+  String get ingatanPetunjuk => _('Misalnya: proyek ini memakai pnpm', 'For example: this project uses pnpm');
+  String get ingatanTersimpan => _('Akan diingat di proyek ini', 'Will be remembered in this project');
+  String get untukSemua => _('Untuk semua', 'For all');
+  String get untukProyek => _('Untuk proyek ini', 'For this project');
+  String get skillSub => _('petunjuk siap pakai untuk agent', 'ready-made guides for the agent');
+  String get skillIsi => _('Agent membacanya sendiri saat cocok dengan pekerjaannya.', 'The agent reads these by itself when they fit the work.');
+  String get skillKosong => _('Belum ada skill. Pasang di server dengan griphub skill add.', 'No skills yet. Install them on the server with griphub skill add.');
+  String get mcpSub => _('server alat tambahan', 'extra tool servers');
+  String get mcpIsi => _('Berlaku untuk chat ini. Pilih satu untuk melihat alatnya.', 'For this chat. Choose one to see its tools.');
+  String get mcpKosong => _('Belum ada server MCP. Tambahkan di server dengan griphub mcp add.', 'No MCP servers yet. Add one on the server with griphub mcp add.');
+  String get matikanChat => _('Matikan di chat ini', 'Turn off in this chat');
+  String get nyalakan => _('Nyalakan', 'Turn on');
+  String get sambungUlang => _('Sambung ulang', 'Reconnect');
+  String get dariProyek => _('dari proyek ini', 'from this project');
+  String get ekspor => _('Ekspor chat', 'Export chat');
+  String get eksporSub => _('Markdown, untuk dibagikan atau disimpan', 'Markdown, to share or save');
+  String eksporSamar(int n) => _('$n bagian yang mirip rahasia sudah disamarkan. Baca lagi sebelum membagikannya.', '$n ${n == 1 ? 'part that looks' : 'parts that look'} like a secret ${n == 1 ? 'was' : 'were'} hidden. Read it again before sharing.');
+  String get eksporPeriksa => _('Baca lagi sebelum membagikannya.', 'Read it again before sharing.');
+  String get simpanKeHp => _('Simpan ke HP', 'Save to the phone');
+  String tersimpanDi(String nama) => _('$nama tersimpan', '$nama saved');
+  String get tesKosong => _('Tidak ada perintah tes yang dikenali di proyek ini', 'No test command was recognized in this project');
+  String get tesDitolak => _('Tes di folder ini pernah kamu tolak', 'You turned down tests in this folder before');
+  String get tesIzinkan => _('Izinkan dan jalankan', 'Allow and run');
+  String get sematkan => _('Sematkan', 'Pin');
+  String get lepasSemat => _('Lepas sematan', 'Unpin');
+  String get disematkan => _('Disematkan', 'Pinned');
+  String get bisukan => _('Bisukan notifikasi', 'Mute notifications');
+  String get bunyikan => _('Bunyikan notifikasi', 'Unmute notifications');
+  String get dibisukan => _('Notifikasi chat ini dibisukan', "This chat's notifications are muted");
+  String get dibunyikan => _('Notifikasi chat ini menyala lagi', "This chat's notifications are on again");
+  String get tandaiBelum => _('Tandai belum dibaca', 'Mark as unread');
+  String get menandaiChat => _('Menyematkan dan membisukan chat', 'Pinning and muting chats');
+  String get urungkanBerkas => _('Urungkan berkas ini', 'Undo this file');
+  String urungkanBerkasIsi(String nama) => _('Perubahan agent di $nama selama chat ini akan dibuang. Berkas lain tidak ikut.', "The agent's changes to $nama in this chat will be thrown away. Other files are not touched.");
+  String get tahanUrungkan => _('Tahan untuk mengurungkan', 'Hold to undo');
+  String get bukaBerkasnya => _('Lihat berkasnya', 'View the file');
+
+  // --- berkas, subagent, dan log ---
+  String get lihatBerkas => _('Melihat isi berkas', 'Viewing files');
+  String get beberapaBerkas => _('Ada beberapa berkas dengan nama ini', 'Several files have this name');
+  String berkasBinerIsi(String nama, String ukuran) => _('$nama bukan tulisan ($ukuran), jadi tidak bisa ditampilkan', '$nama is not text ($ukuran), so it cannot be shown');
+  String baruAwal(String semua) => _('Baru bagian awalnya. Seluruhnya $semua.', 'Only the beginning so far. All of it is $semua.');
+  String keadaanAgent(String k) => switch (k) {
+        'waiting' => _('menunggu giliran', 'waiting for a turn'),
+        'running' => _('sedang jalan', 'running'),
+        'closing' => _('menulis laporan', 'writing its report'),
+        'done' => _('selesai', 'done'),
+        'partial' => _('selesai sebagian', 'partly done'),
+        'stopped' => _('dihentikan', 'stopped'),
+        _ => _('gagal', 'failed'),
+      };
+  String get tugasnya => _('Tugasnya', 'Its task');
+  String get laporannya => _('Laporannya', 'Its report');
+  String get tanpaLaporan => _('Berhenti tanpa laporan', 'Stopped without a report');
+  String pemakaianAlat(int n) => _('$n langkah', '$n ${n == 1 ? 'step' : 'steps'}');
+
+  // --- undo dan git ---
+  String get urungkanSini => _('Urungkan sampai sini', 'Undo to here');
+  String get urungkanIsi => _('Berkas dan chat kembali ke sebelum pesan ini', 'Files and chat go back to before this message');
+  String sebelumPesan(String p) => _('Kembali ke sebelum: “$p”', 'Back to before: “$p”');
+  String undoDari(String p) => _('Yang dibatalkan: undo ke “$p”', 'Cancels the undo to “$p”');
+  String get batalkanUndo => _('Batalkan undo', 'Redo');
+  String get tanpaBerkasUndo => _('Tidak ada berkas yang diubah agent sejak pesan ini.', 'The agent has not changed any file since this message.');
+  String aksiUndo(String a) => switch (a) {
+        'delete' => _('dihapus, karena dibuat oleh agent', 'deleted, because the agent created it'),
+        'recreate' => _('dibuat lagi, karena dihapus oleh agent', 'created again, because the agent deleted it'),
+        _ => _('kembali ke isi sebelumnya', 'back to its earlier content'),
+      };
+  String get berubahSetelahnya => _('berubah lagi setelahnya', 'changed again afterwards');
+  String get berubahIkutHilang => _('Sebagian berkas berubah lagi setelah agent selesai. Perubahan itu ikut hilang.', 'Some files changed again after the agent finished. Those changes will be lost too.');
+  String undoTidakIkut(String x, int n) => _('Tidak tersimpan, jadi tidak ikut kembali ($n): $x', 'Not saved, so not restored ($n): $x');
+  String get undoTidakBisa => _('Paket yang sudah dipasang, folder build, database, commit, dan yang sudah dikirim keluar tidak ikut kembali.', 'Installed packages, build folders, databases, commits, and anything already sent out are not restored.');
+  String get berkasSaja => _('Berkas saja', 'Files only');
+  String get chatSaja => _('Chat saja', 'Chat only');
+  String get berkasDanChat => _('Berkas dan chat', 'Files and chat');
+  String get berkasKembali => _('Berkas sudah dikembalikan', 'Files restored');
+  String get chatKembali => _('Chat sudah dikembalikan, berkas tidak berubah', 'Chat rolled back, files unchanged');
+  String get undoDibatalkan => _('Undo dibatalkan', 'Undo reverted');
+  String get simpanGit => _('Simpan ke git', 'Commit to git');
+  String keCabang(String c) => _('di cabang $c', 'on branch $c');
+  String get gitBersih => _('Tidak ada perubahan yang perlu disimpan', 'Nothing to commit');
+  String berkasDipilih(int n, int dari) => _('$n dari $dari berkas dipilih', '$n of $dari files selected');
+  String get pilihSemua => _('Pilih semua', 'Select all');
+  String get kosongkan => _('Kosongkan', 'Clear');
+  String jenisUbah(String k) => switch (k) { 'new' => berkasBaru, 'deleted' => berkasDihapus, _ => _('diubah', 'changed') };
+  String get mungkinRahasia => _('mungkin berisi rahasia', 'may contain secrets');
+  String get rahasiaDipilih => _('Ada berkas yang mungkin berisi rahasia. Yang sudah disimpan ke git sulit dihapus.', 'A selected file may contain secrets. Once committed, they are hard to remove.');
+  String get tungguAgent => _('Tunggu sampai agent selesai.', 'Wait until the agent is done.');
+  String get judulCommit => _('Judul perubahan ini, atau minta agent menuliskannya dengan sedikit kredit', 'A title for this change, or have the agent write it for a few credits');
+  String get tulisJudul => _('Tuliskan judul', 'Write a title');
+  String get tahanSimpan => _('Tahan untuk tetap menyimpan', 'Hold to commit anyway');
+  String tersimpanGit(String id) => id.isEmpty ? _('Tersimpan ke git', 'Committed to git') : _('Tersimpan ke git, $id', 'Committed to git, $id');
+
   // --- isi langkah ---
+  String get bukaDaftar => _('Buka daftarnya', 'Show the list');
+  String get cariKeluaran => _('Cari di keluaran ini', 'Search this output');
+  String temuan(int a, int b) => b == 0 ? _('Tidak ada', 'None') : _('$a dari $b', '$a of $b');
+  String get temuanSebelum => _('Temuan sebelumnya', 'Previous match');
+  String get temuanBerikut => _('Temuan berikutnya', 'Next match');
+  String get tutupCari => _('Tutup pencarian', 'Close search');
+  String get gantiModel => _('Ganti model', 'Change model');
+  String get lihatKredit => _('Lihat kredit', 'See credits');
+  String get salinGalat => _('Salin pesan galat', 'Copy the error');
+  String get cobaLagiPesan => _('Coba lagi.', 'Try again.');
+  String get lipatKartu => _('Lipat pertanyaan ini', 'Fold this question');
+  String get agentMenunggu => _('Agent menunggu jawabanmu', 'The agent is waiting for your answer');
+  String get jawabKartu => _('Jawab', 'Answer');
+  String get petunjukArahan => _('Tahan satu baris untuk memberi arahan.', 'Hold a line to give a direction.');
+  String get batalTandai => _('Batal tandai', 'Unmark');
+  String get berikutnya => _('Berikutnya', 'Next');
   String keluaranAkhir(String a, String b) => _('Menampilkan $a terakhir dari $b.', 'Showing the last $a of $b.');
   String get tanpaKeluaran => _('Tidak ada keluaran', 'No output');
   String get masihJalan => _('Masih jalan', 'Still running');
@@ -288,6 +586,102 @@ class Teks {
   String get aTambah => _('ditambah', 'added');
   String get aKurang => _('dihapus', 'removed');
 
+  // --- mengurus chat ---
+  String get gantiNama => _('Ganti nama', 'Rename');
+  String get namaChat => _('Nama chat', 'Chat name');
+  String get simpan => _('Simpan', 'Save');
+  String get forkChat => _('Fork ke chat baru', 'Fork to a new chat');
+  String get ringkasChat => _('Ringkas chat', 'Summarize the chat');
+  String get belumRingkas => _('Belum bisa diringkas. Mungkin isinya masih terlalu pendek.', 'It cannot be summarized yet. It may still be too short.');
+  String get muatUlang => _('Muat ulang chat', 'Reload the chat');
+  String get muatUlangIsi => _('Ambil lagi isinya dari server', 'Fetch its content from the server again');
+  String get dimuatUlang => _('Chat dimuat ulang', 'Chat reloaded');
+  String get arsipkan => _('Arsipkan', 'Archive');
+  String get keluarArsip => _('Keluarkan dari arsip', 'Unarchive');
+  String get diarsipkan => _('Diarsipkan. Ada di Cari, bagian Arsip', 'Archived. Find it in Search, under Archive');
+  String get dariArsip => _('Kembali ke daftar chat', 'Back in the chat list');
+  String get hapusChat => _('Hapus chat', 'Delete chat');
+  String get hapusTanya => _('Hapus chat ini?', 'Delete this chat?');
+  String hapusIsi(String judul) => _('“$judul” hilang untuk selamanya, juga dari server dan terminal. Berkas yang sudah diubah agent tidak ikut berubah.', '“$judul” is gone for good, on the server and in the terminal too. Files the agent changed stay as they are.');
+  String get chatTerhapus => _('Chat dihapus', 'Chat deleted');
+  String get hentikanDulu => _('Hentikan agent dulu', 'Stop the agent first');
+  String get tutupTerminal => _('Tutup di terminal dulu', 'Close it in the terminal first');
+  String get cariChat => _('Cari chat', 'Search chats');
+  String get cariChatIsi => _('Cari judul atau folder', 'Search title or folder');
+  String get semuaFolder => _('Semua folder', 'All folders');
+  String get arsip => _('Arsip', 'Archive');
+  String get arsipKosong => _('Belum ada yang diarsipkan', 'Nothing archived yet');
+  String get tidakKetemu => _('Tidak ada chat yang cocok', 'No matching chats');
+  String get cariPutus => _('Sinyal putus. Yang tampil hanya chat yang tersimpan di HP ini.', 'No connection. Only chats stored on this phone are shown.');
+
+  /// Kelompok chat yang sudah selesai, menurut harinya.
+  String hariSelesai(int hari) => switch (hari) { 0 => selesai, 1 => _('Kemarin', 'Yesterday'), 2 => _('Seminggu terakhir', 'Past week'), _ => _('Lebih lama', 'Older') };
+
+  // --- diagram ---
+  String get diagram => _('Diagram', 'Diagram');
+  String get lihatDiagram => _('Lihat diagramnya', 'Show the diagram');
+  String get lihatKode => _('Lihat kodenya', 'Show the code');
+  String get ketukPenuh => _('Ketuk untuk melihat semuanya', 'Tap to see all of it');
+  String get bukaPenuh => _('buka penuh', 'open full screen');
+
+  // --- lebih dari satu server ---
+  String get server => _('Server', 'Servers');
+  String get tambahServer => _('Tambah server', 'Add a server');
+  String get tambahServerSub => _('Pindai kode dari griphub hp di server itu', 'Scan the code from griphub hp on that server');
+  String tambahServerTanya(String n) => _('Tambah server $n?', 'Add the server $n?');
+  String tambahServerIsi(String alamat) => _('HP ini akan menghubungi $alamat. Lanjutkan hanya kalau kodenya dari servermu sendiri. Server yang sekarang tetap tersambung.', 'This phone will contact $alamat. Continue only if the code came from your own server. Your current server stays connected.');
+  String serverTercabut(String n) => _('HP ini dicabut dari $n', 'This phone was removed from $n');
+  String get keServerLain => _('Ke server lain', 'Go to another server');
+  String diServerLain(int n) => _('$n menunggu di server lain', '$n waiting on another server');
+
+  // --- versi, pintasan, dan widget ---
+  String get yangBaru => _('Yang baru', 'What’s new');
+  String get terpasang => _('terpasang', 'installed');
+  String versiTersedia(String v) => _('Versi $v tersedia', 'Version $v is available');
+  String versiTerpasang(String v) => _('Versi $v terpasang', 'Version $v installed');
+  String get lihatYangBaru => _('Lihat yang baru', 'See what’s new');
+  String get periksaVersi => _('Periksa versi baru', 'Check for new versions');
+  String get periksaVersiIsi => _('Sehari sekali ke GitHub, tanpa mengirim data app', 'Once a day at GitHub, sending no app data');
+  String get periksaSekarang => _('Periksa sekarang', 'Check now');
+  String get periksaGagal => _('Belum bisa memeriksa. Coba lagi nanti.', 'Could not check. Try again later.');
+  String get sudahTerbaru => _('Ini sudah versi terbaru', 'This is the latest version');
+  String get bukaUnduhan => _('Buka halaman unduhan', 'Open the download page');
+  String get tanpaCatatan => _('Tidak ada catatan untuk versi ini.', 'No notes for this version.');
+  String get pasangWidget => _('Pasang widget', 'Add the widget');
+  String get pasangWidgetIsi => _('Chat yang bekerja dan yang menunggumu, di layar utama', 'Chats at work and waiting for you, on the home screen');
+  String get widgetTakBisa => _('Tekan lama layar utama HP, lalu pilih Widget', 'Long-press the home screen, then choose Widgets');
+  String get papanBelum => _('Belum tersambung ke server', 'Not connected to a server');
+  String papanMenunggu(int n) => _('$n menunggumu', '$n waiting for you');
+  String get papanTenang => _('Tidak ada yang bekerja', 'Nothing at work');
+
+  // --- pemisah, tempelan, dan memilih banyak ---
+  String get baruSejak => _('Baru', 'New');
+  String hariTanda(int ms, DateTime kini) {
+    final k = kapan(ms, kini);
+    return k == jam(DateTime.fromMillisecondsSinceEpoch(ms)) ? _('Hari ini', 'Today') : k;
+  }
+
+  String get kePesanLalu => _('Ke pesanmu sebelumnya', 'To your previous message');
+  String tempelan(int baris) => _('Tempelan · $baris baris', baris == 1 ? 'Pasted · 1 line' : 'Pasted · $baris lines');
+  String get lihatIsi => _('Lihat isinya', 'View it');
+  String get tempelanKolom => _('Masukkan ke kolom tulis', 'Put it in the text box');
+  String get tempelanKolomIsi => _('Supaya bisa diubah', 'So you can edit it');
+  String get pilihBeberapa => _('Pilih beberapa', 'Select several');
+  String dipilih(int n) => _('$n dipilih', '$n selected');
+  String get centangSemua => _('Semua', 'All');
+  String get kosongkanPilihan => _('Kosongkan', 'None');
+  String diarsipkanBanyak(int n) => _('$n chat diarsipkan', n == 1 ? '1 chat archived' : '$n chats archived');
+  String dihapusBanyak(int n) => _('$n chat dihapus', n == 1 ? '1 chat deleted' : '$n chats deleted');
+  String hapusBanyakTanya(int n) => _('Hapus $n chat?', n == 1 ? 'Delete 1 chat?' : 'Delete $n chats?');
+  String get hapusBanyakIsi => _('Isinya hilang dari server dan semua perangkat, dan tidak bisa dikembalikan. Berkas di foldernya tidak berubah.', 'They are removed from the server and every device, and cannot be restored. Files in their folders do not change.');
+  String get detailLangkah => _('Detail langkah', 'Step detail');
+  String rincianNama(String? x) => switch (x) { 'ringkas' => _('Ringkas', 'Brief'), 'lengkap' => _('Lengkap', 'Full'), _ => _('Sedang', 'Medium') };
+  String rincianIsi(String? x) => switch (x) {
+        'ringkas' => _('Hanya langkah yang sedang dikerjakan, tanpa pikiran dan keluarannya', 'Only the current step, without its thoughts or output'),
+        'lengkap' => _('Semua langkah, pikiran, dan keluaran terbuka', 'Every step, thought, and output open'),
+        _ => _('Dilipat setelah selesai', 'Folded once finished'),
+      };
+
   // --- menu ---
   String get tinjauPerubahan => _('Tinjau perubahan', 'Review changes');
   String get subagentLatar => _('Subagent dan kerja latar', 'Subagents and background work');
@@ -296,14 +690,61 @@ class Teks {
   String konteks(int n) => _('Konteks terisi $n%', 'Context $n% full');
 
   // --- model dan kredit ---
-  String get modelKredit => _('Model dan kredit', 'Model and credits');
+  String get kreditJudul => _('Kredit', 'Credits');
   String get kreditTersisa => _('kredit tersisa', 'credits left');
   String hariIni(String n) => _('Hari ini $n', 'Today $n');
   String batasHarian(String n) => _('batas harian $n', 'daily limit $n');
   String get tanpaBatas => _('tanpa batas harian', 'no daily limit');
   String get untukChat => _('Untuk chat ini', 'For this chat');
   String get untukBaru => _('Untuk chat baru', 'For new chats');
-  String get perGiliran => _('kredit per permintaan', 'credits per request');
+  /// Tarif model, bukan biaya satu pesan.
+  String get angkaTarif => _('Angka di kanan: kredit per 1 juta token.', 'Numbers on the right: credits per 1M tokens.');
+  String get tarif => _('Tarif', 'Price');
+  String tarifIsi(String n) => _('$n kredit per 1 juta token', '$n credits per 1M tokens');
+  String get palingSedikit => _('Paling sedikit', 'Minimum');
+  String palingSedikitIsi(String n) => _('$n kredit per permintaan', '$n credits per request');
+  String get belumTahu => _('belum diketahui', 'unknown');
+  String get konteksModel => _('Konteks', 'Context');
+  String konteksSingkat(String n) => _('konteks $n', '$n context');
+  String get jawabanModel => _('Jawaban maks', 'Longest answer');
+  String get bacaGambar => _('Baca gambar', 'Reads images');
+  String get alatModel => _('Pakai alat', 'Uses tools');
+  String get cariWeb => _('Cari web', 'Web search');
+  String get keadaanModel => _('Keadaan', 'State');
+  String get claudeMahal => _('Router bisa menghitung token model Claude jauh lebih banyak dari yang dikirim. Pantau biayanya.', 'The router can count far more tokens for Claude models than were sent. Watch the cost.');
+  String get favorit => _('Favorit', 'Favorites');
+  String get jadikanFavorit => _('Jadikan favorit', 'Add to favorites');
+  String get lepasFavorit => _('Lepas favorit', 'Remove favorite');
+  String get modelTerakhir => _('Terakhir dipakai', 'Recently used');
+  String get modelTakKetemu => _('Tidak ada model yang cocok', 'No matching models');
+  String get semuaModel => _('Semua model', 'All models');
+  String get sedangMati => _('Sedang mati', 'Down right now');
+  String modelMatiTanya(String m) => _('$m sedang mati', '$m is down');
+  String get modelMatiIsi => _('Menurut router, model ini sedang tidak menjawab. Pesanmu kemungkinan gagal sampai modelnya hidup lagi.', 'The router says this model is not answering. Your message will probably fail until it is back.');
+  String get tetapPakai => _('Tetap pakai', 'Use anyway');
+  String get pakaiModel => _('Pakai model ini', 'Use this model');
+  String get termurah => _('Termurah', 'Cheapest');
+  String get tercepat => _('Tercepat', 'Fastest');
+  String get terpopuler => _('Terpopuler', 'Most popular');
+  String get konteksTerbesar => _('Konteks terbesar', 'Largest context');
+  String rincian(String m) => _('Rincian $m', 'Details of $m');
+  String get paketKredit => _('Paket kredit', 'Credit packs');
+  String paketSisa(String n) => _('$n kredit', '$n credits');
+  String hangus(String tgl) => _('hangus $tgl', 'expires $tgl');
+  String get tidakHangus => _('tidak hangus', 'never expires');
+  String get tingkatAkun => _('Tingkat akun', 'Account tier');
+  String get batasHarianJudul => _('Batas harian', 'Daily limit');
+  String batasHarianIsi(String n) => _('$n kredit per hari, untuk semua chat di server ini', '$n credits a day, for every chat on this server');
+  String get batasHarianMati => _('Mati. Pemakaian per hari tidak dibatasi.', 'Off. Daily use is not limited.');
+  String get batasPetunjuk => _('Kredit per hari, misalnya 5', 'Credits a day, such as 5');
+  String get batasChatJudul => _('Batas chat ini', 'Limit for this chat');
+  String batasChatIsi(String n) => _('Agent bertanya di 90% dan berhenti di $n kredit', 'The agent asks at 90% and stops at $n credits');
+  String get batasChatMati => _('Tanpa batas', 'No limit');
+  String get batasChatPetunjuk => _('Kredit untuk chat ini, misalnya 20', 'Credits for this chat, such as 20');
+  String get batasChatTersimpan => _('Batas chat diganti', 'Chat limit changed');
+  String get batasNaik => _('Menaikkan atau mematikan batas perlu kunci layar HP.', 'Raising the limit or turning it off needs your screen lock.');
+  String get matikanBatas => _('Matikan batas', 'Turn off the limit');
+  String get batasTersimpan => _('Batas harian diganti', 'Daily limit changed');
   String get seberapaDalam => _('Seberapa dalam berpikir', 'How deep to think');
   String tingkat(String t) => switch (t) {
         'off' => _('Mati', 'Off'),
@@ -392,6 +833,8 @@ class Teks {
     if (hari < 36) return _('Kemarin', 'Yesterday');
     return '${w.day} ${(id ? _bulan : _month)[w.month - 1]}${w.year == kini.year ? '' : ' ${w.year}'}';
   }
+
+  String tanggal(DateTime w, DateTime kini) => '${w.day} ${(id ? _bulan : _month)[w.month - 1]}${w.year == kini.year ? '' : ' ${w.year}'}';
 
   String kapanLengkap(int ms, DateTime kini) {
     final w = DateTime.fromMillisecondsSinceEpoch(ms);

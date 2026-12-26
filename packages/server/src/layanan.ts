@@ -9,10 +9,11 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFile
 import { createServer, type Server as NetServer } from "node:net";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
-import { AUTO_MODEL, atomicWrite, isObject, RouterFailure, saveSettings, thinkingLevels, wibDay } from "@griphub-code/core";
+import { AUTO_MODEL, atomicWrite, isObject, listFiles, RouterFailure, saveSettings, searchPaths, thinkingLevels, updateStore, wibDay } from "@griphub-code/core";
 import { BadShape, type ChatRow, type Code, type FromPhone, HP_VERSION, HpError, LIMITS, MIN_APP, olderThan, type Phone, type PhoneKind, readPhone, SERVER_CAN, type Server, TIMES } from "@griphub-code/link/hp";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
-import { allModels, healthWord, modelFacts, orderModels, price } from "../../cli/src/info.ts";
+import { allModels, healthWord, modelFacts, orderModels, price, waitOf } from "../../cli/src/info.ts";
+import { marksStore, readMarks } from "../../cli/src/marks.ts";
 import { visible } from "../../cli/src/policy-check.ts";
 import type { Services } from "../../cli/src/services.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
@@ -26,12 +27,13 @@ import { program } from "./program.ts";
 import { Sambungan, type Waktu } from "./sambungan.ts";
 import { Pembaruan } from "./versi.ts";
 import type { Isi } from "./siaran.ts";
-import { type Batas, type Berjalan, closedDir, privateDir, readLimits, type Tempat } from "./tempat.ts";
+import { type Batas, type Berjalan, closedDir, privateDir, readBypass, readLimits, readShell, type Tempat } from "./tempat.ts";
 import { Galat, hpErrorText, TEKS } from "./teks.ts";
 
 const OURS = new Set<PhoneKind>(CHAT_KINDS);
 const LOG_MAX = 1024 * 1024;
 const IMAGE_DAYS = 7;
+const FILES_FRESH_MS = 10_000;
 const HIDUP_VERSION = 1;
 
 export interface Aturan extends Waktu {
@@ -164,6 +166,10 @@ export class Layanan {
 	private blobs = new Map<string, { n: number; got: Map<number, Buffer>; at: number }>();
 	private lastError: { at: number; code: string } | null = null;
 	private held = new Map<string, "server" | "terminal">();
+	/** Berkas chat yang disematkan, dari terminal maupun HP. */
+	private pins: ReadonlySet<string> = new Set();
+	private pinsAt = -1;
+	private readonly listings = new Map<string, { at: number; list: Promise<string[]> }>();
 	/** Terpanggil sekali saat layanan sebaiknya berhenti supaya versi baru menggantikannya. */
 	onUpdate: (() => void) | null = null;
 
@@ -224,6 +230,7 @@ export class Layanan {
 			if (![...this.conns].some((c) => c.device)) return;
 			this.reload();
 			this.lookHeld();
+			this.lookPins();
 			void this.index.scan().catch((e) => this.fail("scan", e));
 		});
 		every(60_000, () => {
@@ -291,7 +298,7 @@ export class Layanan {
 				const left = inbox.unread().length > 0;
 				if (!old.running && !old.cut && !left && !old.pick) continue;
 				const c = this.chat(id, old.folder, inbox);
-				c.pick = isObject(old.pick) ? (old.pick as Pilihan) : {};
+				c.pick = { ...(isObject(old.pick) ? (old.pick as Pilihan) : {}), ...(old.bypass === true && { mode: "bypass" as const }) };
 				if (old.running) c.cut = { at: this.started, why: "restart" };
 				else if (isObject(old.cut)) c.cut = old.cut as unknown as Cut;
 				if (!this.index.get(id)) this.index.begin(id, old.folder, inbox.unread()[0]?.text ?? "");
@@ -382,7 +389,10 @@ export class Layanan {
 
 	/** Yang harus selamat dari layanan yang mati: apakah sedang bekerja, pilihannya, dan kapan terputus. */
 	private save(c: Chat): void {
-		const now = JSON.stringify({ version: HIDUP_VERSION, folder: c.folder, running: c.running, question: c.live?.question ?? null, cut: c.cut, pick: c.pick });
+		// Bypass ditulis terpisah: versi lama yang membaca berkas ini tidak punya sakelarnya, jadi baginya chat ini bertanya.
+		const { mode, ...rest } = c.pick;
+		const bypass = mode === "bypass";
+		const now = JSON.stringify({ version: HIDUP_VERSION, folder: c.folder, running: c.running, question: c.live?.question ?? null, cut: c.cut, pick: bypass ? rest : c.pick, ...(bypass && { bypass }) });
 		if (now === c.saved) return;
 		try {
 			atomicWrite(join(this.p.chats, c.id, "hidup.json"), `${now}\n`);
@@ -390,6 +400,18 @@ export class Layanan {
 		} catch (e) {
 			this.fail("hidup", e);
 		}
+	}
+
+	/** Mode Bypass dimatikan di server: chat yang memakainya bertanya lagi, juga yang sedang bekerja. */
+	private checkBypass(): void {
+		if (readBypass(this.p)) return;
+		for (const c of this.chats.values()) if (c.pick.mode === "bypass") c.proc ? this.tell(c.proc, { t: "no_bypass" }) : this.noBypass(c);
+	}
+
+	private noBypass(c: Chat): void {
+		const { mode: _m, ...rest } = c.pick;
+		c.pick = rest;
+		this.save(c);
 	}
 
 	private ensure(c: Chat): Anak {
@@ -417,6 +439,7 @@ export class Layanan {
 		};
 		child.on("exit", exit);
 		child.once("error", () => child.pid === undefined && exit(null, "spawn"));
+		if (c.pick.mode === "bypass" && !readBypass(this.p)) this.noBypass(c);
 		const waiting = new Set(c.outbox.flatMap((m) => (m.t === "prompt" ? [m.item.ref] : [])));
 		this.tell(a, {
 			t: "start", chat: c.id, folder: c.folder, file: this.index.path(c.id), pick: c.pick, left: c.inbox.unread().filter((m) => !waiting.has(m.ref)), cut: c.cut,
@@ -473,6 +496,7 @@ export class Layanan {
 	private watch(): void {
 		const now = Date.now();
 		this.expel();
+		this.checkBypass();
 		// Tanpa penjaga tidak ada yang menyalakannya lagi, jadi pergantian versi menunggu pemiliknya.
 		if (this.onUpdate) {
 			this.update.look(() => {
@@ -786,6 +810,19 @@ export class Layanan {
 		}
 	}
 
+	/** Sematan bisa berubah lewat terminal. */
+	private lookPins(): void {
+		let at = 0;
+		try {
+			at = statSync(marksStore(this.s.paths.dir).file).mtimeMs;
+		} catch {}
+		if (at === this.pinsAt) return;
+		this.pinsAt = at;
+		const old = this.pins;
+		this.pins = new Set(readMarks(this.s.paths.dir).pinned);
+		for (const r of this.index.list({ limit: 1e9 }).rows) if (r.file && old.has(basename(r.file)) !== this.pins.has(basename(r.file))) this.touch(r.id);
+	}
+
 	private stateOf(c: Chat | undefined, id = c?.id): ChatRow["state"] {
 		const path = id ? this.index.path(id) : null;
 		const live = c?.live;
@@ -803,7 +840,8 @@ export class Layanan {
 		const watching = c?.viewers.has(s.id) === true;
 		return {
 			chat: r.id, title: (r.title || TEKS[s.lang].untitled).slice(0, 1_000), folder: r.folder, state, at: Math.max(0, Math.round(r.at)),
-			...(branch && { branch }), ...(line && { line }), ...(r.tip && { tip: r.tip }), ...(!watching && s.device && this.index.unread(r, s.device) && { unread: true }), ...(r.archived && { archived: true }), messages: r.messages, ...(c?.since && { since: c.since }),
+			...(branch && { branch }), ...(line && { line }), ...(r.tip && { tip: r.tip }), ...(!watching && s.device && this.index.unread(r, s.device) && { unread: true }), ...(r.archived && { archived: true }),
+			...(r.file && this.pins.has(basename(r.file)) && { pinned: true }), ...(s.device && r.muted?.[s.device] && { muted: true }), ...(state === "done" && live?.over && { over: live.over }), messages: r.messages, ...(c?.since && { since: c.since }),
 		};
 	}
 
@@ -826,7 +864,7 @@ export class Layanan {
 	}
 
 	private list(s: Sambungan, m: Partial<Phone<"chats.list">> = {}) {
-		const { rows, more, next } = this.index.list({ q: m.q, folder: m.folder, archived: m.archived, after: m.after, limit: m.limit });
+		const { rows, more, next } = this.index.list({ q: m.q, folder: m.folder, archived: m.archived, after: m.after, limit: m.limit }, this.pins);
 		return { rows: rows.map((r) => this.row(r, s)), more, ...(next && { next }) };
 	}
 
@@ -925,7 +963,7 @@ export class Layanan {
 				return s.reply(m.id, undefined);
 			}
 			case "prompt":
-				return this.prompt(s, m, { ref: m.ref, text: m.text, how: m.how, ...(m.images?.length && { images: m.images }) });
+				return this.prompt(s, m, { ref: m.ref, text: m.text, how: m.how, ...(m.images?.length && { images: m.images }), ...(m.files?.length && { files: m.files }) });
 			case "chat.continue":
 				return this.prompt(s, m, { ref: m.ref, text: "", how: "steer", resume: true });
 			case "limits.set":
@@ -937,8 +975,14 @@ export class Layanan {
 				return s.reply(m.id, undefined);
 			case "chat.delete":
 				return void this.after(s, m.id, () => this.erase(m.chat));
+			case "chat.mark":
+				return void this.after(s, m.id, () => this.mark(s, m));
+			case "files":
+				return void this.after(s, m.id, () => this.files(m));
 			case "folders":
 				return s.reply(m.id, this.folders(m));
+			case "modes":
+				return s.reply(m.id, { bypass: readBypass(this.p) });
 			case "models":
 				return void this.after(s, m.id, () => this.models(s.lang));
 			case "account":
@@ -995,6 +1039,7 @@ export class Layanan {
 		void this.devices.saw(d.id).catch((e) => this.fail("devices", e));
 		this.reload();
 		s.send({ t: "welcome", re: m.id, v: HP_VERSION, versi: this.o.version, epoch: this.epoch, nama: this.o.name ?? hostname(), device: d.id, lang: m.lang, can: [...SERVER_CAN], minApp: MIN_APP, now: Date.now() });
+		this.lookPins();
 		s.send({ t: "chats", ...this.list(s) });
 		s.send(this.accountNow());
 		this.tellFailed();
@@ -1011,6 +1056,7 @@ export class Layanan {
 			if (m.do === "status") s.send({ t: "admin", ok: true, data: this.status() });
 			else if (m.do === "limits") {
 				this.limits = readLimits(this.p);
+				this.checkBypass();
 				this.release("");
 				s.send({ t: "admin", ok: true, data: this.limits });
 			} else if (m.do === "pair") return await this.pairHere(s, m);
@@ -1127,7 +1173,7 @@ export class Layanan {
 		const c = this.find(m.chat);
 		this.needsBody(c);
 		const d = this.devices.get(s.device!);
-		this.ask(c, { t: "ask", n: ++this.n, by: { device: s.device!, name: d?.name ?? "?" }, lang: s.lang, m }, { s, re: m.id });
+		this.ask(c, { t: "ask", n: ++this.n, by: { device: s.device!, name: d?.name ?? "?" }, lang: s.lang, m, ...(m.t === "shell" && { allowed: readShell(this.p) }), ...(m.t === "set" && m.mode === "bypass" && { allowed: readBypass(this.p) }) }, { s, re: m.id });
 	}
 
 	/** Chat yang berkasnya dihapus di luar, dan tidak punya pesan yang menunggu, sudah tidak ada. */
@@ -1142,7 +1188,7 @@ export class Layanan {
 	// --- pesan pengguna -------------------------------------------------------------------------------------------------
 
 	/** Yang bisa ditolak ditolak di sini, sebelum pesannya dinyatakan tersimpan. */
-	private check(text: string, images: { sha: string }[] | undefined): void {
+	private check(text: string, images: { sha: string }[] | undefined, files?: { sha: string }[]): void {
 		const key = this.s.key();
 		if (!key) {
 			this.reload();
@@ -1150,6 +1196,7 @@ export class Layanan {
 		} else if (text.includes(key)) throw new Galat("not_allowed", "key");
 		if (text.trimStart().startsWith("!")) throw new Galat("not_allowed", "shell");
 		for (const i of images ?? []) if (!existsSync(join(this.p.images, i.sha))) throw new Galat("bad_message", "image", { sha: i.sha });
+		for (const f of files ?? []) if (!existsSync(join(this.p.images, f.sha))) throw new Galat("bad_message", "file", { sha: f.sha });
 	}
 
 	/** Dua agent di folder yang sama bisa saling menimpa, jadi itu ditanyakan dulu. */
@@ -1170,8 +1217,8 @@ export class Layanan {
 		if (known && known.stage !== "returned") return this.saved(s, m.id, c.id, item.ref, known);
 		this.needsBody(c);
 		if (m.t === "prompt") {
-			if (!m.text.trim() && !m.images?.length) throw new Galat("bad_message", "bad_message");
-			this.check(m.text, m.images);
+			if (!m.text.trim() && !m.images?.length && !m.files?.length) throw new Galat("bad_message", "bad_message");
+			this.check(m.text, m.images, m.files);
 		} else this.check("", undefined);
 		const path = this.index.path(c.id);
 		if (path && this.marks.all().get(path) === "terminal") throw new Galat("in_terminal", "in_terminal");
@@ -1193,8 +1240,8 @@ export class Layanan {
 		const old = had ? this.chats.get(had) ?? (this.index.get(had) ? this.find(had) : null) : null;
 		const known = old?.inbox.get(m.ref);
 		if (old && known && known.stage !== "returned") return this.saved(s, m.id, old.id, m.ref, known);
-		if (m.mode === "bypass") throw new Galat("not_allowed", "bypass");
-		if (!m.text.trim() && !m.images?.length) throw new Galat("bad_message", "bad_message");
+		if (m.mode === "bypass" && !readBypass(this.p)) throw new Galat("not_allowed", "bypass");
+		if (!m.text.trim() && !m.images?.length && !m.files?.length) throw new Galat("bad_message", "bad_message");
 		let folder: string;
 		try {
 			if (!isAbsolute(m.folder)) throw new Error("relative");
@@ -1203,11 +1250,11 @@ export class Layanan {
 		} catch {
 			throw new Galat("no_folder", "no_folder");
 		}
-		this.check(m.text, m.images);
+		this.check(m.text, m.images, m.files);
 		this.checkFolder(folder, null, m.shared);
 		const c = this.chat(chatId(), folder);
 		c.pick = { ...(m.model && { model: m.model }), ...(m.thinking && { thinking: m.thinking }), ...(m.mode && { mode: m.mode }) };
-		const item: Masuk = { ref: m.ref, text: m.text, how: "steer", ...(m.images?.length && { images: m.images }), device: s.device!, lang: s.lang };
+		const item: Masuk = { ref: m.ref, text: m.text, how: "steer", ...(m.images?.length && { images: m.images }), ...(m.files?.length && { files: m.files }), device: s.device!, lang: s.lang };
 		try {
 			c.inbox.add(item);
 		} catch (e) {
@@ -1216,7 +1263,7 @@ export class Layanan {
 		}
 		this.refs.set(m.ref, c.id);
 		this.save(c);
-		this.index.begin(c.id, folder, m.text);
+		this.index.begin(c.id, folder, m.text || (m.files?.[0]?.name ?? ""));
 		this.saved(s, m.id, c.id, m.ref);
 		this.touch(c.id);
 		c.outbox.push({ t: "prompt", item });
@@ -1262,6 +1309,20 @@ export class Layanan {
 		return undefined;
 	}
 
+	/** Sematan ditulis ke berkas yang sama dengan `/pin` di terminal; dua yang lain milik perangkat ini. */
+	private async mark(s: Sambungan, m: Phone<"chat.mark">): Promise<undefined> {
+		this.find(m.chat);
+		const path = this.index.path(m.chat);
+		if (m.pin !== undefined && path) {
+			const key = basename(path);
+			await updateStore(marksStore(this.s.paths.dir), (x) => ({ ...x, pinned: [...x.pinned.filter((p) => p !== key), ...(m.pin ? [key] : [])] }));
+			this.lookPins();
+		}
+		if (m.mute !== undefined || m.unread !== undefined) this.index.mark(m.chat, s.device!, { mute: m.mute, unread: m.unread });
+		this.touch(m.chat);
+		return undefined;
+	}
+
 	// --- folder, model, gambar ------------------------------------------------------------------------------------------
 
 	/** Nama folder saja, tidak pernah isi berkas. */
@@ -1286,13 +1347,33 @@ export class Layanan {
 		};
 	}
 
+	/** Nama berkas dan folder untuk `@`. Isinya tidak pernah dibaca di sini. */
+	private async files(m: Phone<"files">): Promise<unknown> {
+		const at = m.chat !== undefined ? this.find(m.chat).folder : m.folder;
+		let folder: string;
+		try {
+			if (at === undefined || !isAbsolute(at)) throw new Error("relative");
+			folder = realpathSync(at);
+			if (!statSync(folder).isDirectory()) throw new Error("not a folder");
+		} catch {
+			throw new Galat("no_folder", "no_folder");
+		}
+		let known = this.listings.get(folder);
+		if (!known || Date.now() - known.at > FILES_FRESH_MS) {
+			for (const [k, v] of this.listings) if (Date.now() - v.at > FILES_FRESH_MS) this.listings.delete(k);
+			this.listings.set(folder, (known = { at: Date.now(), list: listFiles(folder).then((r) => r.files, () => []) }));
+		}
+		return { paths: searchPaths(m.q, await known.list, 30) };
+	}
+
 	private async models(lang: Lang): Promise<unknown> {
-		await Promise.all([this.s.models.refresh(), this.s.account.refresh(5 * 60_000), this.s.models.refreshHealth()].map((p) => p.catch(() => {})));
-		const all = orderModels(allModels(this.s));
+		await Promise.all([this.s.models.refresh(), this.s.account.refresh(5 * 60_000), this.s.models.refreshHealth(), this.s.models.refreshRank()].map((p) => p.catch(() => {})));
+		const all = orderModels(allModels(this.s)), rank = this.s.models.snapshot().rank ?? {};
+		const wait = (x: (typeof all)[number]) => (Number.isFinite(waitOf(x)) ? Math.round(waitOf(x)) : null);
 		return {
 			auto: { id: AUTO_MODEL, name: TEKS[lang].model.auto, about: TEXT[lang].models.aboutAuto },
 			chosen: this.s.settings.model, thinking: this.s.settings.thinking, mode: this.s.settings.mode,
-			models: all.map((x) => ({ id: x.id, price: price(x, lang), credits: x.credits ?? null, health: healthWord(x, lang), down: x.down, thinking: thinkingLevels(x), vision: x.vision ?? null, facts: modelFacts(x, lang) })),
+			models: all.map((x) => ({ id: x.id, price: price(x, lang), credits: x.credits ?? null, health: healthWord(x, lang), down: x.down, thinking: thinkingLevels(x), vision: x.vision ?? null, facts: modelFacts(x, lang), wait: wait(x), used: rank[x.id] ?? null })),
 		};
 	}
 

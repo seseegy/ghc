@@ -2,6 +2,8 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -13,6 +15,7 @@ import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../sambungan/penghubung.dart';
 import 'chat.dart';
+import 'gambar.dart';
 
 /// Sambungan putus sebelum jawabannya tiba.
 class Terputus implements Exception {
@@ -26,10 +29,15 @@ class PermintaanPairing {
 }
 
 class Server extends ChangeNotifier {
-  Server({required this._kenal, required this.hub, required this.simpanan, required this._teks, required this.versiApp, this.saatDicabut, this.saatKabar}) {
+  Server({required this._kenal, required this.hub, required this.simpanan, required this._teks, required this.versiApp, this.id = '', this.saatDicabut, this.saatKabar}) {
     hub.saatKabar = _kabar;
   }
 
+  /// Nama simpanannya di HP ini. Kosong: yang pertama, di simpanan utama.
+  final String id;
+
+  /// Pilihan yang hanya berlaku di server ini, misalnya folder terakhir. Null: di setelan app.
+  Map<String, String>? setelan;
   final Penghubung hub;
   final Simpanan? simpanan;
   final String versiApp;
@@ -62,12 +70,21 @@ class Server extends ChangeNotifier {
   String? _chatBerikut;
   Akun? akun;
   String versi = '';
+
+  /// Yang dikuasai server ini. Diingat antarsambungan, supaya layarnya tidak berubah-ubah saat app baru dibuka.
   Set<String> bisa = const {};
+  late final gambar = PemuatGambar(this);
   PermintaanPairing? pairing;
   final kabarPairing = StreamController<({String pairing, bool ok, String? nama})>.broadcast();
 
   final ruang = <String, RuangChat>{};
   final keluar = <Pesanan>[];
+
+  /// Gambar di kolom tulis beranda, untuk chat yang belum dibuat.
+  List<Foto> fotoBaru = const [];
+
+  /// Bypass untuk satu chat berikutnya. Hanya di ingatan, jadi tidak pernah menjadi bawaan.
+  bool bypassBaru = false;
   bool dimuat = false;
 
   int _n = 0;
@@ -79,7 +96,8 @@ class Server extends ChangeNotifier {
   Future<void> mulai() async {
     final s = simpanan;
     if (s != null) {
-      final (c, k) = await (s.chat(), s.keluar()).wait;
+      final (c, k, b) = await (s.chat(), s.keluar(), s.satu('bisa')).wait;
+      if (bisa.isEmpty && b != null) bisa = b.split(' ').toSet();
       for (final b in c) {
         baris.putIfAbsent(b.chat, () => b);
       }
@@ -137,11 +155,16 @@ class Server extends ChangeNotifier {
     lagi = k.lagi;
     teksFase = k.teks;
     if (fase == FaseSambung.tersambung) {
+      if (dulu != fase) sejak = DateTime.now().millisecondsSinceEpoch;
       _tampakPutus?.cancel();
       _tampakPutus = null;
       putusTampak = false;
       _susul();
     } else {
+      if (dulu == FaseSambung.tersambung) {
+        sejak = null;
+        terakhir = DateTime.now().millisecondsSinceEpoch;
+      }
       if (dulu == FaseSambung.tersambung || _tunggu.isNotEmpty) {
         final semua = _tunggu.values.toList();
         _tunggu.clear();
@@ -172,9 +195,30 @@ class Server extends ChangeNotifier {
     }
   }
 
+  /// Waktu entri terakhir yang pernah tampil di HP ini, menurut chatnya.
+  final terlihat = <String, int>{};
+
+  /// App di belakang: chat yang terbuka di layar tidak lagi dianggap sedang dibaca, dan isinya tidak dialirkan.
+  bool _istirahat = false;
+  bool get istirahat => _istirahat;
+  set istirahat(bool ya) {
+    if (ya == _istirahat) return;
+    _istirahat = ya;
+    for (final r in ruang.values) {
+      if (!r.dilihat || r.chat == null) continue;
+      ya ? r.catatTerlihat() : r.kembaliDilihat();
+      if (!ya) {
+        unawaited(r.tonton());
+      } else if (r.menonton) {
+        r.menonton = false;
+        if (tersambung) minta('chat.close', {'chat': r.chat}).ignore();
+      }
+    }
+  }
+
   void _susul() {
     for (final r in ruang.values) {
-      if (r.dilihat && r.chat != null) unawaited(r.tonton());
+      if (r.dilihat && r.chat != null && !_istirahat) unawaited(r.tonton());
     }
     // Yang sudah diterima juga: tahapnya bisa berubah selama putus, dan server mengenali ref yang sama.
     for (final p in List.of(keluar)) {
@@ -188,6 +232,7 @@ class Server extends ChangeNotifier {
       case 'welcome':
         versi = m['versi']! as String;
         bisa = (m['can']! as List).cast<String>().toSet();
+        simpanan?.simpanSetelan('bisa', bisa.join(' '));
         Berjalan.selisih = (m['now']! as int) - DateTime.now().millisecondsSinceEpoch;
         final nama = m['nama']! as String;
         if (nama != _kenal.nama) {
@@ -204,18 +249,7 @@ class Server extends ChangeNotifier {
         if (re is int) _tunggu.remove(re)?.$1.completeError(e);
         return (false, null);
       case 'chats':
-        final rows = (m['rows']! as List).cast<Isi>().map(BarisChat.new).toList();
-        // Daftar pertama berisi yang terbaru; yang seharusnya ada di rentang itu tetapi tidak disebut sudah dihapus.
-        final batas = m['more'] == true && rows.isNotEmpty ? rows.map((b) => b.waktu).reduce(min) : 0;
-        final ada = rows.map((b) => b.chat).toSet();
-        baris.removeWhere((id, b) {
-          final hilang = !ada.contains(id) && !b.arsip && (m['more'] != true || b.waktu > batas);
-          if (hilang) simpanan?.hapusChat(id);
-          return hilang;
-        });
-        rows.forEach(_catat);
-        chatLagi = m['more'] == true;
-        _chatBerikut = m['next'] as String?;
+        _daftarBaru(m);
         return (true, null);
       case 'chat.meta':
         final b = BarisChat(m['row']! as Isi);
@@ -247,6 +281,73 @@ class Server extends ChangeNotifier {
     if (r == null) return (false, null);
     r.terapkan(m, k);
     return (false, r);
+  }
+
+  void _daftarBaru(Isi m) {
+    final rows = (m['rows']! as List).cast<Isi>().map(BarisChat.new).toList();
+    // Daftar pertama berisi yang terbaru; yang seharusnya ada di rentang itu tetapi tidak disebut sudah dihapus.
+    final batas = m['more'] == true && rows.isNotEmpty ? rows.map((b) => b.waktu).reduce(min) : 0;
+    final ada = rows.map((b) => b.chat).toSet();
+    baris.removeWhere((id, b) {
+      final hilang = !ada.contains(id) && !b.arsip && (m['more'] != true || b.waktu > batas);
+      if (hilang) simpanan?.hapusChat(id);
+      return hilang;
+    });
+    rows.forEach(_catat);
+    chatLagi = m['more'] == true;
+    _chatBerikut = m['next'] as String?;
+  }
+
+  /// Daftar chat dan saldo diambil lagi dari server. Selagi putus, yang dicoba sambungannya.
+  Future<void> segarkan() async {
+    if (!tersambung) return hub.cobaSekarang();
+    try {
+      final [d, a] = await Future.wait([minta('chats.list'), minta('account')]).timeout(const Duration(seconds: 15));
+      _daftarBaru(d! as Isi);
+      akun = Akun(a! as Isi);
+      notifyListeners();
+    } on GalatServer catch (e) {
+      saatKabar?.call(e.teks);
+    } on Terputus {
+      saatKabar?.call(teks.putusJudul);
+    } on TimeoutException {
+      saatKabar?.call(teks.putusJudul);
+    }
+  }
+
+  /// Saldo beserta paket dan tanggal hangusnya.
+  Future<Isi> ambilKredit() async {
+    final d = await minta('account') as Isi;
+    akun = Akun(d);
+    notifyListeners();
+    return d;
+  }
+
+  /// Chat yang cocok dengan [cari], dari server. Tidak masuk ke beranda.
+  Future<({List<BarisChat> baris, String? berikut})> cariChat({String cari = '', String? folder, bool arsip = false, String? sesudah}) async {
+    final d = await minta('chats.list', {if (cari.isNotEmpty) 'q': cari, 'folder': ?folder, if (arsip) 'archived': true, 'after': ?sesudah}) as Isi;
+    return (baris: [for (final x in (d['rows']! as List).cast<Isi>()) BarisChat(x)], berikut: d['more'] == true ? d['next'] as String? : null);
+  }
+
+  /// Mengenali chat yang ditemukan lewat pencarian, supaya judul dan foldernya ada saat dibuka.
+  void kenali(BarisChat b) {
+    if (!baris.containsKey(b.chat)) _catat(b);
+  }
+
+  /// Seperti [minta], tetapi sebab gagalnya langsung dikabarkan dan hasilnya null.
+  Future<Object?> coba(String t, Isi isi) async {
+    try {
+      return await minta(t, isi) ?? const <String, Object?>{};
+    } on GalatServer catch (e) {
+      // ignore: avoid_print
+      print('ditolak: $t ${e.kode.nama} ${e.teks}');
+      saatKabar?.call(e.teks);
+    } on Terputus {
+      // ignore: avoid_print
+      print('terputus: $t');
+      saatKabar?.call(teks.putusJudul);
+    }
+    return null;
   }
 
   void _catat(BarisChat b) {
@@ -283,28 +384,115 @@ class Server extends ChangeNotifier {
     final chat = p.chat;
     // Chatnya sendiri belum dibuat server; dikirim setelah pesan pertamanya diterima.
     if (chat != null && chat.startsWith('baru:')) return;
+    // Pesan sesudahnya tidak boleh mendahului pesan yang gambarnya masih diunggah.
+    if (chat != null && keluar.takeWhile((x) => x != p).any((x) => x.mengunggah && x.chat == chat)) return;
     p.dikirim = true;
-    final isi = <String, Object?>{'ref': p.ref, 'text': p.teks, if (p.bersama) 'shared': true};
-    final f = p.lanjut
+    final isi = <String, Object?>{'ref': p.ref, 'text': p.teks, if (p.foto.any((f) => !f.berkas)) 'images': [for (final f in p.foto) if (!f.berkas) {'sha': f.sha, 'mime': f.mime}], if (p.foto.any((f) => f.berkas)) 'files': [for (final f in p.foto) if (f.nama case final n?) {'sha': f.sha, 'name': n, 'size': f.ukuran}], if (p.bersama) 'shared': true};
+    Future<Object?> pesan() => p.lanjut
         ? minta('chat.continue', {'chat': chat, 'ref': p.ref, if (p.bersama) 'shared': true})
         : (chat == null
             ? minta('chat.new', {'folder': p.folder, ...isi, 'model': ?p.model, 'thinking': ?p.berpikir, 'mode': ?p.mode})
             : minta('prompt', {'chat': chat, ...isi, 'how': p.cara}));
-    f.then((_) {}, onError: (Object e) {
+    (p.foto.isEmpty ? pesan() : _unggah(p, pesan)).then((_) {}, onError: (Object e) {
       p.dikirim = false;
       // Putus: tetap di kotak keluar dan dikirim lagi. Ditolak: pengguna yang memutuskan.
       if (e is! GalatServer) return;
-      _buang(p);
+      _buang(p, foto: false);
       final r = ruang[p.kunciChat];
       r?.tolakKirim(p, e);
       if (r == null) saatKabar?.call(e.teks);
       notifyListeners();
+      if (p.foto.isNotEmpty) _posBelakang(p);
     });
   }
 
-  void _buang(Pesanan p) {
+  /// Gambarnya dikirim lebih dulu, sepotong demi sepotong. Yang sudah ada di server tidak dikirim dua kali.
+  Future<Object?> _unggah(Pesanan p, Future<Object?> Function() pesan) async {
+    p.mengunggah = true;
+    try {
+      // Server lama tidak mengenal berkas, dan akan mengirim pesannya tanpa lampiran itu.
+      if (p.foto.any((f) => f.berkas) && !bisa.contains('file')) throw GalatServer(Kode.pesanSalah, teks.perluServer(teks.kirimBerkas));
+      var ke = 0;
+      for (final f in p.foto) {
+        final Uint8List isi;
+        try {
+          isi = await File(f.jalur).readAsBytes();
+        } on FileSystemException {
+          throw GalatServer(Kode.pesanSalah, teks.gambarHilang);
+        }
+        if (!f.berkas) gambar.ingat('ref:${p.ref}:${ke++}', isi);
+        final n = max(1, (isi.length / Batas.potongGambar).ceil());
+        for (var i = 0; i < n; i++) {
+          final d = await minta('blob.put', {'sha': f.sha, 'size': isi.length, 'i': i, 'n': n, 'data': base64Encode(Uint8List.sublistView(isi, i * Batas.potongGambar, min(isi.length, (i + 1) * Batas.potongGambar)))});
+          if (d is Map && d['have'] == true) break;
+        }
+      }
+    } finally {
+      p.mengunggah = false;
+    }
+    // Pesannya sendiri lebih dulu, baru yang ditahan di belakangnya.
+    final f = pesan();
+    _posBelakang(p);
+    return f;
+  }
+
+  void _posBelakang(Pesanan p) {
+    for (final q in List.of(keluar)) {
+      if (q != p && q.chat == p.chat) _pos(q);
+    }
+  }
+
+  /// [foto] false: gambarnya kembali ke kolom tulis, jadi berkasnya jangan dihapus.
+  void _buang(Pesanan p, {bool foto = true}) {
     keluar.remove(p);
     unawaited(simpanan?.hapusKeluar(p.ref));
+    if (foto) buangFoto(p.foto);
+  }
+
+  /// Kapan sambungan yang sekarang mulai, dan kapan terakhir kali tersambung.
+  int? sejak, terakhir;
+
+  /// Waktu bolak-balik ke layanan di server, dalam milidetik. Diukur tiga kali dan diambil yang tercepat.
+  Future<int?> ukurJawab() async {
+    int? cepat;
+    try {
+      for (var i = 0; i < 3; i++) {
+        final j = Stopwatch()..start();
+        await minta('ping');
+        cepat = min(cepat ?? j.elapsedMilliseconds, j.elapsedMilliseconds);
+      }
+    } catch (_) {
+      // Putus di tengah: yang sudah terukur tetap berguna.
+    }
+    return cepat;
+  }
+
+  /// Membuang salinan isi chat di HP. Chat yang sedang tidak dipakai dibaca lagi dari server saat dibuka.
+  Future<void> kosongkanSalinan() async {
+    final s = simpanan;
+    if (s == null) return;
+    await (s.kosongkan(), gambar.kosongkan()).wait;
+    for (final MapEntry(key: id, value: r) in ruang.entries.toList()) {
+      final dipakai = r.dilihat || r.foto.isNotEmpty || r.ditolak != null || r.tulisan.text.isNotEmpty || r.milikku.isNotEmpty;
+      if (r.chat == null) continue;
+      if (dipakai) {
+        for (final e in r.k.entri) {
+          s.simpanEntri(id, e.e, jsonEncode(e.j));
+        }
+      } else {
+        ruang.remove(id);
+        r.dispose();
+      }
+    }
+  }
+
+  /// Berkas gambar yang tidak dipakai pesan lain dihapus dari HP.
+  void buangFoto(Iterable<Foto> l) {
+    for (final f in l) {
+      final dipakai = [for (final x in keluar) x.foto, for (final r in ruang.values) ...[r.foto, r.ditolak?.foto ?? const <Foto>[]], fotoBaru];
+      if (dipakai.any((l) => l.any((y) => y.sha == f.sha))) continue;
+      File(f.jalur).delete().ignore();
+    }
   }
 
   RuangChat? _terima(Isi m) {
@@ -316,7 +504,7 @@ class Server extends ChangeNotifier {
     if (p.chat == null) _jadi(p, chat);
     p.diterima = true;
     final r = ruang[chat];
-    if (m['stage'] != 'saved') _buang(p);
+    if (m['stage'] != 'saved') _buang(p, foto: m['stage'] != 'returned');
     r?.tahapPesan(m, p);
     return r;
   }
@@ -341,8 +529,8 @@ class Server extends ChangeNotifier {
   }
 
   /// Menarik kembali pesan yang belum sampai ke server.
-  void tarik(Pesanan p) {
-    _buang(p);
+  void tarik(Pesanan p, {bool foto = true}) {
+    _buang(p, foto: foto);
     notifyListeners();
     ruang[p.kunciChat]?.beri();
   }
@@ -374,7 +562,8 @@ class Server extends ChangeNotifier {
     _tampakPutus?.cancel();
     unawaited(hub.tutup());
     unawaited(kabarPairing.close());
-    for (final r in ruang.values) {
+    // Chat yang dimulai di HP ini terdaftar dengan dua nama: sebelum dan sesudah server membuatnya.
+    for (final r in ruang.values.toSet()) {
       r.dispose();
     }
     super.dispose();

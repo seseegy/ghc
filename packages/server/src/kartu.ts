@@ -162,6 +162,22 @@ export function plan(text: string, mode: "ask_all" | "ask_risky"): Tanya<PlanAns
 	};
 }
 
+/** `!perintah` yang diketik pengguna di HP. Selalu ditahan: yang memegang HP-nya belum tentu pemiliknya. */
+export function shell(command: string, silent: boolean, project: string): Tanya<boolean> {
+	return {
+		cut: false,
+		answer: (choice) => choice === "run",
+		card: (lang) => {
+			const t = TEKS[lang].run;
+			return {
+				title: t.title, tone: "warn",
+				body: [...whole(rows(command, "code"), lang), { path: TEKS[lang].card.at(home(project)) }, { text: t.body }, { dim: silent ? t.silent : t.seen }],
+				options: [{ id: "run", label: t.yes, main: true, hold: true }, { id: "no", label: t.no }],
+			};
+		},
+	};
+}
+
 const who = (agent: string | null, lang: Lang) => (agent === null ? "" : `${TEXT[lang].agents.name} "${visible(agent)}" · `);
 
 export function site(url: string, agent: string | null): Tanya<"allow" | "deny" | "stop"> {

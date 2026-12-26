@@ -107,4 +107,19 @@ export function readLimits(p: Tempat, memory?: number): Batas {
 	return out;
 }
 
+/**
+ * Izin yang hanya bisa dinyalakan pemilik server: `!perintah` dan mode Bypass dari HP. Mati sampai nilainya persis `true`, dan
+ * dibaca ulang setiap kali supaya mematikannya langsung berlaku.
+ */
+function allowed(p: Tempat, what: "shell" | "bypass"): boolean {
+	try {
+		return JSON.parse(readFileSync(p.config, "utf8"))[what] === true;
+	} catch {
+		return false;
+	}
+}
+
+export const readShell = (p: Tempat): boolean => allowed(p, "shell");
+export const readBypass = (p: Tempat): boolean => allowed(p, "bypass");
+
 export const home = homedir;

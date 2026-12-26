@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Gambar pembanding dari tes yang gagal; dibuat ulang setiap kali.
+/test/failures/

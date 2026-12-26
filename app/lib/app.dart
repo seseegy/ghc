@@ -10,8 +10,12 @@ import 'aplikasi.dart';
 import 'bahasa/lokal.dart';
 import 'bahasa/teks.dart';
 import 'layar/beranda.dart';
+import 'layar/cari.dart';
+import 'layar/chat.dart';
+import 'layar/kunci.dart';
 import 'layar/mulai.dart';
 import 'layar/rute.dart';
+import 'layar/servers.dart';
 import 'protokol/tautan.dart';
 import 'rupa/rupa.dart';
 
@@ -24,27 +28,66 @@ class AppGriphub extends StatefulWidget {
 
 class _AppGriphubState extends State<AppGriphub> {
   final _nav = GlobalKey<NavigatorState>();
+  final _isi = GlobalKey();
   StreamSubscription<String>? _tautan;
+  StreamSubscription<void>? _bagikan;
   Object? _dulu;
 
   @override
   void initState() {
     super.initState();
+    _bagikan = widget.app.hp.bagikan.listen((x) {
+      if (widget.app.server != null) _nav.currentState?.popUntil((r) => r.isFirst);
+      widget.app.terimaBagikan(x.teks, x.foto);
+    });
+    widget.app.bukaChat.addListener(_kabarDitekan);
+    widget.app.pintasan.addListener(_pintasan);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _kabarDitekan();
+      _pintasan();
+    });
     _tautan = widget.app.hp.tautan.listen((s) {
       final t = Tautan.baca(s);
-      if (t == null || widget.app.server != null) {
-        widget.app.beriTahu(t == null ? widget.app.teks.pindaiBukan : widget.app.teks.sudahTersambung);
-        return;
-      }
-      _nav.currentState
-        ?..popUntil((r) => r.isFirst)
-        ..push(ruteKe<void>(LayarPairing(t)));
+      final n = _nav.currentState;
+      if (t == null || n == null) return t == null ? widget.app.beriTahu(widget.app.teks.pindaiBukan) : null;
+      n.popUntil((r) => r.isFirst);
+      // Tautannya bisa datang dari app lain, jadi server tambahan ditanyakan sebelum HP ini menghubunginya.
+      if (widget.app.server != null) return unawaited(tanyaServerBaru(_isi.currentContext!, t));
+      unawaited(n.push(ruteKe<void>(LayarPairing(t))));
     });
+  }
+
+  /// Layar chatnya dibuka di atas beranda, supaya tombol kembali tidak keluar dari app.
+  void _kabarDitekan() {
+    final a = widget.app, chat = a.bukaChat.value, s = chat == null ? null : a.serverUntuk(chat), terbuka = _nav.currentState;
+    if (chat == null || s == null || !mounted || terbuka == null) return;
+    a.bukaChat.value = null;
+    if (a.dicabut?.nama != null) a.tutupDicabut();
+    a.pindah(s);
+    // Layar di atas beranda sudah dibereskan di sini, jadi yang dibuka di bawah tidak ikut ditutup saat servernya berganti.
+    _dulu = s;
+    terbuka
+      ..popUntil((r) => r.isFirst)
+      ..push(ruteKe<void>(LayarChat(ruang: s.buka(chat))));
+  }
+
+  /// `baru` diteruskan ke beranda, yang menaruh kursor di kolom tulisnya.
+  void _pintasan() {
+    final p = widget.app.pintasan.value, s = widget.app.server, terbuka = _nav.currentState;
+    if (p == null || !mounted || terbuka == null) return;
+    if (p == 'buka' || s == null) return widget.app.pintasan.value = null;
+    terbuka.popUntil((r) => r.isFirst);
+    if (p != 'cari') return;
+    widget.app.pintasan.value = null;
+    terbuka.push(ruteKe<void>(LayarCari(server: s)));
   }
 
   @override
   void dispose() {
+    widget.app.bukaChat.removeListener(_kabarDitekan);
+    widget.app.pintasan.removeListener(_pintasan);
     unawaited(_tautan?.cancel());
+    unawaited(_bagikan?.cancel());
     super.dispose();
   }
 
@@ -53,7 +96,7 @@ class _AppGriphubState extends State<AppGriphub> {
 
   Widget _bangun(BuildContext context, Aplikasi app) {
     // Server berganti atau dicabut: semua layar di atas beranda sudah tidak berlaku.
-    final kini = app.server ?? app.dicabut;
+    final kini = app.dicabut ?? app.server;
     if (!identical(kini, _dulu)) {
       final perlu = _dulu != null;
       _dulu = kini;
@@ -71,19 +114,19 @@ class _AppGriphubState extends State<AppGriphub> {
         locale: Locale(app.teks.kode),
         pageRouteBuilder: <T>(s, b) => RuteLayar<T>(b, settings: s),
         builder: (context, anak) => Dasar(app: app, child: anak!),
-        home: const _Pertama(),
+        home: _Pertama(key: _isi),
       ),
     );
   }
 }
 
 class _Pertama extends StatelessWidget {
-  const _Pertama();
+  const _Pertama({super.key});
   @override
   Widget build(BuildContext context) {
     final a = Lingkup.of(context);
-    if (a.server case final s?) return LayarBeranda(key: ObjectKey(s), server: s);
     if (a.dicabut case final d?) return LayarDicabut(d);
+    if (a.server case final s?) return LayarBeranda(key: ObjectKey(s), server: s);
     return const LayarHai();
   }
 }
@@ -129,7 +172,10 @@ class Dasar extends StatelessWidget {
           style: Huruf.isi.w(w.teks),
           child: Stack(
             children: [
-              Positioned.fill(child: child),
+              Positioned.fill(
+                child: Offstage(offstage: app.terkunci, child: TickerMode(enabled: !app.terkunci, child: ExcludeFocus(excluding: app.terkunci, child: child))),
+              ),
+              if (app.terkunci) Positioned.fill(child: LayarKunci(app: app)),
               Positioned(
                 left: 24,
                 right: 24,

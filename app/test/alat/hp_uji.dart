@@ -67,17 +67,21 @@ class HpUji {
   List<String>? tertahan;
 
   static Future<HpUji> buat(Panggung p, KunciUji kunci, {int? port}) async {
-    p.kabar.clear();
-    final link = (await p.minta('pair', {'port': port ?? p.portSshd}))['link'] as String;
-    final hasil = await Pairing(Tautan.baca(link)!, kunci: kunciPublik(kunci.titik), namaHp: 'Pixel uji', bahasa: 'id', versiApp: '0.1.0').jalankan(cocok: (_, _) async {
-      await sampai('kata di server', () => p.kabar.any((k) => k['stage'] == 'ask'));
-      await p.minta('approve', {'ok': true});
-      return true;
-    });
+    final hasil = await pasangkan(p, kunci, port: port);
     final d = Directory.systemTemp.createTempSync('hp-');
     final h = HpUji._(p, kunci, hasil, '${d.path}/griphub.db');
     await h.nyala();
     return h;
+  }
+
+  static Future<HasilPairing> pasangkan(Panggung p, KunciUji kunci, {int? port}) async {
+    p.kabar.clear();
+    final link = (await p.minta('pair', {'port': port ?? p.portSshd}))['link'] as String;
+    return Pairing(Tautan.baca(link)!, kunci: kunciPublik(kunci.titik), namaHp: 'Pixel uji', bahasa: 'id', versiApp: '0.1.0').jalankan(cocok: (_, _) async {
+      await sampai('kata di server', () => p.kabar.any((k) => k['stage'] == 'ask'));
+      await p.minta('approve', {'ok': true});
+      return true;
+    });
   }
 
   Future<void> nyala({bool sambung = true}) async {

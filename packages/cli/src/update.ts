@@ -35,13 +35,24 @@ export function newer(a: string, b: string): boolean {
 	return false;
 }
 
-export async function runInstaller(lang: Lang): Promise<number> {
+/** Versi yang akan dipasang skrip itu. Null kalau tidak tertulis, dan pemasangannya jalan seperti biasa. */
+export function scriptVersion(script: string): string | null {
+	return /^VERSI="(\d+\.\d+\.\d+[\w.-]*)"$/m.exec(script)?.[1] ?? null;
+}
+
+/** [version]: yang sedang terpasang. Paket coba bisa lebih baru dari yang dirilis, dan tidak boleh diam-diam diganti yang lama. */
+export async function runInstaller(lang: Lang, version: string): Promise<number> {
 	let script: string;
 	try {
 		script = await waiting(TEXT[lang].loading.update, lang, () => read(INSTALL_URL));
 	} catch (e) {
 		console.error(TEXT[lang].loading.noUpdate((e as Error).message));
 		return 1;
+	}
+	const latest = scriptVersion(script);
+	if (latest && newer(version, latest)) {
+		console.log(TEXT[lang].loading.ahead(version, latest, `curl -fsSL ${INSTALL_URL} | sh`));
+		return 0;
 	}
 	return spawnSync("sh", ["-s"], { input: script, stdio: ["pipe", "inherit", "inherit"] }).status ?? 1;
 }

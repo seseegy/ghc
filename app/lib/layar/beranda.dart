@@ -8,7 +8,11 @@ import '../aplikasi.dart';
 import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kolom.dart';
+import '../bagian/perintah.dart';
 import '../bagian/rel.dart';
+import '../bagian/salin.dart';
+import '../bagian/saran_berkas.dart';
+import '../bagian/segarkan.dart';
 import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
 import '../bagian/barang.dart';
@@ -16,17 +20,24 @@ import '../bahasa/teks.dart';
 import '../data/simpanan.dart';
 import '../keadaan/chat.dart';
 import '../keadaan/server.dart';
+import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
 import '../sambungan/penghubung.dart';
+import 'cari.dart';
 import 'chat.dart';
 import 'dok_sambungan.dart';
 import 'folder.dart';
+import 'kredit.dart';
+import 'mode.dart';
 import 'model.dart';
 import 'pengaturan.dart';
 import 'rute.dart';
+import 'urus_chat.dart';
+import 'servers.dart';
+import 'versi.dart';
 
 class LayarBeranda extends StatefulWidget {
   const LayarBeranda({super.key, required this.server, this.kini});
@@ -43,6 +54,11 @@ class _LayarBerandaState extends State<LayarBeranda> {
   List<Isi> _folder = const [];
   String _rumah = '';
   bool _mintaFolder = false, _tahanDobel = false;
+  List<String> _tempelan = const [];
+
+  /// Chat yang dicentang; null berarti tidak sedang memilih.
+  Set<String>? _pilih;
+  bool _mengerjakan = false;
 
   Server get s => widget.server;
 
@@ -91,7 +107,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
 
   Future<void> _kirim(Aplikasi a) async {
     if (_tahanDobel) return;
-    final teks = _tulis.text.trim();
+    final teks = gabungTempelan(_tulis.text, _tempelan);
     var f = _pilihan(a);
     if (f == null) {
       await _gantiFolder(a);
@@ -100,20 +116,44 @@ class _LayarBerandaState extends State<LayarBeranda> {
     }
     _tahanDobel = true;
     _tulis.clear();
-    final r = a.chatBaru(teks, f);
+    final r = a.chatBaru(teks, f, foto: s.fotoBaru);
+    if (mounted) {
+      setState(() {
+        s.fotoBaru = const [];
+        _tempelan = const [];
+      });
+    }
     await buka<void>(context, LayarChat(ruang: r));
     _tahanDobel = false;
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: s, builder: (context, _) => _bangun(context));
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([...Lingkup.of(context).servers, s, Lingkup.baca(context).pintasan]), builder: (context, _) => _bangun(context));
 
   Widget _bangun(BuildContext context) {
     final a = Lingkup.of(context), t = context.t;
+    if (a.titipan case final x?) {
+      a.titipan = null;
+      // Yang sudah ditulis di sini tidak dihapus.
+      if (x.length >= tempelanPanjang) {
+        _tempelan = [..._tempelan, x];
+      } else {
+        final isi = _tulis.text.trim().isEmpty ? x : '${_tulis.text.trimRight()}\n$x';
+        _tulis.value = TextEditingValue(text: isi, selection: TextSelection.collapsed(offset: isi.length));
+      }
+    }
     final kosong = s.dimuat && s.baris.isEmpty && s.keluar.isEmpty;
     final folder = _pilihan(a);
     final khusus = dokSambungan(context, s, chat: false);
     final jalan = s.yangJalan;
+    if (_pilih != null) return _memilih(context);
+    if (a.pintasan.value == 'baru') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || a.pintasan.value != 'baru') return;
+        a.pintasan.value = null;
+        _fokus.requestFocus();
+      });
+    }
     return Kerangka(
       kepala: _Kepala(s: s, jalan: jalan),
       isi: kosong ? _kosong(context, a, folder) : _daftar(context),
@@ -128,7 +168,15 @@ class _LayarBerandaState extends State<LayarBeranda> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (s.putusTampak) ...[KepalaPutus(s: s, isi: jalan > 0 ? t.putusIsi : t.putusDiam), jarakDok],
-                    KolomTulis(isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () => unawaited(_kirim(a))),
+                    if (folder != null) SaranBerkas(key: ValueKey(folder), tulis: _tulis, server: s, folder: folder),
+                    SaranPerintah(tulis: _tulis, semua: () => _perintah(a), fokus: _fokus, kabar: a.beriTahu),
+                    KolomTulis(isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () {
+                      if (!jalankanPerintah(_tulis, _perintah(a), t, a.beriTahu)) unawaited(_kirim(a));
+                    }, berkas: s.bisa.contains('file'), tempelan: _tempelan, onTempelan: (x) => setState(() => _tempelan = x), foto: s.fotoBaru, onFoto: (x) {
+                      final lama = s.fotoBaru;
+                      setState(() => s.fotoBaru = x);
+                      s.buangFoto([for (final f in lama) if (!x.any((y) => y.sha == f.sha)) f]);
+                    }),
                     const SizedBox(height: 8),
                     DeretCip(
                       kosong
@@ -136,7 +184,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
                           : [
                               Cip(folder == null ? t.pilihFolder : namaTerakhir(folder), ikon: Ikon.folder, onTap: () => unawaited(_gantiFolder(a))),
                               CipModel(a.baca('baru:model'), onTap: () => unawaited(buka(context, LayarModel(server: s)))),
-                              Cip(t.mode(a.baca('baru:mode') ?? 'ask_risky'), ikon: Ikon.perisai, onTap: () => unawaited(_mode(context, a))),
+                              Cip(t.mode(_modeBaru(a)), ikon: Ikon.perisai, warnaIkon: s.bypassBaru ? context.w.gagal : null, onTap: () => unawaited(_mode(context, a))),
                             ],
                     ),
                   ],
@@ -145,13 +193,120 @@ class _LayarBerandaState extends State<LayarBeranda> {
     );
   }
 
-  Future<void> _mode(BuildContext context, Aplikasi a) => bukaPilihan(context, judul: context.t.modeJudul, isi: (tutup) => [
-        for (final m in const ['ask_risky', 'ask_all', 'plan'])
-          BarisMenu(ikon: m == 'plan' ? Ikon.papanKlip : Ikon.perisai, judul: context.t.mode(m), sub: context.t.modeIsi(m), terpilih: (a.baca('baru:mode') ?? 'ask_risky') == m, onTap: () {
-            a.tulis('baru:mode', m);
-            tutup();
-          }),
-      ]);
+  // --- memilih banyak chat ---
+
+  static bool _bisaDipilih(BarisChat b) => b.keadaan == 'done' || b.keadaan == 'cut';
+
+  Widget _memilih(BuildContext context) {
+    final t = context.t;
+    final boleh = {for (final b in s.kelompok(const {'done', 'cut'})) b.chat};
+    // Yang sementara itu mulai bekerja atau terhapus tidak ikut lagi.
+    final pilih = _pilih = {for (final c in _pilih!) if (boleh.contains(c)) c};
+    final bisa = pilih.isNotEmpty && s.tersambung && !_mengerjakan;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (_, _) => setState(() => _pilih = null),
+      child: Kerangka(
+        kepala: Kepala(
+          judul: t.dipilih(pilih.length),
+          onKembali: () => setState(() => _pilih = null),
+          kanan: Tekan(
+            onTap: () => setState(() => _pilih = pilih.length == boleh.length ? {} : boleh),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), child: Text(pilih.length == boleh.length ? t.kosongkanPilihan : t.centangSemua, style: Huruf.kecil.copyWith(color: context.w.tautan, fontWeight: FontWeight.w600))),
+          ),
+        ),
+        isi: _daftar(context),
+        dok: IsiDok(
+          'pilih',
+          Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (s.putusTampak) ...[KepalaPutus(s: s, isi: t.putusDiam), jarakDok],
+            TombolBerdua(
+              Tombol(t.arsipkan, ikon: Ikon.arsip, onTap: !bisa ? null : () => unawaited(_kerjakan(pilih, 'chat.archive', const {'on': true}, s.teks.diarsipkanBanyak))),
+              Tombol(t.hapus, jenis: JenisTombol.bahaya, ikon: Ikon.hapus, onTap: !bisa ? null : () => _hapusBanyak(pilih)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _hapusBanyak(Set<String> pilih) {
+    final t = context.t;
+    unawaited(bukaPilihan(context, judul: t.hapusBanyakTanya(pilih.length), isi: (tutup) => [
+          Text(t.hapusBanyakIsi, style: Huruf.isi.w(context.w.redup)),
+          jarakDok,
+          TombolBerdua(
+            Tombol(t.batal, onTap: tutup),
+            Tombol(t.hapus, jenis: JenisTombol.bahaya, onTap: () {
+              tutup();
+              unawaited(_kerjakan(pilih, 'chat.delete', const {}, s.teks.dihapusBanyak));
+            }),
+          ),
+        ]));
+  }
+
+  /// Satu per satu, supaya yang gagal di tengah tidak membatalkan yang lain. Yang gagal tetap tercentang.
+  Future<void> _kerjakan(Set<String> pilih, String t, Isi isi, String Function(int) kabar) async {
+    setState(() => _mengerjakan = true);
+    var beres = 0;
+    String? galat;
+    final sisa = {...pilih};
+    for (final c in pilih) {
+      try {
+        await s.minta(t, {'chat': c, ...isi});
+        beres++;
+        sisa.remove(c);
+      } on GalatServer catch (e) {
+        galat = e.teks;
+      } on Terputus {
+        galat = s.teks.putusJudul;
+        break;
+      }
+    }
+    s.saatKabar?.call([if (beres > 0) kabar(beres), ?galat].join('. '));
+    if (!mounted) return;
+    setState(() {
+      _mengerjakan = false;
+      _pilih = sisa.isEmpty ? null : sisa;
+    });
+  }
+
+  /// Yang masuk akal sebelum ada chat; permintaan siap pakai memulai chat baru.
+  List<Perintah> _perintah(Aplikasi a) {
+    final t = context.t;
+    void ke(Widget l) => unawaited(buka(context, l));
+    void minta(String isi) {
+      _tulis.text = isi;
+      unawaited(_kirim(a));
+    }
+
+    return [
+      Perintah('model', (_) => ke(LayarModel(server: s))),
+      Perintah('thinking', alias: const ['berpikir'], (_) => ke(LayarModel(server: s))),
+      Perintah('mode', (_) => unawaited(_mode(context, a))),
+      Perintah('plan', alias: const ['rencana'], isian: true, (x) {
+        s.bypassBaru = false;
+        a.tulis('baru:mode', 'plan');
+        if (x.isNotEmpty) minta(x);
+      }),
+      Perintah('review', alias: const ['tinjau'], isian: true, (x) => minta(t.mintaTinjau(x))),
+      Perintah('explain', alias: const ['jelaskan'], isian: true, (x) => x.isEmpty ? a.beriTahu(t.sebutkanJelaskan) : minta(t.mintaJelaskan(x))),
+      Perintah('fix', alias: const ['perbaiki'], isian: true, (x) => minta(t.mintaFix(x))),
+      Perintah('init', alias: const ['mulai'], isian: true, (x) => minta(t.mintaInit(x))),
+      Perintah('resume', alias: const ['lanjut'], (_) => ke(LayarCari(server: s))),
+      Perintah('balance', alias: const ['saldo'], (_) => ke(LayarKredit(server: s))),
+      Perintah('limit', alias: const ['batas'], (_) => ke(LayarKredit(server: s))),
+      Perintah('settings', alias: const ['setelan'], (_) => ke(LayarPengaturan(server: s))),
+    ];
+  }
+
+  String _modeBaru(Aplikasi a) => s.bypassBaru ? 'bypass' : a.baca('baru:mode') ?? 'ask_risky';
+
+  Future<void> _mode(BuildContext context, Aplikasi a) => pilihMode(context, s, kini: _modeBaru(a), chatBaru: true, pilih: (m) {
+        s.bypassBaru = m == 'bypass';
+        if (m != 'bypass') a.tulis('baru:mode', m);
+        if (mounted) setState(() {});
+      });
 
   IsiDok _pairing(BuildContext context, PermintaanPairing p) {
     final t = context.t;
@@ -173,29 +328,33 @@ class _LayarBerandaState extends State<LayarBeranda> {
 
   Widget _daftar(BuildContext context) {
     final t = context.t, w = context.w;
-    final baru = [for (final p in s.keluar) if (p.chat == null && !p.diterima) p];
-    final menunggu = s.kelompok(const {'waiting'}), jalan = s.kelompok(const {'running'}), antre = s.kelompok(const {'queued'}), selesai = s.kelompok(const {'done', 'cut', 'terminal'});
+    final baru = [for (final p in s.keluar) if (_pilih == null && p.chat == null && !p.diterima) p];
+    final memilih = _pilih != null;
+    // Yang masih bekerja tidak bisa dipilih, jadi tidak ditampilkan selagi memilih.
+    final menunggu = memilih ? const <BarisChat>[] : s.kelompok(const {'waiting'}), jalan = memilih ? const <BarisChat>[] : s.kelompok(const {'running'}), antre = memilih ? const <BarisChat>[] : s.kelompok(const {'queued'}), semuaSelesai = s.kelompok(const {'done', 'cut', 'terminal'});
+    final semat = [for (final b in semuaSelesai) if (b.disematkan) b], selesai = [for (final b in semuaSelesai) if (!b.disematkan) b];
+    final a = Lingkup.of(context), ada = memilih ? null : a.rilis.tersedia, terpasang = memilih ? null : a.baruTerpasang;
     final baris = <Widget Function()>[
+      if (ada != null && a.baca('rilis:tutup') != ada.versi) () => _KartuVersi(t.versiTersedia(ada.versi), tutup: () => a.tulis('rilis:tutup', ada.versi)) else if (terpasang != null) () => _KartuVersi(t.versiTerpasang(terpasang), tutup: () => a.tulis('versi:kabar', null)),
       if (menunggu.isNotEmpty) () => _Bagian(t.menungguKamu, warna: w.tanya, awal: true),
-      for (final b in menunggu) () => _KartuMenunggu(b, kini: _kini, onTap: () => _bukaChat(b.chat)),
+      for (final b in menunggu) () => _KartuMenunggu(b, kini: _kini, onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
       if (jalan.isNotEmpty) () => _Bagian(t.sedangJalan, awal: menunggu.isEmpty),
-      for (final b in jalan) () => BarisDaftar(butir: Butir.jalan, judul: b.judul, sub: _sub(b), kanan: b.sejak == null ? null : Berjalan(b.sejak!, (ms) => Text(t.lama(ms), style: Huruf.monoKecil.w(w.redup))), onTap: () => _bukaChat(b.chat)),
+      for (final b in jalan) () => BarisDaftar(butir: Butir.jalan, judul: b.judul, sub: _sub(b), kanan: b.sejak == null ? null : Berjalan(b.sejak!, (ms) => Text(t.lama(ms), style: Huruf.monoKecil.w(w.redup))), onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
       if (antre.isNotEmpty || baru.isNotEmpty) () => _Bagian(t.antre, awal: menunggu.isEmpty && jalan.isEmpty),
       for (final p in baru) () => _barisBaru(p),
-      for (final b in antre) () => BarisDaftar(butir: Butir.diam, judul: b.judul, sub: _sub(b), onTap: () => _bukaChat(b.chat)),
-      if (selesai.isNotEmpty) () => _Bagian(t.selesai, awal: menunggu.isEmpty && jalan.isEmpty && antre.isEmpty && baru.isEmpty),
-      for (final b in selesai)
-        () => BarisDaftar(
-              butir: b.keadaan == 'cut' ? Butir.gagal : (b.keadaan == 'terminal' ? Butir.diam : Butir.selesai),
-              judul: b.judul,
-              sub: _sub(b),
-              belumDibaca: b.belumDibaca,
-              kanan: Text(t.kapan(b.waktu, _kini), style: Huruf.monoKecil.w(w.redup)),
-              onTap: () => _bukaChat(b.chat),
-            ),
+      for (final b in antre) () => BarisDaftar(butir: Butir.diam, judul: b.judul, sub: _sub(b), onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
+      if (semat.isNotEmpty) () => _Bagian(t.disematkan, awal: menunggu.isEmpty && jalan.isEmpty && antre.isEmpty && baru.isEmpty),
+      for (final b in semat) () => _barisSelesai(b),
+      for (final (i, b) in selesai.indexed) ...[
+        if (i == 0 || _hari(b) != _hari(selesai[i - 1])) () => _Bagian(t.hariSelesai(_hari(b)), awal: i == 0 && semat.isEmpty && menunggu.isEmpty && jalan.isEmpty && antre.isEmpty && baru.isEmpty),
+        () => _barisSelesai(b),
+      ],
       if (s.chatLagi && s.tersambung) () => BarisRel(child: Align(alignment: Alignment.centerLeft, child: Tekan(onTap: () => s.muatLagi().ignore(), child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(t.muatLagi, style: Huruf.kecil.copyWith(color: w.tautan, fontWeight: FontWeight.w600)))))),
     ];
-    return CustomScrollView(
+    return SegarkanTarik(
+      onSegarkan: s.segarkan,
+      child: CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverList.builder(itemCount: baris.length, itemBuilder: (_, i) => baris[i]()),
         SliverFillRemaining(
@@ -203,16 +362,29 @@ class _LayarBerandaState extends State<LayarBeranda> {
           child: ConstrainedBox(constraints: const BoxConstraints(minHeight: Kerangka.balik + Kerangka.ruangNempel), child: CustomPaint(painter: PelukisRel(atas: Garis.biasa, bawah: Garis.biasa, pusat: 0, celah: 0, w: w))),
         ),
       ],
-    );
+    ));
   }
+
+  /// 0 hari ini, 1 kemarin, 2 seminggu terakhir, 3 lebih lama.
+  int _hari(BarisChat b) {
+    final k = _kini, x = DateTime.fromMillisecondsSinceEpoch(b.waktu);
+    // Lewat UTC, supaya hari yang 23 atau 25 jam tidak salah hitung.
+    final n = DateTime.utc(k.year, k.month, k.day).difference(DateTime.utc(x.year, x.month, x.day)).inDays;
+    return n <= 0 ? 0 : (n == 1 ? 1 : (n < 7 ? 2 : 3));
+  }
+
+  Widget _barisSelesai(BarisChat b) {
+    final p = _pilih;
+    if (p == null) return BarisSelesai(b, kini: _kini, onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b));
+    void tukar() => setState(() => p.contains(b.chat) ? p.remove(b.chat) : p.add(b.chat));
+    return _bisaDipilih(b) ? BarisSelesai(b, kini: _kini, terpilih: p.contains(b.chat), onTap: tukar, onLongPress: tukar) : Opacity(opacity: .5, child: IgnorePointer(child: BarisSelesai(b, kini: _kini, onTap: tukar, onLongPress: tukar)));
+  }
+
+  void _urus(BarisChat b) => bukaMenuChat(context, s, b, pilih: _bisaDipilih(b) ? () => setState(() => _pilih = {b.chat}) : null);
 
   DateTime get _kini => widget.kini ?? DateTime.now();
 
-  String _sub(BarisChat b) {
-    final t = context.t;
-    final isi = switch (b.keadaan) { 'cut' => t.berhentiTiba, 'terminal' => t.dibukaTerminal, _ => b.baris };
-    return [b.namaFolder, if (isi.isNotEmpty) isi.replaceAll('\n', ' ')].join(' · ');
-  }
+  String _sub(BarisChat b) => ringkasBaris(context.t, b);
 
   Widget _barisBaru(Pesanan p) => BarisDaftar(butir: Butir.putus, judul: p.teks.trim().split('\n').first, sub: '${namaTerakhir(p.folder ?? '')} · ${s.tersambung ? context.t.pesanKirim : context.t.pesanTahan}', onTap: () => unawaited(buka(context, LayarChat(ruang: s.ruang[p.kunciChat] ??= _ruangBaru(p)))));
   RuangChat _ruangBaru(Pesanan p) => RuangChat(s, pertama: p)..dimuat = true;
@@ -263,20 +435,30 @@ class _Kepala extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.t, w = context.w;
-    final (warna, teks) = s.tersambung ? (w.berhasil, [t.tersambung, if (jalan > 0) t.jalan(jalan)].join(' · ')) : (s.putusTampak ? (w.redup, s.fase == FaseSambung.memperbarui ? t.perbaruiServer : t.putusJudul) : (w.redup, t.mencari));
+    final a = Lingkup.of(context), banyak = a.servers.length > 1;
+    // Yang menunggu di server lain tidak terlihat di daftar ini, jadi disebut di bawah namanya.
+    final lain = [for (final x in a.servers) if (!identical(x, s)) x.kelompok(const {'waiting'}).length].fold(0, (n, x) => n + x);
+    final (warna, teks) = lain > 0
+        ? (w.tanya, t.diServerLain(lain))
+        : s.tersambung
+            ? (w.berhasil, [t.tersambung, if (jalan > 0) t.jalan(jalan)].join(' · '))
+            : (s.putusTampak ? (w.redup, s.fase == FaseSambung.memperbarui ? t.perbaruiServer : t.putusJudul) : (w.redup, t.mencari));
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 16, 10),
       child: Row(
         children: [
           Expanded(
             child: Tekan(
-              onTap: () => unawaited(buka(context, LayarPengaturan(server: s))),
-              petunjuk: t.pengaturan,
+              onTap: () => unawaited(banyak ? gantiServer(context) : buka(context, LayarPengaturan(server: s))),
+              petunjuk: banyak ? t.server : t.pengaturan,
               skala: .985,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(s.kenal.nama, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.judul.w(w.teks)),
+                  Row(children: [
+                    Flexible(child: Text(s.kenal.nama, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.judul.w(w.teks))),
+                    if (banyak) const Padding(padding: EdgeInsets.only(left: 6, top: 3), child: GambarIkon(Ikon.bawah, ukuran: 18)),
+                  ]),
                   Row(
                     children: [
                       SizedBox.square(dimension: 8, child: DecoratedBox(decoration: ShapeDecoration(shape: const CircleBorder(), color: warna))),
@@ -288,10 +470,11 @@ class _Kepala extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          TombolIkon(Ikon.cari, label: t.cariChat, ukuran: 22, warna: w.teks, onTap: () => unawaited(buka(context, LayarCari(server: s)))),
+          const SizedBox(width: 6),
           Tekan(
-            onTap: () => unawaited(buka(context, LayarModel(server: s))),
-            label: '${t.modelKredit}. ${s.akun?.saldo == null ? t.saldoTakTahu : '${t.angka(s.akun!.saldo!, 1)} ${t.kreditTersisa}'}',
+            onTap: () => unawaited(buka(context, LayarKredit(server: s))),
+            label: '${t.kreditJudul}. ${s.akun?.saldo == null ? t.saldoTakTahu : '${t.angka(s.akun!.saldo!, 1)} ${t.kreditTersisa}'}',
             child: Container(
               constraints: const BoxConstraints(minWidth: 65, minHeight: 56),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -318,12 +501,98 @@ class _Bagian extends StatelessWidget {
   Widget build(BuildContext context) => BarisRel(child: Padding(padding: EdgeInsets.only(top: awal ? 14 : 13, bottom: 3), child: Semantics(header: true, child: Text(judul, style: Huruf.kecil.w(warna ?? context.w.redup)))));
 }
 
+String ringkasBaris(Teks t, BarisChat b) {
+  final isi = switch (b.keadaan) { 'cut' => t.berhentiTiba, 'terminal' => t.dibukaTerminal, _ => b.baris };
+  return [b.namaFolder, if (isi.isNotEmpty) isi.replaceAll('\n', ' ')].join(' · ');
+}
+
+/// Chat yang tidak sedang bekerja, dengan waktunya di kanan.
+class BarisSelesai extends StatelessWidget {
+  const BarisSelesai(this.b, {super.key, required this.kini, required this.onTap, required this.onLongPress, this.terpilih});
+
+  /// Ada selama memilih banyak chat.
+  final bool? terpilih;
+  final BarisChat b;
+  final DateTime kini;
+  final VoidCallback onTap, onLongPress;
+  @override
+  Widget build(BuildContext context) => BarisDaftar(
+        butir: switch (b.keadaan) { 'cut' => Butir.gagal, 'terminal' || 'queued' => Butir.diam, 'running' => Butir.jalan, 'waiting' => Butir.izin, _ => Butir.selesai },
+        judul: b.judul,
+        sub: ringkasBaris(context.t, b),
+        belumDibaca: b.belumDibaca,
+        kanan: terpilih != null ? Centang(terpilih!) : Row(mainAxisSize: MainAxisSize.min, children: [
+          if (b.disematkan) const Padding(padding: EdgeInsets.only(right: 6), child: GambarIkon(Ikon.sematkan, ukuran: 13)),
+          if (b.bisu) const Padding(padding: EdgeInsets.only(right: 6), child: GambarIkon(Ikon.loncengMati, ukuran: 13)),
+          Text(context.t.kapan(b.waktu, kini), style: Huruf.monoKecil.w(context.w.redup)),
+        ]),
+        onTap: onTap,
+        onLongPress: onLongPress,
+      );
+}
+
+/// Ada versi baru, atau baru saja diperbarui. Ditutup sekali, tidak muncul lagi untuk versi itu.
+class _KartuVersi extends StatelessWidget {
+  const _KartuVersi(this.judul, {required this.tutup});
+  final String judul;
+  final VoidCallback tutup;
+  @override
+  Widget build(BuildContext context) {
+    final w = context.w, t = context.t;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+      child: Container(
+        decoration: BoxDecoration(color: w.kartu, borderRadius: Sudut.diRel),
+        child: Row(children: [
+          Expanded(
+            child: Tekan(
+              onTap: () {
+                tutup();
+                unawaited(buka(context, const LayarVersi()));
+              },
+              skala: .985,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 11, 4, 12),
+                child: Row(children: [
+                  GambarIkon(Ikon.bintang, ukuran: 20, warna: w.tautan),
+                  const SizedBox(width: 14),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(judul, style: Huruf.isi.copyWith(color: w.teks, fontWeight: FontWeight.w600)), Text(t.lihatYangBaru, style: Huruf.kecil.w(w.redup))])),
+                ]),
+              ),
+            ),
+          ),
+          TombolIkon(Ikon.silang, label: t.aTutup, ukuran: 16, onTap: tutup),
+        ]),
+      ),
+    );
+  }
+}
+
+class Centang extends StatelessWidget {
+  const Centang(this.ya, {super.key});
+  final bool ya;
+  @override
+  Widget build(BuildContext context) {
+    final w = context.w;
+    return Semantics(
+      checked: ya,
+      child: AnimatedContainer(
+        duration: context.lama(Gerak.cepat),
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(color: ya ? w.aksi : w.aksi.withValues(alpha: 0), shape: BoxShape.circle, border: Border.all(color: ya ? w.aksi : w.redup, width: 1.6)),
+        child: ya ? Center(child: GambarIkon(Ikon.centang, ukuran: 14, warna: w.diAksi, tebal: 3)) : null,
+      ),
+    );
+  }
+}
+
 class BarisDaftar extends StatelessWidget {
-  const BarisDaftar({super.key, required this.butir, required this.judul, this.sub = '', this.kanan, this.onTap, this.belumDibaca = false});
+  const BarisDaftar({super.key, required this.butir, required this.judul, this.sub = '', this.kanan, this.onTap, this.onLongPress, this.belumDibaca = false});
   final Butir butir;
   final String judul, sub;
   final Widget? kanan;
-  final VoidCallback? onTap;
+  final VoidCallback? onTap, onLongPress;
   final bool belumDibaca;
   @override
   Widget build(BuildContext context) {
@@ -335,6 +604,7 @@ class BarisDaftar extends StatelessWidget {
           pusat: 18,
           child: Tekan(
             onTap: onTap,
+            onLongPress: onLongPress,
             tombol: onTap != null,
             skala: .985,
             child: ConstrainedBox(
@@ -369,10 +639,10 @@ class BarisDaftar extends StatelessWidget {
 }
 
 class _KartuMenunggu extends StatelessWidget {
-  const _KartuMenunggu(this.b, {required this.kini, required this.onTap});
+  const _KartuMenunggu(this.b, {required this.kini, required this.onTap, required this.onLongPress});
   final BarisChat b;
   final DateTime kini;
-  final VoidCallback onTap;
+  final VoidCallback onTap, onLongPress;
   @override
   Widget build(BuildContext context) {
     final w = context.w, t = context.t;
@@ -385,6 +655,7 @@ class _KartuMenunggu extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 12),
         child: Tekan(
           onTap: onTap,
+          onLongPress: onLongPress,
           skala: .985,
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),

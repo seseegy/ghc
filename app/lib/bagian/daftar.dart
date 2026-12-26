@@ -197,6 +197,40 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
     return hasil;
   }
 
+  /// Baris di layar tempat bagian bawah pesan yang dituju diletakkan.
+  static const _garisLompat = 150.0;
+
+  /// Ke pesanmu yang terdekat di atas yang sedang dibaca. Tidak ada lagi: ke yang paling atas, sekaligus memuat yang lama.
+  void kePesanLalu() {
+    final layar = context.findRenderObject() as RenderBox?;
+    if (layar == null || !_gulir.hasClients || _semua.isEmpty) return;
+    var i = _semua.length;
+    void jalan(Element e) {
+      if (e.widget.key case ValueKey(value: final String k)) {
+        final n = _letak(k), kotak = e.findRenderObject();
+        if (n != null && kotak is RenderBox && kotak.hasSize) {
+          if (n < i && kotak.localToGlobal(Offset(0, kotak.size.height), ancestor: layar).dy > _garisLompat - 10) i = n;
+          return;
+        }
+      }
+      e.visitChildren(jalan);
+    }
+
+    context.visitChildElements(jalan);
+    do {
+      i--;
+    } while (i >= 0 && _semua[i] is! BarangPesan);
+    setState(() {
+      _jangkar = max(i, 0);
+      _gulir
+        ..ikut = false
+        ..ke = _garisLompat - layar.size.height;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _digulir();
+    });
+  }
+
   void keBawah() {
     final p = _gulir.position;
     if (!context.diam && p.pixels - p.minScrollExtent < 1500) {
@@ -232,7 +266,7 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
     // Barang yang sama dengan tetangga yang sama tidak dibangun ulang.
     if (ada != null && identical(ada.$1, b) && identical(ada.$2, a) && identical(ada.$3, z)) return ada.$5;
     final w = Luncur(b.kunci, _luncuran,
-        key: ValueKey(b.kunci), garis: a == null || a is BarangPesan || b is BarangPesan ? Garis.tiada : Garis.biasa, child: Lahir(_lahir[b.kunci] ?? Duration.zero, child: RepaintBoundary(child: widget.gambar(b, a, z, baru || (ada?.$4 ?? false)))));
+        key: ValueKey(b.kunci), garis: a == null || a.lepas || b.lepas ? Garis.tiada : Garis.biasa, child: Lahir(_lahir[b.kunci] ?? Duration.zero, child: RepaintBoundary(child: widget.gambar(b, a, z, baru || (ada?.$4 ?? false)))));
     _jadi[b.kunci] = (b, a, z, baru || (ada?.$4 ?? false), w);
     return w;
   }
@@ -262,7 +296,7 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
                 SliverToBoxAdapter(
                   child: SizedBox(
                     height: Kerangka.balik + Kerangka.ruangNempel,
-                    child: CustomPaint(painter: PelukisRel(atas: _semua.isEmpty || _semua.last is BarangPesan ? Garis.tiada : widget.garisBawah, bawah: _semua.isEmpty || _semua.last is BarangPesan ? Garis.tiada : widget.garisBawah, pusat: 0, celah: 0, w: context.w)),
+                    child: CustomPaint(painter: PelukisRel(atas: _semua.isEmpty || _semua.last.lepas ? Garis.tiada : widget.garisBawah, bawah: _semua.isEmpty || _semua.last.lepas ? Garis.tiada : widget.garisBawah, pusat: 0, celah: 0, w: context.w)),
                   ),
                 ),
                 SliverList(
@@ -289,7 +323,20 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
                   opacity: x ? 1 : 0,
                   child: ExcludeSemantics(
                     excluding: !x,
-                    child: Tekan(
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Tekan(
+                      onTap: kePesanLalu,
+                      label: context.t.kePesanLalu,
+                      sentuh: const Size(48, 48),
+                      child: Container(
+                        height: 40,
+                        width: 44,
+                        decoration: BoxDecoration(color: context.w.tombol, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.w.garis)),
+                        child: Center(child: GambarIkon(Ikon.panahAtas, ukuran: 16, warna: context.w.teks, tebal: 2.4)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Tekan(
                       onTap: keBawah,
                       label: context.t.keBawah,
                       child: Container(
@@ -299,6 +346,7 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
                         child: Row(mainAxisSize: MainAxisSize.min, children: [GambarIkon(Ikon.panahBawah, ukuran: 16, warna: context.w.teks, tebal: 2.4), const SizedBox(width: 8), Text(context.t.keBawah, style: Huruf.kecil.copyWith(color: context.w.teks, fontWeight: FontWeight.w600))]),
                       ),
                     ),
+                    ]),
                   ),
                 ),
               ),

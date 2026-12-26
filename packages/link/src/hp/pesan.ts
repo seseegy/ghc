@@ -33,7 +33,10 @@ export const THINKING = ["off", "low", "medium", "high", "max"] as const;
 /** Gambar disebut dengan sidiknya; isinya sudah dikirim lewat `blob.put`. */
 const image = obj({ sha: hex64, mime: one("image/png", "image/jpeg", "image/webp", "image/gif") });
 
-const prompt = { ref, text: str(LIMITS.text), images: opt(list(image, LIMITS.images)) };
+/** Berkas lain, dikirim dengan cara yang sama. Namanya hanya nama, tanpa folder. */
+const file = obj({ sha: hex64, name: str(200, 1), size: int(1, LIMITS.image) });
+
+const prompt = { ref, text: str(LIMITS.text), images: opt(list(image, LIMITS.images)), files: opt(list(file, LIMITS.files)) };
 
 // --- dari app ---------------------------------------------------------------------------------------------------------
 
@@ -71,8 +74,36 @@ export const fromPhone = kinds("t", {
 	"chat.delete": { id: rid, chat },
 	"chat.fork": { id: rid, chat, e: entry },
 	"chat.compact": { id: rid, chat },
+	/** Isi satu gambar di chat: di pesan pengguna (`e`) atau di hasil tool (`call`). `small`: diperkecil untuk pratinjau. */
+	image: { id: rid, chat, e: opt(entry), call: opt(str(200, 1)), i: int(0, 100), small: opt(bool), from: opt(int()) },
+	/** Isi satu berkas proyek, hanya untuk dibaca. `path` boleh hanya sebagian, asal cocok dengan satu berkas. */
+	"file.read": { id: rid, chat, path, from: opt(int()) },
+	/** Isi konteks, biaya, dan prompt chat ini. */
+	"chat.info": { id: rid, chat },
+	/** Prompt pengguna untuk chat ini; kosong berarti dihapus. */
+	"chat.prompt": { id: rid, chat, text: str(20_000) },
+	"chat.export": { id: rid, chat },
+	/** Semua subagent di chat ini, atau pekerjaan salah satunya. */
+	agents: { id: rid, chat, which: opt(str(200, 1)) },
+	"job.log": { id: rid, chat, job: int(), from: opt(int()) },
+	/** Mengembalikan satu berkas ke keadaan sebelum chat ini. Tanpa `plan`: menghitung dulu. */
+	"undo.file": { id: rid, chat, path, plan: opt(id()) },
+	/** `again`: tesnya pernah ditolak, dan sekarang diizinkan. */
+	test: { id: rid, chat, again: opt(bool) },
+	/** Tanpa `do`: hanya daftarnya. `old` fakta yang diubah atau dihapus. */
+	memory: { id: rid, chat, do: opt(one("add", "edit", "remove")), scope: opt(one("project", "user")), text: opt(str(2_000)), old: opt(str(2_000)) },
+	skills: { id: rid, chat },
+	mcp: { id: rid, chat, name: opt(str(200, 1)), do: opt(one("again", "off")) },
+	/** `!perintah` pengguna sendiri. `silent`: hasilnya tidak dibaca agent (`!!`). */
+	shell: { id: rid, chat, command: str(20_000, 1), silent: opt(bool) },
+	/** Tanda di daftar chat. `mute` dan `unread` hanya untuk perangkat ini. */
+	"chat.mark": { id: rid, chat, pin: opt(bool), mute: opt(bool), unread: opt(bool) },
+	/** Nama berkas dan folder proyek yang cocok, untuk `@`. */
+	files: { id: rid, chat: opt(chat), folder: opt(path), q: str(200) },
 	folders: { id: rid, path: opt(path), q: opt(str(200)) },
 	models: { id: rid },
+	/** Mode yang boleh dipilih dari HP di server ini. */
+	modes: { id: rid },
 	account: { id: rid },
 	"blob.put": { id: rid, sha: hex64, size: int(1, LIMITS.image), i: int(0, 1_000), n: int(1, 1_000), data: str(Math.ceil(LIMITS.blobChunk / 3) * 4) },
 	devices: { id: rid },
@@ -96,7 +127,7 @@ export type Phone<K extends PhoneKind> = Extract<FromPhone, { t: K }>;
 const testNames = list(str(500), 200);
 export const block = kinds("k", {
 	/** `device`: id perangkat pengirimnya; namanya dari `devices`. */
-	user: { text: str(1 << 24), images: opt(list(obj({ mime: str(40), size: int() }), 100)), ref: opt(ref), device: opt(str(80)) },
+	user: { text: str(1 << 24), images: opt(list(obj({ mime: str(40), size: int() }), 100)), files: opt(list(obj({ name: str(200), size: int() }), 100)), ref: opt(ref), device: opt(str(80)) },
 	text: { md: str(1 << 24) },
 	call: { call: str(200), title: str(4_000), tool: str(200), arg: opt(str(20_000)) },
 	/** `state`: ditolak atau dihentikan, bukan gagal. `why`: arahan yang menyertai penolakannya. */
@@ -104,7 +135,8 @@ export const block = kinds("k", {
 	thought: { ms: int(), atMost: opt(bool), text: opt(str(16_384)) },
 	turn: {
 		ms: int(), at: int(), models: list(str(200)), auto: bool, requests: int(), tokens: int(), credits: num(0), agents: num(0), settled: bool, aborted: bool,
-		changed: bool, unsent: opt(bool), error: opt(obj({ kind: str(40), text: str(4_000) })), tests: opt(str(4_000)),
+		/** Kenapa Router Pintar memilih model itu. */
+		why: opt(str(1_000)), changed: bool, unsent: opt(bool), error: opt(obj({ kind: str(40), text: str(4_000) })), tests: opt(str(4_000)),
 	},
 	tests: { status: str(20), clean: bool, line: str(4_000), notes: list(str(2_000), 20), failed: testNames, tail: opt(str(16_384)) },
 	undo: { what: one("both", "files", "chat"), files: int(), label: opt(str(200)) },
@@ -120,7 +152,7 @@ export type BlockOf<K extends Block["k"]> = Extract<Block, { k: K }>;
 
 // --- pertanyaan -------------------------------------------------------------------------------------------------------
 
-export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty"] as const;
+export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell"] as const;
 export type QuestionKind = (typeof QUESTIONS)[number];
 
 const line = str(200_000);
@@ -168,6 +200,8 @@ const state = {
 	since: opt(int()),
 	credits: opt(num(0)),
 	model: opt(str(200)),
+	/** Kenapa Router Pintar memilih model itu. */
+	why: opt(str(1_000)),
 	/** Percobaan ulang ke router. */
 	retry: opt(obj({ until: int(), attempt: int(), of: int(), why: str(1_000) })),
 	/** Urutan di antrean, mulai dari 1. */
@@ -201,6 +235,11 @@ export const row = obj({
 	tip: opt(entry),
 	unread: opt(bool),
 	archived: opt(bool),
+	pinned: opt(bool),
+	/** Tidak ada notifikasi di perangkat ini. */
+	muted: opt(bool),
+	/** Cara giliran terakhir berakhir, selama prosesnya masih mengingatnya. */
+	over: opt(one("ok", "failed", "stopped")),
 	messages: opt(int()),
 	/** Kapan kerja yang sedang jalan dimulai. */
 	since: opt(int()),

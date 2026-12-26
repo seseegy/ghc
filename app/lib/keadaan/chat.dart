@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
+import '../bagian/barang.dart' show Berjalan;
 import '../data/simpanan.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
@@ -20,6 +21,14 @@ class DitutupLain {
   const DitutupLain(this.label, this.nama);
   final String? label, nama;
 }
+
+/// Memisahkan tulisan dan tempelannya di draf. Tidak pernah diketik orang.
+const pemisahTempelan = '\u241e';
+
+/// Satu tempelan sepanjang ini atau lebih menjadi kartu.
+const tempelanPanjang = 1500;
+
+String gabungTempelan(String teks, List<String> tempelan) => [teks.trim(), for (final x in tempelan) x.trim()].where((x) => x.isNotEmpty).join('\n\n');
 
 class Alir extends ChangeNotifier {
   void beri() => notifyListeners();
@@ -38,6 +47,12 @@ class RuangChat extends ChangeNotifier {
   final susunan = Susunan();
   final tulisan = TextEditingController();
   final fokus = FocusNode();
+
+  /// Gambar yang akan ikut pesan berikutnya.
+  List<Foto> foto = const [];
+
+  /// Teks panjang yang ditempel, ditampilkan sebagai kartu dan digabung ke pesannya saat dikirim.
+  List<String> tempelan = const [];
 
   /// Kapan pesan berikutnya dibaca agent: steer atau queue.
   String cara = 'steer';
@@ -134,10 +149,16 @@ class RuangChat extends ChangeNotifier {
     final antre = {for (final a in k.antrean) a.ref};
     _hidup = [
       ...susunan.hidup(k, _kejar()),
-      for (final a in k.antrean) if (!ref.contains(a.ref)) BarangPesan('ref:${a.ref}', a.teks, keadaan: a.menyusul ? KeadaanPesan.menyusul : KeadaanPesan.antre, ref: a.ref),
+      for (final a in k.antrean) if (!ref.contains(a.ref)) _antre(a.ref, a.teks, a.gambar, a.menyusul ? KeadaanPesan.menyusul : KeadaanPesan.antre),
       for (final p in milikku)
-        if (!p.lanjut && !ref.contains(p.ref) && !antre.contains(p.ref)) BarangPesan('ref:${p.ref}', p.teks, keadaan: server.tersambung || p.diterima ? KeadaanPesan.mengirim : KeadaanPesan.tertahan, ref: p.ref),
+        if (!p.lanjut && !ref.contains(p.ref) && !antre.contains(p.ref)) BarangPesan.sendiri(p.ref, p.teks, p.foto, server.tersambung || p.diterima ? KeadaanPesan.mengirim : KeadaanPesan.tertahan),
     ];
+  }
+
+  /// Lampirannya hanya dikenal kalau pesannya ditulis di HP ini; dari tempat lain cukup jumlah gambarnya.
+  BarangPesan _antre(String ref, String teks, int gambar, KeadaanPesan keadaan) {
+    final p = milikku.where((x) => x.ref == ref).firstOrNull;
+    return p == null ? BarangPesan('ref:$ref', teks, gambar: gambar, keadaan: keadaan, ref: ref) : BarangPesan.sendiri(ref, teks, p.foto, keadaan);
   }
 
   /// Yang sudah tetap, urut dari atas; dan yang masih berubah, di bawahnya.
@@ -158,6 +179,36 @@ class RuangChat extends ChangeNotifier {
   /// Sudah dibaca agent, tetapi entrinya belum tiba.
   final _singgah = <Pesanan>[];
 
+  // --- yang belum dilihat ---
+
+  /// Sejak sini isinya belum pernah tampil di HP ini.
+  void _tandaiBaru() {
+    final dari = server.terlihat[kunci];
+    susunan.baru = dari == null ? null : (dari, Berjalan.kiniServer.millisecondsSinceEpoch);
+    _riwayat = true;
+  }
+
+  void catatTerlihat() {
+    if (chat == null || k.entri.isEmpty) return;
+    final kini = k.entri.last.waktu;
+    if (server.terlihat[chat] == kini) return;
+    server.terlihat[chat!] = kini;
+    server.simpanan?.simpanSetelan('lihat:$chat', '$kini');
+  }
+
+  /// App kembali ke depan dengan chat ini di layar.
+  void kembaliDilihat() {
+    _tandaiBaru();
+    beri();
+  }
+
+  void aturRincian(String x) {
+    if (susunan.rincian == x) return;
+    susunan.rincian = x;
+    _riwayat = true;
+    _versi++;
+  }
+
   void tukar(String kunci) {
     susunan.tukar(kunci);
     _riwayat = true;
@@ -169,16 +220,22 @@ class RuangChat extends ChangeNotifier {
   Future<void> muat() async {
     final s = server.simpanan, c = kunci;
     if (s != null) {
-      final (isi, draf) = await (s.entri(c), s.draf(c)).wait;
+      final (isi, draf, lihat) = await (s.entri(c), s.draf(c), s.satu('lihat:$c')).wait;
+      if (int.tryParse(lihat ?? '') case final n?) server.terlihat[c] ??= n;
       if (k.entri.isEmpty && isi.entri.isNotEmpty) {
         k.entri = isi.entri;
         k.adaLama = isi.entri.first.induk != null;
         _riwayat = true;
         _uraian(isi.uraian);
       }
-      if (tulisan.text.isEmpty && draf.isNotEmpty) tulisan.text = draf;
+      if (tulisan.text.isEmpty && tempelan.isEmpty && draf.isNotEmpty) {
+        final [teks, ...lain] = draf.split(pemisahTempelan);
+        tulisan.text = teks;
+        tempelan = lain;
+      }
     }
     dimuat = true;
+    if (dilihat) _tandaiBaru();
     tulisan.addListener(_catatDraf);
     beri();
     if (dilihat) unawaited(tonton());
@@ -208,10 +265,12 @@ class RuangChat extends ChangeNotifier {
 
   void lihat() {
     dilihat = true;
+    if (dimuat) _tandaiBaru();
     unawaited(tonton());
   }
 
   void tinggalkan() {
+    catatTerlihat();
     dilihat = menonton = halus = false;
     _detik?.cancel();
     _detik = null;
@@ -292,14 +351,16 @@ class RuangChat extends ChangeNotifier {
     if (p == null) return;
     switch (m['stage']) {
       case 'read':
-        if (!p.lanjut) _singgah.add(p);
+        // Entrinya kadang tiba lebih dulu daripada kabar ini.
+        if (!p.lanjut && !k.entri.any((e) => e.isi.any((b) => b.k == 'user' && b.ref == p.ref))) _singgah.add(p);
       case 'returned' when !_ditarik.remove(p.ref):
-        _kembalikan(p.teks);
+        _kembalikan(p.teks, p.foto);
         server.saatKabar?.call(server.teks.pesanKembali);
     }
   }
 
-  void _kembalikan(String teks) {
+  void _kembalikan(String teks, [List<Foto> gambar = const []]) {
+    if (gambar.isNotEmpty) foto = [...foto, for (final g in gambar) if (!foto.any((x) => x.sha == g.sha)) g].take(Batas.gambarSekali).toList();
     if (teks.isEmpty) return;
     final kini = tulisan.text;
     final jadi = kini.trim().isEmpty ? teks : '$teks\n$kini';
@@ -311,7 +372,7 @@ class RuangChat extends ChangeNotifier {
     ditolak = p;
     // Dua sebab ini punya kartu sendiri dan pesannya bisa diteruskan apa adanya.
     if (e.kode != Kode.folderDipakai) {
-      _kembalikan(p.teks);
+      _kembalikan(p.teks, p.foto);
       ditolak = null;
     }
     beri();
@@ -319,7 +380,7 @@ class RuangChat extends ChangeNotifier {
 
   void tutupGalat() {
     galat = null;
-    if (ditolak case final p?) _kembalikan(p.teks);
+    if (ditolak case final p?) _kembalikan(p.teks, p.foto);
     ditolak = null;
     beri();
   }
@@ -327,14 +388,43 @@ class RuangChat extends ChangeNotifier {
   // --- yang dilakukan pengguna ---
 
   Future<void> kirim([String? teks]) async {
-    final isi = (teks ?? tulisan.text).trim();
-    if (isi.isEmpty) return;
+    final isi = teks ?? gabungTempelan(tulisan.text, tempelan);
+    final gambar = teks == null ? foto : const <Foto>[];
+    if (isi.isEmpty && gambar.isEmpty) return;
     if (teks == null) {
       tulisan.clear();
+      foto = const [];
+      tempelan = const [];
       _simpanDraf();
     }
+    susunan.baru = null;
+    _riwayat = true;
     galat = null;
-    await server.kirim(Pesanan(ref: Server.refBaru(), chat: kunci, teks: isi, dibuat: DateTime.now().millisecondsSinceEpoch, cara: k.bekerja ? cara : 'steer'));
+    await server.kirim(Pesanan(ref: Server.refBaru(), chat: kunci, teks: isi, dibuat: DateTime.now().millisecondsSinceEpoch, cara: k.bekerja ? cara : 'steer', foto: gambar));
+  }
+
+  /// `!perintah` atau `!!perintah`: dijalankan di server setelah disetujui di kartu. Tidak pernah diantrekan: kalau tidak
+  /// bisa sekarang, tulisannya tetap di kolom.
+  Future<void> shell(String isi) async {
+    final diam = isi.startsWith('!!'), perintah = isi.substring(diam ? 2 : 1).trim();
+    if (perintah.isEmpty) return;
+    final t = server.teks;
+    final sebab = !server.bisa.contains('shell') ? t.seruBelum : (!server.tersambung ? t.putusJudul : (chat == null ? t.seruDiChat : (k.terminal ? t.tutupTerminal : (k.bekerja ? t.hentikanDulu : null))));
+    if (sebab != null) return server.saatKabar?.call(sebab);
+    tulisan.clear();
+    _simpanDraf();
+    galat = null;
+    beri();
+    try {
+      await server.minta('shell', {'chat': chat, 'command': perintah, if (diam) 'silent': true});
+    } on GalatServer catch (e) {
+      galat = e;
+      _kembalikan(isi);
+      beri();
+    } on Terputus {
+      // Sudah sampai atau belum tidak diketahui, jadi tidak dikirim ulang. Hasilnya terlihat di chat setelah tersambung.
+      server.saatKabar?.call(t.putusJudul);
+    }
   }
 
   /// Tetap memakai folder yang juga dipakai chat lain.
@@ -380,39 +470,61 @@ class RuangChat extends ChangeNotifier {
   }
 
   /// Mengembalikan null kalau gagal; sebabnya sudah dikabarkan.
-  Future<Object?> _lakukan(String t, Isi isi) async {
+  Future<Object?> _lakukan(String t, Isi isi) => server.coba(t, {'chat': chat, ...isi});
+
+  /// Kembali ke sebelum pesan [e]: `both`, `files`, atau `chat`. Pesannya kembali ke kolom tulis kalau chatnya ikut.
+  Future<void> urungkan(String e, String apa, String? rencana) async {
+    final d = await server.minta('undo', {'chat': chat, 'e': e, 'what': apa, if (apa != 'chat') 'plan': ?rencana});
+    if (d case {'text': final String teks}) _kembalikan(teks);
+    beri();
+  }
+
+  Future<void> batalUrungkan(String? rencana) => server.minta('redo', {'chat': chat, 'plan': ?rencana});
+
+  /// Meringkas isinya sekarang, supaya konteksnya lega lagi.
+  Future<void> ringkas() async {
     try {
-      return await server.minta(t, {'chat': chat, ...isi}) ?? const <String, Object?>{};
+      await server.minta('chat.compact', {'chat': chat});
     } on GalatServer catch (e) {
-      server.saatKabar?.call(e.teks);
+      // Mesinnya menolak chat yang masih pendek, dan server menyebutnya galat biasa.
+      server.saatKabar?.call(e.kode == Kode.dalam ? server.teks.belumRingkas : e.teks);
     } on Terputus {
       server.saatKabar?.call(server.teks.putusJudul);
     }
-    return null;
   }
+
+  /// Semua isinya diambil lagi dari server. Salinan lama baru dibuang begitu server mulai mengirim yang baru, jadi
+  /// sinyal yang putus di tengahnya tidak menghilangkan apa pun.
+  Future<bool> muatUlang() async => await _lakukan('chat.open', const {'after': 'muat-ulang'}) != null;
 
   /// Menarik pesan yang belum dibaca kembali ke kolom tulis, atau menghapusnya.
   Future<void> tarik(BarangPesan b, {required bool ubah}) async {
     final p = server.keluar.where((x) => x.ref == b.ref).firstOrNull;
     if (p != null && !p.diterima && !p.dikirim) {
-      server.tarik(p);
+      server.tarik(p, foto: !ubah);
     } else {
       // Server ikut mengabarkan pesannya kembali; yang ditarik dari sini sudah diurus di bawah.
       _ditarik.add(b.ref!);
       final beres = await ubahAntrean(b.ref!, 'remove');
       if (!beres) _ditarik.remove(b.ref);
       if (!beres) return server.saatKabar?.call(server.teks.sudahDibaca);
-      if (p != null) server.tarik(p);
+      if (p != null) server.tarik(p, foto: !ubah);
       k.antrean = [for (final a in k.antrean) if (a.ref != b.ref) a];
     }
     if (ubah) {
-      _kembalikan(b.teks);
+      _kembalikan(b.teks, p?.foto ?? const []);
       fokus.requestFocus();
     }
     beri();
   }
 
   // --- draf ---
+
+  void aturTempelan(List<String> x) {
+    tempelan = x;
+    _catatDraf();
+    beri();
+  }
 
   void _catatDraf() {
     _draf?.cancel();
@@ -422,7 +534,7 @@ class RuangChat extends ChangeNotifier {
   void _simpanDraf() {
     _draf?.cancel();
     _draf = null;
-    server.simpanan?.simpanDraf(kunci, tulisan.text);
+    server.simpanan?.simpanDraf(kunci, [tulisan.text, ...tempelan].join(pemisahTempelan));
   }
 
   @override

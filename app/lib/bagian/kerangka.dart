@@ -1,6 +1,7 @@
 /// Tiga lapis setiap layar: kepala, isi di samping rel, dan dok. Nempel duduk di tepi atas dok.
 library;
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/rendering.dart';
@@ -12,13 +13,14 @@ import '../bahasa/teks.dart';
 import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
+import 'geser_turun.dart';
 import 'tekan.dart';
 
 enum TepiDok { biasa, tanya, gagal }
 
 /// Isi dok. Dok berganti isi dengan gerak hanya kalau [kunci]-nya berubah.
 class IsiDok {
-  const IsiDok(this.kunci, this.isi, {this.tepi = TepiDok.biasa, this.sikap = SikapNempel.tenang, this.redup = false});
+  const IsiDok(this.kunci, this.isi, {this.tepi = TepiDok.biasa, this.sikap = SikapNempel.tenang, this.redup = false, this.onTurun});
   final String kunci;
   final Widget isi;
   final TepiDok tepi;
@@ -26,6 +28,9 @@ class IsiDok {
 
   /// Isi chat diredupkan selama dok ini tampil.
   final bool redup;
+
+  /// Digeser turun dengan jari. Null kalau tidak bisa. Benar kalau panelnya pergi. Yang bisa digeser punya pegangan.
+  final FutureOr<bool> Function()? onTurun;
 }
 
 class Kerangka extends StatefulWidget {
@@ -49,6 +54,13 @@ double? _tinggiDok;
 
 class _KerangkaState extends State<Kerangka> {
   final double? _awal = _tinggiDok;
+  final _turun = ValueNotifier(0.0);
+
+  @override
+  void dispose() {
+    _turun.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -96,17 +108,25 @@ class _KerangkaState extends State<Kerangka> {
           if (dok != null)
             LayoutId(
               id: _Lapis.dok,
-              child: RepaintBoundary(child: Dok(
-                dok,
-                awal: _awal,
-                bawah: mendatar ? mq.viewPadding.bottom : bawah,
-                tutup: masuk,
-                saatTinggi: (h) {
-                  if (rute?.isCurrent ?? true) _tinggiDok = h;
-                },
-              )),
+              child: GeserTurun(
+                onTurun: dok.onTurun,
+                posisi: _turun,
+                child: RepaintBoundary(child: Dok(
+                  dok,
+                  awal: _awal,
+                  bawah: mendatar ? mq.viewPadding.bottom : bawah,
+                  tutup: masuk,
+                  saatTinggi: (h) {
+                    if (rute?.isCurrent ?? true) _tinggiDok = h;
+                  },
+                )),
+              ),
             ),
-          if (dok != null && widget.nempel) LayoutId(id: _Lapis.nempel, child: Nempel(sikap: dok.sikap)),
+          if (dok != null && widget.nempel)
+            LayoutId(
+              id: _Lapis.nempel,
+              child: ValueListenableBuilder(valueListenable: _turun, builder: (_, y, anak) => Transform.translate(offset: Offset(0, y), child: anak), child: Nempel(sikap: dok.sikap)),
+            ),
         ],
       ),
     );
@@ -178,7 +198,7 @@ class Dok extends StatelessWidget {
         tween: _TepiTween(end: (warna, tebal)),
         duration: context.lama(Gerak.dok),
         curve: Gerak.geser,
-        builder: (context, (Color, double) tepi, anak) => CustomPaint(painter: _PelukisDok(w.dok, tepi.$1, tepi.$2), child: anak),
+        builder: (context, (Color, double) tepi, anak) => CustomPaint(painter: _PelukisDok(w.dok, tepi.$1, tepi.$2, dok.onTurun == null ? null : w.redup.withValues(alpha: .5)), child: anak),
         child: Padding(
           padding: EdgeInsets.only(bottom: ruang),
           child: DokGerak(
@@ -222,8 +242,11 @@ class _TepiTween extends Tween<(Color, double)> {
 }
 
 class _PelukisDok extends CustomPainter {
-  const _PelukisDok(this.isi, this.tepi, this.tebal);
+  const _PelukisDok(this.isi, this.tepi, this.tebal, this.pegangan);
   final Color isi, tepi;
+
+  /// Garis kecil di tengah atas: panel ini bisa ditarik turun.
+  final Color? pegangan;
   final double tebal;
   @override
   void paint(Canvas canvas, Size s) {
@@ -238,12 +261,13 @@ class _PelukisDok extends CustomPainter {
           Paint()
             ..color = tepi
             ..style = PaintingStyle.stroke
-            ..strokeWidth = tebal)
-      ..restore();
+            ..strokeWidth = tebal);
+    if (pegangan case final c?) canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(s.width / 2, 9), width: 36, height: 4), const Radius.circular(2)), Paint()..color = c);
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_PelukisDok l) => l.isi != isi || l.tepi != tepi || l.tebal != tebal;
+  bool shouldRepaint(_PelukisDok l) => l.isi != isi || l.tepi != tepi || l.tebal != tebal || l.pegangan != pegangan;
 }
 
 /// Tinggi yang mengikuti isinya dengan gerak. Gerak baru mulai dari tinggi sekarang.

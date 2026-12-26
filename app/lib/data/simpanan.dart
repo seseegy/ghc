@@ -20,9 +20,22 @@ class ServerKenal {
   ServerKenal ganti({String? nama, Tujuan? tujuan}) => ServerKenal(nama: nama ?? this.nama, tujuan: tujuan ?? this.tujuan, perangkat: perangkat, namaHp: namaHp);
 }
 
+/// Gambar atau berkas yang akan dikirim. Salinannya milik app sampai pesannya diterima server.
+class Foto {
+  const Foto({required this.sha, required this.mime, required this.ukuran, required this.jalur, this.nama});
+  Foto.dari(Map<String, Object?> j) : sha = j['sha']! as String, mime = j['mime']! as String, ukuran = j['size']! as int, jalur = j['path']! as String, nama = j['name'] as String?;
+  final String sha, mime, jalur;
+  final int ukuran;
+
+  /// Hanya untuk berkas yang bukan gambar.
+  final String? nama;
+  bool get berkas => nama != null;
+  Isi toJson() => {'sha': sha, 'mime': mime, 'size': ukuran, 'path': jalur, 'name': ?nama};
+}
+
 /// Pesan yang ditulis di HP ini. Disimpan sebelum dikirim, dan baru dihapus setelah server menyatakan menyimpannya.
 class Pesanan {
-  Pesanan({required this.ref, required this.teks, required this.dibuat, this.chat, this.cara = 'steer', this.folder, this.model, this.berpikir, this.mode, this.bersama = false, this.lanjut = false});
+  Pesanan({required this.ref, required this.teks, required this.dibuat, this.chat, this.cara = 'steer', this.folder, this.model, this.berpikir, this.mode, this.bersama = false, this.lanjut = false, this.foto = const []});
   final String ref, teks;
   final int dibuat;
 
@@ -37,16 +50,21 @@ class Pesanan {
   /// Bukan pesan baru, tetapi "Lanjutkan" setelah giliran terputus.
   final bool lanjut;
 
+  /// Gambar yang ikut dikirim. Berkasnya tetap di HP sampai pesannya diterima server.
+  final List<Foto> foto;
+  bool mengunggah = false;
+
   /// Tidak disimpan: sedang dikirim, sudah diterima, atau ditolak.
   bool dikirim = false, diterima = false;
   String get kunciChat => chat ?? 'baru:$ref';
 
-  Isi toJson() => {'folder': ?folder, 'model': ?model, 'thinking': ?berpikir, 'mode': ?mode, if (bersama) 'shared': true, if (lanjut) 'lanjut': true};
+  Isi toJson() => {'folder': ?folder, 'model': ?model, 'thinking': ?berpikir, 'mode': ?mode, if (bersama) 'shared': true, if (lanjut) 'lanjut': true, if (foto.isNotEmpty) 'images': [for (final f in foto) f.toJson()]};
   static Pesanan dari(Map<String, Object?> b) {
     final j = jsonDecode(b['lain']! as String) as Map<String, Object?>;
     return Pesanan(
       ref: b['ref']! as String, chat: b['chat'] as String?, teks: b['teks']! as String, dibuat: b['dibuat']! as int, cara: b['cara']! as String, //
       folder: j['folder'] as String?, model: j['model'] as String?, berpikir: j['thinking'] as String?, mode: j['mode'] as String?, bersama: j['shared'] == true, lanjut: j['lanjut'] == true,
+      foto: [for (final f in j['images'] as List? ?? const []) Foto.dari((f as Map).cast())],
     );
   }
 }
@@ -137,6 +155,21 @@ class Simpanan {
 
   Future<void> simpanServer(ServerKenal s) => _db.insert('server', {'id': 1, 'nama': s.nama, 'alamat': s.tujuan.alamat, 'port': s.tujuan.port, 'akun': s.tujuan.akun, 'host': s.tujuan.host, 'perangkat': s.perangkat, 'namaHp': s.namaHp}, conflictAlgorithm: ConflictAlgorithm.replace);
 
+  /// Besar berkas simpanan di HP ini, dalam byte.
+  Future<int> ukuran() async {
+    await siram();
+    final [h, u, kosong] = [for (final p in const ['page_count', 'page_size', 'freelist_count']) (await _db.rawQuery('PRAGMA $p')).first.values.first! as int];
+    return (h - kosong) * u;
+  }
+
+  /// Membuang salinan isi chat. Daftar chat, draf, dan pesan yang belum terkirim tetap.
+  Future<void> kosongkan() async {
+    await siram();
+    await _db.delete('entri');
+    await _db.execute('VACUUM');
+    await _db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+
   /// Dicabut, atau menyambung ke server lain: semua yang berasal dari server lama hilang. Setelan tampilan tetap.
   Future<void> hapusSemua() async {
     _antre.clear();
@@ -147,7 +180,7 @@ class Simpanan {
     for (final t in const ['server', 'chat', 'entri', 'keluar']) {
       b.delete(t);
     }
-    b.delete('setelan', where: "kunci LIKE 'draf:%' OR kunci LIKE 'baru:%'");
+    b.delete('setelan', where: "kunci LIKE 'draf:%' OR kunci LIKE 'baru:%' OR kunci LIKE 'lihat:%'");
     await b.commit(noResult: true);
     // Halaman yang dihapus masih ada di berkasnya sampai dirapikan.
     await _db.execute('VACUUM');
@@ -164,7 +197,7 @@ class Simpanan {
         x
           ..delete('chat', where: 'id = ?', whereArgs: [chat])
           ..delete('entri', where: 'chat = ?', whereArgs: [chat])
-          ..delete('setelan', where: 'kunci = ?', whereArgs: ['draf:$chat']);
+          ..delete('setelan', where: 'kunci IN (?, ?)', whereArgs: ['draf:$chat', 'lihat:$chat']);
       });
 
   // --- isi chat ---
@@ -241,9 +274,14 @@ class Simpanan {
 
   // --- setelan dan draf ---
 
-  Future<Map<String, String>> setelan() async => {for (final x in await _db.query('setelan', where: "kunci NOT LIKE 'draf:%'")) x['kunci']! as String: x['nilai']! as String};
+  Future<Map<String, String>> setelan() async => {for (final x in await _db.query('setelan', where: "kunci NOT LIKE 'draf:%' AND kunci NOT LIKE 'lihat:%'")) x['kunci']! as String: x['nilai']! as String};
 
   void simpanSetelan(String kunci, String? nilai) => _nanti((x) => nilai == null || nilai.isEmpty ? x.delete('setelan', where: 'kunci = ?', whereArgs: [kunci]) : x.insert('setelan', {'kunci': kunci, 'nilai': nilai}, conflictAlgorithm: ConflictAlgorithm.replace));
+
+  Future<String?> satu(String kunci) async {
+    final b = await _db.query('setelan', where: 'kunci = ?', whereArgs: [kunci]);
+    return b.isEmpty ? null : b.first['nilai']! as String;
+  }
 
   Future<String> draf(String chat) async {
     await siram();

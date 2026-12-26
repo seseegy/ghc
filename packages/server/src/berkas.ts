@@ -72,6 +72,11 @@ export class BerkasChat {
 		return this.at;
 	}
 
+	/** Semua entri, termasuk di cabang yang ditinggalkan. */
+	entries(): any[] {
+		return [...this.all.values()];
+	}
+
 	/** Cabang aktif, dari akar sampai entri terakhir di berkas; sama seperti pi. */
 	branch(): any[] {
 		const out: any[] = [];

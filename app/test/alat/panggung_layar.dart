@@ -12,6 +12,7 @@ import 'package:griphub_code/bagian/barang.dart';
 import 'package:griphub_code/bahasa/lokal.dart';
 import 'package:griphub_code/data/simpanan.dart';
 import 'package:griphub_code/hp.dart';
+import 'package:griphub_code/keadaan/rilis.dart';
 import 'package:griphub_code/keadaan/server.dart';
 import 'package:griphub_code/protokol/pesan.dart';
 import 'package:griphub_code/rupa/rupa.dart';
@@ -20,13 +21,96 @@ import 'package:griphub_code/sambungan/server.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HpTiruan implements Hp {
-  bool? kunci = true;
+  bool? kunci = kunciAwal;
   @override
-  Future<bool?> kunciLayar(String alasan) async => kunci;
+  Future<bool?> kunciLayar(String alasan) async {
+    await sela?.call();
+    return kunci;
+  }
+
+  /// Yang terjadi selagi pengguna memasukkan PIN.
+  Future<void> Function()? sela;
+  static bool? kunciAwal = true;
+
+  /// Yang dikembalikan pemilih gambar berikutnya.
+  List<Foto?> gambar = const [];
+  final diminta = <int>[];
+  @override
+  Future<List<Foto?>> pilihGambar(int paling) async {
+    diminta.add(paling);
+    return gambar;
+  }
+
+  /// Null: izin kameranya ditolak.
+  List<Foto?>? foto = const [];
+  @override
+  Future<List<Foto?>?> potret() async => foto;
+  List<Foto?> tempelan = const [];
+  @override
+  Future<bool> adaGambarTempelan() async => tempelan.isNotEmpty;
+  @override
+  Future<List<Foto?>> gambarTempelan(int paling) async => tempelan;
+
+  /// Yang dikembalikan pemilih berkas berikutnya.
+  List<Foto?> berkas = const [];
+  @override
+  Future<List<Foto?>> pilihBerkas(int paling) async => berkas;
+  final keluar = <(String cara, String nama, String mime, int ukuran)>[];
+  bool jadiSimpan = true;
+  @override
+  Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) async => keluar.add(('bagikan', nama, mime, isi.length));
+  @override
+  Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async {
+    keluar.add(('simpan', nama, mime, isi.length));
+    return jadiSimpan;
+  }
+
+  /// Notifikasi yang sedang tampil, menurut chatnya, dan semua yang pernah dikirim.
+  final kabarTampil = <String, Map<String, Object?>>{};
+  final kabarSemua = <Map<String, Object?>>[];
+  final penjaga = <(bool, String, String)>[];
+  bool izinKabar = true;
+  int dimintaKabar = 0;
+  final aksi = StreamController<Map<String, String?>>.broadcast();
+  @override
+  Future<bool> kabarBoleh() async => izinKabar;
+  @override
+  Future<bool> kabarMinta() async {
+    dimintaKabar++;
+    return izinKabar;
+  }
+
+  @override
+  Future<void> kabar(Map<String, Object?> isi) async {
+    kabarSemua.add(isi);
+    kabarTampil[isi['chat']! as String] = isi;
+  }
+
+  @override
+  Future<void> tutupKabar(String chat) async => kabarTampil.remove(chat);
+  int kunciDihapus = 0;
+  @override
+  Future<void> hapusKunci() async => kunciDihapus++;
+  final tautanMasuk = StreamController<String>.broadcast();
+  @override
+  Stream<String> get tautan => tautanMasuk.stream;
+  Map<String, Object?>? papanKini;
+  @override
+  Future<bool> pasangPapan() async => false;
+  @override
+  Future<void> papan(Map<String, Object?> isi) async => papanKini = isi;
+  @override
+  Future<List<String>> kabarAktif() async => kabarTampil.keys.toList();
+  @override
+  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true}) async => penjaga.add((nyala, judul, isi));
+  @override
+  Stream<Map<String, String?>> get aksiKabar => aksi.stream;
+
   @override
   Stream<KabarJaringan> get jaringan => const Stream.empty();
+  final dibagikan = StreamController<({String teks, List<Foto?> foto})>.broadcast();
   @override
-  Stream<String> get tautan => const Stream.empty();
+  Stream<({String teks, List<Foto?> foto})> get bagikan => dibagikan.stream;
   @override
   Stream<String> get pindaian => const Stream.empty();
   @override
@@ -72,6 +156,8 @@ int jam(int j, int m, [int d = 0]) => DateTime(2026, 12, 23, j, m, d).millisecon
 class Panggung {
   Panggung({Map<String, String> setelan = const {}, bool en = false, Simpanan? simpanan}) {
     Berjalan.jam = () => kiniUji.millisecondsSinceEpoch;
+    // Tes tidak pernah menghubungi GitHub.
+    PemeriksaRilis.ambil = (_) async => '[]';
     Berjalan.selisih = 0;
     app = Aplikasi(hp: hp, simpanan: simpanan, setelan: {'bahasa': en ? 'en' : 'id', ...setelan});
     server = app.server = Server(
@@ -88,6 +174,11 @@ class Panggung {
   late final Server server;
 
   void pesan(List<Isi> m) => hub.pesan(m);
+
+  /// Seperti server yang menguasai semua yang disebut di [kuasa].
+  void sapa(Iterable<String> kuasa) => pesan([
+        {'t': 'welcome', 'hp': 1, 'versi': '0.5.0', 'nama': 'vps-utama', 'can': kuasa.toList(), 'now': kiniUji.millisecondsSinceEpoch, 'lang': 'id'},
+      ]);
 }
 
 bool _huruf = false;

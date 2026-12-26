@@ -1,9 +1,10 @@
-"""APK rilis di emulator: disambungkan ke server uji, ditimpa APK berikutnya, lalu harus tersambung lagi tanpa pairing.
-Dipakai: pasang_ulang.py <apk berikutnya>. pembantu.py harus sudah jalan."""
-import html, json, re, socket, subprocess, sys, time
+"""APK rilis di emulator: versi lama disambungkan ke server uji dan dipakai, ditimpa versi ini, lalu ditimpa versi
+berikutnya. Setiap kali, chat dan sambungannya harus tetap ada tanpa pairing lagi.
+Dipakai: pasang_ulang.py <apk lama> <apk ini> <apk berikutnya>. pembantu.py harus sudah jalan."""
+import html, json, re, socket, struct, subprocess, sys, time, zlib
 
 ID = "id.griphub.code"
-APK = sys.argv[1]
+LAMA, INI, BERIKUTNYA = sys.argv[1:4]
 
 
 def adb(*a):
@@ -40,17 +41,27 @@ def layar():
     return ada
 
 
-def tampil(*salah_satu, bukan=(), detik=60):
+def tampil(*salah_satu, bukan=(), detik=60, persis=False):
     batas = time.time() + detik
     while True:
         ada = layar()
         for t, k in ada:
             if any(b in t for b in bukan):
                 sys.exit(f"Muncul: {t}")
-            if any(s in t for s in salah_satu):
+            if any(s == t if persis else s in t for s in salah_satu):
                 return k
         if time.time() > batas:
             sys.exit(f"Tidak tampil: {salah_satu}. Di layar: {[t for t, _ in ada]}")
+
+
+def buka_panel(*salah_satu):
+    """Membuka panel notifikasi. Panel yang masih menutup setelah tombolnya diketuk bisa menelan satu perintah buka."""
+    for _ in range(6):
+        adb("shell", "cmd", "statusbar", "expand-notifications")
+        time.sleep(2)
+        if any(s in t for t, _ in layar() for s in salah_satu):
+            return
+    sys.exit(f"Panel notifikasi tidak terbuka. Di layar: {[t for t, _ in layar()]}")
 
 
 def versi():
@@ -59,6 +70,33 @@ def versi():
 
 SAMBUNG = ("Sambungkan server", "Connect a server")
 BERANDA = ("Mau mulai di folder mana", "Which folder do you want")
+
+
+def ketuk(k):
+    adb("shell", "input", "tap", str((k[0] + k[2]) // 2), str((k[1] + k[3]) // 2))
+    time.sleep(1)
+
+
+def tulis(s):
+    adb("shell", "input", "text", s.replace(" ", "%s"))
+    time.sleep(1)
+
+
+def timpa(apk):
+    """Memasang di atas yang ada. Versinya harus naik, dan server harus tetap mengenal HP yang sama."""
+    dulu = versi()
+    hasil = adb("install", "-r", apk)
+    if "Success" not in hasil:
+        sys.exit(f"{apk} ditolak: {hasil}")
+    if versi() <= dulu:
+        sys.exit(f"Versinya tidak naik: {dulu} lalu {versi()}")
+    adb("shell", "am", "start", "-W", "-n", f"{ID}/.MainActivity")
+
+
+adb("uninstall", ID)
+hasil = adb("install", LAMA)
+if "Success" not in hasil:
+    sys.exit(f"Versi lama ditolak: {hasil}")
 adb("shell", "am", "start", "-W", "-n", f"{ID}/.MainActivity")
 tampil(*SAMBUNG)
 minta("tautan", link=minta("pair", address="10.0.2.2")["link"])
@@ -75,16 +113,319 @@ tampil(*BERANDA)
 awal, hp = versi(), minta("devices")["list"]
 print("HASIL| tersambung, versi", awal, "dan", len(hp), "HP terdaftar")
 
-hasil = adb("install", "-r", APK)
-if "Success" not in hasil:
-    sys.exit(f"APK berikutnya ditolak: {hasil}")
-if versi() <= awal:
-    sys.exit(f"Versinya tidak naik: {awal} lalu {versi()}")
-adb("shell", "am", "start", "-W", "-n", f"{ID}/.MainActivity")
-tampil(*BERANDA, bukan=SAMBUNG)
+PROYEK = minta("kabar")["list"][0]["project"].rstrip("/").split("/")[-1]
+minta("scripts", list=[{"when": "halo lama", "steps": [{"text": "Jawaban untuk versi lama."}]}])
+ketuk(tampil(PROYEK))
+# Kolomnya sendiri tidak bernama di versi lama; letaknya di kiri tombol kirim.
+a, b, c, d = tampil("Kirim", "Send")
+ketuk((a - 300, b, a - 100, d))
+tulis("halo lama")
+ketuk(tampil("Kirim", "Send"))
+tampil("Jawaban untuk versi lama")
+time.sleep(3)
+
+timpa(INI)
+ketuk(tampil("halo lama", "Jawaban untuk versi lama", bukan=SAMBUNG))
+tampil("Jawaban untuk versi lama")
+adb("shell", "input", "keyevent", "4")
+time.sleep(2)
 if [x["id"] for x in minta("devices")["list"]] != [x["id"] for x in hp]:
     sys.exit("Daftar HP di server berubah")
+print("HASIL| ditimpa dari versi lama ke", versi(), "dan chatnya masih ada, tanpa pairing")
+
+# Gambar: dibagikan dari app lain, lalu dipilih lewat pemilih gambar milik Android.
+def bagian(jenis, isi):
+    return struct.pack(">I", len(isi)) + jenis + isi + struct.pack(">I", zlib.crc32(jenis + isi))
+
+
+for nama, warna in (("satu", b"\x5a\x8c\x3c"), ("dua", b"\xc8\x78\x28")):
+    isi = zlib.compress((b"\0" + warna * 3000) * 2000)
+    open(f"/tmp/{nama}.png", "wb").write(b"\x89PNG\r\n\x1a\n" + bagian(b"IHDR", struct.pack(">IIBBBBB", 3000, 2000, 8, 2, 0, 0, 0)) + bagian(b"IDAT", isi) + bagian(b"IEND", b""))
+    adb("push", f"/tmp/{nama}.png", f"/sdcard/Pictures/{nama}.png")
+    adb("shell", "content", "call", "--uri", "content://media/", "--method", "scan_file", "--arg", f"/sdcard/Pictures/{nama}.png")
+for _ in range(20):
+    ids = re.findall(r"_id=(\d+)", adb("shell", "content", "query", "--uri", "content://media/external/images/media", "--projection", "_id"))
+    if len(ids) >= 2:
+        break
+    time.sleep(1)
+else:
+    sys.exit("Gambar uji tidak masuk galeri")
+# Izin bacanya hanya ikut alamat di -d; app biasa mendapatkannya sendiri dari Android saat membagikan.
+uri = f"content://media/external/images/media/{ids[0]}"
+adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-d", uri, "-t", "image/png", "--grant-read-uri-permission", "--eu", "android.intent.extra.STREAM", uri, "-n", f"{ID}/.MainActivity")
+tampil("Hapus gambar 1", "Remove image 1")
+ketuk(tampil("Lampirkan", "Attach"))
+ketuk(tampil("Dari galeri", "From your gallery"))
+ketuk(tampil("Photo taken", "Media taken", "Foto diambil"))
+ketuk(tampil("Add (", "Add", "Done", "Tambahkan"))
+tampil("Hapus gambar 2", "Remove image 2", detik=20)
+open("../layar-gambar.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+print("HASIL| gambar dibagikan dan dipilih, keduanya tampil di kolom tulis")
+
+
+
+def foto(nama):
+    open(f"../layar-{nama}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+
+
+def kabar_android():
+    x = adb("shell", "dumpsys", "notification", "--noredact")
+    return [b for b in x.split("NotificationRecord(")[1:] if f"pkg={ID}" in b[:200]]
+
+
+def tunggu_kabar(isi, detik=60):
+    batas = time.time() + detik
+    while time.time() < batas:
+        if any(isi in b for b in kabar_android()):
+            return
+        time.sleep(1)
+    sys.exit(f"Notifikasi tidak muncul: {isi}. Yang ada: {[re.findall(r'android.(?:title|text)=.*', b) for b in kabar_android()]}")
+
+
+# Berkas selain gambar, lewat pemilih berkas milik Android.
+adb("shell", "sh", "-c", "'echo galat-dari-log-uji > /sdcard/Download/catatan-uji.txt'")
+adb("shell", "content", "call", "--uri", "content://media/", "--method", "scan_file", "--arg", "/sdcard/Download/catatan-uji.txt")
+ketuk(tampil("Lampirkan", "Attach"))
+ketuk(tampil("PDF, log, zip"))
+time.sleep(3)
+if not any("catatan-uji" in t for t, _ in layar()):
+    ketuk(tampil("Show roots", "Tampilkan root"))
+    ketuk(tampil("Downloads", "Download"))
+ketuk(tampil("catatan-uji"))
+tampil("Hapus catatan-uji.txt", "Remove catatan-uji.txt", detik=20)
+print("HASIL| berkas dipilih lewat pemilih Android")
+
+# Notifikasi: agent bekerja selagi app di belakang dan HP tertidur, meminta izin, lalu selesai.
+minta("put", path="skrip.js", text="console.log('jalan')")
+minta("scripts", list=[{"when": "kerja di belakang", "steps": [
+    {"tool": {"name": "bash", "arguments": {"command": "sleep 12"}}},
+    {"tool": {"name": "bash", "arguments": {"command": "node skrip.js"}}},
+    {"text": "Beres dikerjakan."},
+]}])
+if any(b in t for b in BERANDA for t, _ in layar()):
+    ketuk(tampil(PROYEK))
+a, b, c, d = tampil("Lampirkan", "Attach")
+ketuk((c + 100, b, c + 300, d))
+tulis("kerja di belakang")
+ketuk(tampil("Kirim", "Send"))
+# Judul dialognya juga memuat kata "Allow", jadi tombolnya dicari persis.
+ketuk(tampil("Allow", "Izinkan", persis=True))
+if "POST_NOTIFICATIONS: granted=true" not in adb("shell", "dumpsys", "package", ID):
+    sys.exit("Izin notifikasi tidak diberikan")
+time.sleep(1)
+adb("shell", "input", "keyevent", "3")
+for _ in range(10):
+    if "PenjagaKerja" in adb("shell", "dumpsys", "activity", "services", ID):
+        break
+    time.sleep(1)
+else:
+    print(adb("shell", "dumpsys", "activity", "services", ID)[-1500:])
+    print(adb("logcat", "-d", "-t", "400", "-s", "ActivityManager:W", "flutter:V", "AndroidRuntime:E")[-3000:])
+    adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
+    time.sleep(3)
+    print([t for t, _ in layar()])
+    sys.exit("Layanan penjaga tidak menyala")
+adb("shell", "dumpsys", "battery", "unplug")
+adb("shell", "input", "keyevent", "223")
+print("HASIL| tidur dalam:", adb("shell", "dumpsys", "deviceidle", "force-idle"))
+tunggu_kabar("node skrip.js", 90)
+# Penjaganya ikut diperbarui dari belakang, tanpa dinyalakan ulang.
+for _ in range(15):
+    jaga = [b for b in kabar_android() if re.search(r"\bid=3\b", b[:300])]
+    if any("waiting for your answer" in b or "menunggu jawabanmu" in b for b in jaga):
+        break
+    time.sleep(1)
+else:
+    sys.exit(f"Notifikasi penjaga tidak diperbarui: {[re.findall(r'android.(?:title|text)=.*', b) for b in jaga]}")
+if "PenjagaKerja" not in adb("shell", "dumpsys", "activity", "services", ID):
+    sys.exit("Layanan penjaga mati selagi menunggu jawaban")
+print("HASIL| penjaganya diperbarui dari belakang")
+adb("shell", "dumpsys", "deviceidle", "unforce")
+adb("shell", "input", "keyevent", "224")
+adb("shell", "wm", "dismiss-keyguard")
+buka_panel("node skrip.js", "Jalankan", "Run", "Izinkan sekali", "Allow once")
+foto("notifikasi-izin")
+if not any("Izinkan sekali" in t or "Allow once" in t for t, _ in layar()):
+    # Notifikasinya masih terlipat di panel.
+    ketuk(tampil("node skrip.js", "Jalankan", "Run"))
+ketuk(tampil("Izinkan sekali", "Allow once"))
+print("HASIL| izin dijawab dari notifikasi")
+tunggu_kabar("Beres dikerjakan", 60)
+for _ in range(20):
+    if "PenjagaKerja" not in adb("shell", "dumpsys", "activity", "services", ID):
+        break
+    time.sleep(1)
+else:
+    sys.exit("Layanan penjaga masih menyala setelah selesai")
+buka_panel("Beres dikerjakan")
+foto("notifikasi-selesai")
+ketuk(tampil("Beres dikerjakan"))
+tampil("Beres dikerjakan.")
+if any("Beres" in b for b in kabar_android()):
+    sys.exit("Notifikasinya masih ada setelah dibuka")
+foto("chat-dari-notifikasi")
+adb("shell", "dumpsys", "battery", "reset")
+c = minta("calls")
+if not any("galat-dari-log-uji" in u for u in c["users"]):
+    sys.exit("Isi berkas tidak sampai ke agent")
+print("HASIL| selesai dikabarkan, penjaganya berhenti, dan chatnya terbuka dari notifikasi")
+
+# Panel digeser turun dengan jari: yang pendek kembali, yang jauh menutup menunya saja.
+# "Info chat" tidak dipakai sebagai tanda: cincin konteks di kepala layar juga bernama begitu.
+def geser_turun(jauh):
+    a, b, c, d = tampil("Muat ulang chat", "Reload the chat")
+    adb("shell", "input", "swipe", str((a + c) // 2), str((b + d) // 2), str((a + c) // 2), str((b + d) // 2 + jauh), "700")
+    time.sleep(2)
+
+
+ketuk(tampil("Menu chat", "Chat menu"))
+awal_menu = tampil("Muat ulang chat", "Reload the chat")
+geser_turun(90)
+if tampil("Muat ulang chat", "Reload the chat") != awal_menu:
+    sys.exit("Panel yang digeser sedikit tidak kembali ke tempatnya")
+geser_turun(700)
+if any("Muat ulang chat" in t or "Reload the chat" in t for t, _ in layar()):
+    sys.exit("Panel yang digeser jauh tidak tertutup")
+tampil("Beres dikerjakan.")
+print("HASIL| panel mengikuti jari, kembali, dan tertutup")
+
+# Ekspor: disimpan lewat Android, lalu dibagikan ke app lain.
+ketuk(tampil("Menu chat", "Chat menu"))
+ketuk(tampil("Info chat", "Chat info"))
+for _ in range(4):
+    adb("shell", "input", "swipe", "500", "1500", "500", "500", "200")
+ketuk(tampil("Ekspor chat", "Export chat"))
+ketuk(tampil("Simpan ke HP", "Save to the phone"))
+# Persis: "Save to the phone" milik app bisa masih tampil sebelum layar simpan milik Android terbuka.
+ketuk(tampil("SAVE", "Save", "Simpan", "SIMPAN", persis=True))
+for _ in range(15):
+    if "Beres dikerjakan" in adb("shell", "cat", "/sdcard/Download/*.md"):
+        break
+    time.sleep(1)
+else:
+    sys.exit(f"Ekspornya tidak tersimpan: {adb('shell', 'ls', '/sdcard/Download')}. Di layar: {[t for t, _ in layar()]}")
+ketuk(tampil("Ekspor chat", "Export chat"))
+ketuk(tampil("Bagikan", "Share"))
+time.sleep(3)
+if "Chooser" not in adb("shell", "dumpsys", "activity", "activities") and "Resolver" not in adb("shell", "dumpsys", "activity", "activities"):
+    sys.exit("Menu bagikan tidak terbuka")
+foto("bagikan")
+print("HASIL| ekspor tersimpan dan menu bagikan terbuka")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+
+# Bypass: ditolak selama mati di server, lalu perlu PIN HP, tampil jelas, dan dimatikan dengan satu ketukan.
+def pilih_bypass():
+    ketuk(tampil("Menu chat", "Chat menu"))
+    ketuk(tampil("Kapan agent bertanya", "When the agent asks"))
+    # Izinnya ditanyakan ke server begitu daftarnya terbuka.
+    time.sleep(2)
+    ketuk(tampil("Bypass"))
+
+
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
+time.sleep(2)
+for _ in range(4):
+    if any("Menu chat" in t or "Chat menu" in t for t, _ in layar()):
+        break
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(1)
+pilih_bypass()
+tampil("griphub server atur bypass nyala")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+minta("bypass", on=True)
+adb("shell", "locksettings", "set-pin", "1234")
+pilih_bypass()
+ketuk(tampil("Ya, bypass semua", "Yes, bypass everything"))
+# Layar PIN milik Android menampilkan alasan dari app. Angkanya baru diketik setelah layar itu siap.
+for _ in range(20):
+    ada = [t for t, _ in layar()]
+    if not any("Your message" in t or "Pesanmu" in t for t in ada) and any("PIN" in t for t in ada):
+        break
+    time.sleep(1)
+else:
+    print(adb("logcat", "-d", "-t", "3000")[-6000:])
+    sys.exit(f"Layar PIN tidak muncul: {ada}")
+print("HASIL| layar PIN:", ada)
+foto("bypass-pin")
+time.sleep(1)
+for x in "1234":
+    adb("shell", "input", "keyevent", str(7 + int(x)))
+adb("shell", "input", "keyevent", "66")
+for _ in range(4):
+    print("HASIL|", time.time(), [t for t, _ in layar()][-9:])
+print(adb("logcat", "-d", "-s", "flutter:*")[-3000:])
+print(json.dumps(minta("hidup"))[-1500:])
+ada = [t for t, _ in layar()]
+if not any("Bypass nyala" in t or "Bypass is on" in t for t in ada):
+    print("HASIL| setelah PIN:", ada)
+    print("\n".join(x for x in adb("logcat", "-d", "-t", "4000").splitlines() if re.search(r"iometric|redential|flutter|LockSettings|Keyguard", x))[-6000:])
+tampil("Bypass nyala", "Bypass is on")
+foto("bypass-nyala")
+ketuk(tampil("Tanya lagi", "Ask again"))
+for _ in range(15):
+    if not any("Bypass nyala" in t or "Bypass is on" in t for t, _ in layar()):
+        break
+    time.sleep(1)
+else:
+    sys.exit("Bypass masih nyala setelah diminta bertanya lagi")
+adb("shell", "locksettings", "clear", "--old", "1234")
+minta("bypass", on=False)
+print("HASIL| Bypass perlu izin server dan PIN HP, dan mati dengan satu ketukan")
+
+# Pintasan ikon dan widget.
+if "baru" not in adb("shell", "dumpsys", "shortcut", ID):
+    sys.exit("Pintasan ikon tidak terdaftar")
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "cari")
+tampil("Cari judul", "Cari", "Search")
+foto("pintasan-cari")
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")
+time.sleep(3)
+if "mInputShown=true" not in adb("shell", "dumpsys", "input_method"):
+    sys.exit("Pintasan chat baru tidak menaruh kursor di kolom tulis")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+ketuk(tampil("Tersambung", "Connected"))
+for _ in range(2):
+    adb("shell", "input", "swipe", "500", "1700", "500", "600", "300")
+    time.sleep(1)
+ketuk(tampil("Pasang widget", "Add the widget"))
+ketuk(tampil("Add to home screen", "Add automatically", "Tambahkan ke layar utama", "Tambahkan"))
+time.sleep(2)
+adb("shell", "input", "keyevent", "3")
+tampil("Tidak ada yang bekerja", "Nothing at work")
+foto("widget")
+print("HASIL| pintasan ikon dan widget jalan")
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
+time.sleep(2)
+
+timpa(BERIKUTNYA)
+tampil("Beres dikerjakan", "kerja di belakang", bukan=SAMBUNG)
+print("HASIL| ditimpa versi", versi(), "dan chatnya masih ada, tanpa pairing")
+
+# Kamera: app kamera milik Android menulis fotonya lewat penyedia berkas app ini.
+# Pintasan chat baru membawa ke kolom tulis dari layar mana pun.
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")
+time.sleep(3)
+ketuk(tampil("Lampirkan", "Attach"))
+ketuk(tampil("Memotret sekarang", "Take a photo now"))
+for _ in range(12):
+    ada = {t: k for t, k in layar()}
+    if any(t.startswith(("Hapus gambar 1", "Remove image 1")) for t in ada):
+        break
+    # Izin kamera, sapaan pertama app kamera, tombol jepret, lalu tanda jadi.
+    for t in ("While using the app", "Done", "NEXT", "Next", "Shutter", "Shutter button", "Take photo"):
+        if t in ada:
+            ketuk(ada[t])
+            break
+    time.sleep(2)
+else:
+    foto("kamera-gagal")
+    sys.exit(f"Foto dari kamera tidak masuk: {[t for t, _ in layar()]}")
+print("HASIL| foto dari kamera masuk ke kolom tulis")
+
 # Beranda bisa berasal dari simpanan. Kabar dicabut hanya sampai kalau app-nya sungguh tersambung dengan kunci lamanya.
 minta("revoke", device=hp[0]["id"])
 tampil("HP ini sudah dicabut", "This phone was removed")
-print("HASIL| ditimpa versi", versi(), "dan tersambung lagi tanpa pairing")
+print("HASIL| versi", versi(), "masih tersambung dengan kunci lamanya, lalu dicabut dari server")

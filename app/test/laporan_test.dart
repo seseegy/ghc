@@ -40,6 +40,7 @@ void main() {
     expect(p.app.laporan, hasLength(1));
     await bongkar(t);
     await pasang(t, p, LayarPengaturan(server: p.server, kini: kiniUji));
+    await t.scrollUntilVisible(find.text('Catatan galat'), 200, scrollable: find.byType(Scrollable).first);
     await t.tap(find.text('Catatan galat'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));

@@ -1,0 +1,48 @@
+/// Ringkasan perubahan setiap versi, yang terbaru di atas. Ikut di dalam app, jadi bisa dibaca tanpa internet.
+library;
+
+const yangBaru = <({String versi, List<String> id, List<String> en})>[
+  (
+    versi: '0.2.1',
+    id: [
+      '**Geser turun** dengan jari untuk menutup panel bawah, melipat kartu izin, dan menutup gambar penuh.',
+      '**Mode Bypass** bisa dipilih per chat setelah diizinkan di server, dan dimatikan dengan satu ketukan.',
+    ],
+    en: [
+      '**Swipe down** to close bottom panels, fold permission cards, and close full-screen images.',
+      '**Bypass mode** can be chosen per chat once the server allows it, and turned off with one tap.',
+    ],
+  ),
+  (
+    versi: '0.2.0',
+    id: [
+      '**Notifikasi** saat agent menunggu izin, selesai, atau gagal, dan bisa dijawab langsung dari sana.',
+      '**Gambar dan berkas** bisa dikirim, dan gambar yang dibaca agent tampil di chat.',
+      '**Salin** lewat tombol di blok kode dan di bawah jawaban. Tekan lama untuk pilihan lainnya.',
+      '**Urus chat**: hapus, arsipkan, ganti nama, fork, sematkan, cari, dan pilih beberapa sekaligus.',
+      '**Perintah garis miring**, dan `!` untuk menjalankan perintah setelah diaktifkan di server.',
+      '**Undo dan git**: kembali ke sebelum satu pesan, membatalkan satu berkas, dan menyimpan ke git.',
+      '**Lebih dari satu server**, dengan statusnya masing-masing.',
+      '**Layar model** dengan tarif, konteks, urutan, dan favorit.',
+      '**Rumus dan diagram** Mermaid tampil sebagai gambar.',
+      '**Kunci app**, detail langkah, pintasan ikon, dan widget di layar utama.',
+    ],
+    en: [
+      '**Notifications** when the agent needs permission, finishes, or fails, with answers right there.',
+      '**Images and files** can be sent, and images the agent reads show up in the chat.',
+      '**Copy** with a button on code blocks and below answers. Long-press for more.',
+      '**Manage chats**: delete, archive, rename, fork, pin, search, and select several at once.',
+      '**Slash commands**, and `!` to run a command once it is turned on at the server.',
+      '**Undo and git**: go back to before a message, undo one file, and commit.',
+      '**More than one server**, each with its status.',
+      '**Model screen** with rates, context, sorting, and favorites.',
+      '**Formulas and Mermaid diagrams** show as pictures.',
+      '**App lock**, step detail, icon shortcuts, and a home screen widget.',
+    ],
+  ),
+  (
+    versi: '0.1.0',
+    id: ['App pertama: memulai dan melanjutkan chat, menjawab izin, dan meninjau perubahan dari HP.'],
+    en: ['The first app: start and continue chats, answer permissions, and review changes from the phone.'],
+  ),
+];

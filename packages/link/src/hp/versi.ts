@@ -7,7 +7,10 @@ export const HP_VERSION = 1;
 export const MIN_APP = "0.1.0";
 
 /** Yang bisa dilakukan layanan ini. App menyembunyikan tombol yang tidak ada di sini. */
-export const SERVER_CAN = ["undo", "commit", "jobs", "agents", "fork", "blob", "pair"] as const;
+export const SERVER_CAN = [
+	"undo", "commit", "jobs", "agents", "fork", "blob", "pair",
+	"image", "file", "find", "read", "info", "prompt", "export", "agent", "log", "undo.file", "test", "memory", "skills", "mcp", "mark", "shell", "bypass",
+] as const;
 
 const MB = 1024 * 1024;
 
@@ -20,6 +23,10 @@ export const LIMITS = {
 	outgoing: 4 * MB,
 	image: 10 * MB,
 	images: 8,
+	/** Berkas lain di satu pesan; ukurannya memakai batas gambar. */
+	files: 8,
+	/** Satu potongan isi gambar atau berkas ke HP, dalam huruf base64. */
+	piece: 512 * 1024,
 	/** Isi satu potongan gambar sebelum base64. */
 	blobChunk: 512 * 1024,
 	perSecond: 50,

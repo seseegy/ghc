@@ -3,4 +3,11 @@
     <string name="app">GripHub Code</string>
     <string name="pairing">Connecting your server</string>
     <string name="pairing_isi">Compare the four words on your phone and on the server.</string>
+    <string name="kabar_tanya">The agent is waiting for you</string>
+    <string name="kabar_selesai">Finished or failed</string>
+    <string name="kabar_jaga">While the agent works</string>
+    <string name="kabar_mengirim">Sending your answer</string>
+    <string name="pintas_baru">New chat</string>
+    <string name="pintas_cari">Search chats</string>
+    <string name="papan_isi">Chats at work and waiting for you</string>
 </resources>

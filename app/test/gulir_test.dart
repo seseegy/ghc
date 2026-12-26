@@ -64,7 +64,7 @@ void main() {
 
   testWidgets('digulir ke atas: tulisan, langkah, dan entri baru tidak menggeser yang dibaca', (t) async {
     await buka(t, 60);
-    await t.drag(find.byType(DaftarChat), const Offset(0, 2600));
+    await t.drag(find.byType(DaftarChat), const Offset(0, 2750));
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));
     final d = t.state<DaftarChatState>(find.byType(DaftarChat));

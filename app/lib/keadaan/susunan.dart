@@ -3,7 +3,9 @@ library;
 
 import 'dart:math';
 
+import '../data/simpanan.dart' show Foto;
 import '../protokol/pesan.dart';
+import 'gambar.dart';
 import 'reduksi.dart';
 import 'uraian.dart';
 
@@ -16,18 +18,53 @@ sealed class Barang {
 
   /// Tetap sama untuk barang yang sama, supaya gulir tidak melompat.
   final String kunci;
+
+  /// Berdiri sendiri: garis rel tidak melewatinya.
+  bool get lepas => false;
+}
+
+/// Pemisah di antara dua giliran: hari berganti, atau mulai dari sini belum pernah dilihat di HP ini.
+class BarangTanda extends Barang {
+  const BarangTanda(super.kunci, this.hari);
+
+  /// Waktu entri pertama di hari itu; null berarti penanda yang baru.
+  final int? hari;
+  @override
+  bool get lepas => true;
 }
 
 class BarangPesan extends Barang {
-  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.keadaan = KeadaanPesan.terkirim, this.ref, this.e});
+  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e, this.waktu});
+
+  /// Kapan server menerimanya.
+  final int? waktu;
+  @override
+  bool get lepas => true;
+
+  /// Pesan yang ditulis di HP ini dan belum menjadi entri.
+  BarangPesan.sendiri(String ref, String teks, List<Foto> foto, KeadaanPesan keadaan)
+      : this('ref:$ref', teks,
+            gambar: foto.where((f) => !f.berkas).length,
+            berkas: [for (final f in foto) if (f.nama case final n?) (nama: n, ukuran: f.ukuran)],
+            lokal: [for (final f in foto) if (!f.berkas) f.jalur],
+            keadaan: keadaan,
+            ref: ref);
   final String teks;
   final int gambar;
+  final List<({String nama, int ukuran})> berkas;
+
+  /// Letak gambarnya di HP ini, kalau masih ada.
+  final List<String> lokal;
+  List<AsalGambar> get asal => [for (var i = 0; i < gambar; i++) if (e != null || ref != null) AsalGambar(e: e, i: i, ref: ref, jalur: lokal.elementAtOrNull(i))];
   final KeadaanPesan keadaan;
   final String? ref, e;
 }
 
 class BarangLangkah extends Barang {
-  const BarangLangkah(super.kunci, {required this.call, required this.judul, required this.alat, required this.keadaan, this.samping = '', this.mulai, this.keluaran = '', this.arahan, this.beda, this.bisaDibuka = true, this.jumlah = 1});
+  const BarangLangkah(super.kunci, {required this.call, required this.judul, required this.alat, required this.keadaan, this.samping = '', this.mulai, this.keluaran = '', this.arahan, this.beda, this.bisaDibuka = true, this.jumlah = 1, this.terbuka = false, this.gambar = const []});
+
+  /// Gambar yang dibaca langkah ini; kalau digabung, dari semuanya.
+  final List<AsalGambar> gambar;
   final String call, judul, alat, samping, keluaran;
   final KeadaanLangkah keadaan;
   final int? mulai;
@@ -39,6 +76,9 @@ class BarangLangkah extends Barang {
 
   /// Lebih dari satu: beberapa pembacaan berurutan digabung.
   final int jumlah;
+
+  /// Gabungannya sedang dibuka, jadi berkasnya terdaftar satu per satu di bawahnya.
+  final bool terbuka;
 }
 
 /// Semua langkah satu giliran yang sudah selesai, dalam satu baris.
@@ -51,8 +91,11 @@ class BarangLipat extends Barang {
 }
 
 class BarangBlok extends Barang {
-  const BarangBlok(super.kunci, this.blok, {this.awal = false, this.akhir = false, this.mengalir = false});
+  const BarangBlok(super.kunci, this.blok, {this.awal = false, this.akhir = false, this.mengalir = false, this.md = ''});
   final Blok blok;
+
+  /// Seluruh tulisan yang memuat blok ini, untuk disalin utuh.
+  final String md;
 
   /// Blok pertama dan terakhir dari satu tulisan.
   final bool awal, akhir;
@@ -61,8 +104,11 @@ class BarangBlok extends Barang {
 
 /// Sepuluh baris dari satu blok kode. Kode panjang dipecah supaya satu gambar tidak pernah menyusun semuanya.
 class BarangKode extends Barang {
-  const BarangKode(super.kunci, this.blok, this.baris, {required this.dari, required this.atas, required this.bawah, required this.lebar, this.sisa = 0, required this.kunciBlok});
+  const BarangKode(super.kunci, this.blok, this.baris, {required this.dari, required this.atas, required this.bawah, required this.lebar, this.sisa = 0, required this.kunciBlok, this.md = ''});
   final BlokKode blok;
+
+  /// Seluruh tulisan yang memuat blok ini.
+  final String md;
   final List<String> baris;
   final int dari;
   final bool atas, bawah;
@@ -98,7 +144,7 @@ enum Nada { biasa, baik, awas, buruk }
 
 /// Satu baris kabar di rel: model berganti, chat diringkas, galat, dan sejenisnya.
 class BarangKabar extends Barang {
-  const BarangKabar(super.kunci, this.jenis, {this.isi, this.teks = '', this.nada = Nada.biasa, this.waktu});
+  const BarangKabar(super.kunci, this.jenis, {this.isi, this.teks = '', this.nada = Nada.biasa, this.waktu, this.sebab});
 
   /// `compact`, `model`, `undo`, `redo`, `news`, `note`, `error`, `stopped`, `notice`, `ask`.
   final String jenis;
@@ -106,6 +152,9 @@ class BarangKabar extends Barang {
   final String teks;
   final Nada nada;
   final int? waktu;
+
+  /// Jenis galat dari server, hanya kalau masih bisa ditindaklanjuti: gilirannya yang terakhir dan agent sedang diam.
+  final String? sebab;
 }
 
 class BerkasUbah {
@@ -115,13 +164,20 @@ class BerkasUbah {
 }
 
 class BarangHasil extends Barang {
-  const BarangHasil(super.kunci, this.ringkas, this.tes, this.berkas, {required this.terakhir});
+  const BarangHasil(super.kunci, this.ringkas, this.tes, this.berkas, {required this.terakhir, this.jawaban = '', this.e, this.waktu});
+  final int? waktu;
   final Ringkasan ringkas;
   final HasilTes? tes;
   final List<BerkasUbah> berkas;
 
   /// Hasil terbaru di chat ini; hanya yang ini punya tombol.
   final bool terakhir;
+
+  /// Markdown jawaban akhirnya: tulisan sesudah langkah terakhir.
+  final String jawaban;
+
+  /// Entri terakhir gilirannya, tempat chat baru bisa bercabang.
+  final String? e;
 }
 
 const barisSekode = 10, kodePanjang = 200, kodePendek = 40;
@@ -130,7 +186,7 @@ typedef Terbuka = Set<String>;
 
 /// Yang sudah tetap disusun sekali per giliran lalu disimpan; hanya giliran terakhir yang disusun ulang.
 class Susunan {
-  final _simpan = <String, (List<Entri>, bool, int, List<Barang>)>{};
+  final _simpan = <String, (List<Entri>, bool, int, List<Barang>, bool)>{};
   final _urai = <String, (String, List<Blok>)>{};
   int _versiBuka = 0;
   Terbuka _terbuka = {};
@@ -141,6 +197,24 @@ class Susunan {
     _terbuka = {..._terbuka};
     if (!_terbuka.remove(kunci)) _terbuka.add(kunci);
     _versiBuka++;
+  }
+
+  /// Banyaknya langkah yang tampil: `ringkas`, `sedang`, atau `lengkap`.
+  String _rincian = 'sedang';
+  String get rincian => _rincian;
+  set rincian(String x) {
+    if (x == _rincian) return;
+    _rincian = x;
+    _versiBuka++;
+  }
+
+  /// Entri di antara keduanya belum pernah dilihat di HP ini. Batas akhirnya saat chat dibuka: yang tiba selagi dibaca
+  /// tidak ditandai baru.
+  (int, int)? baru;
+  bool _isBaru(int waktu) => waktu > baru!.$1 && waktu <= baru!.$2;
+  static bool _sehari(int a, int b) {
+    final x = DateTime.fromMillisecondsSinceEpoch(a), y = DateTime.fromMillisecondsSinceEpoch(b);
+    return x.year == y.year && x.month == y.month && x.day == y.day;
   }
 
   /// Hasil urai yang sudah dikerjakan di jalur lain. Kuncinya id entri dan nomor bagiannya.
@@ -181,20 +255,40 @@ class Susunan {
         break;
       }
     }
+    var tertanda = baru == null;
     for (var i = 0; i < giliran.length; i++) {
       final g = giliran[i];
       final kunci = g.first.e;
+      if (i > 0 && !_sehari(giliran[i - 1].last.waktu, g.first.waktu)) out.add(BarangTanda('hari:$kunci', g.first.waktu));
+      // Yang sudah terlihat sebagian ditandai di bawah pesanmu, karena yang baru adalah jawabannya.
+      var tengah = false;
+      if (!tertanda && _isBaru(g.first.waktu)) {
+        out.add(const BarangTanda('baru', null));
+        tertanda = true;
+      } else if (!tertanda && _isBaru(g.last.waktu) && g.any((x) => x.isi.any((b) => b.k == 'turn'))) {
+        tertanda = tengah = true;
+      }
+      void isikan(List<Barang> b) {
+        final n = tengah ? b.lastIndexWhere((x) => x is BarangPesan) + 1 : 0;
+        if (!tengah) return out.addAll(b);
+        out
+          ..addAll(b.take(n))
+          ..add(const BarangTanda('baru', null))
+          ..addAll(b.skip(n));
+      }
+
       dipakai.add(kunci);
       final akhir = i == hasilTerakhir;
       final ada = _simpan[kunci];
       final hidup = i == giliran.length - 1;
-      if (!hidup && ada != null && ada.$2 == akhir && ada.$3 == _versiBuka && _sama(ada.$1, g)) {
-        out.addAll(ada.$4);
+      // Giliran yang baru saja digantikan disusun sekali lagi, supaya tombol tindakannya hilang.
+      if (!hidup && ada != null && !ada.$5 && ada.$2 == akhir && ada.$3 == _versiBuka && _sama(ada.$1, g)) {
+        isikan(ada.$4);
         continue;
       }
       final b = _giliran(g, k, akhir: akhir, hidup: hidup);
-      _simpan[kunci] = (g, akhir, _versiBuka, b);
-      out.addAll(b);
+      _simpan[kunci] = (g, akhir, _versiBuka, b, hidup);
+      isikan(b);
     }
     _simpan.removeWhere((x, _) => !dipakai.contains(x));
     return out;
@@ -232,15 +326,22 @@ class Susunan {
     var gagal = false;
     var teksAkhir = -1;
     void tutup(bool terakhir) {
-      final lipat = ringkas != null && langkah >= 2;
+      // Jawaban terakhir tetap terlihat; langkah dan tulisan sebelumnya dilipat.
+      var batas = terakhir && teksAkhir >= 0 ? teksAkhir : ruas.length;
+      if (_rincian == 'ringkas' && ringkas == null) {
+        // Selagi bekerja, langkah yang sedang dikerjakan tidak ikut terlipat.
+        while (batas > 0 && ruas[batas - 1] is BarangLangkah && const {KeadaanLangkah.jalan, KeadaanLangkah.menunggu}.contains((ruas[batas - 1] as BarangLangkah).keadaan)) {
+          batas--;
+          langkah--;
+        }
+      }
+      final lipat = switch (_rincian) { 'lengkap' => false, 'ringkas' => langkah >= 1 && batas > 0, _ => ringkas != null && langkah >= 2 };
       if (!lipat) {
         out.addAll(ruas);
       } else {
-        // Jawaban terakhir tetap terlihat; langkah dan tulisan sebelumnya dilipat.
-        final batas = terakhir && teksAkhir >= 0 ? teksAkhir : ruas.length;
         final kunci = 'lipat:${ruas.first.kunci}';
         final buka = _terbuka.contains(kunci);
-        out.add(BarangLipat(kunci, langkah, terakhir ? ringkas.ms : null, buka, gagal));
+        out.add(BarangLipat(kunci, langkah, terakhir ? ringkas?.ms : null, buka, gagal));
         if (buka) out.addAll(ruas.take(batas));
         out.addAll(ruas.skip(batas));
       }
@@ -252,10 +353,14 @@ class Susunan {
 
     final berkas = <String, (int, int)>{};
     final bacaan = <Balok>[];
+    final jawaban = <String>[];
     void tutupBacaan() {
       if (bacaan.isEmpty) return;
       final b = bacaan.first;
-      ruas.add(BarangLangkah('call:${b.call}', call: b.call, judul: b.judul, alat: b.alat, keadaan: KeadaanLangkah.selesai, samping: hasil[b.call]!.samping ?? '', jumlah: bacaan.length));
+      final kunci = 'call:${b.call}', buka = bacaan.length > 1 && _terbuka.contains(kunci);
+      BarangLangkah satu(String kunci, Balok b, [int jumlah = 1]) => BarangLangkah(kunci, call: b.call, judul: b.judul, alat: b.alat, keadaan: KeadaanLangkah.selesai, samping: hasil[b.call]!.samping ?? '', jumlah: jumlah, terbuka: buka, gambar: [for (final x in jumlah > 1 ? (buka ? const <Balok>[] : bacaan) : [b]) ..._gambar(x.call, hasil[x.call])]);
+      ruas.add(satu(kunci, b, bacaan.length));
+      if (buka) ruas.addAll([for (final x in bacaan) satu('baca:${x.call}', x)]);
       bacaan.clear();
     }
 
@@ -267,14 +372,17 @@ class Susunan {
         switch (b.k) {
           case 'user':
             if (ruas.isNotEmpty) tutup(false);
-            out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, ref: b.ref, e: x.e));
+            out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, berkas: b.berkas, ref: b.ref, e: x.e, waktu: x.waktu));
           case 'text':
             teksAkhir = ruas.length;
-            ruas.addAll(_tulisan(_nama['teks:$kunci'] ?? 'teks:$kunci', _uraian(kunci, b.md)));
+            jawaban.add(b.md);
+            ruas.addAll(_tulisan(_nama['teks:$kunci'] ?? 'teks:$kunci', _uraian(kunci, b.md), b.md));
           case 'thought':
+            if (_rincian == 'ringkas') continue;
             ruas.add(BarangPikiran(_nama['pikir:$kunci'] ?? 'pikir:$kunci', b.ms ?? 0, b.teks, gulungan: _gulungan[_nama['pikir:$kunci']]));
           case 'call':
             langkah++;
+            jawaban.clear();
             final h = hasil[b.call];
             final buka = k.buka[b.call];
             if (h != null && !h.ok && h.keadaan == null) gagal = true;
@@ -284,6 +392,7 @@ class Susunan {
               berkas[path] = (p + a, q + c);
             }
             if (b.alat == 'read' && h != null && h.ok) {
+              if (_rincian == 'lengkap') tutupBacaan();
               bacaan.add(b);
               continue;
             }
@@ -298,12 +407,14 @@ class Susunan {
               keluaran: buka?.keluaran ?? '',
               arahan: h?.j['why'] as String?,
               beda: h?.beda,
+              gambar: _gambar(b.call, h),
               keadaan: h != null
                   ? (h.ok ? KeadaanLangkah.selesai : switch (h.keadaan) { 'denied' => KeadaanLangkah.ditolak, 'stopped' => KeadaanLangkah.dihentikan, _ => KeadaanLangkah.gagal })
                   : (buka != null ? KeadaanLangkah.jalan : (hidup && ringkas == null && k.bekerja ? KeadaanLangkah.menunggu : KeadaanLangkah.dihentikan)),
             ));
           case 'compact' || 'model' || 'undo' || 'redo':
-            ruas.add(BarangKabar('kabar:$kunci', b.k, isi: b));
+            // Undo hanya bisa dibatalkan selama belum ada yang terjadi sesudahnya.
+            ruas.add(BarangKabar('kabar:$kunci', b.k, isi: b, sebab: b.k == 'undo' && hidup && !k.bekerja && x == g.last && n == x.isi.length - 1 ? 'undo' : null));
           case 'news':
             ruas.add(BarangKabar('kabar:$kunci', b.k, isi: b, nada: b.j['state'] == 'done' ? Nada.baik : Nada.buruk));
           case 'note':
@@ -318,34 +429,36 @@ class Susunan {
     if (ringkas != null) {
       final galat = ringkas.galat;
       if (galat != null) {
-        out.add(BarangKabar('galat:${ringkas.waktu}', 'error', teks: galat.teks, nada: Nada.buruk, waktu: g.last.waktu));
+        out.add(BarangKabar('galat:${ringkas.waktu}', 'error', teks: galat.teks, nada: Nada.buruk, waktu: g.last.waktu, sebab: hidup && !k.bekerja ? galat.jenis : null));
       } else if (ringkas.dihentikan) {
         out.add(BarangKabar('henti:${ringkas.waktu}', 'stopped', waktu: g.last.waktu));
       }
-      out.add(BarangHasil('hasil:${ringkas.waktu}', ringkas, tes, [for (final MapEntry(:key, value: (a, b)) in berkas.entries) BerkasUbah(key, a, b)], terakhir: akhir));
+      out.add(BarangHasil('hasil:${ringkas.waktu}', ringkas, tes, [for (final MapEntry(:key, value: (a, b)) in berkas.entries) BerkasUbah(key, a, b)], terakhir: akhir, jawaban: jawaban.join('\n\n').trim(), e: g.last.e, waktu: g.last.waktu));
     }
     return out;
   }
 
-  Iterable<Barang> _tulisan(String kunci, List<Blok> blok, {bool mengalir = false, int dari = 0}) sync* {
+  static List<AsalGambar> _gambar(String call, Balok? h) => h == null ? const [] : [for (var i = 0; i < h.jumlahGambar; i++) AsalGambar(call: call, i: i)];
+
+  Iterable<Barang> _tulisan(String kunci, List<Blok> blok, String md, {bool mengalir = false, int dari = 0}) sync* {
     for (var i = 0; i < blok.length; i++) {
       final b = blok[i];
       final sendiri = '$kunci/${dari + i}';
       if (b is BlokKode) {
-        yield* pecahKode(sendiri, b, terbuka: mengalir || _terbuka.contains(sendiri));
+        yield* pecahKode(sendiri, b, terbuka: mengalir || _terbuka.contains(sendiri), md: md);
       } else {
-        yield BarangBlok(sendiri, b, awal: dari + i == 0, akhir: i == blok.length - 1, mengalir: mengalir && i == blok.length - 1);
+        yield BarangBlok(sendiri, b, awal: dari + i == 0, akhir: i == blok.length - 1, mengalir: mengalir && i == blok.length - 1, md: md);
       }
     }
   }
 
-  static Iterable<BarangKode> pecahKode(String kunci, BlokKode b, {required bool terbuka}) sync* {
+  static Iterable<BarangKode> pecahKode(String kunci, BlokKode b, {required bool terbuka, String md = ''}) sync* {
     final semua = b.teks.split('\n');
     final lebar = semua.fold(0, (a, x) => max(a, lebarKode(x)));
     final n = !terbuka && semua.length > kodePanjang ? kodePendek : semua.length;
     for (var i = 0; i < n; i += barisSekode) {
       final sampai = min(i + barisSekode, n);
-      yield BarangKode('$kunci#$i', b, semua.sublist(i, sampai), dari: i, atas: i == 0, bawah: sampai == n, lebar: lebar, sisa: sampai == n ? semua.length - n : 0, kunciBlok: kunci);
+      yield BarangKode('$kunci#$i', b, semua.sublist(i, sampai), dari: i, atas: i == 0, bawah: sampai == n, lebar: lebar, sisa: sampai == n ? semua.length - n : 0, kunciBlok: kunci, md: md);
     }
   }
 
@@ -385,8 +498,8 @@ class Susunan {
     return [
       if (k.pikiran.isNotEmpty || k.hidup.fase == 'thinking') BarangPikiran('pikir:hidup$_ke', 0, k.pikiran, jalan: teks.isEmpty && k.buka.isEmpty, gulungan: _gulungan['pikir:hidup$_ke'] ??= Gulungan()),
       if (teks.isNotEmpty) ...[
-        ..._tulisan('alir$_ke', _alir.tetap),
-        ..._tulisan('alir$_ke', _alir.ekor, mengalir: true, dari: _alir.tetap.length),
+        ..._tulisan('alir$_ke', _alir.tetap, teks),
+        ..._tulisan('alir$_ke', _alir.ekor, teks, mengalir: true, dari: _alir.tetap.length),
       ],
       for (final MapEntry(key: c, value: o) in k.buka.entries)
         if (!ada.contains(c)) BarangLangkah('call:$c', call: c, judul: o.judul, alat: o.alat, keadaan: KeadaanLangkah.jalan, mulai: o.waktu, keluaran: o.keluaran),

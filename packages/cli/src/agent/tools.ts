@@ -43,7 +43,7 @@ const MAX_CAPTURE = 32 * 1024 * 1024;
 /** Menjalankan satu perintah dan mengumpulkan keluarannya. Dipakai tool `bash` dan `!perintah`. */
 export async function runShell(
 	ops: BashOperations,
-	o: { command: string; cwd: string; env: NodeJS.ProcessEnv; timeout: number; signal?: AbortSignal | undefined; onData?: (tail: string) => void },
+	o: { command: string; cwd: string; env: NodeJS.ProcessEnv; timeout: number; signal?: AbortSignal | undefined; onData?: (tail: string) => void; /** Menerima cara membaca seluruh keluarannya selagi berjalan. */ peek?: (read: () => string) => void },
 ): Promise<{ output: string; code: number | null; ended: "exit" | "timeout" | "aborted"; ms: number }> {
 	const chunks: Buffer[] = [];
 	let size = 0;
@@ -60,6 +60,9 @@ export async function runShell(
 			o.onData(plainText(Buffer.concat(chunks.slice(-20)).toString("utf8")).slice(-2_000));
 		}
 	};
+	// Baris yang ditimpa dengan \r (bilah kemajuan) hanya menyisakan yang terakhir.
+	const whole = () => plainText(Buffer.concat(chunks).toString("utf8").replace(/\r\n/g, "\n").replace(/[^\n]*\r(?!\n)/g, "")) + (dropped ? `\n[${dropped} more bytes were not kept]` : "");
+	o.peek?.(whole);
 	let code: number | null = null;
 	let ended: "exit" | "timeout" | "aborted" = "exit";
 	try {
@@ -70,9 +73,7 @@ export async function runShell(
 		else if (message.startsWith("timeout:")) ended = "timeout";
 		else throw e;
 	}
-	// Baris yang ditimpa dengan \r (bilah kemajuan) hanya menyisakan yang terakhir.
-	const raw = Buffer.concat(chunks).toString("utf8").replace(/\r\n/g, "\n").replace(/[^\n]*\r(?!\n)/g, "");
-	return { output: plainText(raw) + (dropped ? `\n[${dropped} more bytes were not kept]` : ""), code, ended, ms: performance.now() - started };
+	return { output: whole(), code, ended, ms: performance.now() - started };
 }
 
 const OUTSIDE = { type: "boolean", description: "Only after the sandbox stopped this same command: ask the user to run it without the sandbox" };

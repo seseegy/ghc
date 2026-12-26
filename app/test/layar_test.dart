@@ -7,15 +7,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/aplikasi.dart';
 import 'package:griphub_code/keadaan/susunan.dart';
 import 'package:griphub_code/layar/beranda.dart';
+import 'package:griphub_code/layar/cari.dart';
 import 'package:griphub_code/layar/chat.dart';
 import 'package:griphub_code/layar/folder.dart';
 import 'package:griphub_code/layar/langkah.dart';
 import 'package:griphub_code/layar/latar.dart';
+import 'package:griphub_code/layar/kredit.dart';
 import 'package:griphub_code/layar/model.dart';
 import 'package:griphub_code/layar/mulai.dart';
 import 'package:griphub_code/layar/pengaturan.dart';
+import 'package:griphub_code/layar/pilih_teks.dart';
 import 'package:griphub_code/layar/qr.dart';
+import 'package:griphub_code/layar/simpan_git.dart';
 import 'package:griphub_code/layar/tinjau.dart';
+import 'package:griphub_code/layar/urungkan.dart';
 import 'package:griphub_code/protokol/pesan.dart';
 import 'package:griphub_code/protokol/tautan.dart';
 import 'package:griphub_code/sambungan/penghubung.dart';
@@ -23,6 +28,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'alat/isi.dart';
 import 'alat/panggung_layar.dart';
+
+void _diam(String _) {}
 
 typedef Buat = Widget Function(Panggung p);
 
@@ -33,11 +40,16 @@ LayarChat bukaChat(Panggung p, Naskah n, {UjiDok? uji}) {
   return LayarChat(ruang: r, uji: uji);
 }
 
-void gambar(String nama, Buat buat, {List<bool> tema = const [true, false], Size ukuran = const Size(390, 844), double huruf = 1, double papan = 0, bool en = false}) {
+void gambar(String nama, Buat buat, {Future<void> Function(WidgetTester t)? lalu, List<bool> tema = const [true, false], Size ukuran = const Size(390, 844), double huruf = 1, double papan = 0, bool en = false}) {
   for (final gelap in tema) {
     testWidgets('$nama ${gelap ? 'gelap' : 'terang'}', (t) async {
       final p = Panggung(en: en);
       await pasang(t, p, buat(p), gelap: gelap, ukuran: ukuran, huruf: huruf, papan: papan);
+      if (lalu != null) {
+        await lalu(t);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 700));
+      }
       await expectLater(find.byType(WidgetsApp), matchesGoldenFile('emas/$nama${gelap ? '' : '-terang'}.png'));
       await bongkar(t);
     });
@@ -106,6 +118,37 @@ void main() {
     ..teks('## Cara kerjanya\n\nAda **dua bagian** dan satu `berkas.ts` di [dokumen](https://contoh.id/a).\n\n- Yang pertama, dengan tulisan panjang yang patah ke baris berikutnya\n  - lebih dalam\n- Yang *kedua*\n\n1. Satu\n2. Dua\n\n> Kutipan dari README\n\n```ts\n// komentar\nexport function baris(r: Baris) {\n  const total = angka(r.total, 2);\n  return [r.tgl, r.nama, total, r.catatan, r.keterangan].join(";");\n}\n```\n\n| Nama | Harga |\n| --- | --- |\n| Kopi | 12.000 |\n| Teh tarik | 9.000 |')
     ..hidup(fase: 'writing', teks: 'Lalu tulisan yang masih **menga', lain: {'since': jam(21, 3, 50)})));
 
+  gambar('tulisan-2', (p) => bukaChat(p, Naskah(chatA)
+    ..user('Cara pasangnya?')
+    ..teks('# Pasang di server\n\n1. Ambil kodenya\n\n    ```sh\n    git clone https://contoh.id/toko-kopi.git && cd toko-kopi && npm ci\n    ```\n\n2. Isi `.env`\n   - `PORT` untuk alamatnya\n   - `KUNCI` dari panel\n\n> [!WARNING]\n> Jangan simpan `.env` ke git:\n> - kuncinya ikut tersebar\n>\n> ```sh\n> echo .env >> .gitignore\n> ```\n\n![Tampilan panel](https://contoh.id/panel.png)\n\n| Paket | Harga |\n| :-- | --: |\n| Kecil | 12.000 |\n| Besar | 109.000 |\n\nTekan <kbd>Ctrl</kbd> &amp; <kbd>C</kbd> untuk berhenti.')
+    ..usai()
+    ..hidup()));
+  gambar('30-menu-pesan', (p) => bukaChat(p, selesai()), lalu: (t) => t.longPress(find.textContaining('dibuka di Excel')));
+  gambar('31-menu-chat', (p) => bukaChat(p, selesai()), lalu: (t) => t.tap(find.bySemanticsLabel('Menu chat')));
+  gambar('32-hapus', (p) => bukaChat(p, selesai()), lalu: (t) async {
+    await t.tap(find.bySemanticsLabel('Menu chat'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 700));
+    await t.ensureVisible(find.text('Hapus chat'));
+    await t.pump();
+    await t.tap(find.text('Hapus chat'));
+  }, tema: [true]);
+  gambar('33-cari', (p) {
+    p.pesan(beranda);
+    p.hub.jawab = (m) => m['t'] == 'chats.list' ? {'rows': [for (final x in beranda.first['rows']! as List) x, baris('c9', 'Pindahkan gambar ke CDN', 'toko-kopi', 'done', '12 berkas', DateTime(2026, 12, 2).millisecondsSinceEpoch)], 'more': true, 'next': '1:c9'} : null;
+    return LayarCari(server: p.server, kini: kiniUji);
+  });
+  gambar('34-pilih-teks', (p) => const LayarPilihTeks('Tombolnya sudah ada di pojok kanan tabel. Pemisahnya titik koma.', onKutip: _diam), tema: [true]);
+  gambar('35-nama', (p) {
+    p.pesan(beranda);
+    return LayarBeranda(server: p.server, kini: kiniUji);
+  }, lalu: (t) async {
+    await t.longPress(find.text('Perbaiki tampilan struk'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 700));
+    await t.tap(find.text('Ganti nama'));
+  }, tema: [true]);
+
   // --- layar lain ---
   gambar('04-tinjau', (p) {
     p.hub.jawab = (m) => m['t'] != 'diff'
@@ -117,10 +160,18 @@ void main() {
   });
   gambar('05-model', (p) {
     p.pesan(beranda);
-    return LayarModel(server: p.server, awal: {
-      'auto': {'id': 'auto', 'name': 'Pintar', 'about': 'Memilih yang termurah yang sanggup'}, 'chosen': 'auto', 'thinking': 'medium', 'mode': 'ask_risky',
-      'models': [for (final (id, k, mati) in [('gpt-5.6-luna', .01, ''), ('deepseek-v4.1-flash', .03, ''), ('gpt-6.1-terra', .09, ''), ('gpt-6.3-astra', .11, 'sering gagal'), ('gpt-6.1-sol', .15, '')]) {'id': id, 'credits': k, 'health': mati, 'down': mati.isNotEmpty, 'thinking': ['off', 'low', 'medium', 'high'], 'vision': true}],
-    });
+    p.app.tulis('model:favorit', 'claude-sonnet-5');
+    p.app.tulis('model:terakhir', 'deepseek-v4.1-flash');
+    return LayarModel(server: p.server, awal: modelUji());
+  });
+  gambar('36-rincian-model', (p) {
+    p.pesan(beranda);
+    return LayarModel(server: p.server, awal: modelUji());
+  }, lalu: (t) => t.tap(find.bySemanticsLabel('Rincian claude-sonnet-5')));
+  gambar('37-kredit', (p) {
+    p.pesan(beranda);
+    p.hub.jawab = (m) => m['t'] == 'account' ? kreditUji() : null;
+    return LayarKredit(server: p.server, kini: kiniUji);
   });
   gambar('06-pindai', (p) => LayarPindai(contoh: Builder(builder: (c) => const Center(child: SizedBox(width: 180, child: GambarQr('x'))))));
   final tautan = Tautan(alamat: 'vps.contoh.id', port: 22, akun: 'kamu', jenisHost: 'ssh-ed25519', sidikHost: 'A' * 43, nama: 'vps-utama', sampai: kiniUji.add(const Duration(minutes: 9)).millisecondsSinceEpoch ~/ 1000, benih: Uint8List(32));
@@ -139,6 +190,37 @@ void main() {
   gambar('17-langkah', (p) {
     p.hub.jawab = (m) => m['t'] == 'output' ? {'text': r'$ npm test' '\n\n  laporan\n    lulus pemisah titik koma\n    lulus angka memakai koma\n    gagal nama berkas memakai bulan\n\n  Diharapkan  laporan-2026-12.csv\n  Didapat     laporan-12-2026.csv\n\n  1 gagal, 13 lulus', 'from': 0, 'size': 208} : null;
     return LayarLangkah(ruang: bukaChat(p, selesai()).ruang, langkah: const BarangLangkah('call:c6', call: 'c6', judul: 'Menjalankan npm test', alat: 'bash', samping: 'kode 1 · 38 dtk', keadaan: KeadaanLangkah.gagal));
+  });
+  gambar('38-cari-keluaran', (p) {
+    p.hub.jawab = (m) => m['t'] == 'output' ? {'text': r'$ npm test' '\n\n  laporan\n    lulus pemisah titik koma\n    lulus angka memakai koma\n    gagal nama berkas memakai bulan', 'from': 0, 'size': 120} : null;
+    return LayarLangkah(ruang: bukaChat(p, selesai()).ruang, langkah: const BarangLangkah('call:c6', call: 'c6', judul: 'Menjalankan npm test -- --berkas=laporan.test.ts', alat: 'bash', samping: 'kode 1 · 38 dtk', keadaan: KeadaanLangkah.gagal));
+  }, lalu: (t) async {
+    await t.tap(find.bySemanticsLabel('Cari di keluaran ini'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.enterText(find.byType(TextField), 'memakai');
+  }, tema: [true]);
+  gambar('39-gagal-tindakan', (p) => bukaChat(p, Naskah(chatA)
+    ..user('Tambahkan ekspor CSV')
+    ..langkah('b1', 'Membaca laporan.ts', 'read')
+    ..langkah('b2', 'Membaca csv.ts', 'read')
+    ..entri([{'k': 'turn', 'ms': 1000, 'at': jam(21, 3), 'models': ['gpt-6.1-terra'], 'auto': true, 'requests': 1, 'tokens': 10, 'credits': .01, 'agents': 0, 'settled': true, 'aborted': false, 'changed': false, 'error': {'kind': 'model_capacity', 'text': 'Model gpt-6.1-terra sedang penuh. Coba lagi sebentar lagi, atau ganti model.'}}])
+    ..hidup()));
+  gambar('40-kartu-dilipat', (p) => bukaChat(p, izin(pertanyaan['p01-perintah'])), lalu: (t) async {
+    await t.pump(const Duration(milliseconds: 700));
+    await t.tap(find.bySemanticsLabel('Lipat pertanyaan ini'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.pump(const Duration(milliseconds: 700));
+  }, tema: [true]);
+  gambar('41-urungkan', (p) {
+    p.hub.jawab = (m) => m['t'] == 'undo.plan' ? rencanaUndo() : null;
+    return LayarUrungkan(ruang: bukaChat(p, selesai()).ruang, e: 'x', pesan: 'Tambahkan tombol ekspor CSV di laporan. Pakai titik koma, dibuka di Excel.');
+  });
+  gambar('42-simpan-git', (p) {
+    p.hub.jawab = (m) => m['t'] == 'commit.plan' ? rencanaGit() : null;
+    return LayarSimpanGit(ruang: bukaChat(p, selesai()).ruang);
   });
   gambar('18-latar', (p) => LayarLatar(ruang: bukaChat(p, bekerja()..hidup(fase: 'tools', agent: [{'id': 'a1', 'title': 'Cari tabel lain yang serupa', 'profile': 'read', 'state': 'running', 'ms': 42000, 'credits': .01, 'calls': 14}, {'id': 'a2', 'title': 'Periksa format tanggal', 'profile': 'read', 'state': 'waiting', 'ms': 0, 'credits': 0, 'calls': 0}], latar: [{'id': 2, 'title': 'Unduh data contoh', 'state': 'failed', 'code': 1, 'started': jam(21, 1), 'ended': jam(21, 1, 12)}, {'id': 1, 'title': 'npm run build', 'state': 'running', 'code': null, 'started': jam(21, 1), 'tail': 'membangun 214 berkas'}])).ruang));
   gambar('22-pengaturan', (p) {

@@ -23,11 +23,20 @@ import java.util.concurrent.Executors
 object Jembatan {
     const val MESIN = "utama"
     var layar: MainActivity? = null
+
+    /** Kunci app menyala: isinya tidak tampil di daftar app terakhir. */
+    var rahasia = false
+        private set
     private val utama = Handler(Looper.getMainLooper())
     private val kerja = Executors.newSingleThreadExecutor()
     private val tautan = Saluran()
     private val pindaian = Saluran()
+    private val bagikan = Saluran()
+    private val aksi = Saluran()
     private var kamera: Kamera? = null
+
+    /** Notifikasi ditekan, atau tombolnya. */
+    fun aksi(x: Map<String, String?>) = aksi.kirim(x)
 
     fun siapkan(ctx: Context) {
         if (FlutterEngineCache.getInstance().contains(MESIN)) return
@@ -39,10 +48,18 @@ object Jembatan {
 
     fun tautan(alamat: String) = tautan.kirim(alamat)
 
+    fun bagikan(ctx: Context, teks: String?, uri: List<Uri>) = kerja.execute {
+        // Yang mengaku gambar tetapi tidak terbaca tetap bisa ikut sebagai berkas biasa.
+        val gambar = uri.take(Gambar.PALING).map { u -> (if (ctx.contentResolver.getType(u)?.startsWith("image/") == true) Gambar.simpan(ctx, u) else null) ?: Berkas.salin(ctx, u) }
+        utama.post { bagikan.kirim(mapOf("teks" to teks, "gambar" to gambar)) }
+    }
+
     private fun pasang(ctx: Context, mesin: FlutterEngine) {
         val pos = mesin.dartExecutor.binaryMessenger
         EventChannel(pos, "griphub/tautan").setStreamHandler(tautan)
         EventChannel(pos, "griphub/pindaian").setStreamHandler(pindaian)
+        EventChannel(pos, "griphub/bagikan").setStreamHandler(bagikan)
+        EventChannel(pos, "griphub/aksi").setStreamHandler(aksi)
         EventChannel(pos, "griphub/jaringan").setStreamHandler(Jaringan(ctx))
         MethodChannel(pos, "griphub/hp").setMethodCallHandler { m, jawab ->
             /** Keystore bisa puluhan milidetik, jadi tidak di jalur layar. */
@@ -81,6 +98,46 @@ object Jembatan {
                     kamera = null
                     jawab.success(null)
                 }
+                "rahasia" -> langsung { rahasia = m.arguments == true; layar?.tutupiDaftarApp(rahasia); null }
+                "gambar" -> {
+                    val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
+                    Gambar.pilih(l, m.arguments as Int) { uri -> latar { uri.map { Gambar.simpan(ctx, it) } } }
+                }
+                // App ini punya izin kamera di daftarnya, jadi Android mensyaratkannya juga untuk app kamera milik HP.
+                "potret" -> {
+                    val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
+                    l.mintaKamera { boleh ->
+                        if (!boleh) return@mintaKamera jawab.success(null)
+                        Gambar.potret(l) { uri -> latar { uri.map { Gambar.simpan(ctx, it) }.also { PenyediaBerkas.potret(ctx).delete() } } }
+                    }
+                }
+                "adaTempelan" -> langsung { Gambar.adaTempelan(ctx) }
+                "tempelan" -> latar { Gambar.tempelan(ctx).take(m.arguments as Int).map { Gambar.simpan(ctx, it) } }
+                "berkas" -> {
+                    val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
+                    Berkas.pilih(l, m.arguments as Int) { uri -> latar { uri.take(Gambar.PALING).map { Berkas.salin(ctx, it) } } }
+                }
+                "bagikanBerkas" -> latar { ctx.startActivity(Berkas.bagikan(ctx, m.argument<String>("nama")!!, m.argument<String>("mime")!!, m.argument<ByteArray>("isi")!!)); null }
+                "simpanBerkas" -> {
+                    val l = layar ?: return@setMethodCallHandler jawab.success(false)
+                    Berkas.simpan(l, m.argument<String>("nama")!!, m.argument<String>("mime")!!) { uri ->
+                        latar {
+                            if (uri == null) return@latar false
+                            ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(m.argument<ByteArray>("isi")!!) }
+                            true
+                        }
+                    }
+                }
+                "kabarBoleh" -> langsung { Kabar.boleh(ctx) }
+                "kabarMinta" -> layar?.mintaKabar { jawab.success(Kabar.boleh(ctx)) } ?: jawab.success(Kabar.boleh(ctx))
+                "kabarSetelan" -> langsung { Kabar.bukaSetelan(ctx); null }
+                "kabar" -> langsung { Kabar.tampil(ctx, m.arguments as Map<*, *>); null }
+                "tutupKabar" -> langsung { Kabar.tutup(ctx, m.arguments as String); null }
+                "pasangPapan" -> langsung { Papan.pasang(ctx) }
+                "papan" -> langsung { Papan.isi(ctx, m.arguments as Map<*, *>); null }
+                "kabarAktif" -> langsung { Kabar.aktif(ctx) }
+                "jagaKerja" -> langsung { PenjagaKerja.atur(ctx, m.argument<Boolean>("nyala") == true, m.argument<String>("judul") ?: "", m.argument<String>("isi") ?: "", m.argument<Boolean>("bangun") != false); null }
+                "bersihkanGambar" -> latar { Gambar.bersihkan(ctx, (m.arguments as List<*>).map { "$it" }.toSet()); null }
                 else -> jawab.notImplemented()
             }
         }

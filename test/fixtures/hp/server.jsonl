@@ -49,3 +49,7 @@
 {"t":"pair.over","pairing":"p_3k","ok":true,"name":"Xiaomi","why":"ok"}
 {"t":"pair.nonce","re":50,"nonce":"efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef","nama":"vps-ku","versi":"0.4.0"}
 {"t":"pair.done","device":"d_7fk2","name":"Xiaomi 13T"}
+{"t":"chat.meta","row":{"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","title":"Tambah ekspor CSV","folder":"/home/kamu/pakar","branch":"fitur/ekspor","state":"done","line":"Menjalankan npm test","at":1798033450000,"tip":"a91c03de","unread":true,"pinned":true,"muted":true,"over":"failed"}}
+{"t":"state","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","phase":"retrying","since":1798033450000,"retry":{"until":1798033458000,"attempt":1,"of":3,"why":"Router sedang penuh"},"model":"glm-5","why":"Dipilih otomatis: kelas sedang (ada kode di pesannya)"}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"b20d77f1","up":"77b0c1aa","at":1798033450000,"v":[{"k":"user","text":"Tambah ekspor CSV","ref":"p_01JAB","device":"d_7fk2","images":[{"mime":"image/png","size":1200}],"files":[{"name":"laporan.pdf","size":20480}]}]}
+{"t":"entry","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"a91c03e1","up":"77b0c1aa","at":1798033450000,"v":[{"k":"turn","ms":182000,"at":1798033450000,"models":["glm-5"],"auto":true,"requests":6,"tokens":81200,"credits":0.12,"agents":0,"settled":true,"aborted":false,"changed":true,"tests":"Tes lulus · npm test · 48 tes","why":"Dipilih otomatis: kelas ringan"}]}

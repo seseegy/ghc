@@ -31,6 +31,8 @@ export interface Baris {
 	archived?: true;
 	/** Perangkat → waktu terakhir ia melihat chat ini. */
 	seen?: Record<string, number>;
+	/** Perangkat yang tidak mau diberi tahu tentang chat ini. */
+	muted?: Record<string, true>;
 }
 
 const short = (s: string, n: number) => {
@@ -222,7 +224,7 @@ export class Indeks {
 			}
 			const old = this.rows.get(s.id);
 			const { line, ...rest } = s;
-			this.put({ ...rest, title: s.title || old?.title || "", file, size: st.size, mtime: st.mtime, ...(old?.archived && { archived: true }), ...(old?.seen && { seen: old.seen }) });
+			this.put({ ...rest, title: s.title || old?.title || "", file, size: st.size, mtime: st.mtime, ...(old?.archived && { archived: true }), ...(old?.seen && { seen: old.seen }), ...(old?.muted && { muted: old.muted }) });
 			this.lines.set(s.id, line);
 			return s.id;
 		} catch (e) {
@@ -315,13 +317,29 @@ export class Indeks {
 		this.later();
 	}
 
+	/** Tanda milik satu perangkat. */
+	mark(id: string, device: string, o: { mute?: boolean | undefined; unread?: boolean | undefined }): void {
+		const r = this.rows.get(id);
+		if (!r) return;
+		if (o.unread !== undefined) r.seen = { ...r.seen, [device]: o.unread ? Math.max(0, r.at - 1) : Date.now() };
+		if (o.mute !== undefined) {
+			const { [device]: _, ...rest } = r.muted ?? {};
+			r.muted = o.mute ? { ...rest, [device]: true } : rest;
+			if (!Object.keys(r.muted).length) delete r.muted;
+		}
+		this.later();
+	}
+
 	unread(r: Baris, device: string): boolean {
 		// Chat dari sebelum perangkatnya dikenal bukan kabar baru.
 		return r.seen?.[device] !== undefined && r.at > r.seen[device]!;
 	}
 
 	forget(device: string): void {
-		for (const r of this.rows.values()) if (r.seen) delete r.seen[device];
+		for (const r of this.rows.values()) {
+			if (r.seen) delete r.seen[device];
+			if (r.muted) delete r.muted[device];
+		}
 		this.later();
 	}
 
@@ -344,7 +362,8 @@ export class Indeks {
 		return out;
 	}
 
-	list(o: Saring = {}): { rows: Baris[]; more: boolean; next?: string } {
+	/** [pinned]: nama berkas chat yang disematkan. Semuanya ikut di halaman pertama, seberapa pun lamanya. */
+	list(o: Saring = {}, pinned: ReadonlySet<string> = new Set()): { rows: Baris[]; more: boolean; next?: string } {
 		const words = (o.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
 		const all = [...this.rows.values()]
 			.filter((r) => (o.archived === true) === (r.archived === true) && (o.folder === undefined || r.folder === o.folder) && words.every((w) => r.title.toLowerCase().includes(w) || r.folder.toLowerCase().includes(w)))
@@ -358,6 +377,7 @@ export class Indeks {
 		const rows = all.slice(from, from + (o.limit ?? 50));
 		const last = rows.at(-1);
 		const more = from + rows.length < all.length;
+		if (!o.after) for (const r of all.slice(rows.length)) if (r.file && pinned.has(basename(r.file))) rows.push(r);
 		return { rows, more, ...(more && last && { next: `${last.at}:${last.id}` }) };
 	}
 

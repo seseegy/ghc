@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muncul saat ikon app ditekan lama. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="baru"
+        android:enabled="true"
+        android:icon="@drawable/pintas_baru"
+        android:shortcutShortLabel="@string/pintas_baru"
+        android:shortcutLongLabel="@string/pintas_baru">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="id.griphub.code" android:targetClass="id.griphub.code.MainActivity">
+            <extra android:name="pintasan" android:value="baru"/>
+        </intent>
+        <categories android:name="android.shortcut.conversation"/>
+    </shortcut>
+    <shortcut
+        android:shortcutId="cari"
+        android:enabled="true"
+        android:icon="@drawable/pintas_cari"
+        android:shortcutShortLabel="@string/pintas_cari"
+        android:shortcutLongLabel="@string/pintas_cari">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="id.griphub.code" android:targetClass="id.griphub.code.MainActivity">
+            <extra android:name="pintasan" android:value="cari"/>
+        </intent>
+    </shortcut>
+</shortcuts>

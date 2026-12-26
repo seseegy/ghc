@@ -3,6 +3,7 @@ package id.griphub.code
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -10,11 +11,13 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 /** Satu-satunya layar Android. Mesin Flutter-nya milik proses, jadi layar yang dibuat ulang tidak memulai app dari awal. */
 class MainActivity : FlutterFragmentActivity() {
     private var izinKamera: ((Boolean) -> Unit)? = null
+    private var izinKabar: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Jembatan.siapkan(applicationContext)
         super.onCreate(savedInstanceState)
         Jembatan.layar = this
+        tutupiDaftarApp(Jembatan.rahasia)
         mintaLayarHalus()
         terimaTautan(intent)
     }
@@ -28,6 +31,10 @@ class MainActivity : FlutterFragmentActivity() {
         window.attributes = window.attributes.also { it.preferredDisplayModeId = cepat.modeId }
     }
 
+    fun tutupiDaftarApp(ya: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!ya)
+    }
+
     override fun getCachedEngineId() = Jembatan.MESIN
 
     override fun onNewIntent(intent: Intent) {
@@ -36,10 +43,32 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun terimaTautan(i: Intent) {
+        for (kunci in arrayOf("chat", "pintasan")) {
+            val nilai = i.getStringExtra(kunci) ?: continue
+            // Layar yang dibuat ulang membaca intent yang sama; notifikasi atau pintasannya cukup dibuka sekali.
+            i.removeExtra(kunci)
+            i.data = null
+            if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Jembatan.aksi(mapOf(kunci to nilai))
+            return
+        }
+        if (i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE) return terimaBagikan(i)
         val alamat = i.data ?: return
         // Dibuka dari daftar app terakhir: tautannya sudah pernah diterima.
         if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 && alamat.scheme == "griphub-code") Jembatan.tautan("$alamat")
         i.data = null
+    }
+
+    private fun terimaBagikan(i: Intent) {
+        val lama = i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        @Suppress("DEPRECATION")
+        val uri = if (i.action == Intent.ACTION_SEND) listOfNotNull(i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)) else i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+        val teks = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+        // Layar yang dibuat ulang membaca intent yang sama, jadi isinya tidak boleh diterima dua kali.
+        i.action = null
+        i.removeExtra(Intent.EXTRA_STREAM)
+        i.removeExtra(Intent.EXTRA_TEXT)
+        // Hanya lewat penyedia berkas app lain, bukan alamat berkas yang bisa menunjuk ke simpanan app ini sendiri.
+        if (!lama) Jembatan.bagikan(applicationContext, teks, uri.filter { it.scheme == "content" })
     }
 
     fun mintaKamera(jawab: (Boolean) -> Unit) {
@@ -49,21 +78,46 @@ class MainActivity : FlutterFragmentActivity() {
         requestPermissions(arrayOf(Manifest.permission.CAMERA), IZIN_KAMERA)
     }
 
+    /** Hanya Android 13 ke atas yang bertanya; setelah ditolak dua kali Android tidak menampilkan apa pun lagi. */
+    fun mintaKabar(jawab: () -> Unit) {
+        if (Build.VERSION.SDK_INT < 33 || Kabar.boleh(this)) return jawab()
+        izinKabar?.invoke()
+        izinKabar = jawab
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), IZIN_KABAR)
+    }
+
     override fun onRequestPermissionsResult(kode: Int, izin: Array<String>, hasil: IntArray) {
         super.onRequestPermissionsResult(kode, izin, hasil)
+        if (kode == IZIN_KABAR) {
+            izinKabar?.invoke()
+            izinKabar = null
+        }
         if (kode != IZIN_KAMERA) return
         izinKamera?.invoke(hasil.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         izinKamera = null
     }
 
+    @Deprecated("Cukup untuk satu pemilih gambar, dan tidak perlu paket tambahan.")
+    override fun onActivityResult(kode: Int, hasil: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(kode, hasil, data)
+        val isi = if (hasil == RESULT_OK) data else null
+        if (kode == Gambar.PILIH) Gambar.dipilih(isi)
+        if (kode == Gambar.POTRET) Gambar.dipotret(this, hasil == RESULT_OK)
+        if (kode == Berkas.PILIH || kode == Berkas.SIMPAN) Berkas.hasil(kode, isi)
+    }
+
     override fun onDestroy() {
         izinKamera?.invoke(false)
         izinKamera = null
+        izinKabar?.invoke()
+        izinKabar = null
         if (Jembatan.layar === this) Jembatan.layar = null
         super.onDestroy()
     }
 
     private companion object {
         const val IZIN_KAMERA = 7
+        const val IZIN_KABAR = 11
     }
 }

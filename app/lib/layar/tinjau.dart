@@ -4,11 +4,14 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../aplikasi.dart';
 import '../bagian/barang.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
+import '../bagian/pewarna.dart';
 import '../bagian/kolom.dart';
 import '../bagian/memuat.dart';
+import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
 import '../bagian/isi_dok.dart';
 import '../bahasa/teks.dart';
@@ -19,6 +22,10 @@ import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'dok_sambungan.dart';
+import 'berkas.dart';
+import 'rute.dart';
+import 'simpan_git.dart';
 
 /// Meninjau perubahan berkas demi berkas. Digeser kiri atau kanan untuk pindah.
 class LayarTinjau extends StatefulWidget {
@@ -70,7 +77,13 @@ class _LayarTinjauState extends State<LayarTinjau> {
       setState(() {
         _berkas = semua;
         _i = i;
-        _hal = PageController(initialPage: i);
+        // Setelah satu berkas diurungkan daftarnya diambil lagi, dan halamannya sudah ada.
+        final h = _hal;
+        if (h == null) {
+          _hal = PageController(initialPage: i);
+        } else if (h.hasClients) {
+          h.jumpToPage(i);
+        }
       });
     } on GalatServer catch (e) {
       if (mounted) setState(() => _galat = e.teks);
@@ -88,6 +101,69 @@ class _LayarTinjauState extends State<LayarTinjau> {
         ..then((_) {}, onError: (Object _) {
           _beda.remove(f['id']);
         });
+
+  Future<void> _batalTandai() async {
+    final f = _berkas![_i];
+    if (await r.server.coba('diff.mark', {'chat': r.chat, 'ids': [f['id']], 'on': false}) == null || !mounted) return;
+    setState(() => f['reviewed'] = false);
+  }
+
+  bool get _bisaUrung => r.server.bisa.contains('undo.file') && r.server.tersambung && !r.k.bekerja && !r.k.terminal;
+
+  /// Untuk berkas yang sedang dilihat: melihat isinya sekarang, atau membuang perubahan agent di sana.
+  void _menu() {
+    final t = context.t, path = _berkas![_i]['path']! as String;
+    unawaited(bukaPilihan(context, judul: namaTerakhir(path), isi: (tutup) => [
+          BarisMenu(ikon: Ikon.berkas, judul: t.bukaBerkasnya, onTap: () {
+            tutup();
+            unawaited(bukaBerkas(context, r, path));
+          }),
+          BarisMenu(ikon: Ikon.urungkan, warnaIkon: context.w.gagal, judul: t.urungkanBerkas, sub: r.server.bisa.contains('undo.file') ? (r.k.bekerja ? t.hentikanDulu : (r.k.terminal ? t.tutupTerminal : null)) : t.perluServer(t.urungkanBerkas), onTap: !_bisaUrung ? null : () {
+            tutup();
+            unawaited(_tanyaUrung(path));
+          }),
+        ]));
+  }
+
+  Future<void> _tanyaUrung(String path) async {
+    final d = await r.server.coba('undo.file', {'chat': r.chat, 'path': path});
+    if (d is! Isi || !mounted) return;
+    final t = context.t, w = context.w, berkas = (d['items']! as List).cast<Isi>();
+    await bukaPilihan(context, judul: t.urungkanBerkas, isi: (tutup) => [
+          Text(t.urungkanBerkasIsi(namaTerakhir(path)), style: Huruf.isi.w(w.redup)),
+          for (final f in berkas) BarisMenu(ikon: switch (f['action']) { 'delete' => Ikon.hapus, 'recreate' => Ikon.tambah, _ => Ikon.urungkan }, warnaIkon: f['action'] == 'delete' ? w.gagal : null, judul: f['path']! as String, sub: [t.aksiUndo(f['action']! as String), if (f['touched'] == true) t.berubahSetelahnya].join(' · '), warnaSub: f['touched'] == true ? w.tanya : null, onTap: null, kanan: const SizedBox()),
+          jarakDok,
+          TombolTahan(t.tahanUrungkan, onTahan: () async {
+            tutup();
+            if (await r.server.coba('undo.file', {'chat': r.chat, 'path': path, 'plan': d['plan']}) == null || !mounted) return;
+            r.server.saatKabar?.call(t.berkasKembali);
+            _beda.clear();
+            final n = Navigator.of(context);
+            await _ambil();
+            if (_berkas!.isEmpty && n.mounted) n.pop();
+          }),
+        ]);
+  }
+
+  /// Semua berkas dengan letaknya, untuk melompat tanpa menggeser satu per satu.
+  void _daftar() {
+    final t = context.t, semua = _berkas!;
+    unawaited(bukaPilihan(context, judul: t.belumDitinjau(semua.length, semua.where((x) => x['reviewed'] != true).length), isi: (tutup) => [
+          for (final (i, x) in semua.indexed)
+            BarisMenu(
+              ikon: x['reviewed'] == true ? Ikon.centang : Ikon.papanKlip,
+              warnaIkon: x['reviewed'] == true ? context.w.berhasil : null,
+              judul: namaTerakhir(x['path']! as String),
+              sub: (x['path']! as String).contains('/') ? (x['path']! as String).substring(0, (x['path']! as String).lastIndexOf('/')) : null,
+              kanan: Padding(padding: const EdgeInsets.only(left: 10), child: AngkaBeda(x['plus']! as int, x['minus']! as int)),
+              terpilih: i == _i,
+              onTap: () {
+                tutup();
+                _ke(i);
+              },
+            ),
+        ]));
+  }
 
   Future<void> _sudah() async {
     final f = _berkas![_i], t = _i + 1 >= _berkas!.length;
@@ -124,6 +200,7 @@ class _LayarTinjauState extends State<LayarTinjau> {
     if (isi.isEmpty) return;
     unawaited(r.kirim('${a.path}${a.nomor == null ? '' : ':${a.nomor}'}\n$isi'));
     _tulis.clear();
+    Lingkup.baca(context).tulis('petunjuk:arahan', 'sudah');
     setState(() => _arah = null);
     r.server.saatKabar?.call(context.t.arahanTerkirim);
   }
@@ -147,7 +224,7 @@ class _LayarTinjauState extends State<LayarTinjau> {
         nempel: false,
         kepala: Column(
           children: [
-            Kepala(judul: namaTerakhir(path), sub: folder, kanan: Padding(padding: const EdgeInsets.only(right: 8), child: AngkaBeda(f['plus']! as int, f['minus']! as int))),
+            Kepala(judul: namaTerakhir(path), sub: folder, kanan: Padding(padding: const EdgeInsets.only(right: 8), child: AngkaBeda(f['plus']! as int, f['minus']! as int)), onMenu: _menu),
             SizedBox(
               width: double.infinity,
               child: SingleChildScrollView(
@@ -209,13 +286,32 @@ class _LayarTinjauState extends State<LayarTinjau> {
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Row(
                         children: [
-                          Expanded(child: Text(t.berkasDari(_i + 1, semua.length), style: Huruf.kecil.w(w.redup))),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Tekan(
+                                onTap: _daftar,
+                                petunjuk: t.bukaDaftar,
+                                sentuh: const Size(44, 44),
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(t.berkasDari(_i + 1, semua.length), style: Huruf.kecil.copyWith(color: w.tautan, fontWeight: FontWeight.w600))), const SizedBox(width: 5), GambarIkon(Ikon.bawah, ukuran: 13, warna: w.tautan)]),
+                              ),
+                            ),
+                          ),
                           if (f['touched'] == true) Expanded(flex: 2, child: Text(t.berubahLagi, textAlign: TextAlign.right, style: Huruf.kecil.w(w.tanya))) else if (tes != null) Expanded(flex: 2, child: Text(tes.baris, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.kecil.w(tes.bersih ? w.berhasil : w.gagal))),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Tombol(_i + 1 >= semua.length ? t.sudahSelesai : t.sudahBerikut, jenis: JenisTombol.utama, menunggu: _menandai, onTap: () => unawaited(_sudah())),
+                    if (Lingkup.of(context).baca('petunjuk:arahan') == null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 4), child: Text(t.petunjukArahan, style: Huruf.kecil.w(w.redup))),
+                    const SizedBox(height: 6),
+                    if (f['reviewed'] == true)
+                      TombolBerdua(
+                        Tombol(t.batalTandai, onTap: () => unawaited(_batalTandai())),
+                        Tombol(_i + 1 >= semua.length ? t.selesai : t.berikutnya, jenis: JenisTombol.utama, onTap: () => _i + 1 >= semua.length ? Navigator.pop(context) : _ke(_i + 1)),
+                      )
+                    else
+                      Tombol(_i + 1 >= semua.length ? t.sudahSelesai : t.sudahBerikut, jenis: JenisTombol.utama, menunggu: _menandai, onTap: () => unawaited(_sudah())),
+                    // Setelah semuanya dilihat, langkah berikutnya biasanya menyimpannya.
+                    if (_i + 1 >= semua.length && r.baris?.cabang != null && !r.k.terminal) Padding(padding: const EdgeInsets.only(top: 10), child: Tombol(t.simpanGit, ikon: Ikon.cabang, onTap: () => unawaited(buka(context, LayarSimpanGit(ruang: r))))),
                   ],
                 ),
               ),

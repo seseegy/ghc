@@ -166,7 +166,7 @@ class KeadaanChat {
     }
   }
 
-  static const _kolom = ['phase', 'step', 'steps', 'since', 'credits', 'model', 'retry', 'place', 'cut'];
+  static const _kolom = ['phase', 'step', 'steps', 'since', 'credits', 'model', 'why', 'retry', 'place', 'cut'];
   static Hidup _keadaan(Isi m) => Hidup({for (final k in _kolom) if (m[k] != null) k: m[k]});
 
   /// Jawaban `chat.older`: entri yang lebih lama, urut dari yang terlama.

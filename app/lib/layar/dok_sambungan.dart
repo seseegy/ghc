@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../aplikasi.dart';
+import '../bagian/geser_turun.dart';
 import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/tombol.dart';
@@ -113,9 +114,12 @@ class _Pilihan extends StatelessWidget {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context), w = context.w;
     final naik = CurvedAnimation(parent: animasi, curve: Gerak.geser, reverseCurve: Gerak.geser.flipped);
-    final dok = RepaintBoundary(child: Semantics(
+    // Sama dengan mengetuk di luar panel atau menekan Kembali.
+    Future<bool> batal() async => !(ModalRoute.of(context)?.isCurrent ?? false) || await Navigator.of(context).maybePop();
+    final dok = GeserTurun(onTurun: batal, child: RepaintBoundary(child: Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
+      onDismiss: () => unawaited(batal()),
       child: Dok(
         IsiDok(
           'pilihan',
@@ -130,10 +134,11 @@ class _Pilihan extends StatelessWidget {
               ]))),
             ],
           ),
+          onTurun: batal,
         ),
         bawah: mq.viewInsets.bottom > 0 ? mq.viewInsets.bottom : mq.viewPadding.bottom,
       ),
-    ));
+    )));
     return Align(
       alignment: Alignment.bottomCenter,
       child: ConstrainedBox(

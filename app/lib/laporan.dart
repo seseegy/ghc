@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'aplikasi.dart';
-import 'bagian/barang.dart';
+import 'bagian/salin.dart';
 import 'bagian/isi_dok.dart';
 import 'bagian/kerangka.dart';
 import 'bagian/tombol.dart';
