@@ -271,19 +271,20 @@ if not any("galat-dari-log-uji" in u for u in c["users"]):
 print("HASIL| selesai dikabarkan, penjaganya berhenti, dan chatnya terbuka dari notifikasi")
 
 # Panel digeser turun dengan jari: yang pendek kembali, yang jauh menutup menunya saja.
+# "Info chat" tidak dipakai sebagai tanda: cincin konteks di kepala layar juga bernama begitu.
 def geser_turun(jauh):
-    a, b, c, d = tampil("Info chat", "Chat info")
+    a, b, c, d = tampil("Muat ulang chat", "Reload the chat")
     adb("shell", "input", "swipe", str((a + c) // 2), str((b + d) // 2), str((a + c) // 2), str((b + d) // 2 + jauh), "700")
     time.sleep(2)
 
 
 ketuk(tampil("Menu chat", "Chat menu"))
-awal_menu = tampil("Info chat", "Chat info")
+awal_menu = tampil("Muat ulang chat", "Reload the chat")
 geser_turun(90)
-if tampil("Info chat", "Chat info") != awal_menu:
+if tampil("Muat ulang chat", "Reload the chat") != awal_menu:
     sys.exit("Panel yang digeser sedikit tidak kembali ke tempatnya")
 geser_turun(700)
-if any("Info chat" in t or "Chat info" in t for t, _ in layar()):
+if any("Muat ulang chat" in t or "Reload the chat" in t for t, _ in layar()):
     sys.exit("Panel yang digeser jauh tidak tertutup")
 tampil("Beres dikerjakan.")
 print("HASIL| panel mengikuti jari, kembali, dan tertutup")
