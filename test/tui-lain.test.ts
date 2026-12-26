@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { newer } from "../packages/cli/src/update.ts";
+import { newer, scriptVersion } from "../packages/cli/src/update.ts";
 import { QR_URL, qrMatrix } from "../packages/cli/src/ui/qr.ts";
 import { BIN, Bench } from "./fixtures/griphub.ts";
 import { MOCK_KEY, type MockOptions, type MockTool } from "./fixtures/mock-router.ts";
@@ -223,6 +223,13 @@ test("versi baru dikenali, dan versi yang sama atau lebih lama tidak ditawarkan"
 		assert.equal(newer(b, a), false, `${b} ${a}`);
 	}
 	assert.equal(newer("0.1.0", "0.1.0"), false);
+	assert.equal(newer("0.4.0", "0.4.0-uji.9"), true);
+});
+
+test("versi yang akan dipasang dibaca dari pasang.sh, supaya update tidak memasang yang lebih lama", () => {
+	const { version } = JSON.parse(readFileSync(new URL("../packages/cli/package.json", import.meta.url), "utf8"));
+	assert.equal(scriptVersion(readFileSync(new URL("../pasang.sh", import.meta.url), "utf8")), version, "pasang.sh dan package.json harus satu versi: npm run rilis");
+	assert.equal(scriptVersion("echo halo"), null);
 });
 
 describe("perintah terminal", { concurrency: 4 }, () => {
