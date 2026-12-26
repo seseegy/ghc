@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { atomicWrite, isObject } from "@griphub-code/core";
 import { ago } from "../../cli/src/format.ts";
 import { visible } from "../../cli/src/policy-check.ts";
-import type { Lang } from "../../cli/src/text.ts";
+import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { admin } from "./hubungi.ts";
 import { KATA } from "./kata.ts";
-import { type Batas, LIMIT_RANGE, privateDir, readLimits, readShell, serverPaths } from "./tempat.ts";
+import { type Batas, LIMIT_RANGE, privateDir, readBypass, readLimits, readShell, serverPaths } from "./tempat.ts";
 import { install, keeper, uninstall } from "./unit.ts";
 
 const LOG_LINES = 60;
@@ -73,7 +73,7 @@ async function limits(args: string[], lang: Lang): Promise<number> {
 	const p = serverPaths();
 	const now = readLimits(p);
 	if (!args.length) {
-		console.log([t.title, ...(["turns", "chats", "idle"] as const).map((k) => `  ${t[k].padEnd(8)} ${String(now[k]).padStart(4)}  ${t.about[k]}`), `  ${t.shell.padEnd(8)} ${t.state[readShell(p) ? "on" : "off"].padStart(5)}  ${t.aboutShell}`].join("\n"));
+		console.log([t.title, ...(["turns", "chats", "idle"] as const).map((k) => `  ${t[k].padEnd(8)} ${String(now[k]).padStart(4)}  ${t.about[k]}`), `  ${t.shell.padEnd(8)} ${t.state[readShell(p) ? "on" : "off"].padStart(5)}  ${t.aboutShell}`, `  ${t.bypass.padEnd(8)} ${t.state[readBypass(p) ? "on" : "off"].padStart(5)}  ${t.aboutBypass}`].join("\n"));
 		return 0;
 	}
 	if (/^(?:perintah|commands?)$/.test(args[0]!)) {
@@ -85,6 +85,18 @@ async function limits(args: string[], lang: Lang): Promise<number> {
 		// Dibaca ulang di setiap perintah, jadi layanan yang sedang jalan langsung mengikutinya.
 		save(p, { shell: on });
 		console.log(on ? t.shellOn : t.shellOff);
+		return 0;
+	}
+	if (args[0] === "bypass") {
+		const on = args.length === 2 && Object.hasOwn(SWITCH, args[1]!) ? SWITCH[args[1]!]! : null;
+		if (on === null) {
+			console.error(t.badBypass);
+			return 2;
+		}
+		save(p, { bypass: on });
+		// Chat yang sedang memakai Bypass dikembalikan sekarang juga, tidak menunggu putaran berikutnya.
+		await admin({ do: "limits" });
+		console.log(on ? `${t.bypassOn}\n${TEXT[lang].modes.bypassBody}` : t.bypassOff);
 		return 0;
 	}
 	const k = Object.hasOwn(NAMES, args[0]!) ? NAMES[args[0]!]! : null;

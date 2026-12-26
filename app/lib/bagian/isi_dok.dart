@@ -21,10 +21,11 @@ const jarakDok = SizedBox(height: 12);
 
 /// Judul kecil, keterangan, dan paling banyak satu tombol di kanan.
 class KepalaDok extends StatelessWidget {
-  const KepalaDok({super.key, required this.judul, this.sub, this.kanan, this.ikon});
+  const KepalaDok({super.key, required this.judul, this.sub, this.kanan, this.ikon, this.warnaIkon});
   final String judul;
   final Widget? sub, kanan;
   final Ikon? ikon;
+  final Color? warnaIkon;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +45,7 @@ class KepalaDok extends StatelessWidget {
       child: Row(
         children: [
           const SizedBox(width: 3),
-          if (ikon != null) ...[GambarIkon(ikon!, ukuran: 20), const SizedBox(width: 14)],
+          if (ikon != null) ...[GambarIkon(ikon!, ukuran: 20, warna: warnaIkon), const SizedBox(width: 14)],
           Expanded(child: teks),
           if (kanan != null) ...[const SizedBox(width: 10), ConstrainedBox(constraints: const BoxConstraints(maxWidth: 190), child: IntrinsicWidth(child: kanan))],
         ],

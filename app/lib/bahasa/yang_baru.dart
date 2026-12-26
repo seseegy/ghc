@@ -3,6 +3,17 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.2.1',
+    id: [
+      '**Geser turun** dengan jari untuk menutup panel bawah, melipat kartu izin, dan menutup gambar penuh.',
+      '**Mode Bypass** bisa dipilih per chat setelah diizinkan di server, dan dimatikan dengan satu ketukan.',
+    ],
+    en: [
+      '**Swipe down** to close bottom panels, fold permission cards, and close full-screen images.',
+      '**Bypass mode** can be chosen per chat once the server allows it, and turned off with one tap.',
+    ],
+  ),
+  (
     versi: '0.2.0',
     id: [
       '**Notifikasi** saat agent menunggu izin, selesai, atau gagal, dan bisa dijawab langsung dari sana.',

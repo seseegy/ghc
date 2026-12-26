@@ -19,7 +19,7 @@ import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
-const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.2.0');
+const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.2.1');
 const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.
@@ -442,7 +442,8 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   /// Mulai chat baru dengan pilihan terakhir. Layarnya terbuka sebelum server menjawab.
   RuangChat chatBaru(String teksPesan, String folder, {List<Foto> foto = const []}) {
     final s = server!;
-    final p = Pesanan(ref: Server.refBaru(), teks: teksPesan, dibuat: DateTime.now().millisecondsSinceEpoch, folder: folder, model: baca('baru:model'), berpikir: baca('baru:berpikir'), mode: baca('baru:mode'), foto: foto);
+    final p = Pesanan(ref: Server.refBaru(), teks: teksPesan, dibuat: DateTime.now().millisecondsSinceEpoch, folder: folder, model: baca('baru:model'), berpikir: baca('baru:berpikir'), mode: s.bypassBaru ? 'bypass' : baca('baru:mode'), foto: foto);
+    s.bypassBaru = false;
     final r = s.ruang[p.kunciChat] = RuangChat(s, pertama: p)..dimuat = true;
     unawaited(s.kirim(p));
     unawaited(pengabar.tawarkan());

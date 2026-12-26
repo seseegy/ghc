@@ -35,7 +35,7 @@ void main() {
   });
 
   test('chat, izin, tinjauan, ganti nama, dan hapus tetap jalan', () async {
-    expect(hp.s.bisa.intersection(const {'shell', 'read', 'info', 'export', 'agent', 'undo.file', 'mark', 'find', 'file'}), isEmpty, reason: 'ini memang server lama');
+    expect(hp.s.bisa.intersection(const {'bypass', 'shell', 'read', 'info', 'export', 'agent', 'undo.file', 'mark', 'find', 'file'}), isEmpty, reason: 'ini memang server lama');
     await p.naskah([
       ('buat berkas', [
         {'tool': {'name': 'write', 'arguments': {'path': 'baru.txt', 'content': 'halo\n'}}},

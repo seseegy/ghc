@@ -82,6 +82,9 @@ class Server extends ChangeNotifier {
 
   /// Gambar di kolom tulis beranda, untuk chat yang belum dibuat.
   List<Foto> fotoBaru = const [];
+
+  /// Bypass untuk satu chat berikutnya. Hanya di ingatan, jadi tidak pernah menjadi bawaan.
+  bool bypassBaru = false;
   bool dimuat = false;
 
   int _n = 0;

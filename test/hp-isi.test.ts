@@ -319,6 +319,118 @@ suite("isi yang diminta HP", { concurrency: 3 }, () => {
 		assert.doesNotMatch(r.log(), /bukti|sunyi|touch/);
 	});
 
+	test("mode Bypass dari HP: hanya setelah diizinkan di server, per chat, dan mematikannya berlaku saat itu juga", async (t) => {
+		const folder = (n: string) => join(r.b.project, n);
+		const r: Rumah = await rumah(t, (c) => {
+			const x = conversation(c.body);
+			const n = /hapus (\S+)/.exec(x.user)?.[1];
+			if (/susun rencana/.test(x.user) && x.rounds === 0) return { tool: call("present_plan", { plan: "1. Baca" }) };
+			// `tahan` berhenti sebentar di antara dua penghapusan, supaya sakelarnya bisa dimatikan di tengah giliran.
+			if (n === "tahan" && x.rounds < 2) return { tool: call("bash", { command: x.rounds === 0 ? "touch mulai; while [ ! -e terus ]; do sleep 0.05; done" : "rm -rf tahan" }) };
+			return n && n !== "tahan" && x.rounds === 0 ? { tool: call("bash", { command: `rm -rf ${n}` }) } : { text: "Beres." };
+		});
+		for (const n of ["satu", "dua", "tiga", "empat", "lima", "tahan"]) mkdirSync(folder(n));
+		const config = join(r.b.data, "server", "atur.json");
+		const a = await r.phone();
+		const c = await r.chat(a, { ref: "b1", text: "hai" });
+		await r.quiet(a, c);
+		const set = (mode: string, chat = c.chat) => a.request({ t: "set", chat, mode } as any);
+		const mode = (x = c) => x.set?.mode;
+		const no = (e: any) => e.code === "not_allowed" && /griphub server atur bypass nyala/.test(e.message);
+
+		// Mati dari awal, dan selain persis `true` dianggap mati.
+		for (const v of ["{}", '{"bypass":"true"}', '{"bypass":1}', '{"shell":true}', "rusak"]) {
+			writeFileSync(config, v);
+			assert.deepEqual(await a.request({ t: "modes" }), { bypass: false });
+			await assert.rejects(set("bypass"), no);
+			await assert.rejects(a.request({ t: "chat.new", folder: r.b.project, ref: "b2", text: "hapus satu", mode: "bypass" }), no);
+		}
+		assert.deepEqual([mode(), existsSync(folder("satu"))], ["ask_risky", true]);
+		writeFileSync(config, '{"turns":2}');
+		assert.equal(atur(r, "bypass").status, 2);
+		assert.equal(atur(r, "bypass", "mungkin").status, 2);
+		const on = atur(r, "bypass", "nyala");
+		assert.deepEqual([on.status, /tanpa bertanya/.test(on.stdout)], [0, true]);
+		assert.deepEqual(JSON.parse(readFileSync(config, "utf8")), { turns: 2, bypass: true });
+		assert.match(atur(r).stdout, /bypass\s+nyala/);
+		assert.deepEqual(await a.request({ t: "modes" }), { bypass: true });
+
+		// Diizinkan belum berarti menyala: chat ini baru berhenti bertanya setelah dipilih.
+		await a.send(c.chat, { ref: "b3", text: "hapus satu" });
+		await r.choose(a, c, "permission", "deny");
+		await r.quiet(a, c);
+		assert.equal(existsSync(folder("satu")), true);
+		await set("bypass");
+		await r.until("bypass", () => mode() === "bypass");
+		await a.send(c.chat, { ref: "b4", text: "hapus dua" });
+		await r.until("terhapus tanpa bertanya", () => !existsSync(folder("dua")));
+		await r.quiet(a, c);
+
+		// Hanya chat itu: chat baru dan cabangnya tetap bertanya.
+		const d = await r.chat(a, { ref: "b5", text: "halo" });
+		await r.quiet(a, d);
+		assert.equal(mode(d), "ask_risky");
+		const f = await a.request({ t: "chat.fork", chat: c.chat, e: c.view().at(-1)!.e });
+		const fork = await a.open(f.chat);
+		await r.until("cabangnya terbuka", () => fork.ready);
+		assert.equal(mode(fork), "ask_risky");
+
+		// Rencana yang dimulai dari Bypass tidak kembali ke Bypass.
+		await set("plan");
+		await a.send(c.chat, { ref: "b9", text: "susun rencana" });
+		await r.choose(a, c, "plan", "run");
+		await r.until("rencananya jalan", () => mode() !== "plan");
+		assert.equal(mode(), "ask_risky");
+		await r.quiet(a, c);
+		await set("bypass");
+		// Pilihannya bertahan kalau layanan dimulai lagi, dan versi lama yang membaca berkasnya tidak ikut melihat Bypass.
+		await r.until("tersimpan", () => JSON.parse(readFileSync(join(r.b.data, "server", "chat", c.chat, "hidup.json"), "utf8")).bypass === true);
+		assert.doesNotMatch(readFileSync(join(r.b.data, "server", "chat", c.chat, "hidup.json"), "utf8"), /"mode":"bypass"/);
+		await r.down();
+		await r.up();
+		const b = await r.phone();
+		const e = await b.open(c.chat);
+		await r.until("terbuka lagi", () => e.ready);
+		assert.equal(mode(e), "bypass");
+
+		// Dimatikan di tengah giliran: tool berikutnya sudah ditanyakan.
+		await b.send(c.chat, { ref: "b6", text: "hapus tahan" });
+		await r.until("sedang jalan", () => existsSync(folder("mulai")));
+		assert.equal(atur(r, "bypass", "mati").status, 0);
+		await r.until("bertanya lagi", () => mode(e) === "ask_risky");
+		writeFileSync(folder("terus"), "");
+		await r.until("ditanya", () => e.question?.kind === "permission");
+		assert.equal(existsSync(folder("tahan")), true);
+		await r.choose(b, e, "permission", "deny");
+		await r.quiet(b, e);
+		await assert.rejects(b.request({ t: "set", chat: c.chat, mode: "bypass" }), no);
+
+		// Dimatikan selagi layanannya mati: chat yang dulu Bypass terbuka lagi dengan bertanya.
+		atur(r, "bypass", "nyala");
+		await b.request({ t: "set", chat: c.chat, mode: "bypass" });
+		await r.until("tersimpan lagi", () => JSON.parse(readFileSync(join(r.b.data, "server", "chat", c.chat, "hidup.json"), "utf8")).bypass === true);
+		await r.down();
+		writeFileSync(config, "{}");
+		await r.up();
+		const h = await r.phone();
+		const g = await h.open(c.chat);
+		await r.until("terbuka", () => g.ready);
+		assert.equal(mode(g), "ask_risky");
+		await h.send(c.chat, { ref: "b7", text: "hapus tiga" });
+		await r.choose(h, g, "permission", "deny");
+		assert.equal(existsSync(folder("tiga")), true);
+		await r.quiet(h, g);
+
+		// Chat baru yang memilih Bypass sejak awal, setelah diizinkan.
+		atur(r, "bypass", "nyala");
+		const n = await r.chat(h, { ref: "b8", text: "hapus empat", mode: "bypass" } as any);
+		await r.until("tanpa bertanya", () => !existsSync(folder("empat")));
+		await r.quiet(h, n);
+		// Berkas pengaturan yang diubah tangan juga diikuti, tanpa perintah apa pun.
+		writeFileSync(config, "{}");
+		await r.until("ikut mati", () => mode(n) === "ask_risky");
+	});
+
 	test("tes proyek dijalankan dari HP, dan yang pernah ditolak bisa diizinkan lagi", async (t) => {
 		const r = await rumah(t);
 		const a = await r.phone();

@@ -31,6 +31,7 @@ import 'chat.dart';
 import 'dok_sambungan.dart';
 import 'folder.dart';
 import 'kredit.dart';
+import 'mode.dart';
 import 'model.dart';
 import 'pengaturan.dart';
 import 'rute.dart';
@@ -183,7 +184,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
                           : [
                               Cip(folder == null ? t.pilihFolder : namaTerakhir(folder), ikon: Ikon.folder, onTap: () => unawaited(_gantiFolder(a))),
                               CipModel(a.baca('baru:model'), onTap: () => unawaited(buka(context, LayarModel(server: s)))),
-                              Cip(t.mode(a.baca('baru:mode') ?? 'ask_risky'), ikon: Ikon.perisai, onTap: () => unawaited(_mode(context, a))),
+                              Cip(t.mode(_modeBaru(a)), ikon: Ikon.perisai, warnaIkon: s.bypassBaru ? context.w.gagal : null, onTap: () => unawaited(_mode(context, a))),
                             ],
                     ),
                   ],
@@ -284,6 +285,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
       Perintah('thinking', alias: const ['berpikir'], (_) => ke(LayarModel(server: s))),
       Perintah('mode', (_) => unawaited(_mode(context, a))),
       Perintah('plan', alias: const ['rencana'], isian: true, (x) {
+        s.bypassBaru = false;
         a.tulis('baru:mode', 'plan');
         if (x.isNotEmpty) minta(x);
       }),
@@ -298,13 +300,13 @@ class _LayarBerandaState extends State<LayarBeranda> {
     ];
   }
 
-  Future<void> _mode(BuildContext context, Aplikasi a) => bukaPilihan(context, judul: context.t.modeJudul, isi: (tutup) => [
-        for (final m in const ['ask_risky', 'ask_all', 'plan'])
-          BarisMenu(ikon: m == 'plan' ? Ikon.papanKlip : Ikon.perisai, judul: context.t.mode(m), sub: context.t.modeIsi(m), terpilih: (a.baca('baru:mode') ?? 'ask_risky') == m, onTap: () {
-            a.tulis('baru:mode', m);
-            tutup();
-          }),
-      ]);
+  String _modeBaru(Aplikasi a) => s.bypassBaru ? 'bypass' : a.baca('baru:mode') ?? 'ask_risky';
+
+  Future<void> _mode(BuildContext context, Aplikasi a) => pilihMode(context, s, kini: _modeBaru(a), chatBaru: true, pilih: (m) {
+        s.bypassBaru = m == 'bypass';
+        if (m != 'bypass') a.tulis('baru:mode', m);
+        if (mounted) setState(() {});
+      });
 
   IsiDok _pairing(BuildContext context, PermintaanPairing p) {
     final t = context.t;

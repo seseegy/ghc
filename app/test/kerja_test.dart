@@ -127,6 +127,46 @@ void main() {
     expect(r.galat?.kode, Kode.tidakBoleh, reason: 'dimatikan lagi langsung berlaku');
   });
 
+  test('Bypass ditolak selama mati, jalan tanpa bertanya setelah diizinkan, dan kembali bertanya begitu dimatikan di server', () async {
+    await p.naskah([
+      for (final x in ['satu', 'dua', 'tiga'])
+        ('hapus $x', [
+          {'tool': {'name': 'bash', 'arguments': {'command': 'rm -rf $x'}}},
+          {'text': 'Beres $x.'},
+        ]),
+    ]);
+    for (final x in ['satu', 'dua', 'tiga']) {
+      await p.minta('put', {'path': '$x/a.txt', 'text': 'isi'});
+    }
+    Future<bool> ada(String x) async => (await p.minta('exists', {'path': '$x/a.txt'}))['ok'] as bool;
+    final r = await hp.baru('buka chat bypass');
+    await r.selesai();
+    expect(await hp.s.minta('modes'), {'bypass': false});
+    await r.atur(mode: 'bypass');
+    expect(r.k.setelan!.mode, 'ask_risky');
+    await p.minta('bypass', {'on': true});
+    expect(await hp.s.minta('modes'), {'bypass': true});
+    await r.atur(mode: 'bypass');
+    await sampai('modenya tiba', () => r.k.setelan!.mode == 'bypass');
+    r.tulisan.text = 'hapus satu';
+    await r.kirim();
+    await r.selesai(ke: 2);
+    expect(await ada('satu'), isFalse, reason: 'tanpa bertanya');
+
+    final b = await hp.baru('hapus dua', mode: 'bypass');
+    await b.selesai();
+    expect((await ada('dua'), b.k.setelan!.mode), (false, 'bypass'));
+
+    await p.minta('bypass', {'on': false});
+    await sampai('keduanya kembali bertanya', () => r.k.setelan!.mode == 'ask_risky' && b.k.setelan!.mode == 'ask_risky');
+    r.tulisan.text = 'hapus tiga';
+    await r.kirim();
+    final q = await r.ditanya('permission');
+    expect(await ada('tiga'), isTrue);
+    await r.jawab(q, q.kartu.pilihan.firstWhere((x) => x.id == 'deny'));
+    await r.selesai(ke: 3);
+  });
+
   test('gambar dari HP sampai ke model, juga yang lebih besar dari satu potong', () async {
     final besar = fotoUji(700, 500), kecil = fotoUji(40, 30);
     expect(besar.ukuran, greaterThan(Batas.potongGambar), reason: 'harus lebih dari satu potong');

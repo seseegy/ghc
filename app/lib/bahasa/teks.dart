@@ -128,9 +128,24 @@ class Teks {
         'ask_risky' => _('Agent bertanya hanya untuk perintah yang berisiko', 'The agent asks only for risky commands'),
         'ask_all' => _('Agent bertanya sebelum setiap perubahan dan perintah', 'The agent asks before every change and command'),
         'plan' => _('Agent hanya membaca, lalu mengajukan rencana', 'The agent only reads, then proposes a plan'),
+        'bypass' => _('Agent tidak bertanya sama sekali', 'The agent never asks'),
         _ => '',
       };
   String get modeJudul => _('Kapan agent harus bertanya?', 'When should the agent ask?');
+  String get bypassMode => _('Mode Bypass', 'Bypass mode');
+  String get bypassMati => _('Belum diizinkan. Ketuk untuk caranya.', 'Not allowed yet. Tap to see how.');
+  String get bypassCaraJudul => _('Izinkan Bypass di server', 'Allow Bypass on the server');
+  String get bypassCara => _('HP tidak bisa mengizinkannya sendiri. Jalankan ini di terminal server, lalu buka daftar mode lagi.', 'The phone cannot allow it by itself. Run this in the server\'s terminal, then open the mode list again.');
+  String get bypassJudul => _('Jalankan semuanya tanpa bertanya?', 'Run everything without asking?');
+  String get bypassIsi => _('Agent bisa menghapus berkas, memasang paket, membaca rahasia, dan mengirim data keluar tanpa bertanya, dengan hak penuh akunmu. Pakai hanya di mesin yang boleh rusak.', 'The agent can delete files, install packages, read secrets, and send data out without asking, with your account\'s full rights. Only use this on a machine that may break.');
+  String get bypassChatIni => _('Berlaku untuk chat ini saja, sampai kamu menggantinya.', 'Applies to this chat only, until you change it.');
+  String get bypassSekali => _('Berlaku untuk satu chat yang kamu mulai berikutnya saja.', 'Applies only to the next chat you start.');
+  String get bypassTidak => _('Tidak', 'No');
+  String get bypassYa => _('Ya, bypass semua', 'Yes, bypass everything');
+  String get bypassAlasan => _('Menyalakan mode Bypass', 'Turn on Bypass mode');
+  String get bypassTanpaKunci => _('HP ini belum punya kunci layar, jadi mode Bypass tidak bisa dinyalakan.', 'This phone has no screen lock, so Bypass mode cannot be turned on.');
+  String get bypassNyala => _('Bypass nyala', 'Bypass is on');
+  String get bypassBertanya => _('Tanya lagi', 'Ask again');
   String modeKepala(String m) => _('mode ${mode(m)}', '${mode(m)} mode');
   String fase(String f) => switch (f) {
         'starting' || 'waiting' => _('Menunggu jawaban model', 'Waiting for the model'),

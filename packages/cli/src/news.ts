@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.4.1": {
+		id: ["Mode Bypass bisa dipilih dari app HP 0.2.1, per chat, setelah kamu mengizinkannya di server: griphub server atur bypass nyala."],
+		en: ["Bypass mode can be chosen in the phone app 0.2.1, per chat, once you allow it on the server: griphub server atur bypass nyala."],
+	},
 	"0.4.0": {
 		id: [
 			"App GripHub Code 0.2.0 di HP sekarang bisa mengirim gambar dan berkas, memakai perintah garis miring, undo, menyimpan ke git, dan menjawab izin lewat notifikasi.",

@@ -9,7 +9,7 @@ export const MIN_APP = "0.1.0";
 /** Yang bisa dilakukan layanan ini. App menyembunyikan tombol yang tidak ada di sini. */
 export const SERVER_CAN = [
 	"undo", "commit", "jobs", "agents", "fork", "blob", "pair",
-	"image", "file", "find", "read", "info", "prompt", "export", "agent", "log", "undo.file", "test", "memory", "skills", "mcp", "mark", "shell",
+	"image", "file", "find", "read", "info", "prompt", "export", "agent", "log", "undo.file", "test", "memory", "skills", "mcp", "mark", "shell", "bypass",
 ] as const;
 
 const MB = 1024 * 1024;

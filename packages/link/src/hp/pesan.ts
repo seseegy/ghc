@@ -102,6 +102,8 @@ export const fromPhone = kinds("t", {
 	files: { id: rid, chat: opt(chat), folder: opt(path), q: str(200) },
 	folders: { id: rid, path: opt(path), q: opt(str(200)) },
 	models: { id: rid },
+	/** Mode yang boleh dipilih dari HP di server ini. */
+	modes: { id: rid },
 	account: { id: rid },
 	"blob.put": { id: rid, sha: hex64, size: int(1, LIMITS.image), i: int(0, 1_000), n: int(1, 1_000), data: str(Math.ceil(LIMITS.blobChunk / 3) * 4) },
 	devices: { id: rid },

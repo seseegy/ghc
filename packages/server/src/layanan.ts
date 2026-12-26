@@ -27,7 +27,7 @@ import { program } from "./program.ts";
 import { Sambungan, type Waktu } from "./sambungan.ts";
 import { Pembaruan } from "./versi.ts";
 import type { Isi } from "./siaran.ts";
-import { type Batas, type Berjalan, closedDir, privateDir, readLimits, readShell, type Tempat } from "./tempat.ts";
+import { type Batas, type Berjalan, closedDir, privateDir, readBypass, readLimits, readShell, type Tempat } from "./tempat.ts";
 import { Galat, hpErrorText, TEKS } from "./teks.ts";
 
 const OURS = new Set<PhoneKind>(CHAT_KINDS);
@@ -298,7 +298,7 @@ export class Layanan {
 				const left = inbox.unread().length > 0;
 				if (!old.running && !old.cut && !left && !old.pick) continue;
 				const c = this.chat(id, old.folder, inbox);
-				c.pick = isObject(old.pick) ? (old.pick as Pilihan) : {};
+				c.pick = { ...(isObject(old.pick) ? (old.pick as Pilihan) : {}), ...(old.bypass === true && { mode: "bypass" as const }) };
 				if (old.running) c.cut = { at: this.started, why: "restart" };
 				else if (isObject(old.cut)) c.cut = old.cut as unknown as Cut;
 				if (!this.index.get(id)) this.index.begin(id, old.folder, inbox.unread()[0]?.text ?? "");
@@ -389,7 +389,10 @@ export class Layanan {
 
 	/** Yang harus selamat dari layanan yang mati: apakah sedang bekerja, pilihannya, dan kapan terputus. */
 	private save(c: Chat): void {
-		const now = JSON.stringify({ version: HIDUP_VERSION, folder: c.folder, running: c.running, question: c.live?.question ?? null, cut: c.cut, pick: c.pick });
+		// Bypass ditulis terpisah: versi lama yang membaca berkas ini tidak punya sakelarnya, jadi baginya chat ini bertanya.
+		const { mode, ...rest } = c.pick;
+		const bypass = mode === "bypass";
+		const now = JSON.stringify({ version: HIDUP_VERSION, folder: c.folder, running: c.running, question: c.live?.question ?? null, cut: c.cut, pick: bypass ? rest : c.pick, ...(bypass && { bypass }) });
 		if (now === c.saved) return;
 		try {
 			atomicWrite(join(this.p.chats, c.id, "hidup.json"), `${now}\n`);
@@ -397,6 +400,18 @@ export class Layanan {
 		} catch (e) {
 			this.fail("hidup", e);
 		}
+	}
+
+	/** Mode Bypass dimatikan di server: chat yang memakainya bertanya lagi, juga yang sedang bekerja. */
+	private checkBypass(): void {
+		if (readBypass(this.p)) return;
+		for (const c of this.chats.values()) if (c.pick.mode === "bypass") c.proc ? this.tell(c.proc, { t: "no_bypass" }) : this.noBypass(c);
+	}
+
+	private noBypass(c: Chat): void {
+		const { mode: _m, ...rest } = c.pick;
+		c.pick = rest;
+		this.save(c);
 	}
 
 	private ensure(c: Chat): Anak {
@@ -424,6 +439,7 @@ export class Layanan {
 		};
 		child.on("exit", exit);
 		child.once("error", () => child.pid === undefined && exit(null, "spawn"));
+		if (c.pick.mode === "bypass" && !readBypass(this.p)) this.noBypass(c);
 		const waiting = new Set(c.outbox.flatMap((m) => (m.t === "prompt" ? [m.item.ref] : [])));
 		this.tell(a, {
 			t: "start", chat: c.id, folder: c.folder, file: this.index.path(c.id), pick: c.pick, left: c.inbox.unread().filter((m) => !waiting.has(m.ref)), cut: c.cut,
@@ -480,6 +496,7 @@ export class Layanan {
 	private watch(): void {
 		const now = Date.now();
 		this.expel();
+		this.checkBypass();
 		// Tanpa penjaga tidak ada yang menyalakannya lagi, jadi pergantian versi menunggu pemiliknya.
 		if (this.onUpdate) {
 			this.update.look(() => {
@@ -964,6 +981,8 @@ export class Layanan {
 				return void this.after(s, m.id, () => this.files(m));
 			case "folders":
 				return s.reply(m.id, this.folders(m));
+			case "modes":
+				return s.reply(m.id, { bypass: readBypass(this.p) });
 			case "models":
 				return void this.after(s, m.id, () => this.models(s.lang));
 			case "account":
@@ -1037,6 +1056,7 @@ export class Layanan {
 			if (m.do === "status") s.send({ t: "admin", ok: true, data: this.status() });
 			else if (m.do === "limits") {
 				this.limits = readLimits(this.p);
+				this.checkBypass();
 				this.release("");
 				s.send({ t: "admin", ok: true, data: this.limits });
 			} else if (m.do === "pair") return await this.pairHere(s, m);
@@ -1153,7 +1173,7 @@ export class Layanan {
 		const c = this.find(m.chat);
 		this.needsBody(c);
 		const d = this.devices.get(s.device!);
-		this.ask(c, { t: "ask", n: ++this.n, by: { device: s.device!, name: d?.name ?? "?" }, lang: s.lang, m, ...(m.t === "shell" && { shell: readShell(this.p) }) }, { s, re: m.id });
+		this.ask(c, { t: "ask", n: ++this.n, by: { device: s.device!, name: d?.name ?? "?" }, lang: s.lang, m, ...(m.t === "shell" && { allowed: readShell(this.p) }), ...(m.t === "set" && m.mode === "bypass" && { allowed: readBypass(this.p) }) }, { s, re: m.id });
 	}
 
 	/** Chat yang berkasnya dihapus di luar, dan tidak punya pesan yang menunggu, sudah tidak ada. */
@@ -1220,7 +1240,7 @@ export class Layanan {
 		const old = had ? this.chats.get(had) ?? (this.index.get(had) ? this.find(had) : null) : null;
 		const known = old?.inbox.get(m.ref);
 		if (old && known && known.stage !== "returned") return this.saved(s, m.id, old.id, m.ref, known);
-		if (m.mode === "bypass") throw new Galat("not_allowed", "bypass");
+		if (m.mode === "bypass" && !readBypass(this.p)) throw new Galat("not_allowed", "bypass");
 		if (!m.text.trim() && !m.images?.length && !m.files?.length) throw new Galat("bad_message", "bad_message");
 		let folder: string;
 		try {

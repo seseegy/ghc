@@ -344,6 +344,8 @@ export class Obrolan {
 		});
 		if (this.o.daily !== null) engine.budget.setLimit("daily", this.o.daily);
 		await engine.load(this.pi);
+		// Bisa dimatikan di server selagi mesinnya disiapkan.
+		if (engine.mode === "bypass" && this.pick.mode !== "bypass") engine.setMode(this.asking());
 		this.engine = engine;
 		try {
 			const old = this.file && existsSync(this.file) ? this.file : null;
@@ -694,6 +696,8 @@ export class Obrolan {
 				if (settings && this.engine) this.engine.applySettings({ ...this.s.settings, dailyLimit: this.o.daily ?? this.s.settings.dailyLimit });
 				return;
 			}
+			case "no_bypass":
+				return this.noBypass();
 			case "notice":
 				return this.notice(m.code, (l) => m.text[l]);
 			case "ask":
@@ -705,9 +709,10 @@ export class Obrolan {
 		}
 	}
 
-	private async answer({ n, m, by, lang, shell }: Extract<KeChat, { t: "ask" }>): Promise<void> {
+	private async answer({ n, m, by, lang, allowed }: Extract<KeChat, { t: "ask" }>): Promise<void> {
 		try {
-			if (m.t === "shell" && !shell) throw new Galat("not_allowed", "shell_off");
+			if (m.t === "shell" && !allowed) throw new Galat("not_allowed", "shell_off");
+			if (m.t === "set" && m.mode === "bypass" && !allowed) throw new Galat("not_allowed", "bypass");
 			const data = await this.handle(m, by, lang);
 			this.siaran.flush();
 			this.send({ t: "ok", n, ...(data !== undefined && { data }) });
@@ -1073,7 +1078,6 @@ export class Obrolan {
 	}
 
 	private async set(m: Phone<"set">): Promise<void> {
-		if (m.mode === "bypass") throw new Galat("not_allowed", "bypass");
 		if (this.loading) await this.loading.catch(() => {});
 		if (this.terminal) throw new Galat("in_terminal", "in_terminal");
 		const { model } = m;
@@ -1088,11 +1092,27 @@ export class Obrolan {
 			this.pick = { ...this.pick, thinking: m.thinking };
 		}
 		if (m.mode !== undefined) {
+			// Rencana yang selesai kembali ke mode sebelumnya, dan itu tidak boleh Bypass: menyalakannya selalu pilihan sendiri.
+			if (m.mode === "plan" && e?.mode === "bypass") e.setMode(this.asking());
 			e?.setMode(m.mode);
 			this.pick = { ...this.pick, mode: m.mode };
 		}
 		this.siaran.settings();
 		if (e) this.wrote();
+		this.report();
+	}
+
+	private asking(): "ask_all" | "ask_risky" {
+		return this.settings.mode === "ask_all" ? "ask_all" : "ask_risky";
+	}
+
+	/** Dimatikan di server: tool berikutnya sudah ditanyakan lagi, juga di giliran yang sedang jalan. */
+	private noBypass(): void {
+		if (this.pick.mode !== "bypass" && this.engine?.mode !== "bypass") return;
+		this.pick = { ...this.pick, mode: this.asking() };
+		if (this.engine?.mode === "bypass") this.engine.setMode(this.asking());
+		this.siaran.settings();
+		this.notice("bypass_off", (l) => TEKS[l].notice.bypass_off);
 		this.report();
 	}
 

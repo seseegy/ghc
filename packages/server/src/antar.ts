@@ -26,7 +26,7 @@ export interface Masuk {
 export interface Pilihan {
 	model?: string;
 	thinking?: (typeof THINKING)[number];
-	mode?: Exclude<Mode, "bypass" | "script">;
+	mode?: Exclude<Mode, "script">;
 	/** Batas kredit chat ini, bila pernah diubah. */
 	limit?: number;
 }
@@ -59,10 +59,12 @@ export type KeChat =
 			images: string;
 			daily: number | null;
 	  }
+	/** Pemilik server mematikan mode Bypass untuk HP. */
+	| { t: "no_bypass" }
 	| { t: "open"; v: string; lang: Lang; after?: string; limit?: number; n: number }
 	| { t: "watching"; on: boolean }
-	/** `shell`: pemilik server mengizinkan `!perintah` dari HP. */
-	| { t: "ask"; n: number; by: By; lang: Lang; m: Phone<ChatKind>; shell?: boolean }
+	/** `allowed`: pemilik server mengizinkan `!perintah` atau mode Bypass yang diminta pesan ini. */
+	| { t: "ask"; n: number; by: By; lang: Lang; m: Phone<ChatKind>; allowed?: boolean }
 	| { t: "limit"; n: number; credits: number }
 	| { t: "prompt"; item: Masuk }
 	/** Boleh mulai bekerja. */

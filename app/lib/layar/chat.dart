@@ -37,6 +37,7 @@ import 'info_chat.dart';
 import 'langkah.dart';
 import 'latar.dart';
 import 'kredit.dart';
+import 'mode.dart';
 import 'model.dart';
 import 'pengaturan.dart';
 import 'pilih_teks.dart';
@@ -378,16 +379,7 @@ class _LayarChatState extends State<LayarChat> {
     }
   }
 
-  void _mode() {
-    final t = context.t;
-    unawaited(bukaPilihan(context, judul: t.modeJudul, isi: (tutup) => [
-          for (final m in const ['ask_risky', 'ask_all', 'plan'])
-            BarisMenu(ikon: m == 'plan' ? Ikon.papanKlip : Ikon.perisai, judul: t.mode(m), sub: t.modeIsi(m), terpilih: r.k.setelan?.mode == m, onTap: () {
-              tutup();
-              unawaited(r.atur(mode: m));
-            }),
-        ]));
-  }
+  void _mode() => unawaited(pilihMode(context, s, kini: r.k.setelan?.mode ?? 'ask_risky', pilih: (m) => unawaited(r.atur(mode: m))));
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -395,7 +387,7 @@ class _LayarChatState extends State<LayarChat> {
         builder: (context, _) {
           final t = context.t;
           final set = r.k.setelan;
-          final ket = set?.mode == 'plan' ? t.modeKepala('plan') : (r.k.terminal ? t.dibukaTerminal : r.baris?.cabang);
+          final ket = const {'plan', 'bypass'}.contains(set?.mode) ? t.modeKepala(set!.mode) : (r.k.terminal ? t.dibukaTerminal : r.baris?.cabang);
           return Kerangka(
             kepala: Kepala(judul: r.judul, sub: [namaTerakhir(r.folder), ?ket].join(' · '), kanan: r.chat == null || set?.konteks == null || !s.bisa.contains('info') ? null : TombolKonteks(set!.konteks!.toDouble(), onTap: () => unawaited(buka(context, LayarInfo(ruang: r)))), onMenu: _menu),
             isi: ListenableBuilder(listenable: r.alir, builder: (context, _) => _isi(context)),
@@ -573,6 +565,7 @@ class _LayarChatState extends State<LayarChat> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (kepala != null) ...[kepala, jarakDok],
+          if (set?.mode == 'bypass') KalauMuat(Padding(padding: const EdgeInsets.only(bottom: 12), child: KepalaBypass(onTanya: s.tersambung && !k.terminal ? () => unawaited(r.atur(mode: 'ask_risky')) : null))),
           if (r.chat case final c?) SaranBerkas(key: ValueKey(c), tulis: r.tulisan, server: s, chat: c),
           SaranPerintah(tulis: r.tulisan, semua: _perintah, fokus: r.fokus, kabar: (x) => s.saatKabar?.call(x), shell: r.chat == null ? null : s.bisa.contains('shell')),
           KolomTulis(
@@ -610,7 +603,7 @@ class _LayarChatState extends State<LayarChat> {
                 r.fokus.requestFocus();
               }),
               if (set != null) CipModel(set.model, onTap: () => unawaited(buka(context, LayarModel(server: s, ruang: r)))),
-              if (set != null && !k.bekerja) Cip(t.mode(set.mode), ikon: Ikon.perisai, onTap: _mode),
+              if (set != null && set.mode != 'bypass' && !k.bekerja) Cip(t.mode(set.mode), ikon: Ikon.perisai, onTap: _mode),
               if (k.latar.values.where((j) => j.hidup).length case final n when n > 0) Cip(t.cipLatar(n), ikon: Ikon.jam, onTap: _latar),
             ]),
           )),

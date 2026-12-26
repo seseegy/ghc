@@ -54,6 +54,16 @@ def tampil(*salah_satu, bukan=(), detik=60, persis=False):
             sys.exit(f"Tidak tampil: {salah_satu}. Di layar: {[t for t, _ in ada]}")
 
 
+def buka_panel(*salah_satu):
+    """Membuka panel notifikasi. Panel yang masih menutup setelah tombolnya diketuk bisa menelan satu perintah buka."""
+    for _ in range(6):
+        adb("shell", "cmd", "statusbar", "expand-notifications")
+        time.sleep(2)
+        if any(s in t for t, _ in layar() for s in salah_satu):
+            return
+    sys.exit(f"Panel notifikasi tidak terbuka. Di layar: {[t for t, _ in layar()]}")
+
+
 def versi():
     return int(re.search(r"versionCode=(\d+)", adb("shell", "dumpsys", "package", ID)).group(1))
 
@@ -233,8 +243,7 @@ print("HASIL| penjaganya diperbarui dari belakang")
 adb("shell", "dumpsys", "deviceidle", "unforce")
 adb("shell", "input", "keyevent", "224")
 adb("shell", "wm", "dismiss-keyguard")
-adb("shell", "cmd", "statusbar", "expand-notifications")
-time.sleep(2)
+buka_panel("node skrip.js", "Jalankan", "Run", "Izinkan sekali", "Allow once")
 foto("notifikasi-izin")
 if not any("Izinkan sekali" in t or "Allow once" in t for t, _ in layar()):
     # Notifikasinya masih terlipat di panel.
@@ -248,8 +257,7 @@ for _ in range(20):
     time.sleep(1)
 else:
     sys.exit("Layanan penjaga masih menyala setelah selesai")
-adb("shell", "cmd", "statusbar", "expand-notifications")
-time.sleep(2)
+buka_panel("Beres dikerjakan")
 foto("notifikasi-selesai")
 ketuk(tampil("Beres dikerjakan"))
 tampil("Beres dikerjakan.")

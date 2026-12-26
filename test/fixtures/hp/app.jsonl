@@ -66,3 +66,5 @@
 {"t":"chat.mark","id":80,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","pin":true,"mute":false,"unread":true}
 {"t":"files","id":81,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","q":"ekspor"}
 {"t":"files","id":82,"folder":"/home/kamu/pakar","q":""}
+{"t":"modes","id":83}
+{"t":"set","id":84,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","mode":"bypass"}

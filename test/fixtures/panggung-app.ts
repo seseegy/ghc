@@ -3,6 +3,7 @@
  * objek JSON per baris di masukan, jawabannya di keluaran. Dipakai `app/test/alat/panggung.dart`.
  */
 
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
@@ -10,9 +11,11 @@ import { userInfo } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { makeLink } from "@griphub-code/link/hp";
+import { BIN } from "./griphub.ts";
 import { Rumah } from "./layanan.ts";
 import type { MockReply } from "./mock-router.ts";
 import { png } from "./png.ts";
+import { env, PRELOAD } from "./proses-chat.ts";
 import { conversation } from "./scenario.ts";
 import { SshdHp } from "./sshd-hp.ts";
 
@@ -70,6 +73,11 @@ const tasks: Record<string, (m: any) => unknown> = {
 		const file = join(r.b.data, "server", "atur.json");
 		const now = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 		writeFileSync(file, JSON.stringify({ ...now, shell: m.on === true }), { mode: 0o600 });
+	},
+	/** `griphub server atur bypass nyala|mati`, dengan perintah aslinya. */
+	bypass: (m) => {
+		const x = spawnSync(process.execPath, [...PRELOAD, BIN, "server", "atur", "bypass", m.on === true ? "nyala" : "mati"], { cwd: r.b.root, env: env(r.b), encoding: "utf8" });
+		if (x.status !== 0) throw new Error(x.stderr);
 	},
 	exists: (m) => ({ ok: existsSync(join(r.b.project, m.path)) }),
 	put: (m) => void r.b.put(m.path, m.text),
