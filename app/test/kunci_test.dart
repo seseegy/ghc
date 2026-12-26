@@ -171,9 +171,7 @@ void main() {
     p.hub.jawab = (m) => m['t'] == 'ping' ? {} : null;
     p.server.sejak = jam(20, 15);
     await pasang(t, p, LayarPengaturan(server: p.server, awal: const [], kini: kiniUji));
-    await t.ensureVisible(find.text(t0.faktaServer));
-    await t.pump();
-    await t.tap(find.text(t0.faktaServer));
+    await t.tap(find.text('vps-utama').last);
     await maju(t);
     expect(find.textContaining('milidetik bolak-balik'), findsOneWidget);
     expect(p.hub.terkirim.where((m) => m['t'] == 'ping').length, 3);

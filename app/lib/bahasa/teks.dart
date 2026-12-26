@@ -66,7 +66,6 @@ class Teks {
   String alamatIsi(String alamat) => _('Alamat $alamat tidak menjawab. Kalau server punya alamat lain, tulis di sini.', '$alamat did not answer. If the server has another address, enter it here.');
   String get pasanganGagal => _('Belum berhasil menyambung', 'Could not connect');
 
-  String get sudahTersambung => _('HP ini sudah tersambung ke satu server. Putuskan dulu di Pengaturan.', 'This phone is already connected to a server. Disconnect it in Settings first.');
 
   // --- beranda ---
   String get tersambung => _('Tersambung', 'Connected');
@@ -594,6 +593,16 @@ class Teks {
 
   /// Kelompok chat yang sudah selesai, menurut harinya.
   String hariSelesai(int hari) => switch (hari) { 0 => selesai, 1 => _('Kemarin', 'Yesterday'), 2 => _('Seminggu terakhir', 'Past week'), _ => _('Lebih lama', 'Older') };
+
+  // --- lebih dari satu server ---
+  String get server => _('Server', 'Servers');
+  String get tambahServer => _('Tambah server', 'Add a server');
+  String get tambahServerSub => _('Pindai kode dari griphub hp di server itu', 'Scan the code from griphub hp on that server');
+  String tambahServerTanya(String n) => _('Tambah server $n?', 'Add the server $n?');
+  String tambahServerIsi(String alamat) => _('HP ini akan menghubungi $alamat. Lanjutkan hanya kalau kodenya dari servermu sendiri. Server yang sekarang tetap tersambung.', 'This phone will contact $alamat. Continue only if the code came from your own server. Your current server stays connected.');
+  String serverTercabut(String n) => _('HP ini dicabut dari $n', 'This phone was removed from $n');
+  String get keServerLain => _('Ke server lain', 'Go to another server');
+  String diServerLain(int n) => _('$n menunggu di server lain', '$n waiting on another server');
 
   // --- versi, pintasan, dan widget ---
   String get yangBaru => _('Yang baru', 'What’s new');

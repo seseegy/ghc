@@ -80,6 +80,7 @@ class PemeriksaRilis {
     app.segarkan();
     try {
       final r = rilisTerbaru(jsonDecode(await ambil(_daftar)));
+      if (app.dibuang) return false;
       app
         ..tulis('rilis:kapan', '${DateTime.now().millisecondsSinceEpoch}')
         ..tulis('rilis:ada', r == null ? null : jsonEncode({'v': r.versi, 'c': r.catatan}));
@@ -88,7 +89,7 @@ class PemeriksaRilis {
       return false;
     } finally {
       memeriksa = false;
-      app.segarkan();
+      if (!app.dibuang) app.segarkan();
     }
   }
 

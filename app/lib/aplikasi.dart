@@ -24,27 +24,54 @@ const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.
 class Dicabut {
-  const Dicabut(this.pesan);
+  const Dicabut(this.pesan, [this.nama]);
   final List<String> pesan;
+
+  /// Diisi kalau masih ada server lain, supaya jelas yang mana yang dicabut.
+  final String? nama;
 }
 
 class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
-  Aplikasi({required this.hp, required this.simpanan, Map<String, String> setelan = const {}, this._penghubung}) : _setelan = Map.of(setelan);
+  Aplikasi({required this.hp, required this.simpanan, Map<String, String> setelan = const {}, this._penghubung, this.bukaSimpanan, this.hapusSimpanan}) : _setelan = Map.of(setelan);
   final Hp hp;
   final Simpanan? simpanan;
   final Map<String, String> _setelan;
   final Penghubung Function(ServerKenal, SetelanKerja)? _penghubung;
 
+  /// Simpanan untuk server kedua dan seterusnya. Yang pertama memakai [simpanan], bersama setelan app.
+  final Future<Simpanan> Function(String id)? bukaSimpanan;
+  final Future<void> Function(String id)? hapusSimpanan;
+
+  /// Yang sedang tampil.
   Server? server;
+  final _semua = <Server>[];
+
+  /// Semua server yang dikenal HP ini. Semuanya tersambung selama app terbuka, jadi statusnya selalu benar.
+  List<Server> get servers => _semua.isEmpty ? [?server] : List.unmodifiable(_semua);
+  Server? serverUntuk(String chat) => servers.where((s) => s.baris.containsKey(chat)).firstOrNull ?? server;
+
+  @visibleForTesting
+  void tambahUji(List<Server> s) => _semua.addAll(s);
+
+  void pindah(Server s) {
+    if (identical(s, server)) return;
+    server = s;
+    tulis('server:aktif', s.id);
+    papan.berubah();
+    notifyListeners();
+  }
+
   late final pengabar = Pengabar(this);
   late final rilis = PemeriksaRilis(this);
-  late final papan = PenulisPapan(hp, () => isiPapan(teks, server?.baris.values, nama: server?.kenal.nama ?? '', rahasia: kunciApp));
+  late final papan = PenulisPapan(hp, () => isiPapan(teks, server == null ? null : [for (final s in servers) ...s.baris.values], nama: servers.length == 1 ? server!.kenal.nama : '', rahasia: kunciApp));
 
   /// Pintasan ikon atau widget yang ditekan: `baru` atau `cari`, menunggu dikerjakan oleh layar.
   final pintasan = ValueNotifier<String?>(null);
 
   /// Versi app yang baru saja menggantikan yang lama, sampai kabarnya dibaca atau ditutup.
   String? get baruTerpasang => baca('versi:kabar') == versiApp ? versiApp : null;
+  bool _dibuang = false;
+  bool get dibuang => _dibuang;
   void segarkan() => notifyListeners();
 
   /// Chat dari notifikasi yang ditekan, menunggu dibuka oleh layar.
@@ -71,12 +98,19 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
 
   // --- setelan ---
 
-  String? baca(String k) => _setelan[k];
+  /// Folder, model, dan mode terakhir berbeda di setiap server.
+  Map<String, String> _tempat(String k) => (k.startsWith('baru:') ? server?.setelan : null) ?? _setelan;
+  String? baca(String k) => _tempat(k)[k];
   void tulis(String k, String? v) {
-    if (_setelan[k] == v) return;
-    v == null ? _setelan.remove(k) : _setelan[k] = v;
-    simpanan?.simpanSetelan(k, v);
-    if (k == 'bahasa') server?.gantiBahasa(teks);
+    final m = _tempat(k);
+    if (m[k] == v) return;
+    v == null ? m.remove(k) : m[k] = v;
+    (identical(m, _setelan) ? simpanan : server?.simpanan)?.simpanSetelan(k, v);
+    if (k == 'bahasa') {
+      for (final s in servers) {
+        s.gantiBahasa(teks);
+      }
+    }
     notifyListeners();
   }
 
@@ -153,8 +187,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> mulai() async {
     WidgetsBinding.instance.addObserver(this);
     if (kunciApp) _rahasiakan(true);
-    final s = await simpanan?.server();
-    if (s != null) await _pasang(s);
+    await _muat();
     // Di sini dan bukan di layar: tombol notifikasi bisa menghidupkan app tanpa layarnya.
     _aksi = hp.aksiKabar.listen((x) async {
       if (x['pintasan'] case final p?) {
@@ -165,21 +198,54 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     });
     if (baca('versi') != versiApp) {
       // Yang baru memasang app tidak perlu diberi tahu apa yang berubah.
-      if (s != null) tulis('versi:kabar', versiApp);
+      if (server != null) tulis('versi:kabar', versiApp);
       tulis('versi', versiApp);
     }
     papan.tulis();
     unawaited(rilis.kalauPerlu());
     // Sisa gambar dari pesan yang batal ditulis sebelum app ditutup.
-    unawaited(hp.bersihkanGambar([for (final p in server?.keluar ?? const <Pesanan>[]) for (final f in p.foto) f.sha]).catchError((Object _) {}));
+    unawaited(hp.bersihkanGambar([for (final s in servers) for (final p in s.keluar) for (final f in p.foto) f.sha]).catchError((Object _) {}));
     unawaited(simpanan?.batasi());
   }
 
-  Future<void> _pasang(ServerKenal s) async {
+  /// Nama simpanan server kedua dan seterusnya, menurut urutan ditambahkannya.
+  List<String> get _lain => [for (final x in (baca('server:lain') ?? '').split(' ')) if (x.isNotEmpty) x];
+
+  Future<void> _muat() async {
+    final semua = <(ServerKenal, String, Simpanan?)>[];
+    if (await simpanan?.server() case final s?) semua.add((s, '', simpanan));
+    for (final id in bukaSimpanan == null ? const <String>[] : _lain) {
+      final d = await bukaSimpanan!(id), s = await d.server();
+      if (s != null) {
+        semua.add((s, id, d));
+      } else {
+        // Berkasnya rusak lalu dibuat ulang kosong, jadi tidak ada lagi yang bisa disambungkan.
+        await d.tutup();
+        await _lupakan(id);
+      }
+    }
+    final aktif = baca('server:aktif') ?? '';
+    for (final (s, id, d) in semua) {
+      await _pasang(s, id, d, tampil: false);
+    }
+    if (_semua.isEmpty) return;
+    server = _semua.where((s) => s.id == aktif).firstOrNull ?? _semua.first;
+    notifyListeners();
+  }
+
+  Future<Server> _pasang(ServerKenal s, String id, Simpanan? d, {bool tampil = true}) async {
     final setelan = SetelanKerja(versiApp: versiApp, bahasa: teks.kode, zona: DateTime.now().timeZoneName);
     final hub = _penghubung?.call(s, setelan) ?? PenghubungIsolate(tujuan: s.tujuan, titik: _titik ??= await hp.kunciPublik(), tanda: hp.tanda, setelan: setelan);
-    final baru = server = Server(kenal: s, hub: hub, simpanan: simpanan, teks: teks, versiApp: versiApp, saatDicabut: _dicabut, saatKabar: beriTahu);
-    notifyListeners();
+    late final Server baru;
+    baru = Server(kenal: s, id: id, hub: hub, simpanan: d, teks: teks, versiApp: versiApp, saatDicabut: (p, _) => _dicabut(baru, p), saatKabar: beriTahu);
+    if (id.isNotEmpty) baru.setelan = await d?.setelan() ?? {};
+    _semua
+      ..add(baru)
+      ..sort((a, b) => a.id.isEmpty || b.id.isEmpty ? a.id.length - b.id.length : _lain.indexOf(a.id) - _lain.indexOf(b.id));
+    if (tampil) {
+      server = baru;
+      notifyListeners();
+    }
     await baru.mulai();
     pengabar.pasang(baru);
     baru.addListener(papan.berubah);
@@ -189,68 +255,110 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
       final kembali = j.ada && _adaJaringan == false;
       _adaJaringan = j.ada;
       _idJaringan = j.id;
-      final h = server?.hub;
-      if (h == null) return;
-      if (ganti || kembali) h.jaringan(ada: true, berganti: ganti || server!.fase != FaseSambung.tersambung);
-      if (!j.ada) h.jaringan(ada: false);
-      if (j.siap) h.jaringan(ada: true, siap: true);
+      for (final s in servers) {
+        if (ganti || kembali) s.hub.jaringan(ada: true, berganti: ganti || s.fase != FaseSambung.tersambung);
+        if (!j.ada) s.hub.jaringan(ada: false);
+        if (j.siap) s.hub.jaringan(ada: true, siap: true);
+      }
     });
+    return baru;
   }
 
-  /// Dipanggil setelah empat kata disetujui di kedua sisi.
+  /// Dipanggil setelah empat kata disetujui di kedua sisi. Server yang sama menggantikan yang lama; yang lain ditambahkan.
   Future<void> dipasangkan(HasilPairing h) async {
-    await _lepas();
+    final sama = servers.where((s) => s.kenal.tujuan.host == h.tujuan.host && s.kenal.tujuan.akun == h.tujuan.akun).firstOrNull;
+    final String id;
+    if (sama != null) {
+      id = sama.id;
+      await _lepas(sama, lupakan: false);
+    } else if (simpanan == null || await simpanan!.server() == null) {
+      id = '';
+    } else {
+      id = 's${Server.refBaru().substring(2, 10)}';
+      tulis('server:lain', [..._lain, id].join(' '));
+    }
+    final d = id.isEmpty ? simpanan : await bukaSimpanan!(id);
     final s = ServerKenal(nama: h.namaServer, tujuan: h.tujuan, perangkat: h.perangkat, namaHp: h.namaHp);
-    await simpanan?.simpanServer(s);
+    await d?.simpanServer(s);
     dicabut = null;
-    await _pasang(s);
+    tulis('server:aktif', id);
+    await _pasang(s, id, d);
   }
 
-  Future<void> _lepas() async {
-    final s = server;
-    pengabar.lepas();
-    server = null;
+  Future<void> _lupakan(String id) async {
+    final sisa = _lain.where((x) => x != id).join(' ');
+    tulis('server:lain', sisa.isEmpty ? null : sisa);
+    await hapusSimpanan?.call(id);
+  }
+
+  Future<void> _lepas(Server s, {bool lupakan = true}) async {
+    pengabar.lepas(s);
+    _semua.remove(s);
+    if (identical(server, s)) server = null;
     // Gambar yang belum terkirim ikut hilang bersama salinan lainnya.
-    for (final f in [...?s?.fotoBaru, for (final p in s?.keluar ?? const <Pesanan>[]) ...p.foto, for (final r in s?.ruang.values ?? const <RuangChat>[]) ...r.foto]) {
+    for (final f in [...s.fotoBaru, for (final p in s.keluar) ...p.foto, for (final r in s.ruang.values) ...r.foto]) {
       File(f.jalur).delete().ignore();
     }
-    s?.dispose();
-    await simpanan?.hapusSemua();
+    s.dispose();
+    if (s.id.isEmpty) {
+      _setelan.removeWhere((k, _) => k.startsWith('baru:'));
+      await simpanan?.hapusSemua();
+    } else {
+      await s.simpanan?.tutup();
+      await (lupakan ? _lupakan(s.id) : hapusSimpanan?.call(s.id));
+    }
   }
 
-  void _dicabut(List<Pesanan> tertahan, String? _) {
-    dicabut = Dicabut([for (final p in tertahan) p.teks]);
-    unawaited(_hapus());
+  /// Pesan yang belum terkirim ditampilkan supaya bisa disalin, juga kalau masih ada server lain.
+  void _dicabut(Server s, List<Pesanan> tertahan) {
+    final sendiri = servers.length <= 1;
+    if (sendiri || tertahan.isNotEmpty) {
+      dicabut = Dicabut([for (final p in tertahan) p.teks], sendiri ? null : s.kenal.nama);
+    } else {
+      beriTahu(teks.serverTercabut(s.kenal.nama));
+    }
+    unawaited(_hapus(s));
   }
 
-  Future<void> _hapus() async {
-    await server?.gambar.kosongkan();
-    await _lepas();
-    await hp.hapusKunci();
-    _titik = null;
+  /// Layar pencabutan ditutup, dan yang tampil server yang tersisa.
+  void tutupDicabut() {
+    dicabut = null;
+    notifyListeners();
+  }
+
+  Future<void> _hapus(Server s) async {
+    await s.gambar.kosongkan();
+    await _lepas(s);
+    if (_semua.isEmpty) {
+      // Kunci SSH-nya satu untuk semua server.
+      await hp.hapusKunci();
+      _titik = null;
+    }
+    server ??= _semua.firstOrNull;
+    tulis('server:aktif', server?.id);
     papan.tulis();
     notifyListeners();
   }
 
-  /// Memutus HP ini sendiri: dicabut di server kalau bisa, lalu semua salinannya dihapus.
+  /// Memutus HP ini dari server yang tampil: dicabut di server kalau bisa, lalu semua salinannya dihapus.
   Future<void> putuskan() async {
     final s = server;
-    if (s != null && s.tersambung) {
+    if (s == null) return;
+    if (s.tersambung) {
       try {
         await s.minta('device.remove', {'device': s.kenal.perangkat}).timeout(const Duration(seconds: 5));
       } catch (_) {
         // Server menutup sambungan ini begitu dicabut, jadi jawabannya sering tidak sempat tiba.
       }
     }
-    if (server != null) await _hapus();
+    if (servers.contains(s)) await _hapus(s);
   }
 
   /// Pesan yang menunggu di kolom tulis beranda, misalnya dari fork di pesan pertama sebuah chat.
   String? titipan;
   void titipkan(String teksPesan, String folder) {
     titipan = teksPesan;
-    _setelan['baru:folder'] = folder;
-    simpanan?.simpanSetelan('baru:folder', folder);
+    tulis('baru:folder', folder);
     notifyListeners();
   }
 
@@ -283,16 +391,15 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         pengabar.keDepan();
         _kunciKalauLama();
         unawaited(rilis.kalauPerlu());
-        final h = server?.hub;
-        if (h == null) return;
-        if (_diBelakang) {
-          _diBelakang = false;
-          h.mulai();
-        } else {
-          h.bangun();
+        for (final s in servers) {
+          _diBelakang ? s.hub.mulai() : s.hub.bangun();
         }
+        _diBelakang = false;
       case AppLifecycleState.paused || AppLifecycleState.hidden:
         unawaited(simpanan?.siram());
+        for (final s in servers) {
+          if (s.id.isNotEmpty) unawaited(s.simpanan?.siram());
+        }
         if (kunciApp && !terkunci) _pergi ??= DateTime.now().millisecondsSinceEpoch;
         if (!pengabar.keBelakang()) lepasJaga();
       default:
@@ -309,7 +416,9 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     _keBelakang = Timer(const Duration(seconds: 60), () {
       if (pengabar.menjaga) return;
       _diBelakang = true;
-      server?.hub.berhenti();
+      for (final s in servers) {
+        s.hub.berhenti();
+      }
     });
   }
 
@@ -317,10 +426,11 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   void sambungkan() {
     _keBelakang?.cancel();
     _keBelakang = null;
-    final h = server?.hub;
-    if (!_diBelakang || h == null) return;
+    if (!_diBelakang) return;
     _diBelakang = false;
-    h.mulai();
+    for (final s in servers) {
+      s.hub.mulai();
+    }
   }
 
   /// Mulai chat baru dengan pilihan terakhir. Layarnya terbuka sebelum server menjawab.
@@ -335,13 +445,16 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _dibuang = true;
     WidgetsBinding.instance.removeObserver(this);
     _kabar?.cancel();
     _keBelakang?.cancel();
     pengabar.lepas();
     unawaited(_aksi?.cancel());
     unawaited(_jaringan?.cancel());
-    server?.dispose();
+    for (final s in servers) {
+      s.dispose();
+    }
     bukaChat.dispose();
     pintasan.dispose();
     papan.lepas();

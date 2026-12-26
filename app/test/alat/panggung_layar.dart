@@ -12,6 +12,7 @@ import 'package:griphub_code/bagian/barang.dart';
 import 'package:griphub_code/bahasa/lokal.dart';
 import 'package:griphub_code/data/simpanan.dart';
 import 'package:griphub_code/hp.dart';
+import 'package:griphub_code/keadaan/rilis.dart';
 import 'package:griphub_code/keadaan/server.dart';
 import 'package:griphub_code/protokol/pesan.dart';
 import 'package:griphub_code/rupa/rupa.dart';
@@ -77,6 +78,12 @@ class HpTiruan implements Hp {
 
   @override
   Future<void> tutupKabar(String chat) async => kabarTampil.remove(chat);
+  int kunciDihapus = 0;
+  @override
+  Future<void> hapusKunci() async => kunciDihapus++;
+  final tautanMasuk = StreamController<String>.broadcast();
+  @override
+  Stream<String> get tautan => tautanMasuk.stream;
   Map<String, Object?>? papanKini;
   @override
   Future<bool> pasangPapan() async => false;
@@ -91,8 +98,6 @@ class HpTiruan implements Hp {
 
   @override
   Stream<KabarJaringan> get jaringan => const Stream.empty();
-  @override
-  Stream<String> get tautan => const Stream.empty();
   final dibagikan = StreamController<({String teks, List<Foto?> foto})>.broadcast();
   @override
   Stream<({String teks, List<Foto?> foto})> get bagikan => dibagikan.stream;
@@ -141,6 +146,8 @@ int jam(int j, int m, [int d = 0]) => DateTime(2026, 12, 23, j, m, d).millisecon
 class Panggung {
   Panggung({Map<String, String> setelan = const {}, bool en = false, Simpanan? simpanan}) {
     Berjalan.jam = () => kiniUji.millisecondsSinceEpoch;
+    // Tes tidak pernah menghubungi GitHub.
+    PemeriksaRilis.ambil = (_) async => '[]';
     Berjalan.selisih = 0;
     app = Aplikasi(hp: hp, simpanan: simpanan, setelan: {'bahasa': en ? 'en' : 'id', ...setelan});
     server = app.server = Server(

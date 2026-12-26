@@ -35,6 +35,7 @@ import 'model.dart';
 import 'pengaturan.dart';
 import 'rute.dart';
 import 'urus_chat.dart';
+import 'servers.dart';
 import 'versi.dart';
 
 class LayarBeranda extends StatefulWidget {
@@ -126,7 +127,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([s, Lingkup.baca(context).pintasan]), builder: (context, _) => _bangun(context));
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([...Lingkup.of(context).servers, s, Lingkup.baca(context).pintasan]), builder: (context, _) => _bangun(context));
 
   Widget _bangun(BuildContext context) {
     final a = Lingkup.of(context), t = context.t;
@@ -432,20 +433,30 @@ class _Kepala extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.t, w = context.w;
-    final (warna, teks) = s.tersambung ? (w.berhasil, [t.tersambung, if (jalan > 0) t.jalan(jalan)].join(' · ')) : (s.putusTampak ? (w.redup, s.fase == FaseSambung.memperbarui ? t.perbaruiServer : t.putusJudul) : (w.redup, t.mencari));
+    final a = Lingkup.of(context), banyak = a.servers.length > 1;
+    // Yang menunggu di server lain tidak terlihat di daftar ini, jadi disebut di bawah namanya.
+    final lain = [for (final x in a.servers) if (!identical(x, s)) x.kelompok(const {'waiting'}).length].fold(0, (n, x) => n + x);
+    final (warna, teks) = lain > 0
+        ? (w.tanya, t.diServerLain(lain))
+        : s.tersambung
+            ? (w.berhasil, [t.tersambung, if (jalan > 0) t.jalan(jalan)].join(' · '))
+            : (s.putusTampak ? (w.redup, s.fase == FaseSambung.memperbarui ? t.perbaruiServer : t.putusJudul) : (w.redup, t.mencari));
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 16, 10),
       child: Row(
         children: [
           Expanded(
             child: Tekan(
-              onTap: () => unawaited(buka(context, LayarPengaturan(server: s))),
-              petunjuk: t.pengaturan,
+              onTap: () => unawaited(banyak ? gantiServer(context) : buka(context, LayarPengaturan(server: s))),
+              petunjuk: banyak ? t.server : t.pengaturan,
               skala: .985,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(s.kenal.nama, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.judul.w(w.teks)),
+                  Row(children: [
+                    Flexible(child: Text(s.kenal.nama, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.judul.w(w.teks))),
+                    if (banyak) const Padding(padding: EdgeInsets.only(left: 6, top: 3), child: GambarIkon(Ikon.bawah, ukuran: 18)),
+                  ]),
                   Row(
                     children: [
                       SizedBox.square(dimension: 8, child: DecoratedBox(decoration: ShapeDecoration(shape: const CircleBorder(), color: warna))),

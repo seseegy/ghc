@@ -6,17 +6,21 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:griphub_code/aplikasi.dart';
 import 'package:griphub_code/data/simpanan.dart';
 import 'package:griphub_code/keadaan/beda.dart';
 import 'package:griphub_code/keadaan/chat.dart';
 import 'package:griphub_code/keadaan/gambar.dart';
+import 'package:griphub_code/keadaan/rilis.dart';
 import 'package:griphub_code/keadaan/server.dart';
 import 'package:griphub_code/keadaan/susunan.dart';
 import 'package:griphub_code/protokol/kode.dart';
 import 'package:griphub_code/layar/model.dart';
 import 'package:griphub_code/protokol/pesan.dart';
 import 'package:griphub_code/sambungan/penghubung.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'alat/panggung_layar.dart' show HpTiruan;
 import 'alat/foto.dart';
 import 'alat/hp_uji.dart';
 import 'alat/panggung.dart';
@@ -446,5 +450,43 @@ void main() {
     await minta('device.remove', {'device': lain.hasil.perangkat});
     await sampai('dicabut', () => lain.s.fase == FaseSambung.dicabut);
     await lain.tutup();
+  });
+
+  test('dua server sungguhan dalam satu app: keduanya tersambung, dan chatnya tidak tercampur', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    PemeriksaRilis.ambil = (_) async => '[]';
+    final q = await Panggung.buka(), folder = Directory.systemTemp.createTempSync('dua-');
+    final satu = KunciUji.buat();
+    Future<Simpanan> simpan(String n) => Simpanan.buka(databaseFactoryFfiNoIsolate, '${folder.path}/griphub$n.db');
+    final utama = await simpan('');
+    final app = Aplikasi(
+      hp: HpTiruan(), simpanan: utama, setelan: const {'bahasa': 'id'}, bukaSimpanan: (id) => simpan('-$id'), hapusSimpanan: (id) async {}, //
+      penghubung: (s, x) => PenghubungIsolate(tujuan: s.tujuan, titik: satu.titik, tanda: satu.tanda, setelan: x),
+    );
+    await app.mulai();
+    await app.dipasangkan(await HpUji.pasangkan(p, satu));
+    await app.dipasangkan(await HpUji.pasangkan(q, satu));
+    final [a, b] = app.servers;
+    await sampai('keduanya tersambung', () => a.tersambung && b.tersambung);
+    await p.naskah([('dari a', [{'text': 'Jawaban server A.'}])]);
+    await q.naskah([('dari b', [{'text': 'Jawaban server B.'}])]);
+    app.pindah(a);
+    final ra = app.chatBaru('dari a', p.proyek);
+    app.pindah(b);
+    final rb = app.chatBaru('dari b', q.proyek);
+    String jawaban(RuangChat r) => r.tetap.whereType<BarangHasil>().map((x) => x.jawaban).join();
+    await sampai('keduanya menjawab', () => jawaban(ra).isNotEmpty && jawaban(rb).isNotEmpty);
+    expect((jawaban(ra), jawaban(rb)), ('Jawaban server A.', 'Jawaban server B.'));
+    expect((a.baris.containsKey(rb.chat), b.baris.containsKey(ra.chat)), (false, false));
+    expect((app.serverUntuk(ra.chat!), app.serverUntuk(rb.chat!)), (a, b));
+    // Satu diputus; yang lain tetap bekerja.
+    await app.putuskan();
+    expect(app.servers, [a]);
+    expect(app.server, a);
+    await a.minta('ping');
+    app.dispose();
+    await utama.tutup();
+    await q.tutup();
+    satu.buang();
   });
 }

@@ -29,7 +29,8 @@ class Pengabar {
   bool boleh = false;
   bool _belakang = false, _jaga = false;
   bool get menjaga => _jaga;
-  Server? _s;
+  final _semua = <Server>[];
+  Server? _punya(String chat) => _semua.where((s) => s.baris.containsKey(chat)).firstOrNull;
 
   /// Keadaan terakhir setiap chat, untuk mengenali yang baru berubah.
   final _dulu = <String, String>{};
@@ -44,8 +45,7 @@ class Pengabar {
   // --- server dan depan-belakang ---
 
   void pasang(Server s) {
-    lepas();
-    _s = s;
+    _semua.add(s);
     for (final b in s.baris.values) {
       _dulu[b.chat] = _tanda(b);
     }
@@ -59,9 +59,17 @@ class Pengabar {
     }).catchError((Object _) {}));
   }
 
-  void lepas() {
-    _s?.removeListener(_berubah);
-    _s = null;
+  /// Server itu tidak ada lagi; tanpa [s], semuanya.
+  void lepas([Server? s]) {
+    for (final x in [if (s == null) ..._semua else s]) {
+      x.removeListener(_berubah);
+      _semua.remove(x);
+      for (final c in x.baris.keys) {
+        _dulu.remove(c);
+        if (_tampil.containsKey(c)) _tutup(c);
+      }
+    }
+    if (_semua.isNotEmpty) return _atur();
     _dulu.clear();
     for (final c in _tampil.keys.toList()) {
       _tutup(c);
@@ -93,13 +101,17 @@ class Pengabar {
     _belakang = true;
     _menungguHabis = _terputusLama = false;
     _atur();
-    _s?.istirahat = true;
+    for (final s in _semua) {
+      s.istirahat = true;
+    }
     return _jaga;
   }
 
   void keDepan() {
     _belakang = false;
-    _s?.istirahat = false;
+    for (final s in _semua) {
+      s.istirahat = false;
+    }
     _hentikan();
     unawaited(_segarkanIzin());
   }
@@ -111,15 +123,17 @@ class Pengabar {
 
   // --- menjaga sambungan ---
 
-  Iterable<BarisChat> _yang(Set<String> k) => _s!.baris.values.where((b) => k.contains(b.keadaan) && !b.bisu);
+  static Iterable<BarisChat> _yang(Server s, Set<String> k) => s.baris.values.where((b) => k.contains(b.keadaan) && !b.bisu);
+  static bool _mengirim(Server s) => s.keluar.any((p) => !p.diterima);
 
   void _atur() {
-    final s = _s;
-    if (s == null || !_belakang) return;
-    final kerja = _yang(const {'running', 'queued'}).toList(), menunggu = _yang(const {'waiting'}).isNotEmpty;
+    if (_semua.isEmpty || !_belakang) return;
+    // Server yang berhenti sampai diperbaiki orang tidak ditunggu.
+    final hidup = [for (final s in _semua) if (!s.berhentiTotal) s];
+    final kerja = [for (final s in hidup) ..._yang(s, const {'running', 'queued'})], menunggu = hidup.any((s) => _yang(s, const {'waiting'}).isNotEmpty);
     // Pesan yang belum sampai dihitung bekerja: chatnya baru muncul di daftar setelah server menerimanya, dan saat itu
     // Android sudah tidak mengizinkan layanannya dinyalakan dari belakang.
-    final mengirim = s.keluar.any((p) => !p.diterima), sibuk = kerja.isNotEmpty || mengirim;
+    final mengirim = hidup.any(_mengirim), sibuk = kerja.isNotEmpty || mengirim;
     if (sibuk || !menunggu) {
       _tungguHabis?.cancel();
       _tungguHabis = null;
@@ -130,7 +144,7 @@ class Pengabar {
         _atur();
       });
     }
-    if (s.tersambung) {
+    if (hidup.any((s) => s.tersambung && (_mengirim(s) || _yang(s, const {'running', 'queued', 'waiting'}).isNotEmpty))) {
       _putusHabis?.cancel();
       _putusHabis = null;
       _terputusLama = false;
@@ -140,7 +154,7 @@ class Pengabar {
         _atur();
       });
     }
-    final perlu = _mengerjakan > 0 || (boleh && tingkat != 'mati' && !s.berhentiTotal && !_terputusLama && (sibuk || (menunggu && !_menungguHabis)));
+    final perlu = _mengerjakan > 0 || (boleh && tingkat != 'mati' && !_terputusLama && (sibuk || (menunggu && !_menungguHabis)));
     if (!perlu) {
       if (!_jaga) return;
       _hentikan();
@@ -180,8 +194,17 @@ class Pengabar {
   static String _tanda(BarisChat b) => b.keadaan == 'waiting' ? 'waiting:${b.baris}' : b.keadaan;
 
   void _berubah() {
-    final s = _s;
-    if (s == null) return;
+    for (final s in _semua) {
+      _periksa(s);
+    }
+    // Yang tersisa dari server yang sudah tidak punya chat itu.
+    for (final c in _tampil.keys.toList()) {
+      if (_semua.isNotEmpty && _punya(c) == null && _semua.every((s) => s.tersambung && s.dimuat)) _tutup(c);
+    }
+    _atur();
+  }
+
+  void _periksa(Server s) {
     for (final b in s.baris.values.toList()) {
       final lama = _dulu[b.chat], kini = _tanda(b);
       _dulu[b.chat] = kini;
@@ -195,10 +218,6 @@ class Pengabar {
         _kabariSelesai(b);
       }
     }
-    for (final c in _tampil.keys.toList()) {
-      if (s.tersambung && s.dimuat && !s.baris.containsKey(c)) _tutup(c);
-    }
-    _atur();
   }
 
   void _tutup(String chat) {
@@ -236,7 +255,7 @@ class Pengabar {
   }
 
   Future<Tanya?> _ambilTanya(String chat) async {
-    final s = _s;
+    final s = _punya(chat);
     if (s == null) return null;
     final r = s.buka(chat);
     for (var i = 0; i < 40 && !r.dimuat; i++) {
@@ -292,7 +311,7 @@ class Pengabar {
     _jaga = true;
     app.sambungkan();
     try {
-      final s = _s;
+      final s = _punya(chat);
       final siap = s != null && await _tersambung(s);
       final b = s?.baris[chat];
       if (!siap || b == null) {

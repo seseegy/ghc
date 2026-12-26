@@ -25,8 +25,15 @@ Future<Aplikasi> siapkan() async {
   });
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   final hp = HpAndroid();
-  final simpanan = await Simpanan.buka(databaseFactory, '${await hp.folder()}/griphub.db');
-  final app = Aplikasi(hp: hp, simpanan: simpanan, setelan: await simpanan.setelan())..pasangPenangkap();
+  final folder = await hp.folder();
+  final simpanan = await Simpanan.buka(databaseFactory, '$folder/griphub.db');
+  final app = Aplikasi(
+    hp: hp,
+    simpanan: simpanan,
+    setelan: await simpanan.setelan(),
+    bukaSimpanan: (id) => Simpanan.buka(databaseFactory, '$folder/griphub-$id.db'),
+    hapusSimpanan: (id) => databaseFactory.deleteDatabase('$folder/griphub-$id.db'),
+  )..pasangPenangkap();
   await app.mulai();
   return app;
 }

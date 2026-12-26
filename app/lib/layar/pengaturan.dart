@@ -24,6 +24,8 @@ import '../rupa/rupa.dart';
 import 'dok_sambungan.dart';
 import 'qr.dart';
 import 'rute.dart';
+import 'servers.dart';
+import 'mulai.dart';
 import 'versi.dart';
 
 class LayarPengaturan extends StatefulWidget {
@@ -160,6 +162,13 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
         isi: ListView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, Kerangka.balik + 24),
           children: [
+            judul(t.server),
+            DaftarServer(onPilih: (x) {
+              if (identical(x, s)) return _sambungan(kini);
+              Navigator.of(context).popUntil((r) => r.isFirst);
+              a.pindah(x);
+            }),
+            BarisMenu(ikon: Ikon.tambah, judul: t.tambahServer, sub: t.tambahServerSub, kanan: panah, onTap: () => unawaited(buka(context, const LayarPindai()))),
             judul(t.perangkat),
             if (_perangkat == null) BarisMenu(ikon: Ikon.hp, judul: t.hpIni, sub: s.kenal.namaHp, onTap: () => _cabut({'here': true, 'name': s.kenal.namaHp})),
             for (final d in _perangkat ?? const <Isi>[])
@@ -196,7 +205,6 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             }),
             BarisMenu(ikon: Ikon.gembok, judul: t.kunciApp, sub: t.kunciAppIsi, onTap: () => unawaited(a.aturKunci(!a.kunciApp)), kanan: ExcludeSemantics(child: Saklar(nyala: a.kunciApp, onUbah: (x) => unawaited(a.aturKunci(x))))),
             if (_besar != null) BarisMenu(ikon: Ikon.arsip, judul: t.ruangSimpan, sub: t.ruangSimpanSub(t.ukuran(_besar!)), kanan: panah, onTap: _kosongkan),
-            BarisMenu(ikon: Ikon.terminal, judul: t.faktaServer, sub: s.versi.isEmpty ? s.kenal.tujuan.alamatPort : '${s.kenal.tujuan.alamatPort} · ${t.serverIsi(s.versi, s.yangJalan)}', kanan: panah, onTap: () => _sambungan(kini)),
             if (a.laporan.isNotEmpty) BarisMenu(ikon: Ikon.ringkas, judul: t.catatanGalat, sub: t.catatanGalatSub(a.laporan.length), kanan: panah, onTap: () => unawaited(buka(context, const LayarLaporan()))),
             BarisMenu(ikon: Ikon.bintang, judul: t.yangBaru, sub: a.rilis.tersedia == null ? t.versiApp(versiApp) : t.versiTersedia(a.rilis.tersedia!.versi), warnaSub: a.rilis.tersedia == null ? null : w.tautan, kanan: panah, onTap: () => unawaited(buka(context, const LayarVersi()))),
             BarisMenu(ikon: Ikon.papanKlip, judul: t.lisensi, kanan: panah, onTap: () => unawaited(buka(context, const LayarLisensi()))),

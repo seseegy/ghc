@@ -29,10 +29,15 @@ class PermintaanPairing {
 }
 
 class Server extends ChangeNotifier {
-  Server({required this._kenal, required this.hub, required this.simpanan, required this._teks, required this.versiApp, this.saatDicabut, this.saatKabar}) {
+  Server({required this._kenal, required this.hub, required this.simpanan, required this._teks, required this.versiApp, this.id = '', this.saatDicabut, this.saatKabar}) {
     hub.saatKabar = _kabar;
   }
 
+  /// Nama simpanannya di HP ini. Kosong: yang pertama, di simpanan utama.
+  final String id;
+
+  /// Pilihan yang hanya berlaku di server ini, misalnya folder terakhir. Null: di setelan app.
+  Map<String, String>? setelan;
   final Penghubung hub;
   final Simpanan? simpanan;
   final String versiApp;
@@ -187,8 +192,10 @@ class Server extends ChangeNotifier {
     }
   }
 
-  /// App di belakang: chat yang terbuka di layar tidak lagi dianggap sedang dibaca, dan isinya tidak dialirkan.
+  /// Waktu entri terakhir yang pernah tampil di HP ini, menurut chatnya.
   final terlihat = <String, int>{};
+
+  /// App di belakang: chat yang terbuka di layar tidak lagi dianggap sedang dibaca, dan isinya tidak dialirkan.
   bool _istirahat = false;
   bool get istirahat => _istirahat;
   set istirahat(bool ya) {
@@ -548,7 +555,8 @@ class Server extends ChangeNotifier {
     _tampakPutus?.cancel();
     unawaited(hub.tutup());
     unawaited(kabarPairing.close());
-    for (final r in ruang.values) {
+    // Chat yang dimulai di HP ini terdaftar dengan dua nama: sebelum dan sesudah server membuatnya.
+    for (final r in ruang.values.toSet()) {
       r.dispose();
     }
     super.dispose();
