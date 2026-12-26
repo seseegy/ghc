@@ -115,6 +115,7 @@ class _LayarChatState extends State<LayarChat> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     r.halus = !context.diam;
+    r.aturRincian(Lingkup.of(context).baca('rincian') ?? 'sedang');
   }
 
   @override
@@ -147,6 +148,7 @@ class _LayarChatState extends State<LayarChat> {
     subagent: _latar,
     pemuat: s.gambar,
     chat: () => r.chat ?? '',
+    rincian: () => r.susunan.rincian,
     berkas: (x) => unawaited(bukaBerkas(context, r, x)),
     gambar: (l, i, judul) => unawaited(buka(context, LayarGambar(pemuat: s.gambar, chat: r.chat ?? '', asal: l, awal: i, judul: judul))),
     saatGagal: (x) => unawaited(switch (x) {
@@ -176,8 +178,9 @@ class _LayarChatState extends State<LayarChat> {
       _ => (null, '', '', null, null),
     };
     if (judul == null || isi.isEmpty) return;
+    final waktu = switch (b) { BarangPesan(:final waktu) || BarangHasil(:final waktu) => waktu, _ => null };
     final bisaFork = e != null && s.tersambung && !r.k.bekerja;
-    unawaited(bukaPilihan(context, judul: judul, isi: (tutup) => [
+    unawaited(bukaPilihan(context, judul: waktu == null ? judul : '$judul · ${t.kapanLengkap(waktu, Berjalan.kiniServer)}', isi: (tutup) => [
           BarisSalin(satu, isi, tutup: tutup),
           if (semua != null && semua.trim() != isi.trim()) BarisSalin(t.salinJawaban, semua.trim(), tutup: tutup),
           BarisMenu(ikon: Ikon.papanKlip, judul: t.pilihTeks, onTap: () {
@@ -567,6 +570,8 @@ class _LayarChatState extends State<LayarChat> {
               }
             },
             berkas: s.bisa.contains('file'),
+            tempelan: r.tempelan,
+            onTempelan: r.aturTempelan,
             foto: r.foto,
             onFoto: (x) {
               final lama = r.foto;

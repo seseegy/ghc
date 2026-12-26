@@ -174,6 +174,13 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             BarisMenu(ikon: Ikon.tema, judul: t.tema, sub: t.temaNama(a.tema), kanan: panah, onTap: () => _pilihSetelan(t.tema, 'tema', [for (final x in [null, 'gelap', 'terang']) (x, t.temaNama(x ?? 'ikut'))], a.baca('tema'), (v) => switch (v) { 'gelap' => Ikon.bulan, 'terang' => Ikon.matahari, _ => Ikon.hp })),
             BarisMenu(ikon: Ikon.bahasa, judul: t.bahasa, sub: switch (a.baca('bahasa')) { 'id' => 'Indonesia', 'en' => 'English', _ => t.bahasaIkut }, kanan: panah, onTap: () => _pilihSetelan(t.bahasa, 'bahasa', [(null, t.bahasaIkut), ('id', 'Indonesia'), ('en', 'English')], a.baca('bahasa'))),
             BarisMenu(ikon: Ikon.bintang, judul: t.kurangiGerak, sub: t.kurangiGerakIsi, onTap: () => a.tulis('gerak', a.kurangiGerak ? null : 'kurang'), kanan: ExcludeSemantics(child: Saklar(nyala: a.kurangiGerak, onUbah: (x) => a.tulis('gerak', x ? 'kurang' : null)))),
+            BarisMenu(ikon: Ikon.ringkas, judul: t.detailLangkah, sub: t.rincianNama(a.baca('rincian')), kanan: panah, onTap: () => unawaited(bukaPilihan(context, judul: t.detailLangkah, isi: (tutup) => [
+                  for (final x in const ['ringkas', null, 'lengkap'])
+                    BarisMenu(judul: t.rincianNama(x), sub: t.rincianIsi(x), terpilih: a.baca('rincian') == x, onTap: () {
+                      tutup();
+                      a.tulis('rincian', x);
+                    }),
+                ]))),
             BarisMenu(
               ikon: a.pengabar.tingkat == 'mati' ? Ikon.loncengMati : Ikon.lonceng,
               judul: t.notifikasi,

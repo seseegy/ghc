@@ -301,7 +301,7 @@ void main() {
 
   test('simpan ke git dari HP: hanya berkas yang dipilih yang tersimpan', () async {
     String git(List<String> a) {
-      final x = Process.runSync('git', ['-c', 'user.name=Uji', '-c', 'user.email=uji@contoh.id', ...a], workingDirectory: p.proyek);
+      final x = Process.runSync('git', ['-c', 'user.name=Uji', '-c', 'user.email=uji@example.com', ...a], workingDirectory: p.proyek);
       expect(x.exitCode, 0, reason: '${x.stderr}');
       return '${x.stdout}'.trim();
     }
@@ -309,7 +309,7 @@ void main() {
     final baru = !Directory('${p.proyek}/.git').existsSync();
     if (baru) git(['init', '-q', '-b', 'utama']);
     git(['config', 'user.name', 'Uji']);
-    git(['config', 'user.email', 'uji@contoh.id']);
+    git(['config', 'user.email', 'uji@example.com']);
     git(['add', '-A']);
     git(['commit', '-q', '--allow-empty', '-m', 'awal']);
     await p.naskah([('tulis dua', [alat('write', {'path': 'git-a.txt', 'content': 'a\n'}), {'text': 'Sudah.'}])]);

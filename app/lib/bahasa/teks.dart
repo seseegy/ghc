@@ -595,6 +595,34 @@ class Teks {
   /// Kelompok chat yang sudah selesai, menurut harinya.
   String hariSelesai(int hari) => switch (hari) { 0 => selesai, 1 => _('Kemarin', 'Yesterday'), 2 => _('Seminggu terakhir', 'Past week'), _ => _('Lebih lama', 'Older') };
 
+  // --- pemisah, tempelan, dan memilih banyak ---
+  String get baruSejak => _('Baru', 'New');
+  String hariTanda(int ms, DateTime kini) {
+    final k = kapan(ms, kini);
+    return k == jam(DateTime.fromMillisecondsSinceEpoch(ms)) ? _('Hari ini', 'Today') : k;
+  }
+
+  String get kePesanLalu => _('Ke pesanmu sebelumnya', 'To your previous message');
+  String tempelan(int baris) => _('Tempelan · $baris baris', baris == 1 ? 'Pasted · 1 line' : 'Pasted · $baris lines');
+  String get lihatIsi => _('Lihat isinya', 'View it');
+  String get tempelanKolom => _('Masukkan ke kolom tulis', 'Put it in the text box');
+  String get tempelanKolomIsi => _('Supaya bisa diubah', 'So you can edit it');
+  String get pilihBeberapa => _('Pilih beberapa', 'Select several');
+  String dipilih(int n) => _('$n dipilih', '$n selected');
+  String get centangSemua => _('Semua', 'All');
+  String get kosongkanPilihan => _('Kosongkan', 'None');
+  String diarsipkanBanyak(int n) => _('$n chat diarsipkan', n == 1 ? '1 chat archived' : '$n chats archived');
+  String dihapusBanyak(int n) => _('$n chat dihapus', n == 1 ? '1 chat deleted' : '$n chats deleted');
+  String hapusBanyakTanya(int n) => _('Hapus $n chat?', n == 1 ? 'Delete 1 chat?' : 'Delete $n chats?');
+  String get hapusBanyakIsi => _('Isinya hilang dari server dan semua perangkat, dan tidak bisa dikembalikan. Berkas di foldernya tidak berubah.', 'They are removed from the server and every device, and cannot be restored. Files in their folders do not change.');
+  String get detailLangkah => _('Detail langkah', 'Step detail');
+  String rincianNama(String? x) => switch (x) { 'ringkas' => _('Ringkas', 'Brief'), 'lengkap' => _('Lengkap', 'Full'), _ => _('Sedang', 'Medium') };
+  String rincianIsi(String? x) => switch (x) {
+        'ringkas' => _('Hanya langkah yang sedang dikerjakan, tanpa pikiran dan keluarannya', 'Only the current step, without its thoughts or output'),
+        'lengkap' => _('Semua langkah, pikiran, dan keluaran terbuka', 'Every step, thought, and output open'),
+        _ => _('Dilipat setelah selesai', 'Folded once finished'),
+      };
+
   // --- menu ---
   String get tinjauPerubahan => _('Tinjau perubahan', 'Review changes');
   String get subagentLatar => _('Subagent dan kerja latar', 'Subagents and background work');

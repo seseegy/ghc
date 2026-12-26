@@ -9,7 +9,10 @@ import 'package:material_ui/material_ui.dart';
 import '../aplikasi.dart';
 import '../bahasa/teks.dart';
 import '../data/simpanan.dart' show Foto;
+import '../keadaan/chat.dart' show gabungTempelan, tempelanPanjang;
 import '../layar/dok_sambungan.dart' show bukaPilihan;
+import '../layar/pilih_teks.dart';
+import '../layar/rute.dart';
 import '../protokol/pesan.dart' show Batas;
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
@@ -19,7 +22,11 @@ import 'tekan.dart';
 
 /// Kolom tulis di dok, tinggi 54 sampai 160.
 class KolomTulis extends StatelessWidget {
-  const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.fokus, this.mati = false, this.onUbah, this.foto = const [], this.onFoto, this.berkas = false});
+  const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.fokus, this.mati = false, this.onUbah, this.foto = const [], this.onFoto, this.berkas = false, this.tempelan = const [], this.onTempelan});
+
+  /// Teks panjang yang ditempel. [onTempelan] null berarti semuanya tetap masuk kolom.
+  final List<String> tempelan;
+  final ValueChanged<List<String>>? onTempelan;
 
   /// Server ini juga menerima berkas selain gambar.
   final bool berkas;
@@ -51,6 +58,7 @@ class KolomTulis extends StatelessWidget {
               minLines: 1,
               maxLines: null,
               onChanged: onUbah == null ? null : (_) => onUbah!(),
+              inputFormatters: onTempelan == null ? null : [_PenangkapTempelan((x) => onTempelan!([...tempelan, x]))],
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
               style: Huruf.isi.w(w.teks),
@@ -67,7 +75,7 @@ class KolomTulis extends StatelessWidget {
           ),
           ValueListenableBuilder(
             valueListenable: isi,
-            builder: (context, v, _) => TombolKirim(onTap: mati || onKirim == null || (v.text.trim().isEmpty && foto.isEmpty) ? null : onKirim),
+            builder: (context, v, _) => TombolKirim(onTap: mati || onKirim == null || (v.text.trim().isEmpty && foto.isEmpty && tempelan.isEmpty) ? null : onKirim),
           ),
         ],
       );
@@ -76,9 +84,32 @@ class KolomTulis extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (foto.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: DeretFoto(foto, onHapus: (f) => onFoto!([for (final x in foto) if (x.sha != f.sha) x]))),
+        for (final (i, x) in tempelan.indexed) Padding(padding: const EdgeInsets.only(bottom: 8), child: _KartuTempelan(x, onHapus: () => _hapusTempelan(i), onTap: () => _bukaTempelan(context, i))),
         _BerbingkaiFokus(fokus: fokus, batas: const BoxConstraints(minHeight: 54, maxHeight: 160), child: baris),
       ],
     );
+  }
+
+  void _hapusTempelan(int i) => onTempelan!([for (final (n, x) in tempelan.indexed) if (n != i) x]);
+
+  void _bukaTempelan(BuildContext context, int i) {
+    final t = context.t, x = tempelan[i];
+    unawaited(bukaPilihan(context, judul: t.tempelan('\n'.allMatches(x).length + 1), isi: (tutup) => [
+          BarisMenu(ikon: Ikon.berkas, judul: t.lihatIsi, onTap: () {
+            tutup();
+            unawaited(buka(context, LayarPilihTeks(x, mono: true)));
+          }),
+          BarisMenu(ikon: Ikon.pensil, judul: t.tempelanKolom, sub: t.tempelanKolomIsi, onTap: () {
+            tutup();
+            final teks = gabungTempelan(isi.text, [x]);
+            _hapusTempelan(i);
+            isi.value = TextEditingValue(text: teks, selection: TextSelection.collapsed(offset: teks.length));
+          }),
+          BarisMenu(ikon: Ikon.hapus, warnaIkon: context.w.gagal, judul: t.hapus, onTap: () {
+            tutup();
+            _hapusTempelan(i);
+          }),
+        ]));
   }
 
   Future<void> _pilih(BuildContext context) async {
@@ -104,6 +135,58 @@ class KolomTulis extends StatelessWidget {
     } on PlatformException {
       app.beriTahu(berkas ? app.teks.berkasTakTerbaca : app.teks.gambarTakTerbaca);
     }
+  }
+}
+
+/// Satu sisipan yang panjang tidak masuk kolom, melainkan menjadi kartu. Yang diisi program tidak lewat sini.
+class _PenangkapTempelan extends TextInputFormatter {
+  _PenangkapTempelan(this.tangkap);
+  final ValueChanged<String> tangkap;
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue lama, TextEditingValue baru) {
+    final a = lama.text, b = baru.text;
+    final pilih = lama.selection.isValid ? lama.selection : TextSelection.collapsed(offset: a.length);
+    if (b.length - (a.length - (pilih.end - pilih.start)) < tempelanPanjang) return baru;
+    final depan = a.substring(0, pilih.start), belakang = a.substring(pilih.end);
+    if (!b.startsWith(depan) || !b.endsWith(belakang)) return baru;
+    tangkap(b.substring(depan.length, b.length - belakang.length));
+    return TextEditingValue(text: '$depan$belakang', selection: TextSelection.collapsed(offset: depan.length));
+  }
+}
+
+class _KartuTempelan extends StatelessWidget {
+  const _KartuTempelan(this.teks, {required this.onTap, required this.onHapus});
+  final String teks;
+  final VoidCallback onTap, onHapus;
+  @override
+  Widget build(BuildContext context) {
+    final w = context.w, t = context.t;
+    final awal = teks.trimLeft(), judul = t.tempelan('\n'.allMatches(teks).length + 1);
+    return Container(
+      decoration: BoxDecoration(color: w.tombol, borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        Expanded(
+          child: Tekan(
+            onTap: onTap,
+            skala: .985,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 9, 4, 9),
+              child: Row(children: [
+                const GambarIkon(Ikon.papanKlip, ukuran: 18),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(judul, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.kecil.copyWith(color: w.teks, fontWeight: FontWeight.w600)),
+                    Text(awal.substring(0, awal.length.clamp(0, 120)).split('\n').first, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.monoKecil.w(w.redup)),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+        TombolIkon(Ikon.silang, label: t.hapusBerkas(judul), ukuran: 16, onTap: onHapus),
+      ]),
+    );
   }
 }
 

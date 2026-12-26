@@ -28,7 +28,11 @@ import 'tombol.dart';
 
 /// Yang bisa dilakukan dari isi chat. Kosong berarti sedang tidak bisa.
 class AksiChat {
-  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas});
+  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas, this.rincian});
+
+  /// `ringkas`, `sedang`, atau `lengkap`.
+  final String Function()? rincian;
+  bool get lengkap => rincian?.call() == 'lengkap';
 
   /// Membuka berkas yang disebut di jawaban, misalnya `src/bayar.ts:12`.
   final ValueChanged<String>? berkas;
@@ -67,7 +71,7 @@ class GambarBarang extends StatelessWidget {
   final bool baru, putus;
   final Set<String> buka;
 
-  static bool _bergaris(Barang? x) => x != null && x is! BarangPesan;
+  static bool _bergaris(Barang? x) => x != null && !x.lepas;
 
   /// Kalau satu barang gagal digambar, tulisan polosnya yang tampil, bukan layar kosong.
   @override
@@ -93,9 +97,10 @@ class GambarBarang extends StatelessWidget {
   Widget _gambar(BuildContext context) {
     final b = this.b;
     if (b is BarangPesan) return _pesan(context, b);
+    if (b is BarangTanda) return _tanda(context, b);
     final biasa = putus ? Garis.putus : Garis.biasa;
     final atas = _bergaris(sebelum) ? (sebelum is BarangLangkah && (sebelum! as BarangLangkah).keadaan == KeadaanLangkah.jalan && b is! BarangLangkah ? Garis.jalan : biasa) : Garis.tiada;
-    final bawah = sesudah is BarangPesan ? Garis.tiada : biasa;
+    final bawah = (sesudah?.lepas ?? false) ? Garis.tiada : biasa;
     return switch (b) {
       BarangLangkah() => _langkah(context, b, atas, bawah),
       BarangLipat() => _lipat(context, b, atas, bawah),
@@ -109,7 +114,7 @@ class GambarBarang extends StatelessWidget {
       BarangPikiran() => _pikiran(context, b, atas, bawah),
       BarangKabar() => _kabar(context, b, atas, bawah),
       BarangHasil() => _hasil(context, b, atas, bawah),
-      BarangPesan() => const SizedBox(),
+      BarangPesan() || BarangTanda() => const SizedBox(),
     };
   }
 
@@ -117,6 +122,22 @@ class GambarBarang extends StatelessWidget {
   VoidCallback? _tahan(Barang b) => aksi.pilihan == null ? null : () => aksi.pilihan!(b);
   static double _jarakAtas(Blok b) => switch (b) { Judul() => 10, Butiran() => 2, Kutipan() || BlokGambar() || Tabel() => 8, _ => 4 };
   static double _jarakBawah(Blok b) => switch (b) { Butiran() => 2, Judul() => 2, _ => 6 };
+
+  Widget _tanda(BuildContext context, BarangTanda b) {
+    final w = context.w, t = context.t, baru = b.hari == null, warna = baru ? w.tautan : w.redup;
+    Widget garis() => Expanded(child: Container(height: 1, color: baru ? w.tautan.withValues(alpha: .5) : w.garis));
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, sebelum == null ? 12 : 18, 20, sesudah is BarangPesan ? 0 : 10),
+        child: Row(children: [
+          garis(),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(baru ? t.baruSejak : t.hariTanda(b.hari!, Berjalan.kiniServer), style: Huruf.kecil.copyWith(color: warna, fontWeight: baru ? FontWeight.w600 : null))),
+          garis(),
+        ]),
+      ),
+    );
+  }
 
   // --- pesanmu ---
   Widget _pesan(BuildContext context, BarangPesan b) {
@@ -198,7 +219,7 @@ class GambarBarang extends StatelessWidget {
       KeadaanLangkah.menunggu => Butir.diam,
       KeadaanLangkah.selesai => b.alat == 'subagent' ? Butir.subagent : (b.alat == 'job' ? Butir.latar : Butir.selesai),
     };
-    final ekor = jalan ? ekorKeluaran(b.keluaran, 4) : const <String>[];
+    final ekor = jalan ? ekorKeluaran(b.keluaran, switch (aksi.rincian?.call()) { 'ringkas' => 0, 'lengkap' => 12, _ => 4 }) : const <String>[];
     final judul = b.jumlah > 1 ? t.membacaBerkas(b.jumlah) : b.judul;
     final gabung = b.jumlah > 1;
     final tap = gabung ? (aksi.tukar == null ? null : () => aksi.tukar!(b.kunci)) : !b.bisaDibuka || aksi.bukaLangkah == null ? (b.alat == 'subagent' && jalan ? aksi.subagent : null) : () => aksi.bukaLangkah!(b);
@@ -231,7 +252,7 @@ class GambarBarang extends StatelessWidget {
                   margin: const EdgeInsets.only(top: 7.5, bottom: 4),
                   padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                   decoration: BoxDecoration(color: w.kartu, borderRadius: Sudut.diRel),
-                  child: Text.rich(warnaiKeluaran(ekor, w, akhirTerang: true), maxLines: 6, overflow: TextOverflow.ellipsis, style: Huruf.monoKecil),
+                  child: Text.rich(warnaiKeluaran(ekor, w, akhirTerang: true), maxLines: aksi.lengkap ? 16 : 6, overflow: TextOverflow.ellipsis, style: Huruf.monoKecil),
                 ),
             ],
           ),
@@ -292,7 +313,7 @@ class GambarBarang extends StatelessWidget {
 
   Widget _pikiran(BuildContext context, BarangPikiran b, Garis atas, Garis bawah) {
     final w = context.w, t = context.t;
-    final terbuka = buka.contains(b.kunci);
+    final terbuka = buka.contains(b.kunci) != (aksi.lengkap && !b.jalan);
     final g = b.gulungan;
     return BarisRel(
       butir: b.jalan ? Butir.jalan : Butir.diam,
@@ -555,6 +576,9 @@ class Berjalan extends StatefulWidget {
 
   /// Selisih jam server dan HP, diisi saat tersambung.
   static int selisih = 0;
+
+  /// Jam server, supaya cocok dengan jam di entri walau jam HP meleset.
+  static DateTime get kiniServer => DateTime.fromMillisecondsSinceEpoch(jam() + selisih);
   static int Function() jam = () => DateTime.now().millisecondsSinceEpoch;
   @override
   State<Berjalan> createState() => _BerjalanState();

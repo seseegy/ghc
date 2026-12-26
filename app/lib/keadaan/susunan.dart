@@ -18,10 +18,28 @@ sealed class Barang {
 
   /// Tetap sama untuk barang yang sama, supaya gulir tidak melompat.
   final String kunci;
+
+  /// Berdiri sendiri: garis rel tidak melewatinya.
+  bool get lepas => false;
+}
+
+/// Pemisah di antara dua giliran: hari berganti, atau mulai dari sini belum pernah dilihat di HP ini.
+class BarangTanda extends Barang {
+  const BarangTanda(super.kunci, this.hari);
+
+  /// Waktu entri pertama di hari itu; null berarti penanda yang baru.
+  final int? hari;
+  @override
+  bool get lepas => true;
 }
 
 class BarangPesan extends Barang {
-  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e});
+  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e, this.waktu});
+
+  /// Kapan server menerimanya.
+  final int? waktu;
+  @override
+  bool get lepas => true;
 
   /// Pesan yang ditulis di HP ini dan belum menjadi entri.
   BarangPesan.sendiri(String ref, String teks, List<Foto> foto, KeadaanPesan keadaan)
@@ -146,7 +164,8 @@ class BerkasUbah {
 }
 
 class BarangHasil extends Barang {
-  const BarangHasil(super.kunci, this.ringkas, this.tes, this.berkas, {required this.terakhir, this.jawaban = '', this.e});
+  const BarangHasil(super.kunci, this.ringkas, this.tes, this.berkas, {required this.terakhir, this.jawaban = '', this.e, this.waktu});
+  final int? waktu;
   final Ringkasan ringkas;
   final HasilTes? tes;
   final List<BerkasUbah> berkas;
@@ -178,6 +197,24 @@ class Susunan {
     _terbuka = {..._terbuka};
     if (!_terbuka.remove(kunci)) _terbuka.add(kunci);
     _versiBuka++;
+  }
+
+  /// Banyaknya langkah yang tampil: `ringkas`, `sedang`, atau `lengkap`.
+  String _rincian = 'sedang';
+  String get rincian => _rincian;
+  set rincian(String x) {
+    if (x == _rincian) return;
+    _rincian = x;
+    _versiBuka++;
+  }
+
+  /// Entri di antara keduanya belum pernah dilihat di HP ini. Batas akhirnya saat chat dibuka: yang tiba selagi dibaca
+  /// tidak ditandai baru.
+  (int, int)? baru;
+  bool _isBaru(int waktu) => waktu > baru!.$1 && waktu <= baru!.$2;
+  static bool _sehari(int a, int b) {
+    final x = DateTime.fromMillisecondsSinceEpoch(a), y = DateTime.fromMillisecondsSinceEpoch(b);
+    return x.year == y.year && x.month == y.month && x.day == y.day;
   }
 
   /// Hasil urai yang sudah dikerjakan di jalur lain. Kuncinya id entri dan nomor bagiannya.
@@ -218,21 +255,40 @@ class Susunan {
         break;
       }
     }
+    var tertanda = baru == null;
     for (var i = 0; i < giliran.length; i++) {
       final g = giliran[i];
       final kunci = g.first.e;
+      if (i > 0 && !_sehari(giliran[i - 1].last.waktu, g.first.waktu)) out.add(BarangTanda('hari:$kunci', g.first.waktu));
+      // Yang sudah terlihat sebagian ditandai di bawah pesanmu, karena yang baru adalah jawabannya.
+      var tengah = false;
+      if (!tertanda && _isBaru(g.first.waktu)) {
+        out.add(const BarangTanda('baru', null));
+        tertanda = true;
+      } else if (!tertanda && _isBaru(g.last.waktu) && g.any((x) => x.isi.any((b) => b.k == 'turn'))) {
+        tertanda = tengah = true;
+      }
+      void isikan(List<Barang> b) {
+        final n = tengah ? b.lastIndexWhere((x) => x is BarangPesan) + 1 : 0;
+        if (!tengah) return out.addAll(b);
+        out
+          ..addAll(b.take(n))
+          ..add(const BarangTanda('baru', null))
+          ..addAll(b.skip(n));
+      }
+
       dipakai.add(kunci);
       final akhir = i == hasilTerakhir;
       final ada = _simpan[kunci];
       final hidup = i == giliran.length - 1;
       // Giliran yang baru saja digantikan disusun sekali lagi, supaya tombol tindakannya hilang.
       if (!hidup && ada != null && !ada.$5 && ada.$2 == akhir && ada.$3 == _versiBuka && _sama(ada.$1, g)) {
-        out.addAll(ada.$4);
+        isikan(ada.$4);
         continue;
       }
       final b = _giliran(g, k, akhir: akhir, hidup: hidup);
       _simpan[kunci] = (g, akhir, _versiBuka, b, hidup);
-      out.addAll(b);
+      isikan(b);
     }
     _simpan.removeWhere((x, _) => !dipakai.contains(x));
     return out;
@@ -270,15 +326,22 @@ class Susunan {
     var gagal = false;
     var teksAkhir = -1;
     void tutup(bool terakhir) {
-      final lipat = ringkas != null && langkah >= 2;
+      // Jawaban terakhir tetap terlihat; langkah dan tulisan sebelumnya dilipat.
+      var batas = terakhir && teksAkhir >= 0 ? teksAkhir : ruas.length;
+      if (_rincian == 'ringkas' && ringkas == null) {
+        // Selagi bekerja, langkah yang sedang dikerjakan tidak ikut terlipat.
+        while (batas > 0 && ruas[batas - 1] is BarangLangkah && const {KeadaanLangkah.jalan, KeadaanLangkah.menunggu}.contains((ruas[batas - 1] as BarangLangkah).keadaan)) {
+          batas--;
+          langkah--;
+        }
+      }
+      final lipat = switch (_rincian) { 'lengkap' => false, 'ringkas' => langkah >= 1 && batas > 0, _ => ringkas != null && langkah >= 2 };
       if (!lipat) {
         out.addAll(ruas);
       } else {
-        // Jawaban terakhir tetap terlihat; langkah dan tulisan sebelumnya dilipat.
-        final batas = terakhir && teksAkhir >= 0 ? teksAkhir : ruas.length;
         final kunci = 'lipat:${ruas.first.kunci}';
         final buka = _terbuka.contains(kunci);
-        out.add(BarangLipat(kunci, langkah, terakhir ? ringkas.ms : null, buka, gagal));
+        out.add(BarangLipat(kunci, langkah, terakhir ? ringkas?.ms : null, buka, gagal));
         if (buka) out.addAll(ruas.take(batas));
         out.addAll(ruas.skip(batas));
       }
@@ -309,12 +372,13 @@ class Susunan {
         switch (b.k) {
           case 'user':
             if (ruas.isNotEmpty) tutup(false);
-            out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, berkas: b.berkas, ref: b.ref, e: x.e));
+            out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, berkas: b.berkas, ref: b.ref, e: x.e, waktu: x.waktu));
           case 'text':
             teksAkhir = ruas.length;
             jawaban.add(b.md);
             ruas.addAll(_tulisan(_nama['teks:$kunci'] ?? 'teks:$kunci', _uraian(kunci, b.md), b.md));
           case 'thought':
+            if (_rincian == 'ringkas') continue;
             ruas.add(BarangPikiran(_nama['pikir:$kunci'] ?? 'pikir:$kunci', b.ms ?? 0, b.teks, gulungan: _gulungan[_nama['pikir:$kunci']]));
           case 'call':
             langkah++;
@@ -328,6 +392,7 @@ class Susunan {
               berkas[path] = (p + a, q + c);
             }
             if (b.alat == 'read' && h != null && h.ok) {
+              if (_rincian == 'lengkap') tutupBacaan();
               bacaan.add(b);
               continue;
             }
@@ -368,7 +433,7 @@ class Susunan {
       } else if (ringkas.dihentikan) {
         out.add(BarangKabar('henti:${ringkas.waktu}', 'stopped', waktu: g.last.waktu));
       }
-      out.add(BarangHasil('hasil:${ringkas.waktu}', ringkas, tes, [for (final MapEntry(:key, value: (a, b)) in berkas.entries) BerkasUbah(key, a, b)], terakhir: akhir, jawaban: jawaban.join('\n\n').trim(), e: g.last.e));
+      out.add(BarangHasil('hasil:${ringkas.waktu}', ringkas, tes, [for (final MapEntry(:key, value: (a, b)) in berkas.entries) BerkasUbah(key, a, b)], terakhir: akhir, jawaban: jawaban.join('\n\n').trim(), e: g.last.e, waktu: g.last.waktu));
     }
     return out;
   }

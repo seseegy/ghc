@@ -20,12 +20,12 @@ import 'dok_sambungan.dart';
 import 'rute.dart';
 
 /// Menu dari daftar chat. [sesudah] dipanggil kalau barisnya berubah, untuk daftar yang tidak mengikuti [Server.baris].
-void bukaMenuChat(BuildContext context, Server s, BarisChat b, {VoidCallback? sesudah}) {
+void bukaMenuChat(BuildContext context, Server s, BarisChat b, {VoidCallback? sesudah, VoidCallback? pilih}) {
   unawaited(HapticFeedback.selectionClick());
-  unawaited(bukaPilihan(context, judul: b.judul, isi: (tutup) => menuChat(context, s, tutup, chat: b.chat, judul: b.judul, folder: b.folder, ujung: b.ujung, arsip: b.arsip, keadaan: b.keadaan, tanda: b, sesudah: sesudah)));
+  unawaited(bukaPilihan(context, judul: b.judul, isi: (tutup) => menuChat(context, s, tutup, chat: b.chat, judul: b.judul, folder: b.folder, ujung: b.ujung, arsip: b.arsip, keadaan: b.keadaan, tanda: b, sesudah: sesudah, pilih: pilih)));
 }
 
-List<Widget> menuChat(BuildContext context, Server s, VoidCallback tutup, {required String chat, required String judul, required String folder, required String? ujung, required bool arsip, required String keadaan, bool diDalam = false, BarisChat? tanda, VoidCallback? sesudah}) {
+List<Widget> menuChat(BuildContext context, Server s, VoidCallback tutup, {required String chat, required String judul, required String folder, required String? ujung, required bool arsip, required String keadaan, bool diDalam = false, BarisChat? tanda, VoidCallback? sesudah, VoidCallback? pilih}) {
   final t = context.t;
   final bekerja = const {'running', 'waiting', 'queued'}.contains(keadaan), terminal = keadaan == 'terminal';
   final sebab = bekerja ? t.hentikanDulu : (terminal ? t.tutupTerminal : null);
@@ -50,6 +50,10 @@ List<Widget> menuChat(BuildContext context, Server s, VoidCallback tutup, {requi
     ],
     BarisMenu(ikon: Ikon.pensil, judul: t.gantiNama, onTap: kalau(!terminal, () => gantiNama(context, s, chat, judul, sesudah: sesudah))),
     BarisMenu(ikon: Ikon.cabang, judul: t.forkChat, onTap: kalau(!bekerja && ujung != null, () => forkChat(context, s, chat, ujung!, folder: folder, ganti: diDalam))),
+    if (pilih != null) BarisMenu(ikon: Ikon.pilih, judul: t.pilihBeberapa, onTap: () {
+      tutup();
+      pilih();
+    }),
     BarisMenu(
       ikon: Ikon.arsip,
       judul: arsip ? t.keluarArsip : t.arsipkan,

@@ -15,7 +15,7 @@ const PATTERNS = {
 };
 // Alamat yang memang umum, token karangan berisi abjad berurutan yang dipakai di tes, dan contoh alamat remote git
 // berkredensial di tes Tahap 3 (bagian sebelum @ adalah nama pengguna URL, bukan email).
-const FINE = /^(?:ghp_abcdefghijklmnopqrstuvwxyz0123456789|git@github\.com|noreply@anthropic\.com|user@host\.com|(?:git|tok|ghp_abc)@git(?:hub|lab)\.com)$/i;
+const FINE = /^(?:ghp_abcdefghijklmnopqrstuvwxyz0123456789|git@github\.com|noreply@anthropic\.com|user@host\.com|uji@contoh\.id|(?:git|tok|ghp_abc)@git(?:hub|lab)\.com)$/i;
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 29 });
 const found = [];

@@ -180,7 +180,7 @@ class Simpanan {
     for (final t in const ['server', 'chat', 'entri', 'keluar']) {
       b.delete(t);
     }
-    b.delete('setelan', where: "kunci LIKE 'draf:%' OR kunci LIKE 'baru:%'");
+    b.delete('setelan', where: "kunci LIKE 'draf:%' OR kunci LIKE 'baru:%' OR kunci LIKE 'lihat:%'");
     await b.commit(noResult: true);
     // Halaman yang dihapus masih ada di berkasnya sampai dirapikan.
     await _db.execute('VACUUM');
@@ -197,7 +197,7 @@ class Simpanan {
         x
           ..delete('chat', where: 'id = ?', whereArgs: [chat])
           ..delete('entri', where: 'chat = ?', whereArgs: [chat])
-          ..delete('setelan', where: 'kunci = ?', whereArgs: ['draf:$chat']);
+          ..delete('setelan', where: 'kunci IN (?, ?)', whereArgs: ['draf:$chat', 'lihat:$chat']);
       });
 
   // --- isi chat ---
@@ -274,7 +274,7 @@ class Simpanan {
 
   // --- setelan dan draf ---
 
-  Future<Map<String, String>> setelan() async => {for (final x in await _db.query('setelan', where: "kunci NOT LIKE 'draf:%'")) x['kunci']! as String: x['nilai']! as String};
+  Future<Map<String, String>> setelan() async => {for (final x in await _db.query('setelan', where: "kunci NOT LIKE 'draf:%' AND kunci NOT LIKE 'lihat:%'")) x['kunci']! as String: x['nilai']! as String};
 
   void simpanSetelan(String kunci, String? nilai) => _nanti((x) => nilai == null || nilai.isEmpty ? x.delete('setelan', where: 'kunci = ?', whereArgs: [kunci]) : x.insert('setelan', {'kunci': kunci, 'nilai': nilai}, conflictAlgorithm: ConflictAlgorithm.replace));
 

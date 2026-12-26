@@ -188,6 +188,7 @@ class Server extends ChangeNotifier {
   }
 
   /// App di belakang: chat yang terbuka di layar tidak lagi dianggap sedang dibaca, dan isinya tidak dialirkan.
+  final terlihat = <String, int>{};
   bool _istirahat = false;
   bool get istirahat => _istirahat;
   set istirahat(bool ya) {
@@ -195,6 +196,7 @@ class Server extends ChangeNotifier {
     _istirahat = ya;
     for (final r in ruang.values) {
       if (!r.dilihat || r.chat == null) continue;
+      ya ? r.catatTerlihat() : r.kembaliDilihat();
       if (!ya) {
         unawaited(r.tonton());
       } else if (r.menonton) {
