@@ -70,6 +70,22 @@ void main() {
     expect(((await p.minta('calls'))['images']! as List).last, 1);
   });
 
+  test('kecepatan jawab terukur, dan salinan yang dikosongkan diambil lagi utuh dari server', () async {
+    expect(await hp.s.ukurJawab(), isNotNull);
+    final r = await hp.baru('isi yang disalin');
+    await r.selesai();
+    final id = r.chat!, isi = [for (final b in r.isi) if (b.k == 'user' || b.k == 'text') b.j.toString()];
+    expect(isi, isNotEmpty);
+    r.tinggalkan();
+    await hp.s.kosongkanSalinan();
+    expect(hp.s.ruang.containsKey(id), isFalse);
+    expect((await hp.simpanan.entri(id)).entri, isEmpty);
+    expect(hp.s.baris.containsKey(id), isTrue);
+    final q = hp.s.buka(id)..lihat();
+    await sampai('isinya kembali', () => q.isi.where((b) => b.k == 'user' || b.k == 'text').length == isi.length);
+    expect([for (final b in q.isi) if (b.k == 'user' || b.k == 'text') b.j.toString()], isi);
+  });
+
   test('perubahan ditinjau sampai selesai, dan yang diubah lagi perlu ditinjau ulang', () async {
     await p.minta('put', {'path': 'src/a.ts', 'text': 'satu\ndua\ntiga\n'});
     await p.naskah([

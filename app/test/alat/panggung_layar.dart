@@ -20,9 +20,16 @@ import 'package:griphub_code/sambungan/server.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HpTiruan implements Hp {
-  bool? kunci = true;
+  bool? kunci = kunciAwal;
   @override
-  Future<bool?> kunciLayar(String alasan) async => kunci;
+  Future<bool?> kunciLayar(String alasan) async {
+    await sela?.call();
+    return kunci;
+  }
+
+  /// Yang terjadi selagi pengguna memasukkan PIN.
+  Future<void> Function()? sela;
+  static bool? kunciAwal = true;
 
   /// Yang dikembalikan pemilih gambar berikutnya.
   List<Foto?> gambar = const [];

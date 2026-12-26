@@ -23,6 +23,10 @@ import java.util.concurrent.Executors
 object Jembatan {
     const val MESIN = "utama"
     var layar: MainActivity? = null
+
+    /** Kunci app menyala: isinya tidak tampil di daftar app terakhir. */
+    var rahasia = false
+        private set
     private val utama = Handler(Looper.getMainLooper())
     private val kerja = Executors.newSingleThreadExecutor()
     private val tautan = Saluran()
@@ -88,6 +92,7 @@ object Jembatan {
                     kamera = null
                     jawab.success(null)
                 }
+                "rahasia" -> langsung { rahasia = m.arguments == true; layar?.tutupiDaftarApp(rahasia); null }
                 "gambar" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
                     Gambar.pilih(l, m.arguments as Int) { uri -> latar { uri.map { Gambar.simpan(ctx, it) } } }

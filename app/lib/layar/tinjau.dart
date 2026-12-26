@@ -8,6 +8,7 @@ import '../aplikasi.dart';
 import '../bagian/barang.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
+import '../bagian/pewarna.dart';
 import '../bagian/kolom.dart';
 import '../bagian/memuat.dart';
 import '../bagian/tekan.dart';

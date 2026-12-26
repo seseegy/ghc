@@ -56,7 +56,7 @@ class _LayarKreditState extends State<LayarKredit> {
     final app = Lingkup.baca(context), lama = s.akun?.batas ?? 0;
     if (baru == lama) return;
     if (lama > 0 && (baru == 0 || baru > lama)) {
-      final ya = await app.hp.kunciLayar(app.teks.sidikAlasan);
+      final ya = await app.periksaKunci(app.teks.sidikAlasan);
       if (ya == null) app.beriTahu(app.teks.sidikTakAda);
       if (ya != true) return;
     }

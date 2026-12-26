@@ -15,6 +15,7 @@ import '../laporan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'kode.dart';
+import 'pewarna.dart';
 import 'gambar_jauh.dart';
 import 'pikiran.dart';
 import 'rel.dart';
@@ -360,8 +361,9 @@ class GambarBarang extends StatelessWidget {
     final skala = MediaQuery.textScalerOf(context);
     final huruf = lebarHuruf(Huruf.monoKecil, skala);
     final patah = buka.contains('bungkus:${b.kunciBlok}');
+    final awal = awalBlok(b.blok);
     final kode = Text.rich(
-      TextSpan(children: [for (var i = 0; i < b.baris.length; i++) ...[if (i > 0) const TextSpan(text: '\n'), warnaiKode(b.baris[i].replaceAll('\t', '  '), b.blok.bahasa, w)]]),
+      TextSpan(children: [for (var i = 0; i < b.baris.length; i++) ...[if (i > 0) const TextSpan(text: '\n'), warnaiKode(b.baris[i].replaceAll('\t', '  '), b.blok.bahasa, w, awal: awal.elementAtOrNull(b.dari + i) ?? 0)]]),
       softWrap: patah,
       style: Huruf.monoKecil,
     );
@@ -658,7 +660,7 @@ class BlokTulisan extends StatelessWidget {
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                child: Text.rich(TextSpan(children: [for (final (i, x) in teks.split('\n').indexed) ...[if (i > 0) const TextSpan(text: '\n'), warnaiKode(x.replaceAll('\t', '  '), bahasa, w)]]), softWrap: false, style: Huruf.monoKecil),
+                child: Text.rich(TextSpan(children: [for (final (i, x) in teks.split('\n').indexed) ...[if (i > 0) const TextSpan(text: '\n'), warnaiKode(x.replaceAll('\t', '  '), bahasa, w, awal: awalBlok(b as BlokKode).elementAtOrNull(i) ?? 0)]]), softWrap: false, style: Huruf.monoKecil),
               ),
             ),
           ],

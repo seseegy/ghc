@@ -346,7 +346,7 @@ class _LayarChatState extends State<LayarChat> {
         isiTahan: widget.uji?.tahan ?? 0,
         onLipat: () => setState(() => _dilipat = q.q),
         kunciLayar: () async {
-          final ya = await app.hp.kunciLayar(context.t.sidikAlasan);
+          final ya = await app.periksaKunci(context.t.sidikAlasan);
           if (ya == null) app.beriTahu(app.teks.sidikTakAda);
           return ya ?? false;
         },

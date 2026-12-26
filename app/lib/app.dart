@@ -10,6 +10,7 @@ import 'aplikasi.dart';
 import 'bahasa/lokal.dart';
 import 'bahasa/teks.dart';
 import 'layar/beranda.dart';
+import 'layar/kunci.dart';
 import 'layar/mulai.dart';
 import 'layar/rute.dart';
 import 'protokol/tautan.dart';
@@ -135,7 +136,10 @@ class Dasar extends StatelessWidget {
           style: Huruf.isi.w(w.teks),
           child: Stack(
             children: [
-              Positioned.fill(child: child),
+              Positioned.fill(
+                child: Offstage(offstage: app.terkunci, child: TickerMode(enabled: !app.terkunci, child: ExcludeFocus(excluding: app.terkunci, child: child))),
+              ),
+              if (app.terkunci) Positioned.fill(child: LayarKunci(app: app)),
               Positioned(
                 left: 24,
                 right: 24,

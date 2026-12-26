@@ -16,6 +16,7 @@ class MainActivity : FlutterFragmentActivity() {
         Jembatan.siapkan(applicationContext)
         super.onCreate(savedInstanceState)
         Jembatan.layar = this
+        tutupiDaftarApp(Jembatan.rahasia)
         mintaLayarHalus()
         terimaTautan(intent)
     }
@@ -27,6 +28,10 @@ class MainActivity : FlutterFragmentActivity() {
         val kini = layar.mode
         val cepat = layar.supportedModes.filter { it.physicalWidth == kini.physicalWidth && it.physicalHeight == kini.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
         window.attributes = window.attributes.also { it.preferredDisplayModeId = cepat.modeId }
+    }
+
+    fun tutupiDaftarApp(ya: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!ya)
     }
 
     override fun getCachedEngineId() = Jembatan.MESIN

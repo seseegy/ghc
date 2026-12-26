@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../bagian/salin.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
+import '../bagian/pewarna.dart';
 import '../bagian/kolom.dart';
 import '../bagian/memuat.dart';
 import '../bagian/tombol.dart';
@@ -100,6 +101,10 @@ class _LayarLangkahState extends State<LayarLangkah> {
         _hitung();
       });
 
+  /// Keadaan pewarna di awal setiap baris, dan daftar baris yang dihitung untuknya.
+  List<int> _awal = const [];
+  List<String>? _awalDari;
+
   void _hitung() {
     final q = _cari.text.toLowerCase();
     _temuan = !_mencari || q.isEmpty ? const [] : [for (final (i, b) in _baris.indexed) if (b.toLowerCase().contains(q)) i];
@@ -164,10 +169,14 @@ class _LayarLangkahState extends State<LayarLangkah> {
     final bahasa = b.alat == 'edit' ? 'diff' : (b.alat == 'read' || b.alat == 'write' ? RegExp(r'\.([A-Za-z0-9]+)').allMatches(nama).lastOrNull?.group(1)?.toLowerCase() ?? '' : null);
     final patah = _patah && !_mencari, kata = _cari.text.toLowerCase();
     final kini = _temuan.isEmpty ? -1 : _temuan[_ke];
+    // Potongan akhir bisa mulai di tengah komentar, jadi hanya berkas yang utuh yang diingat antarbarisnya.
+    if (bahasa != null && _semua && !identical(_awalDari, _baris)) {
+      _awal = awalBaris(_awalDari = _baris, bahasa);
+    }
     TextSpan satu(int n) {
       final l = _baris[n];
       if (_mencari && kata.isNotEmpty && l.toLowerCase().contains(kata)) return _sorot(l, kata, w, kini: n == kini);
-      return bahasa != null ? warnaiKode(l, bahasa, w) : warnaiKeluaran([l], w, penuh: true);
+      return bahasa != null ? warnaiKode(l, bahasa, w, awal: _semua ? _awal.elementAtOrNull(n) ?? 0 : 0) : warnaiKeluaran([l], w, penuh: true);
     }
 
     final daftar = ListView.builder(

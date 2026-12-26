@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -67,10 +68,73 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   bool get kurangiGerak => baca('gerak') == 'kurang';
   Teks get teks => Teks.untuk(baca('bahasa') ?? (PlatformDispatcher.instance.locale.languageCode == 'en' ? 'en' : (const {'id', 'in', 'ms', 'jv', 'su'}.contains(PlatformDispatcher.instance.locale.languageCode) ? 'id' : 'en')));
 
+  // --- kunci app ---
+
+  bool get kunciApp => baca('kunci') == 'ya';
+  late bool terkunci = kunciApp;
+  int _memeriksa = 0;
+  int? _pergi;
+  @visibleForTesting
+  static Duration lamaTerbuka = const Duration(seconds: 30);
+
+  /// Meminta kunci layar HP. Selama menunggu, app yang sempat tertutup layar PIN tidak dianggap ditinggalkan.
+  Future<bool?> periksaKunci(String alasan) async {
+    _memeriksa++;
+    bool? ya = false;
+    try {
+      return ya = await hp.kunciLayar(alasan);
+    } finally {
+      _memeriksa--;
+      // Baru saja membuktikan diri. Kalau tidak, app yang ditinggalkan di tengahnya tetap harus terkunci.
+      if (ya == true) _pergi = null;
+      _kunciKalauLama();
+    }
+  }
+
+  void _kunciKalauLama() {
+    final p = _pergi;
+    if (p == null || _memeriksa > 0 || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    _pergi = null;
+    final lama = DateTime.now().millisecondsSinceEpoch - p;
+    // Jam yang dimundurkan tidak boleh membuat app tetap terbuka.
+    if (!kunciApp || lama >= 0 && lama < lamaTerbuka.inMilliseconds) return;
+    terkunci = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    notifyListeners();
+  }
+
+  Future<void> bukaKunci() async {
+    if (!terkunci || _memeriksa > 0) return;
+    final ya = await periksaKunci(teks.kunciAlasan);
+    if (ya == false) return;
+    // Kunci layar HP-nya sudah dimatikan, jadi tidak ada lagi yang bisa diperiksa.
+    if (ya == null) {
+      tulis('kunci', null);
+      _rahasiakan(false);
+      beriTahu(teks.kunciTakAda);
+    }
+    terkunci = false;
+    notifyListeners();
+  }
+
+  /// Menyalakan maupun mematikan sama-sama perlu kunci layar.
+  Future<void> aturKunci(bool nyala) async {
+    if (nyala == kunciApp || _memeriksa > 0) return;
+    final ya = await periksaKunci(teks.kunciAlasan);
+    if (ya == false) return;
+    if (ya == null) beriTahu(teks.kunciTakAda);
+    final jadi = nyala && ya == true;
+    tulis('kunci', jadi ? 'ya' : null);
+    _rahasiakan(jadi);
+  }
+
+  void _rahasiakan(bool ya) => unawaited(hp.rahasiakan(ya).catchError((Object _) {}));
+
   // --- server ---
 
   Future<void> mulai() async {
     WidgetsBinding.instance.addObserver(this);
+    if (kunciApp) _rahasiakan(true);
     final s = await simpanan?.server();
     if (s != null) await _pasang(s);
     // Sisa gambar dari pesan yang batal ditulis sebelum app ditutup.
@@ -109,6 +173,10 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _lepas() async {
     final s = server;
     server = null;
+    // Gambar yang belum terkirim ikut hilang bersama salinan lainnya.
+    for (final f in [...?s?.fotoBaru, for (final p in s?.keluar ?? const <Pesanan>[]) ...p.foto, for (final r in s?.ruang.values ?? const <RuangChat>[]) ...r.foto]) {
+      File(f.jalur).delete().ignore();
+    }
     s?.dispose();
     await simpanan?.hapusSemua();
   }
@@ -173,6 +241,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
       case AppLifecycleState.resumed:
         _keBelakang?.cancel();
         _keBelakang = null;
+        _kunciKalauLama();
         final h = server?.hub;
         if (h == null) return;
         if (_diBelakang) {
@@ -183,6 +252,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         }
       case AppLifecycleState.paused || AppLifecycleState.hidden:
         unawaited(simpanan?.siram());
+        if (kunciApp && !terkunci) _pergi ??= DateTime.now().millisecondsSinceEpoch;
         // Sebentar berpindah app tidak perlu menyambung ulang.
         _keBelakang ??= Timer(const Duration(seconds: 60), () {
           _diBelakang = true;

@@ -295,7 +295,8 @@ class RuangChat extends ChangeNotifier {
     if (p == null) return;
     switch (m['stage']) {
       case 'read':
-        if (!p.lanjut) _singgah.add(p);
+        // Entrinya kadang tiba lebih dulu daripada kabar ini.
+        if (!p.lanjut && !k.entri.any((e) => e.isi.any((b) => b.k == 'user' && b.ref == p.ref))) _singgah.add(p);
       case 'returned' when !_ditarik.remove(p.ref):
         _kembalikan(p.teks, p.foto);
         server.saatKabar?.call(server.teks.pesanKembali);

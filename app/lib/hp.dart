@@ -55,6 +55,9 @@ abstract class Hp {
   /// Null kalau HP tidak punya kunci layar.
   Future<bool?> kunciLayar(String alasan);
 
+  /// Menutupi isi app di daftar app terakhir (Android 13 ke atas).
+  Future<void> rahasiakan(bool ya);
+
   /// Membuka pemilih gambar Android. Null di dalamnya: berkas itu tidak bisa dibaca.
   Future<List<Foto?>> pilihGambar(int paling);
 
@@ -114,6 +117,9 @@ class HpAndroid implements Hp {
   Future<List<Foto?>> pilihGambar(int paling) async => _foto(await _k.invokeListMethod<Object?>('gambar', paling));
   @override
   Future<void> bersihkanGambar(Iterable<String> dipakai) => _k.invokeMethod('bersihkanGambar', dipakai.toList());
+
+  @override
+  Future<void> rahasiakan(bool ya) => _k.invokeMethod('rahasia', ya);
 
   @override
   Future<bool?> kunciLayar(String alasan) async {

@@ -273,6 +273,28 @@ class Teks {
   String get chatHilang => _('Chat ini sudah tidak ada', 'This chat no longer exists');
   String get gagalGambar => _('Bagian ini gagal digambar, jadi ditampilkan polos.', 'This part could not be drawn, so it is shown plain.');
 
+  // --- kunci app, simpanan, dan sambungan ---
+  String get kunciApp => _('Kunci app', 'App lock');
+  String get kunciAppIsi => _('Minta sidik jari atau PIN HP saat dibuka', 'Ask for your fingerprint or phone PIN on open');
+  String get kunciAlasan => _('Membuka GripHub Code', 'Open GripHub Code');
+  String get kunciTakAda => _('HP ini belum punya kunci layar, jadi kunci app tidak bisa dipakai.', 'This phone has no screen lock, so the app lock cannot be used.');
+  String get appTerkunci => _('GripHub Code terkunci', 'GripHub Code is locked');
+  String get bukaKunci => _('Buka kunci', 'Unlock');
+  String get ruangSimpan => _('Ruang simpan', 'Storage');
+  String ruangSimpanSub(String besar) => _('$besar salinan chat di HP ini', '$besar of chat copies on this phone');
+  String get kosongkanTanya => _('Kosongkan salinan chat?', 'Clear chat copies?');
+  String get kosongkanIsi => _('Chatnya tetap ada di server dan diambil lagi saat dibuka. Draf dan pesan yang belum terkirim tidak ikut dihapus.', 'The chats stay on the server and are fetched again when opened. Drafts and unsent messages are kept.');
+  String get dikosongkan => _('Salinan chat dikosongkan', 'Chat copies cleared');
+  String get fAlamat => _('Alamat', 'Address');
+  String get fAkun => _('Akun', 'Account');
+  String get fVersi => _('Versi', 'Version');
+  String get fJawab => _('Kecepatan', 'Response');
+  String fJawabIsi(int? ms) => ms == null ? _('belum terukur', 'not measured') : _('$ms milidetik bolak-balik', '$ms ms round trip');
+  String get fSambungan => _('Sambungan', 'Connection');
+  String fSejak(String kapan) => _('tersambung sejak $kapan', 'connected since $kapan');
+  String fTerakhir(String? kapan) => kapan == null ? _('terputus', 'disconnected') : _('terputus, terakhir $kapan', 'disconnected, last $kapan');
+  String get fSidik => _('Sidik', 'Fingerprint');
+
   // --- gambar yang dikirim ---
   String get lampirkanGambar => _('Lampirkan gambar', 'Attach images');
   String hapusGambar(int n) => _('Hapus gambar $n', 'Remove image $n');

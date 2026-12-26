@@ -150,6 +150,21 @@ class Simpanan {
 
   Future<void> simpanServer(ServerKenal s) => _db.insert('server', {'id': 1, 'nama': s.nama, 'alamat': s.tujuan.alamat, 'port': s.tujuan.port, 'akun': s.tujuan.akun, 'host': s.tujuan.host, 'perangkat': s.perangkat, 'namaHp': s.namaHp}, conflictAlgorithm: ConflictAlgorithm.replace);
 
+  /// Besar berkas simpanan di HP ini, dalam byte.
+  Future<int> ukuran() async {
+    await siram();
+    final [h, u, kosong] = [for (final p in const ['page_count', 'page_size', 'freelist_count']) (await _db.rawQuery('PRAGMA $p')).first.values.first! as int];
+    return (h - kosong) * u;
+  }
+
+  /// Membuang salinan isi chat. Daftar chat, draf, dan pesan yang belum terkirim tetap.
+  Future<void> kosongkan() async {
+    await siram();
+    await _db.delete('entri');
+    await _db.execute('VACUUM');
+    await _db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+
   /// Dicabut, atau menyambung ke server lain: semua yang berasal dari server lama hilang. Setelan tampilan tetap.
   Future<void> hapusSemua() async {
     _antre.clear();

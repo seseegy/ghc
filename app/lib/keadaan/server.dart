@@ -142,11 +142,16 @@ class Server extends ChangeNotifier {
     lagi = k.lagi;
     teksFase = k.teks;
     if (fase == FaseSambung.tersambung) {
+      if (dulu != fase) sejak = DateTime.now().millisecondsSinceEpoch;
       _tampakPutus?.cancel();
       _tampakPutus = null;
       putusTampak = false;
       _susul();
     } else {
+      if (dulu == FaseSambung.tersambung) {
+        sejak = null;
+        terakhir = DateTime.now().millisecondsSinceEpoch;
+      }
       if (dulu == FaseSambung.tersambung || _tunggu.isNotEmpty) {
         final semua = _tunggu.values.toList();
         _tunggu.clear();
@@ -399,6 +404,43 @@ class Server extends ChangeNotifier {
     keluar.remove(p);
     unawaited(simpanan?.hapusKeluar(p.ref));
     if (foto) buangFoto(p.foto);
+  }
+
+  /// Kapan sambungan yang sekarang mulai, dan kapan terakhir kali tersambung.
+  int? sejak, terakhir;
+
+  /// Waktu bolak-balik ke layanan di server, dalam milidetik. Diukur tiga kali dan diambil yang tercepat.
+  Future<int?> ukurJawab() async {
+    int? cepat;
+    try {
+      for (var i = 0; i < 3; i++) {
+        final j = Stopwatch()..start();
+        await minta('ping');
+        cepat = min(cepat ?? j.elapsedMilliseconds, j.elapsedMilliseconds);
+      }
+    } catch (_) {
+      // Putus di tengah: yang sudah terukur tetap berguna.
+    }
+    return cepat;
+  }
+
+  /// Membuang salinan isi chat di HP. Chat yang sedang tidak dipakai dibaca lagi dari server saat dibuka.
+  Future<void> kosongkanSalinan() async {
+    final s = simpanan;
+    if (s == null) return;
+    await s.kosongkan();
+    for (final MapEntry(key: id, value: r) in ruang.entries.toList()) {
+      final dipakai = r.dilihat || r.foto.isNotEmpty || r.ditolak != null || r.tulisan.text.isNotEmpty || r.milikku.isNotEmpty;
+      if (r.chat == null) continue;
+      if (dipakai) {
+        for (final e in r.k.entri) {
+          s.simpanEntri(id, e.e, jsonEncode(e.j));
+        }
+      } else {
+        ruang.remove(id);
+        r.dispose();
+      }
+    }
   }
 
   /// Berkas gambar yang tidak dipakai pesan lain dihapus dari HP.
