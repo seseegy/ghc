@@ -96,6 +96,15 @@ Selama ada chat yang bekerja, Android menampilkan satu notifikasi tetap, tanda b
 
 **Sinyal putus?** Agent tetap bekerja, chat yang sudah dibuka tetap bisa dibaca, dan pesanmu menunggu di HP lalu terkirim sekali saat tersambung lagi.
 
+### Hyper Island (Xiaomi, Redmi, POCO)
+
+Di HyperOS, kerjaan agent juga tampil di sekitar kamera depan. Nempel berubah bentuk mengikuti yang sedang dikerjakan, dan kartunya terbuka bila disentuh lama.
+
+- Perintah bisa diizinkan dari island hanya bila terlihat utuh di kartunya. Yang panjang hanya bisa ditolak atau dibuka. Selagi HP terkunci, menyetujui ditolak.
+- Dengan kunci app, island tidak menyebut isi chat dan tidak bisa menjawab.
+- Coba lewat Pengaturan, Hyper Island, Coba sekarang. Di sana juga bisa dimatikan.
+- HyperOS membatasi notifikasi fokus untuk app tertentu. Kalau island tidak muncul, notifikasinya tetap datang seperti biasa; cek izin notifikasi fokus di setelan HP.
+
 ## Yang harus dinyalakan di server
 
 Dua hal ini mati dari awal, dan HP tidak bisa menyalakannya sendiri:

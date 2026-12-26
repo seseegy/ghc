@@ -402,6 +402,27 @@ class Teks {
   String? kabarNamaIsi(String x) => switch (x) { 'perlu' => _('agent menunggu jawabanmu, atau gagal', 'the agent waits for your answer, or failed'), 'mati' => _('sambungan diputus saat app ditutup', 'the connection ends when you leave the app'), _ => null };
   String get kabarIsi => _('Selama agent bekerja, app tetap tersambung ke servermu sendiri di belakang. Tidak lewat Google. Satu chat bisa dibisukan dari menunya.', 'While the agent works, the app stays connected to your own server in the background. Nothing goes through Google. You can mute a chat from its menu.');
   String get kabarDilarang => _('Belum diizinkan di Android', 'Not allowed in Android yet');
+  // --- Hyper Island ---
+  String get pulauNama => 'Hyper Island';
+  String get pulauIsi => _('Kerjaan agent tampil di sekitar kamera depan: Nempel berubah bentuk mengikuti yang sedang dikerjakan.', 'The agent’s work shows around the front camera: Nempel changes shape to match what it is doing.');
+  String get pulauNyala => _('Tampilkan di island', 'Show in the island');
+  String get pulauCoba => _('Coba sekarang', 'Try it now');
+  String get pulauCobaIsi => _('putar contoh setiap keadaan', 'plays an example of every state');
+  String get pulauDilarang => _('Sistem HP belum mengizinkan notifikasi fokus untuk app ini. Cek di setelan notifikasinya.', 'The phone does not allow focus notifications for this app yet. Check its notification settings.');
+  String get pulauBerpikir => _('Berpikir', 'Thinking');
+  String get pulauIzin => _('Izin?', 'Allow?');
+  String get pulauJawab => _('Jawab?', 'Answer?');
+  String get pulauGagal => _('Gagal', 'Failed');
+  String get pulauBuka => _('Buka chat', 'Open chat');
+  String get pulauLihat => _('Lihat hasil', 'See result');
+  String pulauChat(int n) => _('$n chat', '$n chats');
+  String get pulauContohJudul => _('Contoh: validasi form', 'Example: form validation');
+  String get pulauContohBaca => _('Membaca src/daftar.ts', 'Read src/signup.ts');
+  String get pulauContohUbah => _('Mengubah src/daftar.ts', 'Edit src/signup.ts');
+  String get pulauContohJalan => _('Menjalankan npm test', 'Run npm test');
+  String get pulauContohTanya => _('Jalankan perintah ini?', 'Run this command?');
+  String get pulauContohHasil => _('3 berkas, tes lulus', '3 files, tests pass');
+
   String chatBekerja(int n) => _('$n chat sedang bekerja', '$n ${n == 1 ? 'chat is' : 'chats are'} working');
   String get menungguJawabanmu => _('Agent menunggu jawabanmu', 'The agent is waiting for your answer');
   String get kerjaanBerhenti => _('Ada kerjaan yang berhenti', 'Some work has stopped');
