@@ -262,6 +262,24 @@ if not any("galat-dari-log-uji" in u for u in c["users"]):
     sys.exit("Isi berkas tidak sampai ke agent")
 print("HASIL| selesai dikabarkan, penjaganya berhenti, dan chatnya terbuka dari notifikasi")
 
+# Panel digeser turun dengan jari: yang pendek kembali, yang jauh menutup menunya saja.
+def geser_turun(jauh):
+    a, b, c, d = tampil("Info chat", "Chat info")
+    adb("shell", "input", "swipe", str((a + c) // 2), str((b + d) // 2), str((a + c) // 2), str((b + d) // 2 + jauh), "700")
+    time.sleep(2)
+
+
+ketuk(tampil("Menu chat", "Chat menu"))
+awal_menu = tampil("Info chat", "Chat info")
+geser_turun(90)
+if tampil("Info chat", "Chat info") != awal_menu:
+    sys.exit("Panel yang digeser sedikit tidak kembali ke tempatnya")
+geser_turun(700)
+if any("Info chat" in t or "Chat info" in t for t, _ in layar()):
+    sys.exit("Panel yang digeser jauh tidak tertutup")
+tampil("Beres dikerjakan.")
+print("HASIL| panel mengikuti jari, kembali, dan tertutup")
+
 # Ekspor: disimpan lewat Android, lalu dibagikan ke app lain.
 ketuk(tampil("Menu chat", "Chat menu"))
 ketuk(tampil("Info chat", "Chat info"))

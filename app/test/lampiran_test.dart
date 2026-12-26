@@ -145,8 +145,40 @@ void main() {
       return t.widget<InteractiveViewer>(find.byType(InteractiveViewer).last).transformationController!.value.getMaxScaleOnAxis();
     }
 
+    Future<void> tarik(double jauh) async {
+      final g = await t.startGesture(tengah);
+      for (var i = 0; i < 10; i++) {
+        await g.moveBy(Offset(0, jauh / 10));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      await t.pump(const Duration(milliseconds: 300));
+      await g.up();
+      await maju(t);
+    }
+
     expect(await dua(), 2.5);
+    // Yang dibesarkan digeser untuk melihat bagian lainnya.
+    await tarik(300);
+    expect(find.byType(LayarGambar), findsOneWidget);
     expect(await dua(), 1);
+    // Dua jari memperbesar, bukan menutup.
+    final a = await t.startGesture(tengah - const Offset(0, 20)), b = await t.startGesture(tengah + const Offset(0, 20));
+    for (var i = 0; i < 10; i++) {
+      await a.moveBy(const Offset(0, -6));
+      await b.moveBy(const Offset(0, 12));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    await a.up();
+    await b.up();
+    await maju(t);
+    expect(find.byType(LayarGambar), findsOneWidget);
+    expect(t.widget<InteractiveViewer>(find.byType(InteractiveViewer).last).transformationController!.value.getMaxScaleOnAxis(), greaterThan(1.5));
+    await dua();
+    await tarik(60);
+    expect(find.byType(LayarGambar), findsOneWidget);
+    await tarik(300);
+    expect(find.byType(LayarGambar), findsNothing);
+    expect(find.byType(LayarChat), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
     await bongkar(t);
   });

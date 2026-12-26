@@ -224,11 +224,14 @@ class GarisMenu extends StatelessWidget {
 
 /// Satu pertanyaan dari agent. Isinya bergulir kalau panjang, tombolnya tetap di tempat.
 class KartuTanya extends StatefulWidget {
-  const KartuTanya({super.key, required this.tanya, required this.onJawab, this.menjawab, this.galat, this.mati = false, this.kunciLayar, this.siapSejakAwal = false, this.awalCatatan, this.isiTahan = 0, this.onLipat});
+  const KartuTanya({super.key, required this.tanya, required this.onJawab, this.menjawab, this.galat, this.mati = false, this.kunciLayar, this.siapSejakAwal = false, this.awalCatatan, this.isiTahan = 0, this.onLipat, this.onCatat});
   final Tanya tanya;
 
   /// Menyingkirkan kartunya sementara, tanpa menjawab.
   final VoidCallback? onLipat;
+
+  /// Mulai dan selesai menulis catatan di kartu ini.
+  final ValueChanged<bool>? onCatat;
   final void Function(Pilihan p, String? catatan) onJawab;
 
   /// Id pilihan yang sudah ditekan dan belum dibalas.
@@ -281,6 +284,7 @@ class _KartuTanyaState extends State<KartuTanya> {
     if (p.catatan case final c?) {
       _tulis.text = c.teks ?? '';
       setState(() => _catat = p);
+      widget.onCatat?.call(true);
       WidgetsBinding.instance.addPostFrameCallback((_) => _fokus.requestFocus());
       return;
     }
@@ -389,7 +393,10 @@ class _KartuTanyaState extends State<KartuTanya> {
     yield ValueListenableBuilder(
       valueListenable: _tulis,
       builder: (context, v, _) => TombolBerdua(
-        Tombol(t.batal, onTap: widget.menjawab != null ? null : () => setState(() => _catat = null)),
+        Tombol(t.batal, onTap: widget.menjawab != null ? null : () {
+          setState(() => _catat = null);
+          widget.onCatat?.call(false);
+        }),
         Tombol(
           p.catatan!.teks == null ? t.kirimArahan : p.label,
           jenis: JenisTombol.tanya,

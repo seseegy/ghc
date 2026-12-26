@@ -165,6 +165,9 @@ class _LayarChatState extends State<LayarChat> {
   /// Kartu yang dilipat supaya chat di belakangnya bisa dibaca. Kartu berikutnya selalu terbuka.
   String? _dilipat;
 
+  /// Kartu yang sedang ditulisi catatan. Selama itu kartunya tidak bisa digeser, supaya tulisannya tidak hilang.
+  String? _dicatat;
+
   /// Ditekan lama, atau lewat titik tiga di bawah jawaban.
   void _pilihan(Barang b) {
     final t = context.t;
@@ -460,6 +463,13 @@ class _LayarChatState extends State<LayarChat> {
       tepi: q.jenis == 'empty' ? TepiDok.biasa : TepiDok.tanya,
       sikap: s.putusTampak ? SikapNempel.putus : SikapNempel.bertanya,
       redup: true,
+      // Hanya melipat, sama dengan tanda panah di kartunya. Pertanyaannya tetap menunggu.
+      onTurun: _dicatat == q.q || widget.uji?.catatan != null
+          ? null
+          : () {
+              setState(() => _dilipat = q.q);
+              return false;
+            },
       KartuTanya(
         key: ValueKey(q.q),
         tanya: q,
@@ -470,6 +480,7 @@ class _LayarChatState extends State<LayarChat> {
         awalCatatan: widget.uji?.catatan,
         isiTahan: widget.uji?.tahan ?? 0,
         onLipat: () => setState(() => _dilipat = q.q),
+        onCatat: (ya) => setState(() => _dicatat = ya ? q.q : null),
         kunciLayar: () async {
           final ya = await app.periksaKunci(context.t.sidikAlasan);
           if (ya == null) app.beriTahu(app.teks.sidikTakAda);

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../aplikasi.dart';
+import '../bagian/geser_turun.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/lampiran.dart';
 import '../bagian/tombol.dart';
@@ -74,7 +75,10 @@ class _LayarGambarState extends State<LayarGambar> {
     return Kerangka(
       nempel: false,
       kepala: Kepala(judul: widget.judul ?? t.gambarSatu, sub: n > 1 ? t.keDari(_ke + 1, n) : null),
-      isi: PageView.builder(
+      // Yang sedang dibesarkan digeser untuk melihat bagian lainnya, bukan untuk ditutup.
+      isi: GeserTurun(
+        onTurun: _dibesarkan ? null : () async => !(ModalRoute.of(context)?.isCurrent ?? false) || await Navigator.of(context).maybePop(),
+        child: PageView.builder(
         controller: _halaman,
         physics: _dibesarkan ? const NeverScrollableScrollPhysics() : null,
         itemCount: n,
@@ -98,7 +102,7 @@ class _LayarGambarState extends State<LayarGambar> {
             ),
           ),
         ),
-      ),
+      )),
       dok: IsiDok(
         'gambar',
         TombolBerdua(
