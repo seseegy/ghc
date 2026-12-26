@@ -17,6 +17,24 @@ export interface ClientOptions {
 	timeoutMs?: number;
 }
 
+export type BaseUrlProblem = "scheme" | "invalid" | "insecure" | "extras";
+
+const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
+
+/** Sebab sebuah alamat endpoint ditolak, supaya pesannya bisa menyebut yang harus diperbaiki; null bila diterima. */
+export function baseUrlProblem(raw: string): BaseUrlProblem | null {
+	const text = raw.trim();
+	if (!/^https?:\/\//i.test(text)) return "scheme";
+	let url: URL;
+	try {
+		url = new URL(text);
+	} catch {
+		return "invalid";
+	}
+	if (url.username || url.password || url.search || url.hash) return "extras";
+	return url.protocol === "http:" && !LOOPBACK.includes(url.hostname.toLowerCase()) ? "insecure" : null;
+}
+
 /** Validasi dan normalisasi endpoint khusus. HTTP hanya diizinkan untuk loopback lokal. */
 export function normalizeBaseUrl(raw: string | undefined): string | undefined {
 	if (!raw?.trim()) return undefined;
@@ -26,7 +44,7 @@ export function normalizeBaseUrl(raw: string | undefined): string | undefined {
 	} catch {
 		throw new Error("GRIPHUB_BASE_URL must be an absolute HTTP(S) URL");
 	}
-	const local = ["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase());
+	const local = LOOPBACK.includes(url.hostname.toLowerCase());
 	if (!(url.protocol === "https:" || (url.protocol === "http:" && local)) || url.username || url.password || url.search || url.hash) {
 		throw new Error("GRIPHUB_BASE_URL must use HTTPS (HTTP is allowed only for localhost) and contain no credentials, query, or fragment");
 	}

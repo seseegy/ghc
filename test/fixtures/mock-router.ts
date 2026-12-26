@@ -98,6 +98,8 @@ export interface MockOptions {
 	getDelayMs?: number;
 	/** Baris tambahan di /v1/models, dan model yang dilaporkan lambat. */
 	extraModels?: unknown[];
+	/** /v1/models seperti penyedia OpenAI-compatible biasa: hanya id, tanpa jendela konteks atau kemampuan. */
+	plainModels?: string[];
 	slowModels?: string[];
 	/** Sambungan ke data akun, model, dan status putus. */
 	offline?: boolean;
@@ -207,6 +209,7 @@ export class MockRouter {
 
 	private get(url: URL, res: ServerResponse): void {
 		const path = url.pathname;
+		if (path === "/v1/models" && this.opts.plainModels) return this.json(res, 200, { object: "list", data: this.opts.plainModels.map((id) => ({ id, object: "model" })) });
 		if (path === "/v1/models") return this.json(res, 200, { object: "list", data: [...CATALOG.map(modelRow), ...(this.opts.extraModels ?? [])] });
 		if (path === "/v1/credits" && this.opts.creditsDown) return this.json(res, 500, { error: "server error" });
 		if (path === "/v1/credits") return this.json(res, 200, this.credits());
@@ -342,7 +345,7 @@ export class MockRouter {
 		const body = JSON.parse(raw);
 		const { headers, over } = this.rate();
 		if (over) return this.json(res, 429, ERR.rateLimit.body, headers);
-		const row = CATALOG.find((m) => m.id === body.model && !m.image);
+		const row = this.opts.plainModels?.includes(body.model) ? CATALOG.find((m) => !m.image) : CATALOG.find((m) => m.id === body.model && !m.image);
 		if (!row) return this.json(res, 404, { error: { message: `Model ${body.model} not found`, type: "invalid_request_error", code: "model_not_found" } }, headers);
 		// Permintaan tanpa messages dan previous_response_id yang tidak dikenal diterima begitu saja, seperti router.
 		const effort = body.reasoning_effort ?? body.reasoning?.effort;

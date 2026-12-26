@@ -62,9 +62,9 @@ Perintah agent dikurung dengan bubblewrap di Linux dan Seatbelt di macOS. `/doct
 
 ## Alamat router dan endpoint khusus
 
-Alamat bawaan tetap di kode (`https://griphubrouter.web.id`). Alamat khusus (OpenAI-compatible) hanya bisa dipasang oleh pengguna sendiri lewat `GRIPHUB_BASE_URL` atau setelan `baseUrl` di `~/.griphub-code/settings.json`; berkas proyek tidak bisa mengubahnya, dan hanya `https://` (atau `http://` untuk loopback) yang diterima. Pengalihan (redirect) tidak pernah diikuti, termasuk untuk permintaan chat. Kunci tidak diberikan ke pi; ia baru dipasang di permintaan yang memang menuju alamat yang dikonfigurasi.
+Alamat bawaan tetap di kode (`https://griphubrouter.web.id`). Alamat khusus (OpenAI-compatible) hanya bisa dipasang oleh pengguna sendiri lewat `GRIPHUB_BASE_URL` atau setelan `baseUrl` di `~/.griphub-code/settings.json`; berkas proyek tidak bisa mengubahnya, dan hanya `https://` (atau `http://` untuk loopback) yang diterima. Alamat yang tidak bisa dipakai menghentikan griphub; ia tidak kembali diam-diam ke GripHub Router. `GRIPHUB_CUSTOM_API_KEY` hanya dikirim ke alamat yang berlaku saat proses dibuka. Pengalihan (redirect) tidak pernah diikuti, termasuk untuk permintaan chat. Kunci tidak diberikan ke pi; ia baru dipasang di permintaan yang memang menuju alamat yang dikonfigurasi.
 
-Kunci endpoint khusus dibaca dari `GRIPHUB_CUSTOM_API_KEY` atau berkas `~/.griphub-code/credentials-custom.json` (0600), terpisah dari kunci GripHub, dan tidak pernah dikirim ke GripHub Router. Pada endpoint khusus, griphub tidak memanggil endpoint portal/akun GripHub.
+Kunci endpoint khusus dibaca dari `GRIPHUB_CUSTOM_API_KEY` atau berkas `~/.griphub-code/credentials-custom-<sidik alamat>.json` (0600), satu berkas per alamat sehingga kunci tidak terkirim ke alamat lain, terpisah dari kunci GripHub, dan tidak pernah dikirim ke GripHub Router. Pada endpoint khusus, griphub tidak memanggil endpoint portal/akun GripHub.
 
 ## Kunci API endpoint khusus
 

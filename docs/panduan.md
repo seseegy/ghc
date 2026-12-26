@@ -46,9 +46,9 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 
 Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail (setelah selesai, langkah dilipat), `Ctrl+T` lihat subagent yang bekerja, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah dan `PgUp`/`PgDn` menggulir chat.
 
-## Endpoint khusus
+## Endpoint khusus (OpenAI-compatible)
 
-Endpoint OpenAI-compatible sendiri: `GRIPHUB_BASE_URL` + `GRIPHUB_CUSTOM_API_KEY`, atau atur di `/settings` lalu `griphub login`. Rincian di [keamanan](keamanan.md).
+Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRIPHUB_CUSTOM_API_KEY`. Lihat [keamanan](keamanan.md).
 
 ## Biaya
 

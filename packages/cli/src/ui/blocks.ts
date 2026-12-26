@@ -24,6 +24,8 @@ export interface View {
 	project: string;
 	/** Tinggi layar. */
 	rows: () => number;
+	/** Endpoint khusus: biaya dalam kredit tidak diketahui, jadi tidak ditulis. */
+	custom: () => boolean;
 }
 
 export abstract class Block implements Component {
@@ -701,7 +703,7 @@ export class TurnBlock extends Block {
 		// Pekerjaan yang tidak diuji tidak boleh terlihat sama dengan yang lulus.
 		const tested = !u.tests || u.error || u.aborted ? "" : u.tests.status === "failed" || u.tests.status === "timeout" ? s.bad(this.v.t().tests.stillFailing) : u.tests.status === "passed" ? "" : s.dim(this.v.t().tests.untested);
 		const left = `${state}${dot}${s.accent2((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${tested ? dot + tested : ""}`;
-		const facts = [model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", u.requests || u.credits ? cost : ""].filter(Boolean);
+		const facts = [model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", !this.v.custom() && (u.requests || u.credits) ? cost : ""].filter(Boolean);
 		const one = `${left}${facts.length ? `   ${facts.join(dot)}` : ""}`;
 		const lines = visibleWidth(one) + p.length <= width ? [one] : [left, ...wrapFacts(facts, dot, width - p.length)];
 		if (this.v.open() && u.requests) {

@@ -599,12 +599,26 @@ export class Engine {
 		(this.runtime as any).streamSimple = (model: Model<Api>, context: any, options: any) => (model.api === "pi-virtual" ? inner(model, context, options) : guarded(model, context, options));
 	}
 
+	/** Alamat yang terdaftar di pi ("" = GripHub Router), atau null sebelum ada. */
+	private providerBase: string | null = null;
+
 	/** Dipanggil lagi setelah daftar model disegarkan. */
 	registerModels(): void {
 		const custom = this.s.isCustom();
 		const base = custom ? this.s.client.baseUrl() : undefined;
 		const models = this.s.models.snapshot().models.flatMap((m) => toPi(m, base) ?? []);
-		if (!models.length) return;
+		const moved = this.providerBase !== null && this.providerBase !== (base ?? "");
+		if (moved) {
+			this.route = null;
+			this.router = START;
+			this.notAllowed.clear();
+		}
+		if (!models.length) {
+			// Model milik alamat lama tidak boleh tertinggal.
+			if (moved) this.runtime.unregisterProvider(PROVIDER);
+			return;
+		}
+		this.providerBase = base ?? "";
 		this.runtime.registerProvider(PROVIDER, { name: custom ? "Custom" : "GripHub", baseUrl: base ?? `${ROUTER_ORIGIN}/v1`, api: "openai-completions", apiKey: "griphub", models });
 		this.runtime.registerVirtualModel({
 			provider: PROVIDER,
@@ -615,9 +629,10 @@ export class Engine {
 			maxTokens: 32_768,
 			route: (r) => this.routeRequest(r),
 		});
-		// Chat yang dibuka sebelum daftar model terbaca belum punya model.
-		if (this._session && this._session.model?.provider !== PROVIDER) {
-			const m = this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
+		// Chat yang dibuka sebelum daftar model terbaca belum punya model; yang pindah endpoint masih memegang alamat lama.
+		const held = this._session?.model;
+		if (this._session && (held?.provider !== PROVIDER || moved)) {
+			const m = (held?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, held.id) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
 			if (m) void this._session.setModel(m, { persist: false }).catch((e) => this.s.log("model", e));
 		}
 	}
@@ -651,6 +666,8 @@ export class Engine {
 
 	/** Batas bawaan ditulis di awal chat baru, untuk layar yang tidak punya baris status. */
 	announceLimit(): void {
+		// Batas kredit tidak berlaku di endpoint khusus.
+		if (this.s.isCustom()) return;
 		const credits = this.budget.limit("session");
 		const balance = this.s.account.snapshot().account?.balance;
 		if (credits > 0) this.session.sessionManager.appendCustomEntry(ENTRY.limit, { v: 1, credits, start: true, ...(balance !== undefined && { balance }) } satisfies LimitEntry);
@@ -665,7 +682,9 @@ export class Engine {
 	catalog(): CatalogEntry[] {
 		const { models, health } = this.s.models.snapshot();
 		const a = this.s.account.snapshot();
-		return catalog(models, this.priceBook(), a.modelUp, health);
+		const entries = catalog(models, this.priceBook(), a.modelUp, health);
+		// Daftar OpenAI-compatible biasanya tidak menyebut jendela konteks; dipakai angka yang sama dengan `toPi`.
+		return this.s.isCustom() ? entries.map((m) => ({ ...m, contextWindow: m.contextWindow ?? 128_000 })) : entries;
 	}
 
 	/** Repo di bawah folder ini, hanya kalau foldernya sendiri bukan bagian dari sebuah repo. */
@@ -1662,7 +1681,7 @@ export class Engine {
 			id = found.ok ? found.choice.model.id : undefined;
 		} else id = this.session.model?.id;
 		const window = id ? this.runtime.getPhysicalModel(PROVIDER, id)?.contextWindow : undefined;
-		return { tokens, model: id ?? this.currentModel(), credits: id ? this.ledger.credits(book, id, total) : null, fits: window !== undefined && total < window };
+		return { tokens, model: id ?? this.currentModel(), credits: id && !this.s.isCustom() ? this.ledger.credits(book, id, total) : null, fits: window !== undefined && total < window };
 	}
 
 	contextTokens(): number {
@@ -1672,7 +1691,7 @@ export class Engine {
 	/** Untuk `/context`. */
 	context() {
 		const m = this.limitsModel();
-		return contextView(this.session, { memory: this.inPrompt, instructions: this.instructions ?? "", model: m?.id ?? this.currentModel(), window: m?.contextWindow ?? null, compactAt: this.compactsAt(), measured: this.contextTokens(), book: this.priceBook() });
+		return contextView(this.session, { memory: this.inPrompt, instructions: this.instructions ?? "", model: m?.id ?? this.currentModel(), window: m?.contextWindow ?? null, compactAt: this.compactsAt(), measured: this.contextTokens(), book: this.s.account.snapshot().book });
 	}
 
 	/** Jumlah token saat chat ini diringkas sendiri. */

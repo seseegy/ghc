@@ -6,7 +6,17 @@ import { type Lang, TEXT } from "./text.ts";
 import { visible } from "./policy-check.ts";
 import { cleanPass, type TestOutcome } from "./agent/verify.ts";
 
-export function errorText(e: RouterError, model: string, lang: Lang): string {
+export function errorText(e: RouterError, model: string, lang: Lang, custom = false): string {
+	if (!custom) return routerText(e, model, lang);
+	const own = TEXT[lang].error;
+	if (e.kind === "credits_exhausted" && !e.code) return own.customCredits;
+	if (e.kind === "forbidden") return own.customForbidden(e.message);
+	// Kalimat yang lain sama, hanya lawan bicaranya bukan GripHub Router.
+	const text = routerText(e, model, lang);
+	return text.replace(/\bRouter\b/g, "Endpoint").replace(/\brouter\b/g, "endpoint");
+}
+
+function routerText(e: RouterError, model: string, lang: Lang): string {
 	const t = TEXT[lang].error;
 	if (e.code?.startsWith("limit_") || e.code === "max_turns") return e.code === "max_turns" ? TEXT[lang].stoppedBy.turns : e.message;
 	switch (e.kind) {

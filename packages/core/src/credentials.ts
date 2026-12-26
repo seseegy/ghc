@@ -102,6 +102,9 @@ export function newKeyIn(body: string, old: string): string | null {
 	return pool.size === 1 ? [...pool][0]! : null;
 }
 
+/** Nama pendek yang tetap untuk satu endpoint khusus: kunci dan simpanannya terikat ke alamat itu. */
+export const endpointTag = (url: string): string => createHash("sha256").update(`endpoint:${url}`).digest("hex").slice(0, 12);
+
 export const deleteKeyFile = (file: string): void => rmSync(file, { force: true });
 
 /** Penanda pendek untuk membedakan akun di simpanan lokal, tanpa menyimpan kuncinya. */

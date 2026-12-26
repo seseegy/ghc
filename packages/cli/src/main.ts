@@ -114,6 +114,10 @@ async function dispatch(argv: string[]): Promise<number> {
 	const { openServices } = await import("./services.ts");
 	const sv = openServices(early);
 	const t = TEXT[early];
+	// Berhenti di sini, bukan diam-diam memakai GripHub. `doctor` dan `logout` tetap jalan untuk memeriksa dan membereskan.
+	if (sv.baseError && !["doctor", "logout", "help", "update"].includes(p.words[0] ?? "")) {
+		return misuse(t.badEndpoint(sv.baseError.fromEnv ? "GRIPHUB_BASE_URL" : sv.paths.settings, t.settings.baseUrlBad[sv.baseError.problem]));
+	}
 	const printing = p.values.get("-p") ?? p.values.get("--print");
 	const thinking = p.values.get("--thinking") as Thinking | undefined;
 	if (thinking !== undefined && !LEVELS.includes(thinking)) return misuse(t.badThinking);

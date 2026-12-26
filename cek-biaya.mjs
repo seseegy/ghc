@@ -332,6 +332,7 @@ function requestCeiling(book, m, now) {
 
 // packages/core/src/client.ts
 var ROUTER_ORIGIN = "https://griphubrouter.web.id";
+var LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 function normalizeBaseUrl(raw) {
   if (!raw?.trim()) return void 0;
   let url;
@@ -340,7 +341,7 @@ function normalizeBaseUrl(raw) {
   } catch {
     throw new Error("GRIPHUB_BASE_URL must be an absolute HTTP(S) URL");
   }
-  const local = ["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase());
+  const local = LOOPBACK.includes(url.hostname.toLowerCase());
   if (!(url.protocol === "https:" || url.protocol === "http:" && local) || url.username || url.password || url.search || url.hash) {
     throw new Error("GRIPHUB_BASE_URL must use HTTPS (HTTP is allowed only for localhost) and contain no credentials, query, or fragment");
   }
