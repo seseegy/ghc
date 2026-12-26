@@ -258,10 +258,14 @@ for _ in range(4):
     adb("shell", "input", "swipe", "500", "1500", "500", "500", "200")
 ketuk(tampil("Ekspor chat", "Export chat"))
 ketuk(tampil("Simpan ke HP", "Save to the phone"))
-ketuk(tampil("SAVE", "Save", "Simpan", "SIMPAN"))
-time.sleep(3)
-if "Beres dikerjakan" not in adb("shell", "cat", "/sdcard/Download/*.md"):
-    sys.exit("Ekspornya tidak tersimpan: " + adb("shell", "ls", "/sdcard/Download"))
+# Persis: "Save to the phone" milik app bisa masih tampil sebelum layar simpan milik Android terbuka.
+ketuk(tampil("SAVE", "Save", "Simpan", "SIMPAN", persis=True))
+for _ in range(15):
+    if "Beres dikerjakan" in adb("shell", "cat", "/sdcard/Download/*.md"):
+        break
+    time.sleep(1)
+else:
+    sys.exit(f"Ekspornya tidak tersimpan: {adb('shell', 'ls', '/sdcard/Download')}. Di layar: {[t for t, _ in layar()]}")
 ketuk(tampil("Ekspor chat", "Export chat"))
 ketuk(tampil("Bagikan", "Share"))
 time.sleep(3)

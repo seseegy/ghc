@@ -228,7 +228,7 @@ jobs:
         run: |
           PATH="$ANDROID_HOME/platform-tools:$PATH"
           python3 ci/pembantu.py >/tmp/pembantu.log 2>&1 &
-          python3 ci/pasang_ulang.py ../apk/lama.apk ../apk/app-x86_64-release.apk ../apk/berikutnya.apk || { cat /tmp/pembantu.log; adb exec-out screencap -p > ../layar-gagal.png; exit 1; }
+          python3 -u ci/pasang_ulang.py ../apk/lama.apk ../apk/app-x86_64-release.apk ../apk/berikutnya.apk || { cat /tmp/pembantu.log; adb exec-out screencap -p > ../layar-gagal.png; exit 1; }
       - if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: layar, path: layar-*.png, if-no-files-found: ignore }
