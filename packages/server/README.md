@@ -6,6 +6,8 @@ Layanan yang membuat chat tetap jalan setelah terminal ditutup, dan membukanya u
 App di HP --SSH--> jembatan --soket Unix--> layanan induk --> satu proses per chat --> GripHub Router
 ```
 
+Bila [endpoint khusus](../../docs/keamanan.md#alamat-router-dan-endpoint-khusus) dipasang, proses chat menuju alamat itu. Alamat dan kunci dari environment diteruskan induk ke proses chat.
+
 - **Tidak ada port baru.** Kunci HP di `~/.ssh/authorized_keys` hanya boleh menjalankan satu perintah, yaitu jembatan ke soket layanan.
 - **Induk tidak memuat mesin agent.** Setiap chat punya proses sendiri, jadi satu chat yang mati tidak membawa yang lain.
 - **Pesan tidak hilang dan tidak ganda.** Pesan dari HP ditulis ke disk sebelum dinyatakan tersimpan, dan setiap nomornya diingat 30 hari.

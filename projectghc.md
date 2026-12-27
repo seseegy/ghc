@@ -26,8 +26,9 @@ Dokumen ini mencakup fitur sampai sub-fitur, tampilan TUI, pemakaian API, keaman
 | 6.1 | `griphub devices` | `griphub perangkat` untuk HP. Ditambah `server`, `hp`, dan `pair` |
 | 6.3 | Panah untuk pesan sebelumnya | Panah menggulir chat; pesan sebelumnya dengan `Ctrl+P` |
 | 6.2 | Daftar perintah awal | Ditambah antara lain `/prompt`, `/queue`, `/pin`, `/delete`, `/copy`, `/init`, `/skills`, `/mcp`, dan `/export` |
+| 7 | Hanya GripHub Router | Pengguna bisa memasang [endpoint khusus](docs/keamanan.md#alamat-router-dan-endpoint-khusus) OpenAI-compatible. Berkas proyek tidak bisa |
 | 9 | Contoh keluaran JSON | Bentuk yang berlaku di [mode skrip](docs/skrip.md) |
-| 11 | HP lewat app GripHub | `attach`, `send`, dan `pull` dibuat sesuai rancangan. Selain itu GripHub Code punya app Android sendiri. Perubahan app GripHub di 11.6 belum dikerjakan |
+| 11 | HP lewat app GripHub | `attach`, `send`, dan `pull` dibuat sesuai rancangan. Selain itu GripHub Code punya app Android sendiri. Perubahan app GripHub di 11.6 belum dikerjakan. App Android juga memakai [Hyper Island](docs/app.md#hyper-island-xiaomi-redmi-poco) di HyperOS |
 | 13 | Tahap 0 sampai 4 | Tahap 0 sampai 3 selesai di sisi ghc. Tahap 4 belum: npm, pasang dari portal, dan mode pembaca layar |
 
 Belum ada dari peta fitur: `/btw`, `/image`, hook, worktree `-w`, PR dan issue (semuanya P3), dan pasang dari portal.

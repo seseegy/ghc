@@ -3,6 +3,19 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.3.0',
+    id: [
+      '**Hyper Island** di Xiaomi, Redmi, dan POCO dengan HyperOS: Nempel di sekitar kamera depan mengikuti kerjaan agent.',
+      '**Izin dari island** hanya bisa disetujui bila perintahnya terlihat utuh. Selagi HP terkunci, menyetujui ditolak.',
+      '**Pengaturan Hyper Island**: nyalakan atau matikan, dan coba setiap keadaannya.',
+    ],
+    en: [
+      '**Hyper Island** on Xiaomi, Redmi, and POCO with HyperOS: Nempel around the front camera follows the agent’s work.',
+      '**Approving from the island** works only when the whole command is visible. It is refused while the phone is locked.',
+      '**Hyper Island settings**: turn it on or off, and try each state.',
+    ],
+  ),
+  (
     versi: '0.2.1',
     id: [
       '**Geser turun** dengan jari untuk menutup panel bawah, melipat kartu izin, dan menutup gambar penuh.',

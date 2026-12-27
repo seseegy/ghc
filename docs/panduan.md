@@ -44,11 +44,11 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 | `/mcp` | Keadaan server MCP dan tool-nya |
 | `/history`, `/settings`, `/doctor`, `/report`, `/dismiss`, `/login`, `/logout`, `/help`, `/quit` | Pesan lama, setelan, pemeriksaan, laporan masalah, tutup pengumuman, ganti atau hapus kunci, bantuan, keluar |
 
-Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail (setelah selesai, langkah dilipat), `Ctrl+T` lihat subagent yang bekerja, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah dan `PgUp`/`PgDn` menggulir chat.
+Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail (setelah selesai, langkah dilipat), `Ctrl+T` lihat subagent yang bekerja, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah, `PgUp`/`PgDn` menggulir.
 
 ## Endpoint khusus (OpenAI-compatible)
 
-Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRIPHUB_CUSTOM_API_KEY`. Lihat [keamanan](keamanan.md).
+Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRIPHUB_CUSTOM_API_KEY`. Di sana tanpa saldo dan batas kredit. Lihat [keamanan](keamanan.md).
 
 ## Biaya
 
@@ -117,7 +117,7 @@ Satu chat hanya ditulis satu tempat pada satu saat. Selama HP sedang bekerja di 
 
 ## Data
 
-- Semuanya di `~/.griphub-code`: chat, setelan, izin, ingatan, titik simpan untuk undo. Kunci di keychain atau berkas 0600.
+- Semuanya di `~/.griphub-code`: chat, setelan, izin, ingatan, titik undo. Kunci di keychain atau berkas 0600.
 - Chat dikirim ke GripHub Router dan penyedia modelnya. Tidak ada pelacakan pemakaian.
 - `/undo` tidak mengembalikan perubahan di luar proyek, di database, atau yang sudah dikirim ke server lain.
 

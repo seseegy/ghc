@@ -1,5 +1,11 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.3.0**
+
+- **Hyper Island** di Xiaomi, Redmi, dan POCO dengan HyperOS: Nempel di sekitar kamera depan berubah bentuk mengikuti kerjaan agent. Bisa dimatikan di Pengaturan.
+- **Izin dari island** hanya bisa disetujui bila perintahnya terlihat utuh. Selagi HP terkunci, menyetujui ditolak. Dengan kunci app, isi chat tidak disebut.
+- HP tanpa notifikasi fokus tidak berubah.
+
 **Yang baru di 0.2.1**
 
 - **Mode Bypass per chat**: agent tidak bertanya sama sekali. Mati sampai kamu mengizinkannya di server dengan `griphub server atur bypass nyala`, dan selalu diminta kunci layar HP.
