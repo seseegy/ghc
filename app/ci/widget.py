@@ -66,10 +66,14 @@ def dinamis(x):
 
 
 adb("shell", "input", "keyevent", "3")
-if "root" not in adb("root"):
-    sys.exit("Emulatornya tidak bisa dijadikan root")
-time.sleep(2)
-adb("wait-for-device")
+for _ in range(6):
+    kata_root = adb("root")
+    time.sleep(3)
+    adb("wait-for-device")
+    if adb("shell", "id", "-u") == "0":
+        break
+else:
+    sys.exit(f"Emulatornya tidak bisa dijadikan root: {kata_root!r}")
 SIMPAN = f"/data/data/{ID}/shared_prefs/papan.xml"
 if "Success" not in (h := adb("install", "-r", sys.argv[1])):
     sys.exit(f"Papan uji ditolak: {h}")
@@ -177,10 +181,6 @@ periksa("huruf-besar", "penuh", False, huruf=1.3)
 periksa("huruf-besar-izin", "ditolak", True, huruf=1.3)
 adb("shell", "settings", "put", "system", "font_scale", "1.0")
 adb("shell", "cmd", "uimode", "night", "no")
-adb("uninstall", TUAN)
-adb("unroot")
-time.sleep(2)
-adb("wait-for-device")
 if salah:
     print("\n".join(f"SALAH| {s[:420]}" for s in salah[:120]))
     sys.exit(f"{len(salah)} hal salah di {dilihat} gambar widget")
