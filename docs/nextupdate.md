@@ -63,3 +63,42 @@ Bila layarnya sempit, baris APK melipat jadi dua: `12 dtk · 1.580 tok/s` di ata
 - Giliran yang dihentikan di tengah jalan tidak menampilkan angka yang lebih tinggi dari kenyataan.
 - Endpoint khusus: `tok/s` tampil, kredit tidak.
 - Lebar sempit: baris APK melipat dua tanpa memotong nama model.
+
+## Draf 2 — Tempel gambar dari keyboard di APK
+
+### Keadaan sekarang
+
+Gambar dari clipboard hanya bisa masuk lewat 📎 → **Tempel gambar** (`app/lib/bagian/kolom.dart:137`). Pilihan itu muncul hanya kalau isi clipboard terakhir berupa gambar (`Gambar.adaTempelan`, `app/android/app/src/main/kotlin/id/griphub/code/Gambar.kt:77`).
+
+Menempel dari panel **Papan klip** keyboard (Gboard dan sejenisnya), atau dari stiker/GIF keyboard, ditolak keyboard sendiri dengan pesan "GripHub Code tidak mendukung penempelan gambar di sini". Sebabnya: `TextField` kolom tulis (`app/lib/bagian/kolom.dart:279`) tidak memasang `contentInsertionConfiguration`, jadi keyboard menganggap kolom itu hanya menerima teks.
+
+### Yang mau ditambahkan
+
+- `TextField` kolom tulis menerima `image/png`, `image/jpeg`, `image/webp`, dan `image/gif` lewat `contentInsertionConfiguration`.
+- Di `onContentInserted`, uri `content://` dari keyboard diteruskan ke native lewat method baru, misalnya `"gambarUri"` di `Jembatan.kt` (di sebelah `"tempelan"`, baris 115), yang memanggil `Gambar.simpan(ctx, uri)`. Gambarnya jadi diperlakukan sama seperti dari 📎: diperkecil ke sisi 2048, dibuat ulang sebagai JPEG, dan EXIF/lokasinya dibuang.
+- Bila keyboard hanya mengirim bytes tanpa uri, bytes itu disimpan dulu ke berkas sementara lalu melewati jalur yang sama.
+- Hasilnya masuk ke daftar lampiran lewat `_ambil` yang sudah ada, jadi batas `Batas.gambarSekali` tetap berlaku.
+- GIF dikirim sebagai gambar diam (frame pertama), karena `Gambar.simpan` selalu menghasilkan JPEG.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `app/lib/bagian/kolom.dart:279` | `contentInsertionConfiguration` dan penerusan ke `_ambil` |
+| `app/lib/hp.dart` | Method `gambarDariUri(String uri)` di antarmuka `Hp` dan implementasinya |
+| `app/android/app/src/main/kotlin/id/griphub/code/Jembatan.kt:115` | Method channel `"gambarUri"` → `Gambar.simpan` |
+| `app/test/alat/panggung_layar.dart` | Tiruan `gambarDariUri` untuk tes layar |
+| `app/lib/bahasa/teks.dart` | Pesan bila gambar dari keyboard tidak bisa dibaca |
+
+### Yang belum diputuskan
+
+- Apakah tekan lama → **Tempel** di kolom tulis juga ikut menempel gambar (perlu menu konteks sendiri), atau cukup lewat keyboard dan 📎.
+- Apakah GIF ditolak saja daripada dikirim sebagai gambar diam.
+
+### Uji yang perlu ada
+
+- Gambar dari Papan klip keyboard masuk sebagai lampiran, bukan ditolak.
+- Gambar yang ditempel lewat keyboard tidak membawa EXIF/lokasi.
+- Melebihi `Batas.gambarSekali` memberi pesan yang sama seperti lewat 📎.
+- Uri yang tidak bisa dibaca memberi pesan, bukan galat diam.
+- Build APK tetap di bawah 20 MB (tidak ada plugin baru).
