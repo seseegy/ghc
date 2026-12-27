@@ -1,6 +1,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter/widgets.dart';
@@ -13,6 +14,8 @@ import '../bagian/salin.dart';
 import '../bagian/tombol.dart';
 import '../bagian/tekan.dart';
 import '../bahasa/teks.dart';
+import '../data/simpanan.dart' show Foto;
+import '../keadaan/cadangan.dart';
 import '../keadaan/pengabar.dart';
 import '../keadaan/pulau.dart';
 import '../keadaan/server.dart';
@@ -119,6 +122,54 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             }),
           ),
         ]));
+  }
+
+  void _cadangan() {
+    final t = context.t, a = Lingkup.baca(context);
+    unawaited(bukaPilihan(context, judul: t.cadangan, isi: (tutup) => [
+          Text(t.cadanganIsi, style: Huruf.kecil.w(context.w.redup)),
+          jarakDok,
+          BarisMenu(ikon: Ikon.unduh, judul: t.cadanganSimpan, onTap: () async {
+            tutup();
+            final kini = widget.kini ?? DateTime.now(), nama = 'griphub-app-${kini.toIso8601String().substring(0, 10)}.json';
+            try {
+              if (await a.hp.simpanBerkas(nama, jenisCadangan, await susunCadangan(a, kini))) a.beriTahu(t.tersimpanDi(nama));
+            } catch (_) {
+              a.beriTahu(t.gambarGagalSimpan);
+            }
+          }),
+          BarisMenu(ikon: Ikon.arsip, judul: t.cadanganPulih, onTap: () {
+            tutup();
+            unawaited(_pulihkan(a));
+          }),
+        ]));
+  }
+
+  Future<void> _pulihkan(Aplikasi a) async {
+    final t = context.t, b = await a.hp.pilihBerkas(1).catchError((Object _) => <Foto?>[null]);
+    if (b.isEmpty || !mounted) return;
+    final Cadangan? c;
+    try {
+      c = b.first == null ? null : uraiCadangan(File(b.first!.jalur).readAsBytesSync());
+    } on FormatException {
+      return a.beriTahu(t.cadanganBaru);
+    } on FileSystemException {
+      return a.beriTahu(t.cadanganBukan);
+    }
+    if (c == null) return a.beriTahu(t.cadanganBukan);
+    final x = c, n = bentrok(a, c);
+    void Function() pakai(VoidCallback tutup, bool ganti) => () async {
+          tutup();
+          a.beriTahu(t.cadanganUsai(await pulihkanCadangan(a, x, ganti: ganti)));
+        };
+    await bukaPilihan(context, judul: t.cadanganPulih, isi: (tutup) => [
+          Text([t.cadanganDari(t.kapanLengkap(x.kapan, widget.kini ?? DateTime.now()), x.setelan.length, x.draf.length), if (n > 0) t.cadanganBentrok(n)].join('\n'), style: Huruf.isi.w(context.w.redup)),
+          jarakDok,
+          TombolBerdua(
+            Tombol(n > 0 ? t.cadanganTetap : t.batal, onTap: n > 0 ? pakai(tutup, false) : tutup),
+            Tombol(n > 0 ? t.cadanganGanti : t.cadanganPulih, jenis: JenisTombol.utama, onTap: pakai(tutup, n > 0)),
+          ),
+        ]);
   }
 
   void _aturPulau() {
@@ -239,6 +290,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             }),
             BarisMenu(ikon: Ikon.gembok, judul: t.kunciApp, sub: t.kunciAppIsi, onTap: () => unawaited(a.aturKunci(!a.kunciApp)), kanan: ExcludeSemantics(child: Saklar(nyala: a.kunciApp, onUbah: (x) => unawaited(a.aturKunci(x))))),
             if (_besar != null) BarisMenu(ikon: Ikon.arsip, judul: t.ruangSimpan, sub: t.ruangSimpanSub(t.ukuran(_besar!)), kanan: panah, onTap: _kosongkan),
+            BarisMenu(ikon: Ikon.unduh, judul: t.cadangan, sub: t.cadanganSub, kanan: panah, onTap: _cadangan),
             if (a.laporan.isNotEmpty) BarisMenu(ikon: Ikon.ringkas, judul: t.catatanGalat, sub: t.catatanGalatSub(a.laporan.length), kanan: panah, onTap: () => unawaited(buka(context, const LayarLaporan()))),
             BarisMenu(ikon: Ikon.bintang, judul: t.yangBaru, sub: a.rilis.tersedia == null ? t.versiApp(versiApp) : t.versiTersedia(a.rilis.tersedia!.versi), warnaSub: a.rilis.tersedia == null ? null : w.tautan, kanan: panah, onTap: () => unawaited(buka(context, const LayarVersi()))),
             BarisMenu(ikon: Ikon.papanKlip, judul: t.lisensi, kanan: panah, onTap: () => unawaited(buka(context, const LayarLisensi()))),

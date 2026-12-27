@@ -289,6 +289,12 @@ class Simpanan {
     return b.isEmpty ? '' : b.first['nilai']! as String;
   }
 
+  /// Chat → draf. Pesan untuk chat yang belum ada di server tidak termasuk.
+  Future<Map<String, String>> semuaDraf() async {
+    await siram();
+    return {for (final x in await _db.query('setelan', where: "kunci LIKE 'draf:%' AND kunci NOT LIKE 'draf:baru:%'")) (x['kunci']! as String).substring(5): x['nilai']! as String};
+  }
+
   void simpanDraf(String chat, String teks) => simpanSetelan('draf:$chat', teks);
 
   /// App dimatikan sistem: yang belum ditulis hilang.

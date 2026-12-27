@@ -71,10 +71,12 @@ class HpTiruan implements Hp {
   Future<List<Foto?>> pilihBerkas(int paling) async => berkas;
   final keluar = <(String cara, String nama, String mime, int ukuran)>[];
   bool jadiSimpan = true;
+  Uint8List tersimpan = Uint8List(0);
   @override
   Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) async => keluar.add(('bagikan', nama, mime, isi.length));
   @override
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async {
+    tersimpan = isi;
     keluar.add(('simpan', nama, mime, isi.length));
     return jadiSimpan;
   }

@@ -30,6 +30,11 @@ android {
         localeFilters += listOf("in", "en")
     }
 
+    packaging {
+        // Hanya dibaca pustaka refleksi dan debugger Kotlin, yang tidak ada di app ini.
+        resources.excludes += listOf("kotlin/**", "META-INF/*.version", "META-INF/**/*.kotlin_module", "META-INF/com/android/build/**", "DebugProbesKt.bin", "kotlin-tooling-metadata.json")
+    }
+
     signingConfigs {
         if (kunciRilis.isFile) create("rilis") {
             storeFile = kunciRilis

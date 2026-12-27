@@ -352,6 +352,18 @@ class Teks {
   String ruangSimpanSub(String besar) => _('$besar salinan chat di HP ini', '$besar of chat copies on this phone');
   String get kosongkanTanya => _('Kosongkan salinan chat?', 'Clear chat copies?');
   String get kosongkanIsi => _('Chatnya tetap ada di server dan diambil lagi saat dibuka. Draf dan pesan yang belum terkirim tidak ikut dihapus.', 'The chats stay on the server and are fetched again when opened. Drafts and unsent messages are kept.');
+  String get cadangan => _('Cadangan app', 'App backup');
+  String get cadanganSub => _('Setelan dan draf di HP ini', 'Settings and drafts on this phone');
+  String get cadanganIsi => _('Chat ada di server; cadangkan di sana dengan griphub backup. Kunci dan sambungan server tidak ikut, jadi HP baru tetap perlu disambungkan lagi.', 'Chats are on the server; back them up there with griphub backup. Keys and server connections are not included, so a new phone still has to be paired.');
+  String get cadanganSimpan => _('Simpan cadangan', 'Save a backup');
+  String get cadanganPulih => _('Pulihkan cadangan', 'Restore a backup');
+  String get cadanganBukan => _('Berkas itu bukan cadangan app', 'That file is not an app backup');
+  String get cadanganBaru => _('Cadangan ini dari app yang lebih baru. Perbarui app dulu.', 'This backup is from a newer app. Update the app first.');
+  String cadanganDari(String kapan, int setelan, int draf) => _('Dari $kapan · $setelan setelan · $draf draf. Draf yang sudah ada di sini tidak diganti.', 'From $kapan · $setelan settings · $draf drafts. Drafts already here are not replaced.');
+  String cadanganBentrok(int n) => _('$n setelan di HP ini berbeda.', '$n settings on this phone are different.');
+  String get cadanganTetap => _('Biarkan yang di sini', 'Keep what is here');
+  String get cadanganGanti => _('Pakai cadangan', 'Use the backup');
+  String cadanganUsai(int n) => n == 0 ? _('Semuanya sudah ada di sini', 'Everything is already here') : _('$n hal dipulihkan', '$n items restored');
   String get dikosongkan => _('Salinan chat dikosongkan', 'Chat copies cleared');
   String get fAlamat => _('Alamat', 'Address');
   String get fAkun => _('Akun', 'Account');
