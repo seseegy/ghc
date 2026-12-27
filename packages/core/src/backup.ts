@@ -65,6 +65,8 @@ export interface RestorePlan {
 	manifest: BackupManifest;
 	added: string[];
 	skipped: string[];
+	skippedSame: string[];
+	skippedChats: string[];
 	conflicts: string[];
 	overwritten: string[];
 }
@@ -74,6 +76,7 @@ export interface RestoreOptions {
 	passphrase?: string;
 	dryRun?: boolean;
 	overwrite?: boolean;
+	replaceChats?: boolean;
 }
 
 export class BackupError extends Error {
@@ -447,9 +450,11 @@ export function inspectAndVerifyArchive(raw: Buffer, passphrase?: string): { man
 
 export function restoreBackup(file: string, o: RestoreOptions = {}): RestorePlan {
 	const dir = resolve(o.dir ?? dataDir());
-	const raw = readFileSync(resolve(file));
+	const full = resolve(file);
+	if (!existsSync(full)) throw new BackupError("bad_archive", `backup file not found: ${file}`);
+	const raw = readFileSync(full);
 	const { manifest, map } = inspectAndVerifyArchive(raw, o.passphrase);
-	const plan: RestorePlan = { manifest, added: [], skipped: [], conflicts: [], overwritten: [] };
+	const plan: RestorePlan = { manifest, added: [], skipped: [], skippedSame: [], skippedChats: [], conflicts: [], overwritten: [] };
 	const writes: { target: string; data: Buffer }[] = [];
 
 	for (const f of manifest.files) {
@@ -462,14 +467,17 @@ export function restoreBackup(file: string, o: RestoreOptions = {}): RestorePlan
 			writes.push({ target, data });
 		} else {
 			const now = readFileSync(target);
+			const isChat = f.path.startsWith("agent/sessions/") || f.path.startsWith("server/chat/");
 			if (now.equals(data)) {
+				plan.skippedSame.push(f.path);
 				plan.skipped.push(f.path);
-			} else if (f.path.startsWith("agent/sessions/") || f.path.startsWith("server/chat/")) {
-				// Chat yang sudah ada tidak pernah ditimpa saat menggabungkan.
-				plan.skipped.push(f.path);
-			} else if (o.overwrite) {
+			} else if (o.overwrite && (!isChat || o.replaceChats)) {
 				plan.overwritten.push(f.path);
 				writes.push({ target, data });
+			} else if (isChat) {
+				// Chat yang berbeda tidak pernah ditimpa diam-diam saat menggabungkan.
+				plan.skippedChats.push(f.path);
+				plan.skipped.push(f.path);
 			} else {
 				plan.conflicts.push(f.path);
 			}
@@ -485,9 +493,23 @@ export function restoreBackup(file: string, o: RestoreOptions = {}): RestorePlan
 	return plan;
 }
 
-export function restoreLastSnapshot(o: RestoreOptions & { fromDir?: string } = {}): { file: string; plan: RestorePlan } {
-	const snaps = listSnapshots(o.fromDir ?? o.dir ?? dataDir());
+export function restoreLastSnapshot(o: RestoreOptions & { fromDir?: string } = {}): { file: string; plan: RestorePlan; safetyBackup?: string } {
+	const targetDir = resolve(o.dir ?? dataDir());
+	const snaps = listSnapshots(o.fromDir ?? targetDir);
 	const file = snaps.at(-1);
 	if (!file) throw new BackupError("no_snapshot", "no snapshot found in backup directory");
-	return { file, plan: restoreBackup(file, o) };
+	// Pratinjau & verifikasi arsip dulu sebelum membuat cadangan keadaan sekarang.
+	const preview = restoreBackup(file, { ...o, dir: targetDir, dryRun: true });
+	if (o.dryRun) return { file, plan: preview };
+	let safetyBackup: string | undefined;
+	if (o.overwrite && preview.overwritten.length > 0) {
+		const bd = backupDirOf(targetDir);
+		mkdirSync(bd, { recursive: true, mode: 0o700 });
+		const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+		const safetyOut = join(bd, `pre-restore-${stamp}.tgz`);
+		createBackup({ dir: targetDir, out: safetyOut, appVersion: preview.manifest.appVersion, withCheckpoints: false, withKeys: false });
+		safetyBackup = safetyOut;
+	}
+	const plan = restoreBackup(file, { ...o, dir: targetDir });
+	return { file, plan, ...(safetyBackup && { safetyBackup }) };
 }
