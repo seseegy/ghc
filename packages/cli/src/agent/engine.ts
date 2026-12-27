@@ -19,7 +19,7 @@ import { reasons, ruleText } from "../policy-check.ts";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
 import { chosenInstructions, ENTRY, userText } from "./entries.ts";
-import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag } from "./gateway.ts";
+import { atOnce, Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag, type Written } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
 import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, INSTRUCTIONS, scriptLimits, sessionInstructions, PLAN_NOTE, PLAN_OFF_NOTE, projectsNote, systemPrompt } from "./prompt.ts";
@@ -138,6 +138,8 @@ export interface TurnSummary {
 	requests: number;
 	floored: number;
 	tokens: number;
+	/** Fase menulis semua jawaban yang berisi teks di chat utama, untuk `tok/s`; tidak ada bila tidak terukur. */
+	written?: Written;
 	credits: number;
 	/** Bagian dari [credits] yang dipakai subagent. */
 	agents: number;
@@ -1945,6 +1947,7 @@ export class Engine {
 		const done = run.requests.filter((r) => r.usage);
 		const priced = (r: any): number | null => r.credits ?? r.estimate?.credits ?? null;
 		const answered = done.length > 0;
+		const written = done.flatMap((r) => r.written ?? []);
 		return {
 			ms: Date.now() - run.at,
 			models: run.models,
@@ -1952,6 +1955,7 @@ export class Engine {
 			requests: done.length,
 			floored: done.filter((r) => r.estimate?.floored).length,
 			tokens: done.reduce((n, r) => n + r.usage!.input + r.usage!.output + r.usage!.cacheRead + r.usage!.cacheWrite, 0),
+			...(written.length && { written: { tokens: written.reduce((n, w) => n + w.tokens, 0), ms: written.reduce((n, w) => n + w.ms, 0) } }),
 			credits: run.requests.reduce((n, r) => n + (priced(r) ?? 0), 0),
 			agents: run.requests.reduce((n, r) => n + (r.tag.kind === "agent" ? (priced(r) ?? 0) : 0), 0),
 			settled: done.length > 0 && done.every((r) => (r as any).credits !== undefined),
@@ -2493,11 +2497,10 @@ export class Engine {
 		const { sentAt, replyAt } = this.gateway;
 		if (sentAt === null) return { ms: Math.max(1, Math.round(ms)) };
 		const end = ended ?? performance.now();
-		// Satu kiriman bisa terpecah oleh jaringan atau mesin yang sibuk, jadi batasnya sebanding dengan lama menunggu.
-		const atOnce = Math.max(50, Math.min(500, (end - sentAt) * 0.05));
-		if (ms >= atOnce) return { ms: Math.round(ms) };
+		const least = atOnce(end - sentAt);
+		if (ms >= least) return { ms: Math.round(ms) };
 		// Router sudah mulai menjawab jauh sebelum pikirannya tiba: jeda itulah waktu berpikirnya.
-		if (replyAt !== null && replyAt >= sentAt && end - replyAt >= atOnce) return { ms: Math.round(end - replyAt) };
+		if (replyAt !== null && replyAt >= sentAt && end - replyAt >= least) return { ms: Math.round(end - replyAt) };
 		return { ms: Math.round(end - sentAt), atMost: true };
 	}
 

@@ -368,6 +368,7 @@ class Teks {
   String hapusGambar(int n) => _('Hapus gambar $n', 'Remove image $n');
   String hapusBerkas(String nama) => _('Hapus $nama', 'Remove $nama');
   String get gambarTakTerbaca => _('Sebagian gambar tidak bisa dibaca', 'Some images could not be read');
+  String get gambarKeyboardTakTerbaca => _('Gambar dari keyboard tidak bisa dibaca. Coba lewat tombol lampirkan.', 'The image from the keyboard could not be read. Try the attach button.');
   String lampiranPaling(int n) => _('Paling banyak $n lampiran per pesan', 'At most $n attachments per message');
   String get bagikanBelum => _('Sambungkan server dulu, lalu bagikan lagi', 'Connect a server first, then share again');
   String get gambarHilang => _('Lampirannya sudah tidak ada di HP ini. Lampirkan lagi.', 'The attachment is no longer on this phone. Attach it again.');
@@ -824,6 +825,12 @@ class Teks {
   }
 
   String token(num n) => n >= 999500 ? '${angka(n / 1e6, 1)}${_('jt', 'M')}' : (n >= 1000 ? '${(n / 1000).round()}k' : '${n.round()}');
+
+  /// Kecepatan menulis: bulat mulai 100, satu desimal di bawahnya. Sama dengan di CLI.
+  String kecepatan(({int token, int ms}) x) {
+    final n = x.token * 1000 / x.ms;
+    return '${n >= 99.95 ? angka(n, 0) : (n < .1 ? .1 : n).toStringAsFixed(1).replaceFirst('.', id ? ',' : '.')} tok/s';
+  }
 
   /// Singkat untuk sisi kanan baris: `41 dtk`, `2 mnt`, `1 j`.
   String lama(int ms) {

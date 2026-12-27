@@ -454,21 +454,16 @@ class GambarBarang extends StatelessWidget {
     final bersih = r.dihentikan || r.galat != null;
     final kartu = b.berkas.isNotEmpty || (tes != null && const {'passed', 'failed', 'timeout', 'error'}.contains(tes.status));
     final biaya = [if (r.kredit > 0) t.biaya(t.angka(r.kredit), r.pasti), if (r.model.isNotEmpty) r.model.join(', ')].join(' · ');
-    final teks = Text(biaya, style: Huruf.kecil.w(w.redup));
+    final laju = [t.lama(max(1000, r.ms)), if (r.tulis case final x?) t.kecepatan(x)].join(' · ');
     final Widget baris;
     if (b.jawaban.isNotEmpty && aksi.pilihan != null) {
       // Tombolnya di kiri, tepat di bawah tulisan yang disalin.
-      baris = Row(
-        children: [
-          Transform.translate(offset: const Offset(-13, 0), child: Row(mainAxisSize: MainAxisSize.min, children: [
-            TombolSalin(() => b.jawaban, label: t.salinJawaban),
-            TombolIkon(Ikon.titikTiga, label: t.pilihanLain, onTap: () => aksi.pilihan!(b)),
-          ])),
-          Expanded(child: Align(alignment: Alignment.centerRight, child: teks)),
-        ],
-      );
+      baris = _BarisMeta(laju, biaya, tombol: [
+        TombolSalin(() => b.jawaban, label: t.salinJawaban),
+        TombolIkon(Ikon.titikTiga, label: t.pilihanLain, onTap: () => aksi.pilihan!(b)),
+      ]);
     } else {
-      baris = biaya.isEmpty ? const SizedBox(height: 8) : Padding(padding: const EdgeInsets.only(top: 10, bottom: 8), child: teks);
+      baris = biaya.isEmpty ? const SizedBox(height: 8) : Padding(padding: const EdgeInsets.only(top: 10, bottom: 8), child: _BarisMeta(laju, biaya));
     }
     if (!kartu) return BarisRel(atas: atas, bawah: bawah, child: baris);
     final judul = [
@@ -841,3 +836,46 @@ class _TeksKayaState extends State<TeksKaya> {
       );
 }
 
+/// `12 dtk · 1.580 tok/s · 0,72 kredit · model` di bawah jawaban. Kalau tidak muat, [biaya] turun ke baris kedua. Kalau di
+/// sebelah tombolnya pun tidak muat, baris itu memakai seluruh lebar dan mengecil sedikit, supaya nama model tetap utuh.
+class _BarisMeta extends StatelessWidget {
+  const _BarisMeta(this.laju, this.biaya, {this.tombol = const []});
+  final String laju, biaya;
+  final List<Widget> tombol;
+
+  /// Lebih kecil dari ini sudah sulit dibaca; lebih baik melipat lagi.
+  static const _terkecil = 10.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final gaya = Huruf.kecil.w(context.w.redup), skala = MediaQuery.textScalerOf(context), kiri = tombol.isEmpty;
+        final ruang = c.maxWidth - tombol.length * 44;
+        double lebar(String s) {
+          final p = TextPainter(text: TextSpan(text: s, style: DefaultTextStyle.of(context).style.merge(gaya)), textDirection: TextDirection.ltr, textScaler: skala, maxLines: 1)..layout();
+          final l = p.width.ceilToDouble();
+          p.dispose();
+          return l;
+        }
+
+        Widget teks(String s) => Text(s, style: gaya, textAlign: kiri ? TextAlign.left : TextAlign.right);
+        Widget selebar(String s) {
+          final k = c.maxWidth / lebar(s);
+          return k < 1 && skala.scale(gaya.fontSize!) * k >= _terkecil ? FittedBox(fit: BoxFit.scaleDown, child: teks(s)) : teks(s);
+        }
+
+        final satu = biaya.isEmpty ? laju : '$laju · $biaya', muat = lebar(satu) <= ruang;
+        final bertumpuk = muat || max(lebar(laju), lebar(biaya)) <= ruang, sebelah = bertumpuk || lebar(laju) <= ruang;
+        final atas = teks(muat ? satu : (bertumpuk ? '$laju\n$biaya' : laju));
+        if (kiri && bertumpuk) return atas;
+        final baris = Row(children: [
+          Transform.translate(offset: const Offset(-13, 0), child: Row(mainAxisSize: MainAxisSize.min, children: tombol)),
+          if (sebelah) Expanded(child: Align(alignment: Alignment.centerRight, child: atas)),
+        ]);
+        if (bertumpuk) return baris;
+        return Column(crossAxisAlignment: kiri ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
+          if (!kiri) baris,
+          if (kiri || !sebelah) selebar(laju),
+          Padding(padding: EdgeInsets.only(bottom: kiri ? 0 : 8), child: selebar(biaya)),
+        ]);
+      });
+}

@@ -39,6 +39,13 @@ const [type, blob] = readFileSync(join(s.dir, "host.pub"), "utf8").trim().split(
 const print = createHash("sha256").update(Buffer.from(blob, "base64")).digest("base64").replace(/=+$/, "");
 let term: Socket | null = null;
 
+/** Gambar di satu permintaan ke model, dan apakah lokasi atau data kameranya masih ikut. */
+const pictures = (body: unknown) =>
+	[...JSON.stringify(body ?? null).matchAll(/data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)/g)].map(([, mime, data]) => {
+		const raw = Buffer.from(data!, "base64");
+		return { mime, size: raw.length, meta: raw.includes("Exif") || raw.includes("KAMERA-UJI") };
+	});
+
 const tasks: Record<string, (m: any) => unknown> = {
 	/** Seperti `griphub hp` di terminal server. [port]: penerus yang dilewati HP. */
 	pair: (m) =>
@@ -92,7 +99,7 @@ const tasks: Record<string, (m: any) => unknown> = {
 		}),
 	down: async (m) => void (await r.down(m.signal)),
 	up: async () => void (await r.up()),
-	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user), images: r.b.mock.calls.map((c) => JSON.stringify(c.body ?? null).split("data:image/").length - 1) }),
+	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user), images: r.b.mock.calls.map((c) => JSON.stringify(c.body ?? null).split("data:image/").length - 1), pictures: pictures(r.b.mock.calls.at(-1)?.body) }),
 	log: () => ({ text: r.log() }),
 };
 

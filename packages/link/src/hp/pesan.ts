@@ -135,6 +135,8 @@ export const block = kinds("k", {
 	thought: { ms: int(), atMost: opt(bool), text: opt(str(16_384)) },
 	turn: {
 		ms: int(), at: int(), models: list(str(200)), auto: bool, requests: int(), tokens: int(), credits: num(0), agents: num(0), settled: bool, aborted: bool,
+		/** Token keluaran dan lama fase menulisnya saja, untuk `tok/s`. Tidak ada: tanpa teks, tidak terukur, atau server lama. */
+		written: opt(obj({ tokens: int(1), ms: int(1) })),
 		/** Kenapa Router Pintar memilih model itu. */
 		why: opt(str(1_000)), changed: bool, unsent: opt(bool), error: opt(obj({ kind: str(40), text: str(4_000) })), tests: opt(str(4_000)),
 	},

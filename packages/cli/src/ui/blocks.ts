@@ -3,7 +3,7 @@
 import { type Component, type Markdown, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { failureExcerpt, plainText, withoutNotes } from "@griphub-code/core";
 import type { JobDetails, ThoughtTime, TurnSummary } from "../agent/engine.ts";
-import { credits, duration, seconds, tokens } from "../format.ts";
+import { credits, duration, seconds, speed, tokens } from "../format.ts";
 import type { AgentStep, AgentView } from "../agent/subagents.ts";
 import { cleanPass, type TestOutcome } from "../agent/verify.ts";
 import { testLine, testNotes } from "../messages.ts";
@@ -678,7 +678,7 @@ export class TestBlock extends Block {
 	}
 }
 
-/** `✓ Selesai · 1 mnt 15 dtk   ✦ gpt-6.1-terra · 24k token · ~0,42 kredit` */
+/** `✓ Selesai · 1 mnt 15 dtk · 82,4 tok/s   ✦ gpt-6.1-terra · 24k token · ~0,42 kredit` */
 export class TurnBlock extends Block {
 	private sum: TurnSummary;
 	constructor(v: View, sum: TurnSummary) {
@@ -702,7 +702,7 @@ export class TurnBlock extends Block {
 		const dot = s.dim(` ${s.sym.dot} `);
 		// Pekerjaan yang tidak diuji tidak boleh terlihat sama dengan yang lulus.
 		const tested = !u.tests || u.error || u.aborted ? "" : u.tests.status === "failed" || u.tests.status === "timeout" ? s.bad(this.v.t().tests.stillFailing) : u.tests.status === "passed" ? "" : s.dim(this.v.t().tests.untested);
-		const left = `${state}${dot}${s.accent2((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${tested ? dot + tested : ""}`;
+		const left = `${state}${dot}${s.accent2((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${u.written ? dot + s.dim(t.speed(speed(u.written, lang))) : ""}${tested ? dot + tested : ""}`;
 		const facts = [model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", !this.v.custom() && (u.requests || u.credits) ? cost : ""].filter(Boolean);
 		const one = `${left}${facts.length ? `   ${facts.join(dot)}` : ""}`;
 		const lines = visibleWidth(one) + p.length <= width ? [one] : [left, ...wrapFacts(facts, dot, width - p.length)];

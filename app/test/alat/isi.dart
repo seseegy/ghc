@@ -47,8 +47,8 @@ class Naskah {
     entri([{'k': 'result', 'call': call, 'ok': ok, 'side': ?samping, 'diff': ?beda, 'state': ?keadaan}]);
   }
 
-  void usai({int ms = 120000, double kredit = .08, String model = 'deepseek-v4.1-flash', bool henti = false}) => entri([
-        {'k': 'turn', 'ms': ms, 'at': jam(21, 3) + _n, 'models': [model], 'auto': true, 'requests': 4, 'tokens': 9000, 'credits': kredit, 'agents': 0, 'settled': true, 'aborted': henti, 'changed': true}
+  void usai({int ms = 120000, double kredit = .08, String model = 'deepseek-v4.1-flash', bool henti = false, Isi? tulis}) => entri([
+        {'k': 'turn', 'ms': ms, 'at': jam(21, 3) + _n, 'models': [model], 'auto': true, 'requests': 4, 'tokens': 9000, 'written': ?tulis, 'credits': kredit, 'agents': 0, 'settled': true, 'aborted': henti, 'changed': true}
       ], waktu: jam(21, 3));
 
   void hidup({String fase = 'idle', List<Isi> buka = const [], String teks = '', Isi? tanya, List<Isi> antre = const [], List<Isi> latar = const [], List<Isi> agent = const [], Isi lain = const {}, Isi set = setelan, bool terminal = false}) => pesan.add({
@@ -104,7 +104,7 @@ Naskah selesai({bool gagal = false}) {
     ..langkah('c6', 'Menjalankan npm test', 'bash', samping: '4,2 dtk')
     ..entri([{'k': 'tests', 'status': gagal ? 'failed' : 'passed', 'clean': !gagal, 'line': gagal ? '2 dari 14 tes gagal' : 'Tes lulus, 14 dari 14', 'notes': gagal ? ['Tesnya ikut berubah: 1 dihapus.'] : <String>[], 'failed': gagal ? ['migrasi › kolom nullable', 'migrasi › indeks unik'] : <String>[]}])
     ..teks('Tombol ekspor sudah ada di pojok kanan tabel. Pemisahnya titik koma dan angkanya memakai koma, jadi langsung terbaca di Excel.')
-    ..usai();
+    ..usai(tulis: {'tokens': 1580, 'ms': 1000});
   return n..hidup();
 }
 

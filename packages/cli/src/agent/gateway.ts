@@ -34,6 +34,14 @@ export interface Spent {
 	at: number;
 	/** `timestamp` pesan jawaban; tidak ada untuk ringkasan. */
 	message?: number;
+	/** Fase menulisnya; tidak ada bila jawabannya tanpa teks atau waktunya tidak terukur. */
+	written?: Written;
+}
+
+/** Token keluaran dan waktu dari potongan pertama sampai terakhir. Hanya keduanya bersama yang berarti kecepatan. */
+export interface Written {
+	tokens: number;
+	ms: number;
 }
 
 export type GatewayEvent =
@@ -322,6 +330,7 @@ export class Gateway {
 					this.replyAt = null;
 				}
 				const place = new Places();
+				const pen = new Pen(performance.now());
 				const attemptOptions = { ...options, maxRetries: 0, onProviderStreamEvent: (e: unknown) => place.fix(e), fetch: this.fetcher(failure), apiKey: "griphub", headers: { ...options?.headers } };
 				let failed: AssistantMessage | null = null;
 				for await (const e of inner(model, context, attemptOptions) as AsyncIterable<AssistantMessageEvent>) {
@@ -332,7 +341,8 @@ export class Gateway {
 						e.message.usage = { ...e.message.usage, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: estimate?.credits ?? 0 } };
 						const loop = tag.kind === "main";
 						release();
-						this.host.spent({ tag, model: model.id, sent, usage, estimate, started: at, at: Date.now(), ...(loop && { message: e.message.timestamp }) });
+						const written = loop ? pen.written(e.message) : null;
+						this.host.spent({ tag, model: model.id, sent, usage, estimate, started: at, at: Date.now(), ...(loop && { message: e.message.timestamp }), ...(written && { written }) });
 						out.push(e);
 						out.end();
 						return;
@@ -347,6 +357,7 @@ export class Gateway {
 						if (started) continue;
 						started = true;
 					}
+					pen.see(e);
 					out.push(e);
 				}
 				if (!failed) throw new Error("the stream ended without a result");
@@ -386,6 +397,49 @@ export class Gateway {
 				release();
 			}
 		}
+	}
+}
+
+/** Batas selisih potongan yang masih mungkin satu kiriman, terpecah oleh jaringan atau mesin yang sibuk: sebanding dengan lama menunggunya. */
+export const atOnce = (waited: number): number => Math.max(50, Math.min(500, waited * 0.05));
+
+/**
+ * Mengukur fase menulis satu jawaban. Angka yang tidak bisa dipercaya tidak dilaporkan: jawaban yang tiba sekaligus
+ * tampak ribuan token per detik, padahal modelnya menulis selagi kita menunggu.
+ */
+export class Pen {
+	private readonly sentAt: number;
+	/** Pikiran dipisah: penyedia yang menyebut token berpikirnya membuat keduanya bisa dibedakan. */
+	private readonly thought = { first: 0, pieces: 0, bytes: 0 };
+	private readonly body = { first: 0, pieces: 0, bytes: 0 };
+	private last = 0;
+
+	constructor(sentAt: number) {
+		this.sentAt = sentAt;
+	}
+
+	see(e: AssistantMessageEvent, now = performance.now()): void {
+		if ((e.type !== "text_delta" && e.type !== "thinking_delta" && e.type !== "toolcall_delta") || !e.delta) return;
+		const part = e.type === "thinking_delta" ? this.thought : this.body;
+		if (!part.pieces++) part.first = now;
+		part.bytes += Buffer.byteLength(e.delta);
+		this.last = now;
+	}
+
+	written(m: Pick<AssistantMessage, "content" | "usage">): Written | null {
+		const { thought, body } = this;
+		if (!m.content.some((c) => c.type === "text" && c.text.trim())) return null;
+		const thinking = m.usage?.reasoning ?? 0;
+		// Tanpa rincian itu, token berpikir ada di jumlahnya, jadi waktu berpikirnya juga ikut.
+		const whole = !thinking && thought.pieces > 0;
+		const tokens = (m.usage?.output ?? 0) - thinking;
+		const pieces = body.pieces + (whole ? thought.pieces : 0);
+		const bytes = body.bytes + (whole ? thought.bytes : 0);
+		const ms = this.last - (whole ? Math.min(thought.first, body.first) : body.first);
+		if (tokens <= 0 || pieces < 4 || ms < atOnce(this.last - this.sentAt)) return null;
+		// Lebih banyak token daripada yang mungkin untuk isi yang datang: ada pikiran yang ditagih tanpa dialirkan.
+		if (tokens > bytes / 2 + 8) return null;
+		return { tokens, ms: Math.max(1, Math.round(ms)) };
 	}
 }
 

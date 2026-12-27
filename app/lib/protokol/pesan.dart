@@ -146,6 +146,7 @@ final _balok = Jenis('k', {
     'agents': angka(0),
     'settled': yaTidak,
     'aborted': yaTidak,
+    'written': boleh(benda({'tokens': bulat(1), 'ms': bulat(1)})),
     'why': boleh(teks(1000)),
     'changed': yaTidak,
     'unsent': boleh(yaTidak),
@@ -379,6 +380,9 @@ extension type const Ringkasan(Isi j) implements Object {
   int get waktu => j['at']! as int;
   int get ms => j['ms']! as int;
   num get kredit => j['credits']! as num;
+
+  /// Token keluaran dan lama fase menulisnya. Null: tidak ada teksnya, tidak terukur, atau servernya belum mengirimnya.
+  ({int token, int ms})? get tulis => switch (j['written']) { {'tokens': final int token, 'ms': final int ms} when token > 0 && ms > 0 => (token: token, ms: ms), _ => null };
   List<String> get model => (j['models']! as List).cast();
   bool get dihentikan => j['aborted'] == true;
   bool get berubah => j['changed'] == true;

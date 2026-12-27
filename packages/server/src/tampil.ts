@@ -212,7 +212,7 @@ export class Gambar {
 
 	turn({ at, summary: u }: ResultEntry): Extract<Block, { k: "turn" }> {
 		return {
-			k: "turn", at, ms: Math.max(0, Math.round(u.ms)), models: u.models, auto: u.auto, requests: u.requests, tokens: Math.round(u.tokens), credits: Math.max(0, u.credits), agents: Math.max(0, u.agents),
+			k: "turn", at, ms: Math.max(0, Math.round(u.ms)), models: u.models, auto: u.auto, requests: u.requests, tokens: Math.round(u.tokens), ...(u.written && { written: u.written }), credits: Math.max(0, u.credits), agents: Math.max(0, u.agents),
 			settled: u.settled, aborted: u.aborted, changed: u.changed, ...(u.auto && u.route && { why: routeText(u.route, this.lang) }),
 			...(u.error && { error: { kind: u.error.code?.startsWith("limit_") ? "limit" : u.error.kind, text: cut(hpErrorText(u.error, u.models.at(-1) ?? "", this.lang), 2_000) } }),
 			...(u.tests && { tests: testLine(u.tests, this.lang) }),

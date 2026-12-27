@@ -297,6 +297,25 @@ void main() {
     await sampai('biaya hari ini naik', () => hp.s.akun!.hariIni > sebelum);
   });
 
+  test('kecepatan menulis sampai ke HP, dan giliran yang hanya memanggil tool tidak punya', () async {
+    const pakai = {'input': 5000, 'output': 120};
+    await p.naskah([
+      ('tulis panjang', [alat('bash', {'command': 'sleep 1'}), {'text': 'Jawaban yang cukup panjang supaya bisa diukur. ' * 10, 'paceMs': 15, 'usage': pakai}]),
+      ('hapus saja', [alat('bash', {'command': 'rm -rf dalam'})]),
+    ]);
+    final r = await hp.baru('tulis panjang');
+    await r.selesai();
+    final x = Ringkasan(r.isi.lastWhere((b) => b.k == 'turn').j), w = x.tulis!;
+    expect(w.token, 120);
+    // Seluruh giliran memuat tool satu detik; fase menulisnya tidak.
+    expect(w.ms, inInclusiveRange(300, x.ms - 1000));
+    await r.kirim('hapus saja');
+    final q = await r.ditanya('permission');
+    await r.jawab(q, q.kartu.pilihan.firstWhere((x) => x.henti));
+    await r.selesai(ke: 2);
+    expect(Ringkasan(r.isi.lastWhere((b) => b.k == 'turn').j).tulis, isNull);
+  });
+
   test('rincian kredit dari server, dan batas harian yang diganti dari HP', () async {
     final d = await hp.s.ambilKredit();
     expect(d['batches'], isA<List<Object?>>());

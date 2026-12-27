@@ -17,6 +17,13 @@ export function tokens(n: number, lang: Lang): string {
 	return n >= 1_000 ? `${Math.round(n / 1_000)}k` : String(Math.round(n));
 }
 
+/** Kecepatan menulis: bulat mulai 100, satu desimal di bawahnya. */
+export function speed(w: { tokens: number; ms: number }, lang: Lang): string {
+	const n = Math.max(0.1, (w.tokens * 1000) / w.ms);
+	const digits = n >= 99.95 ? 0 : 1;
+	return new Intl.NumberFormat(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+}
+
 export function duration(ms: number, lang: Lang): string {
 	const id = lang === "id";
 	const s = Math.max(0, Math.round(ms / 1000));
