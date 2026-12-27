@@ -163,6 +163,8 @@ final _balok = Jenis('k', {
     'auto': yaTidak,
     'requests': bulat(),
     'tokens': bulat(),
+    'writeMs': boleh(bulat()),
+    'outputTokens': boleh(bulat()),
     'credits': angka(0),
     'agents': angka(0),
     'settled': yaTidak,

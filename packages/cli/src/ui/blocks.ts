@@ -3,6 +3,7 @@
 import { type Component, type Markdown, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { failureExcerpt, plainText, withoutNotes } from "@griphub-code/core";
 import type { JobDetails, ThoughtTime, TurnSummary } from "../agent/engine.ts";
+import { stripNextBlock } from "../agent/suggestions.ts";
 import { credits, duration, seconds, speed, tokens } from "../format.ts";
 import type { AgentStep, AgentView } from "../agent/subagents.ts";
 import { cleanPass, type TestOutcome } from "../agent/verify.ts";
@@ -102,7 +103,7 @@ export class TextBlock extends Block {
 	private look: Style | null = null;
 	private text = "";
 	set(text: string): void {
-		const clean = plainText(text).replace(/\s*<next>[\s\S]*?(?:<\/next>|$)/i, "").replace(/<\/?next>/gi, "").trimEnd();
+		const clean = stripNextBlock(plainText(text), { unclosed: true });
 		if (clean === this.text) return;
 		this.text = clean;
 		this.md?.setText(clean);

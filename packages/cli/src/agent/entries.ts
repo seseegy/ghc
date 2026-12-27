@@ -3,7 +3,7 @@
 import { plainText } from "@griphub-code/core";
 
 /** Jenis catatan ghc di riwayat chat. pi mengabaikannya saat menyusun konteks. */
-export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps", tests: "griphub.tests", thought: "griphub.thought", prompt: "griphub.prompt", result: "griphub.result", limit: "griphub.limit", instructions: "griphub.instructions", ask: "griphub.ask" } as const;
+export const ENTRY = { cost: "griphub.cost", turn: "griphub.turn", turnEnd: "griphub.turn.end", undo: "griphub.undo", undone: "griphub.undone", redo: "griphub.redo", reviewed: "griphub.reviewed", steps: "griphub.steps", tests: "griphub.tests", thought: "griphub.thought", prompt: "griphub.prompt", result: "griphub.result", limit: "griphub.limit", instructions: "griphub.instructions", ask: "griphub.ask", commit: "griphub.commit" } as const;
 
 /** Prompt buatan pengguna untuk satu chat dibawa di setiap permintaan, jadi panjangnya dibatasi (sekitar 2.100 token). */
 export const MAX_INSTRUCTIONS = 8_000;

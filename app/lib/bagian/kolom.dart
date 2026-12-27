@@ -222,7 +222,13 @@ class KolomTulis extends StatelessWidget {
       return;
     }
     await _ambil(app, (_) async {
-      final hasil = isi.uri.isNotEmpty ? await app.hp.gambarDariUri(isi.uri) : await app.hp.gambarDariBytes(isi.data!);
+      Foto? hasil;
+      if (isi.data != null && isi.data!.isNotEmpty) {
+        hasil = await app.hp.gambarDariBytes(isi.data!);
+      }
+      if (hasil == null && isi.uri.isNotEmpty) {
+        hasil = await app.hp.gambarDariUri(isi.uri);
+      }
       return [hasil];
     });
   }

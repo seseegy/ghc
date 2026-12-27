@@ -56,7 +56,7 @@ interface FileSummary {
 }
 
 interface ActivityCache {
-	version: 1;
+	version: 2;
 	files: Record<string, FileSummary>;
 }
 
@@ -119,8 +119,15 @@ function collectJsonl(dir: string, out: string[]): void {
 	}
 }
 
+function isCommitCommand(cmd: string): boolean {
+	return /\bgit\s+commit\b/.test(cmd) && !/\b--dry-run\b/.test(cmd);
+}
+
 function parseSessionFile(file: string): { project: string | null; chatId: string; days: Record<string, Omit<RawDay, "chats">> } {
 	const days: Record<string, Omit<RawDay, "chats">> = {};
+	const filesByDay = new Map<string, Set<string>>();
+	const resultsByAt = new Map<number, any>();
+	const toolCalls = new Map<string, { name: string; args: any }>();
 	let project: string | null = null;
 	let chatId = file;
 	const bucket = (date: string) => {
@@ -130,6 +137,16 @@ function parseSessionFile(file: string): { project: string | null; chatId: strin
 			days[date] = d;
 		}
 		return d;
+	};
+	const addFile = (date: string, rawPath: string) => {
+		const p = rawPath.trim();
+		if (!p) return;
+		let set = filesByDay.get(date);
+		if (!set) {
+			set = new Set<string>();
+			filesByDay.set(date, set);
+		}
+		set.add(p);
 	};
 	let raw = "";
 	try {
@@ -151,29 +168,64 @@ function parseSessionFile(file: string): { project: string | null; chatId: strin
 			continue;
 		}
 		if (e.type === "custom" && e.customType === "griphub.result" && e.data?.summary) {
-			const s = e.data.summary;
 			const at = Number(e.data.at || Date.parse(e.timestamp));
 			if (!Number.isFinite(at) || at <= 0) continue;
-			// Giliran yang gagal sebelum menjawab tidak dihitung.
-			if (s.unsent || (!s.requests && s.error)) continue;
-			const d = bucket(dayWib(at));
-			d.turns += 1;
-			d.credits += Math.max(0, Number(s.credits) || 0);
-			d.ms += Math.max(0, Number(s.ms) || 0);
-			if (s.changed) d.filesChanged += 1;
-			for (const m of Array.isArray(s.models) ? s.models : []) {
-				const name = String(m);
-				d.models[name] = (d.models[name] ?? 0) + 1;
+			// Mesin menulis ulang griphub.result dengan `at` yang sama setelah biaya final tiba; simpan hanya yang terakhir.
+			resultsByAt.set(at, e.data.summary);
+			continue;
+		}
+		if (e.type === "custom" && e.customType === "griphub.commit") {
+			const at = Number(e.data?.at || Date.parse(e.timestamp));
+			if (Number.isFinite(at) && at > 0) bucket(dayWib(at)).commits += 1;
+			continue;
+		}
+		if (e.type === "message" && e.message?.role === "assistant") {
+			for (const c of Array.isArray(e.message.content) ? e.message.content : []) {
+				if (c?.type === "toolCall" && c.id) {
+					toolCalls.set(String(c.id), { name: String(c.name ?? ""), args: c.arguments ?? {} });
+				}
+			}
+			continue;
+		}
+		if (e.type === "message" && e.message?.role === "toolResult") {
+			const call = toolCalls.get(String(e.message.toolCallId ?? ""));
+			const name = call?.name || String(e.message.toolName ?? "");
+			const ok = e.message.isError !== true;
+			const at = Number(e.message.timestamp || Date.parse(e.timestamp));
+			if (ok && Number.isFinite(at) && at > 0) {
+				const date = dayWib(at);
+				if (name === "edit" || name === "write") {
+					const path = call?.args?.path ?? call?.args?.file_path ?? call?.args?.filePath ?? e.message.details?.path;
+					if (typeof path === "string") addFile(date, path);
+				} else if (name === "bash") {
+					const cmd = String(call?.args?.command ?? "");
+					if (isCommitCommand(cmd)) bucket(date).commits += 1;
+				}
 			}
 			continue;
 		}
 		if (e.type === "message" && e.message?.role === "bashExecution") {
 			const cmd = String(e.message.command ?? "");
-			if (/\bgit\s+commit\b/.test(cmd) && !e.message.exitCode) {
+			if (isCommitCommand(cmd) && !e.message.exitCode && !e.message.cancelled) {
 				const at = Number(e.message.timestamp || Date.parse(e.timestamp));
 				if (Number.isFinite(at) && at > 0) bucket(dayWib(at)).commits += 1;
 			}
 		}
+	}
+	for (const [at, s] of resultsByAt) {
+		// Giliran yang gagal sebelum menjawab tidak dihitung.
+		if (s.unsent || (!s.requests && s.error)) continue;
+		const d = bucket(dayWib(at));
+		d.turns += 1;
+		d.credits += Math.max(0, Number(s.credits) || 0);
+		d.ms += Math.max(0, Number(s.ms) || 0);
+		for (const m of Array.isArray(s.models) ? s.models : []) {
+			const name = String(m);
+			d.models[name] = (d.models[name] ?? 0) + 1;
+		}
+	}
+	for (const [date, set] of filesByDay) {
+		bucket(date).filesChanged = set.size;
 	}
 	return { project, chatId, days };
 }
@@ -181,9 +233,9 @@ function parseSessionFile(file: string): { project: string | null; chatId: strin
 function loadCache(file: string): ActivityCache {
 	try {
 		const raw = JSON.parse(readFileSync(file, "utf8"));
-		if (raw?.version === 1 && raw.files && typeof raw.files === "object") return raw as ActivityCache;
+		if (raw?.version === 2 && raw.files && typeof raw.files === "object") return raw as ActivityCache;
 	} catch {}
-	return { version: 1, files: {} };
+	return { version: 2, files: {} };
 }
 
 export interface ActivityOptions {
@@ -202,7 +254,7 @@ export function computeActivity(o: ActivityOptions = {}): ActivityReport {
 	const numDays = Math.max(7, Math.min(366, Math.round(o.numDays ?? 365)));
 	const today = dayWib(o.now ?? Date.now());
 	const cacheFile = join(dir, "cache", "aktivitas.json");
-	const cache = o.useCache === false ? { version: 1 as const, files: {} } : loadCache(cacheFile);
+	const cache = o.useCache === false ? { version: 2 as const, files: {} } : loadCache(cacheFile);
 	let dirty = false;
 
 	const jsonls: string[] = [];

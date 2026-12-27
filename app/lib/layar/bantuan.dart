@@ -190,29 +190,40 @@ class _LayarBantuanState extends State<LayarBantuan> {
         ? _bagian
         : _bagian.where((b) => b.judul.toLowerCase().contains(q) || b.isi.toLowerCase().contains(q)).toList();
 
-    return Kerangka(
-      nempel: false,
-      dok: null,
-      kepala: Kepala(
-        judul: pilihan?.judul ?? (t.id ? 'Bantuan' : 'Help'),
-        sub: pilihan != null ? (t.id ? 'Panduan app · offline' : 'App guide · offline') : (t.id ? 'Panduan lengkap tanpa internet' : 'Offline app guide'),
-      ),
-      isi: _memuat
-          ? const Center(child: Text('…'))
-          : pilihan != null && q.isEmpty
-              ? ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, Kerangka.balik + 28),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Tekan(
-                        onTap: () => setState(() => _aktif = null),
-                        child: Text(t.id ? '← Semua bagian panduan' : '← All guide sections', style: Huruf.kecil.copyWith(color: w.tautan, fontWeight: FontWeight.w600)),
+    return PopScope(
+      canPop: pilihan == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && pilihan != null) setState(() => _aktif = null);
+      },
+      child: Kerangka(
+        nempel: false,
+        dok: null,
+        kepala: Kepala(
+          judul: pilihan?.judul ?? (t.id ? 'Bantuan' : 'Help'),
+          sub: pilihan != null ? (t.id ? 'Panduan app · offline' : 'App guide · offline') : (t.id ? 'Panduan lengkap tanpa internet' : 'Offline app guide'),
+          onKembali: pilihan != null ? () => setState(() => _aktif = null) : null,
+        ),
+        isi: _memuat
+            ? const Center(child: Text('…'))
+            : pilihan != null
+                ? ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, Kerangka.balik + 28),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Tekan(
+                          onTap: () => setState(() => _aktif = null),
+                          child: Text(
+                            q.isEmpty
+                                ? (t.id ? '← Semua bagian panduan' : '← All guide sections')
+                                : (t.id ? '← Hasil pencarian' : '← Search results'),
+                            style: Huruf.kecil.copyWith(color: w.tautan, fontWeight: FontWeight.w600),
+                          ),
+                        ),
                       ),
-                    ),
-                    for (final x in uraikan(pilihan.isi)) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: BlokTulisan(x, aksi: const AksiChat())),
-                  ],
-                )
+                      for (final x in uraikan(pilihan.isi)) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: BlokTulisan(x, aksi: const AksiChat())),
+                    ],
+                  )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, Kerangka.balik + 28),
                   children: [
@@ -293,6 +304,7 @@ class _LayarBantuanState extends State<LayarBantuan> {
                       ),
                   ],
                 ),
+      ),
     );
   }
 }

@@ -13,6 +13,7 @@ import { plain } from "../../cli/src/format.ts";
 import { testLine } from "../../cli/src/messages.ts";
 import { visible } from "../../cli/src/policy-check.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
+import { safeStreamPrefix, stripNextBlock } from "../../cli/src/agent/suggestions.ts";
 import { cleanPass } from "../../cli/src/agent/verify.ts";
 import { drafted, drafting } from "../../cli/src/titles.ts";
 import { drawBranch, type Drawn, Gambar, routeText, tail, textOf } from "./tampil.ts";
@@ -60,6 +61,8 @@ export class Siaran {
 	/** Judul langkah yang bukan panggilan tool. */
 	private readonly titles = new Map<string, string>();
 	private text = "";
+	private rawText = "";
+	private sentText = "";
 	private thought = "";
 	private testing: { command: string; tail: string } | null = null;
 	/** Entri yang terlihat di cabang aktif, berurutan. */
@@ -70,6 +73,7 @@ export class Siaran {
 
 	// Yang ditahan sebentar.
 	private addText = "";
+	private setText: string | null = null;
 	private addThought = "";
 	private readonly dirty = new Map<string, () => void>();
 	private timer: NodeJS.Timeout | null = null;
@@ -110,8 +114,10 @@ export class Siaran {
 		if (this.timer) clearTimeout(this.timer);
 		this.timer = null;
 		if (this.addThought) this.send(null, { t: "delta", k: "thought", add: this.addThought });
-		if (this.addText) this.send(null, { t: "delta", k: "text", add: this.addText });
+		if (this.setText !== null) this.send(null, { t: "delta", k: "text", set: this.setText });
+		else if (this.addText) this.send(null, { t: "delta", k: "text", add: this.addText });
 		this.addText = this.addThought = "";
+		this.setText = null;
 		const all = [...this.dirty.values()];
 		this.dirty.clear();
 		for (const f of all) f();
@@ -363,7 +369,8 @@ export class Siaran {
 		if (e.type === "message" && e.message.role === "assistant") {
 			// Tulisan yang tadi mengalir kini ada di entrinya. Kalau entrinya kosong, tidak ada yang menggantikannya.
 			if (!id!.length && (this.text || this.thought)) this.send(null, { t: "delta", k: "text", set: "" });
-			this.text = this.thought = "";
+			this.text = this.rawText = this.sentText = this.thought = "";
+			this.setText = null;
 		}
 		if (e.type === "model_change" || e.type === "thinking_level_change") this.settings();
 	}
@@ -373,11 +380,14 @@ export class Siaran {
 			case "agent_start":
 				return this.setPhase("waiting");
 			case "message_start":
-				if ((ev.message as any).role === "assistant") this.text = this.thought = "";
+				if ((ev.message as any).role === "assistant") {
+					this.text = this.rawText = this.sentText = this.thought = "";
+					this.setText = null;
+				}
 				return;
 			case "message_update": {
 				const a = ev.assistantMessageEvent;
-				if (a.type === "text_start" && this.text) this.add("text", "\n\n");
+				if (a.type === "text_start" && this.rawText) this.add("text", "\n\n");
 				else if (a.type === "text_delta") this.add("text", plainText(a.delta));
 				else if (a.type === "thinking_start" && this.thought) this.add("thought", "\n\n");
 				else if (a.type === "thinking_delta") this.add("thought", plainText(a.delta));
@@ -390,6 +400,12 @@ export class Siaran {
 				// Yang ditulis setengah lalu terputus tidak akan pernah dijalankan.
 				const m = ev.message as any;
 				if (m.role !== "assistant") return;
+				if (this.rawText) {
+					const finalClean = stripNextBlock(this.rawText);
+					if (finalClean !== this.sentText) {
+						this.syncText(finalClean);
+					}
+				}
 				const left = m.stopReason === "error" || m.stopReason === "aborted" ? new Set() : new Set((m.content ?? []).map((c: any) => c.id));
 				for (const [call, c] of this.open) {
 					if (c.draft === undefined || left.has(call)) continue;
@@ -460,11 +476,28 @@ export class Siaran {
 		});
 	}
 
+	private syncText(safe: string): void {
+		this.text = safe;
+		if (safe === this.sentText) return;
+		if (this.setText === null && safe.startsWith(this.sentText)) {
+			this.addText += safe.slice(this.sentText.length);
+		} else {
+			this.addText = "";
+			this.setText = safe;
+		}
+		this.sentText = safe;
+		this.soon();
+	}
+
 	private add(k: "text" | "thought", more: string): void {
 		if (!more) return;
-		this[k] += more;
-		if (k === "text") this.addText += more;
-		else this.addThought += more;
+		if (k === "text") {
+			this.rawText += more;
+			this.syncText(safeStreamPrefix(this.rawText));
+			return;
+		}
+		this.thought += more;
+		this.addThought += more;
 		this.soon();
 	}
 

@@ -52,13 +52,17 @@ class HpTiruan implements Hp {
   Future<List<Foto?>> gambarTempelan(int paling) async => tempelan;
   Foto? gambarKeyboard;
   final uriKeyboard = <String>[];
+  int bytesKeyboard = 0;
   @override
   Future<Foto?> gambarDariUri(String uri) async {
     uriKeyboard.add(uri);
     return gambarKeyboard;
   }
   @override
-  Future<Foto?> gambarDariBytes(Uint8List bytes) async => gambarKeyboard;
+  Future<Foto?> gambarDariBytes(Uint8List bytes) async {
+    bytesKeyboard++;
+    return gambarKeyboard;
+  }
 
   /// Yang dikembalikan pemilih berkas berikutnya.
   List<Foto?> berkas = const [];

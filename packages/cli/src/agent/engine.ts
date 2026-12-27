@@ -1633,7 +1633,9 @@ export class Engine {
 	}
 
 	async commit(repo: RepoState, paths: string[], message: string, signal: AbortSignal): Promise<CommitResult> {
-		return commitFiles(repo, paths, message, { env: this.shellEnv(), signal });
+		const res = await commitFiles(repo, paths, message, { env: this.shellEnv(), signal });
+		if (res.ok) this.session.sessionManager.appendCustomEntry(ENTRY.commit, { v: 1, at: Date.now(), files: paths.length });
+		return res;
 	}
 
 	// --- permintaan sampingan ------------------------------------------------------------------------------------------
@@ -2572,8 +2574,8 @@ export class Engine {
 		return { ms: Math.round(end - sentAt), atMost: true };
 	}
 
-	/** Jawaban yang sedang datang: waktu potongan teks pertama sampai terakhir, hanya untuk pesan yang menulis teks. */
-	private writing = { first: null as number | null, last: null as number | null, hasText: false };
+	/** Jawaban yang sedang datang: rentang seluruh keluaran (berpikir + argumen tool + teks) agar sepadan dengan usage.output. */
+	private writing = { first: null as number | null, last: null as number | null, sawThinking: false, sawToolCall: false, sawText: false };
 
 	private measureWriting(event: AgentSessionEvent): void {
 		if (!this.run || (event.type !== "message_start" && event.type !== "message_update" && event.type !== "message_end")) return;
@@ -2584,25 +2586,41 @@ export class Engine {
 		if (event.type === "message_start") {
 			w.first = null;
 			w.last = null;
-			w.hasText = false;
+			w.sawThinking = false;
+			w.sawToolCall = false;
+			w.sawText = false;
 			return;
 		}
 		if (event.type === "message_update") {
 			const e: any = event.assistantMessageEvent;
-			if (e?.type === "text_delta" && e.delta) {
+			const kind = typeof e?.type === "string" ? e.type : "";
+			if (kind === "text_delta" && e.delta) {
 				w.first ??= now;
 				w.last = now;
-				w.hasText = true;
-			} else if (e?.type === "text_start") {
+				w.sawText = true;
+			} else if (kind === "thinking_delta" && e.delta) {
 				w.first ??= now;
-			} else if (e?.type === "text_end" && w.hasText) {
+				w.last = now;
+				w.sawThinking = true;
+			} else if (kind === "toolcall_delta" && e.delta) {
+				w.first ??= now;
+				w.last = now;
+				w.sawToolCall = true;
+			} else if (kind === "text_start" || kind === "thinking_start" || kind === "toolcall_start") {
+				w.first ??= now;
+			} else if ((kind === "text_end" && w.sawText) || (kind === "thinking_end" && w.sawThinking) || (kind === "toolcall_end" && w.sawToolCall)) {
 				w.last = now;
 			}
 			return;
 		}
-		const hasText = w.hasText || (Array.isArray(m.content) && m.content.some((c: any) => c.type === "text" && String(c.text ?? "").trim().length > 0));
+		const parts: any[] = Array.isArray(m.content) ? m.content : [];
+		const hasThinking = parts.some((c) => c?.type === "thinking" && String(c.thinking ?? "").trim().length > 0);
+		const hasToolCall = parts.some((c) => c?.type === "toolCall");
+		const hasText = w.sawText || parts.some((c) => c?.type === "text" && String(c.text ?? "").trim().length > 0);
+		// Bila berpikir atau panggilan tool tidak dialirkan, waktu tulis tidak mewakili seluruh usage.output.
+		if ((hasThinking && !w.sawThinking) || (hasToolCall && !w.sawToolCall)) return;
 		const out = Number(m.usage?.output ?? 0);
-		if (hasText && w.first !== null && w.last !== null && w.last - w.first >= 50 && out > 0) {
+		if ((hasText || hasThinking || hasToolCall) && w.first !== null && w.last !== null && w.last - w.first >= 50 && out > 0) {
 			this.run.writeMs += w.last - w.first;
 			this.run.outputTokens += out;
 		}

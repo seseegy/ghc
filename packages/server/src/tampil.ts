@@ -9,6 +9,7 @@ import { AUTO_MODEL, failureExcerpt, plainText, type RouteReason, withoutNotes }
 import type { Block } from "@griphub-code/link/hp";
 import type { JobDetails, LimitEntry, Origin, PromptEntry, ResultEntry, Undone } from "../../cli/src/agent/engine.ts";
 import { chosenInstructions, ENTRY, userText } from "../../cli/src/agent/entries.ts";
+import { stripNextBlock } from "../../cli/src/agent/suggestions.ts";
 import { cleanPass, type TestOutcome } from "../../cli/src/agent/verify.ts";
 import { credits } from "../../cli/src/format.ts";
 import { testLine, testNotes } from "../../cli/src/messages.ts";
@@ -114,7 +115,7 @@ export class Gambar {
 					if (old?.k === "thought") old.text = tail(`${old.text}\n\n${plainText(c.thinking).trim()}`).text;
 					else out.push({ k: "thought", ms: Math.round(time?.ms ?? 0), ...((!time || time.atMost) && { atMost: true }), text: tail(plainText(c.thinking).trim()).text });
 				} else if (c.type === "text" && c.text.trim()) {
-					const clean = plainText(c.text).replace(/\s*<next>[\s\S]*?<\/next>\s*$/i, "").replace(/<\/?next>/gi, "").trim();
+					const clean = stripNextBlock(plainText(c.text)).trim();
 					if (clean) out.push({ k: "text", md: clean });
 				}
 				else if (c.type === "toolCall") {
@@ -204,7 +205,7 @@ export class Gambar {
 				const d = e.data;
 				if (!d || d.cancelled || !Array.isArray(d.answers)) return [{ k: "note", text: `${head}: ${this.lang === "id" ? "tidak dijawab" : "unanswered"}` }];
 				const lines = d.answers.map((x: any) => `${x.question} → ${[...(x.selected ?? []), ...(x.custom ? [x.custom] : [])].join(", ")}`).join("\n");
-				return [{ k: "note", text: `${head}\n${lines}` }];
+				return [{ k: "note", text: cut(`${head}\n${lines}`, 4_000) }];
 			}
 			default:
 				return [];

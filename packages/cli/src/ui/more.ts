@@ -8,6 +8,7 @@ import { atomicWrite, backupOf, changeFact, cleanFact, MAX_FACT, type MemoryScop
 import type { ContextView } from "../agent/context.ts";
 import { cleanInstructions, MAX_INSTRUCTIONS } from "../agent/entries.ts";
 import type { Job } from "../agent/jobs.ts";
+import { stripNextBlock } from "../agent/suggestions.ts";
 import { exportItems, exportTarget, toHtml, toMarkdown, writeExport } from "../export.ts";
 import { bytes, credits, date, duration, tokens } from "../format.ts";
 import { marksStore, readMarks } from "../marks.ts";
@@ -336,7 +337,8 @@ export function skills(app: App): void {
 export const lastCode = (text: string): string | null => [...text.matchAll(/^([ \t]*)(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n?^[ \t]*\2[ \t]*$/gm)].at(-1)?.[3] ?? null;
 
 export function copy(app: App, args: string): void {
-	const text = app.engine.session.getLastAssistantText()?.trim();
+	const raw = app.engine.session.getLastAssistantText();
+	const text = raw ? stripNextBlock(raw).trim() : "";
 	if (!text) return app.say(app.t.ui.nothingToCopy, 5_000);
 	const code = /^(?:code|kode)$/i.test(args.trim());
 	const body = code ? lastCode(text) : text;
