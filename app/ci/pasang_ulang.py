@@ -54,6 +54,10 @@ def tampil(*salah_satu, bukan=(), detik=60, persis=False):
             sys.exit(f"Tidak tampil: {salah_satu}. Di layar: {[t for t, _ in ada]}")
 
 
+def foto(nama):
+    open(f"../layar-{nama}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+
+
 def buka_panel(*salah_satu):
     """Membuka panel notifikasi. Panel yang masih menutup setelah tombolnya diketuk bisa menelan satu perintah buka."""
     for _ in range(6):
@@ -166,10 +170,6 @@ tampil("Hapus gambar 2", "Remove image 2", detik=20)
 open("../layar-gambar.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 print("HASIL| gambar dibagikan dan dipilih, keduanya tampil di kolom tulis")
 
-
-
-def foto(nama):
-    open(f"../layar-{nama}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 
 
 def kabar_android():
