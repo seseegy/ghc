@@ -99,7 +99,7 @@ const tasks: Record<string, (m: any) => unknown> = {
 		}),
 	down: async (m) => void (await r.down(m.signal)),
 	up: async () => void (await r.up()),
-	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user), images: r.b.mock.calls.map((c) => JSON.stringify(c.body ?? null).split("data:image/").length - 1), pictures: pictures(r.b.mock.calls.at(-1)?.body) }),
+	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user), images: r.b.mock.calls.map((c) => JSON.stringify(c.body ?? null).split("data:image/").length - 1), pictures: pictures(r.b.mock.calls.findLast((c) => JSON.stringify(c.body ?? null).includes("data:image/"))?.body) }),
 	log: () => ({ text: r.log() }),
 };
 

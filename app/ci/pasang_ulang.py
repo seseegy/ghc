@@ -392,8 +392,14 @@ hasil = adb("install", "-r", PAPAN)
 if "Success" not in hasil:
     sys.exit(f"Papan uji ditolak: {hasil}")
 awal_papan = adb("shell", "settings", "get", "secure", "default_input_method")
-adb("shell", "ime", "enable", f"{PAPAN_ID}/.Papan")
-adb("shell", "ime", "set", f"{PAPAN_ID}/.Papan")
+# Android baru mengenal papan ketiknya beberapa saat setelah terpasang; sebelum itu perintahnya ditolak.
+for _ in range(20):
+    kata = [adb("shell", "ime", x, f"{PAPAN_ID}/.Papan") for x in ("enable", "set")]
+    if PAPAN_ID in adb("shell", "settings", "get", "secure", "default_input_method"):
+        break
+    time.sleep(1)
+else:
+    sys.exit(f"Papan uji tidak bisa dipilih: {kata}. Yang dikenal: {adb('shell', 'ime', 'list', '-a', '-s')}")
 minta("scripts", list=[{"when": "lihat tempelan", "steps": [{"text": "Dua gambar dari papan ketik."}]}])
 a, b, c, d = tampil("Lampirkan", "Attach")
 ketuk((c + 100, b, c + 300, d))
