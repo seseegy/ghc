@@ -9,13 +9,16 @@ import 'package:material_ui/material_ui.dart';
 import 'aplikasi.dart';
 import 'bahasa/lokal.dart';
 import 'bahasa/teks.dart';
+import 'layar/aktivitas.dart';
 import 'layar/beranda.dart';
 import 'layar/cari.dart';
 import 'layar/chat.dart';
+import 'layar/kredit.dart';
 import 'layar/kunci.dart';
 import 'layar/mulai.dart';
 import 'layar/rute.dart';
 import 'layar/servers.dart';
+import 'layar/widget.dart';
 import 'protokol/tautan.dart';
 import 'rupa/rupa.dart';
 
@@ -77,9 +80,39 @@ class _AppGriphubState extends State<AppGriphub> {
     if (p == null || !mounted || terbuka == null) return;
     if (p == 'buka' || s == null) return widget.app.pintasan.value = null;
     terbuka.popUntil((r) => r.isFirst);
-    if (p != 'cari') return;
+    if (p == 'baru' || p == 'lampir') return;
     widget.app.pintasan.value = null;
-    terbuka.push(ruteKe<void>(LayarCari(server: s)));
+    final a = widget.app;
+    final [tujuan, ...sisa] = p.split(':');
+    final isi = sisa.join(':');
+    switch (tujuan) {
+      case 'cari':
+        terbuka.push(ruteKe<void>(LayarCari(server: s)));
+      case 'aktivitas' when s.bisa.contains('activity') || s.aktivitas != null:
+        terbuka.push(ruteKe<void>(LayarAktivitas(server: s)));
+      case 'kredit':
+        terbuka.push(ruteKe<void>(LayarKredit(server: s)));
+      case 'atur':
+        final [id, jenis] = isi.split(':');
+        terbuka.push(ruteKe<void>(LayarAturWidget(jenis: jenis, id: int.parse(id))));
+      case 'server':
+        _ke(isi);
+      // Kolom tulis beranda, di server dan folder yang dipilih di widgetnya.
+      case 'folder' || 'lampir':
+        final n = isi.indexOf('|');
+        if (!_ke(isi.substring(0, n))) return;
+        a.tulis('baru:folder', isi.substring(n + 1));
+        a.pintasan.value = tujuan == 'folder' ? 'baru' : 'lampir';
+    }
+  }
+
+  /// False kalau servernya sudah tidak dikenal HP ini.
+  bool _ke(String id) {
+    final a = widget.app, s = a.servers.where((s) => s.id == id).firstOrNull;
+    if (s == null) return false;
+    a.pindah(s);
+    _dulu = s;
+    return true;
   }
 
   @override

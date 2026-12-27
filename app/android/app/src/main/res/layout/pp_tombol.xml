@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView android:id="@+id/tombol" android:layout_width="0dp" android:layout_height="42dp" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/papan_teks" android:textSize="14sp" android:textStyle="bold" xmlns:android="http://schemas.android.com/apk/res/android" android:layout_weight="1" android:background="@drawable/papan_t_biasa" android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp"/>

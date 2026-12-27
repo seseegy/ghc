@@ -1,0 +1,63 @@
+{
+ "_": "Nempel di widget layar utama, dari papan desain 'Widget layar utama' di Figma. Huruf warnanya sama dengan bentuk.json, ditambah D dan E (abu) serta ? (warna tanya).",
+ "bentuk": {
+  "tidur": [
+   ".........ZZZZ",
+   "...........Z.",
+   "..........Z..",
+   ".........ZZZZ",
+   ".............",
+   "TTT......TTT.",
+   "TTT......TTT.",
+   "2233....5667.",
+   "223344556677.",
+   "2PPP4455PPP7.",
+   "233445566677.",
+   "33444PP66778.",
+   ".3445566778..",
+   "...FF..FF...."
+  ],
+  "ketik": [
+   ".c..c......c..c.",
+   "...TTT....TTT...",
+   "...TTT....TTT...",
+   "...223....567...",
+   "...2234455667...",
+   "...2WW4455WW7...",
+   "...2WP4556PW7...",
+   "...3344PP6778...",
+   ".DDDDDDDDDDDDDD.",
+   ".DDDDDDDDDDDDDD.",
+   ".DDDDDDGGDDDDDD.",
+   ".DDDDDDDDDDDDDD.",
+   "EEEEEEEEEEEEEEEE"
+  ],
+  "lambai": [
+   "............c.c",
+   "???....???.....",
+   "???....???..77.",
+   "223....567.c77c",
+   "2234455667..88.",
+   "2WP4455PW7.788.",
+   "2WW4556WW7788..",
+   "3344PP677888...",
+   "3344556677.....",
+   "3344556678.....",
+   ".44556677......",
+   "..FF..FF......."
+  ],
+  "sedih": [
+   "..DDDD....DDDD..",
+   "SSDDDDDDDDDDDDSS",
+   "SSDDDDDDDDDDDDSS",
+   "SSDPPDDDDDDPPDSS",
+   "SSDPWDDDDDDWPDSS",
+   "SSDGDDDDDDDDDDSS",
+   "..DGDDDPPDDDDD..",
+   "..DDDDPDDPDDDD..",
+   "...DDDDDDDDDD...",
+   "...EEEEEEEEEE...",
+   ".....EE..EE....."
+  ]
+ }
+}

@@ -11,5 +11,25 @@
     <string name="kabar_buka_kunci">Unlock your phone first</string>
     <string name="pintas_baru">New chat</string>
     <string name="pintas_cari">Search chats</string>
-    <string name="papan_isi">Chats at work and waiting for you</string>
+    <string name="papan_chat">Active chats</string>
+    <string name="papan_chat_isi">Chats waiting for you and chats at work</string>
+    <string name="papan_izin">Waiting for permission</string>
+    <string name="papan_izin_isi">What needs your permission. Deny it here, or open it to allow</string>
+    <string name="papan_tulis">Quick message</string>
+    <string name="papan_tulis_isi">A text field that goes straight to one project</string>
+    <string name="papan_pantau">Follow one chat</string>
+    <string name="papan_pantau_isi">The step at work, the model, and its credits</string>
+    <string name="papan_nempel">Nempel</string>
+    <string name="papan_nempel_isi">Sleeps, types, waves, or is sad, depending on the agent</string>
+    <string name="papan_aktivitas">Activity</string>
+    <string name="papan_aktivitas_isi">One square per day, the same as the Activity screen</string>
+    <string name="papan_kredit">Credits and limit</string>
+    <string name="papan_kredit_isi">Credits left and what was used today</string>
+    <string name="papan_server">Servers</string>
+    <string name="papan_server_isi">Which servers are connected, their version, and chats at work</string>
+    <string name="papan_proyek">Project shortcuts</string>
+    <string name="papan_proyek_isi">One tap opens a new chat in that folder</string>
+    <string name="papan_belum">Nothing here yet</string>
+    <string name="papan_belum_isi">Open GripHub Code once to fill it.</string>
+    <string name="papan_memperbarui">Refreshing the widget</string>
 </resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/petak" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:padding="3dp">
+    <LinearLayout android:id="@+id/isi_petak" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/papan_p_petak" android:gravity="center" android:orientation="vertical" android:paddingStart="4dp" android:paddingEnd="4dp">
+        <ImageView android:id="@+id/gambar" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no" android:src="@drawable/papan_i_folder"/>
+        <TextView android:id="@+id/judul" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/papan_teks" android:textSize="12sp" android:textStyle="bold" android:layout_marginTop="4dp" android:gravity="center"/>
+        <TextView android:id="@+id/ket" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/papan_redup" android:textSize="11sp" android:layout_marginTop="1dp" android:gravity="center"/>
+    </LinearLayout>
+</FrameLayout>

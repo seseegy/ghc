@@ -139,10 +139,12 @@ class PenerimaAksi : BroadcastReceiver() {
             return
         }
         val balasan = RemoteInput.getResultsFromIntent(i)?.getCharSequence(Kabar.BALASAN)?.toString()
+        val asal = i.getStringExtra("asal")
+        if (asal == "papan") IsiPapan.ditolak(ctx, chat, i.getStringExtra("tanya") ?: "")
         // Prosesnya dijaga selama menyambung dan mengirim jawabannya; sisi Dart yang menghentikannya.
         PenjagaKerja.atur(ctx, true, ctx.getString(R.string.app), ctx.getString(R.string.kabar_mengirim))
         Jembatan.siapkan(ctx.applicationContext)
-        Jembatan.aksi(mapOf("chat" to chat, "aksi" to i.getStringExtra("aksi"), "tanya" to i.getStringExtra("tanya"), "sidik" to i.getStringExtra("sidik"), "teks" to balasan))
+        Jembatan.aksi(mapOf("chat" to chat, "aksi" to i.getStringExtra("aksi"), "tanya" to i.getStringExtra("tanya"), "sidik" to i.getStringExtra("sidik"), "teks" to balasan, "asal" to asal))
     }
 }
 

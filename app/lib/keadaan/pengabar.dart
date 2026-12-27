@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 
 import '../aplikasi.dart';
+import '../bahasa/teks.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../protokol/sidik.dart';
@@ -276,7 +277,7 @@ class Pengabar {
   Future<void> _kabariTanya(BarisChat b) async {
     final t = app.teks;
     _kirim(b, 'tanya', isi: b.baris.isEmpty ? t.agentMenunggu : b.baris, pulau: pulauTanya(t, b, tutupi: app.kunciApp));
-    final q = await _ambilTanya(b.chat);
+    final q = await ambilTanya(b.chat);
     // Sementara itu bisa sudah dijawab dari tempat lain.
     if (q == null || _tampil[b.chat] != 'tanya') return;
     final isi = isiKartu(q.kartu);
@@ -284,7 +285,8 @@ class Pengabar {
     _kirim(b, 'tanya', isi: q.kartu.judul, panjang: [q.kartu.judul, if (isi.isNotEmpty) isi].join('\n'), aksi: aksi, diam: true, pulau: pulauTanya(t, b, q: q, aksi: aksi, tutupi: app.kunciApp));
   }
 
-  Future<Tanya?> _ambilTanya(String chat) async {
+  /// Kartu pertanyaan yang sedang menunggu di chat itu. Null kalau sudah tidak ada atau belum bisa dibaca.
+  Future<Tanya?> ambilTanya(String chat) async {
     final s = _punya(chat);
     if (s == null) return null;
     final r = s.buka(chat);
@@ -312,7 +314,8 @@ class Pengabar {
 
   /// Tombol di notifikasi. Yang harus ditahan atau dibuka dengan kunci layar di app tidak pernah ditawarkan di sini:
   /// untuk itu notifikasinya ditekan, dan kartunya dijawab di app. Menolak selalu boleh.
-  List<Map<String, Object?>> aksiKartu(Tanya q) {
+  List<Map<String, Object?>> aksiKartu(Tanya q) => aksiKartuSaja(app.teks, q);
+  static List<Map<String, Object?>> aksiKartuSaja(Teks t, Tanya q) {
     final sidik = sidikKartu(q.kartu), pilihan = q.kartu.pilihan;
     Map<String, Object?> satu(Pilihan p, {required bool aman, String? petunjuk}) => {'id': p.id, 'label': p.label, 'tanya': q.q, 'sidik': sidik, 'aman': aman, 'petunjuk': ?petunjuk};
     final ya = pilihan.where((p) => p.utama && !p.tahan && !p.sidik && !p.henti && !(p.catatan?.wajib ?? false)).firstOrNull;
@@ -321,7 +324,7 @@ class Pengabar {
     final berat = pilihan.any((p) => p.utama && (p.tahan || p.sidik));
     return [
       if (ya != null && !berat) satu(ya, aman: false),
-      if (tidak != null) ...[satu(tidak, aman: true), if (tidak.catatan case final c? when !c.wajib) satu(tidak, aman: false, petunjuk: c.contoh ?? c.judul)..['id'] = '${tidak.id}+'..['label'] = app.teks.arahkan],
+      if (tidak != null) ...[satu(tidak, aman: true), if (tidak.catatan case final c? when !c.wajib) satu(tidak, aman: false, petunjuk: c.contoh ?? c.judul)..['id'] = '${tidak.id}+'..['label'] = t.arahkan],
     ].take(3).toList();
   }
 
@@ -335,6 +338,8 @@ class Pengabar {
       _tampil.remove(chat);
       return chat;
     }
+    // Widget terlihat siapa pun yang memegang HP-nya. Dengan kunci app, menolak pun lewat app.
+    if (x['asal'] == 'papan' && app.kunciApp) return chat;
     _mengerjakan++;
     _belakang = !app.diDepan;
     // Layanannya sudah dinyalakan Android saat tombolnya ditekan.
@@ -352,9 +357,28 @@ class Pengabar {
     } finally {
       _mengerjakan--;
       _tulisanJaga = '';
+      if (x['asal'] == 'papan') app.papan.tulis(paksa: true, usai: x['tanya']);
       _belakang ? _atur() : _hentikan();
     }
     return null;
+  }
+
+  /// Tombol perbarui di widget: menyambung sebentar, mengambil keadaan terbaru, lalu melepas lagi.
+  Future<void> segarkanPapan() async {
+    _mengerjakan++;
+    _belakang = !app.diDepan;
+    _jaga = true;
+    app.sambungkan();
+    try {
+      await Future.wait([for (final s in _semua) _tersambung(s)]);
+      // Daftar chatnya tiba sesaat setelah tersambung.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+    } finally {
+      _mengerjakan--;
+      _tulisanJaga = '';
+      app.papan.tulis(paksa: true);
+      _belakang ? _atur() : _hentikan();
+    }
   }
 
   Future<bool> _tersambung(Server s) async {
@@ -374,7 +398,7 @@ class Pengabar {
 
   Future<void> _jawab(Server s, BarisChat b, Map<String, String?> x) async {
     final t = app.teks;
-    final q = await _ambilTanya(b.chat);
+    final q = await ambilTanya(b.chat);
     if (q == null) return _tutup(b.chat);
     final id = x['aksi']!, arahan = id.endsWith('+'), pilih = arahan ? id.substring(0, id.length - 1) : id;
     // Yang disetujui harus persis kartu yang tadi tampil di notifikasi.
@@ -382,6 +406,7 @@ class Pengabar {
     try {
       await s.minta('answer', {'chat': b.chat, 'q': q.q, 'choice': pilih, if (arahan && (x['teks'] ?? '').trim().isNotEmpty) 'note': x['teks']!.trim(), 'seen': x['sidik']});
       _tutup(b.chat);
+      if (x['asal'] == 'papan') app.papan.ditolak(b.chat, q);
     } on GalatServer catch (e) {
       e.kode == Kode.ditutup ? _tutup(b.chat) : _kirim(b, 'tanya', isi: e.teks);
     } on Terputus {

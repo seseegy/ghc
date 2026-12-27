@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget layar utama. Sama dengan lib/rupa/rupa.dart, dijaga test/papan_test.dart. `papan_hp_*`: ikut warna HP, hanya dipakai di Android 12 ke atas. -->
+<resources>
+    <color name="papan_latar">#F4F2FB</color>
+    <color name="papan_kartu">#FFFFFF</color>
+    <color name="papan_tombol">#E6E2F5</color>
+    <color name="papan_garis">#D3CDEA</color>
+    <color name="papan_teks">#17123A</color>
+    <color name="papan_redup">#5A5380</color>
+    <color name="papan_aksi">#5546DB</color>
+    <color name="papan_diaksi">#FFFFFF</color>
+    <color name="papan_inti">#73D9FA</color>
+    <color name="papan_jalan">#0A7294</color>
+    <color name="papan_tautan">#2F63E6</color>
+    <color name="papan_tanya">#9A4D00</color>
+    <color name="papan_ditanya">#FFFFFF</color>
+    <color name="papan_kartu_tanya">#FFEFD8</color>
+    <color name="papan_tolak">#EDD2B1</color>
+    <color name="papan_berhasil">#137347</color>
+    <color name="papan_gagal">#C02638</color>
+    <color name="papan_kunci">#7F38D2</color>
+    <color name="papan_aktif1">#A7C1C1</color>
+    <color name="papan_aktif2">#72A595</color>
+    <color name="papan_aktif3">#3D896A</color>
+    <color name="papan_hp_latar">@color/papan_latar</color>
+    <color name="papan_hp_kartu">@color/papan_kartu</color>
+    <color name="papan_hp_tombol">@color/papan_tombol</color>
+    <color name="papan_hp_garis">@color/papan_garis</color>
+    <color name="papan_hp_teks">@color/papan_teks</color>
+    <color name="papan_hp_redup">@color/papan_redup</color>
+    <color name="papan_hp_aksi">@color/papan_aksi</color>
+    <color name="papan_hp_diaksi">@color/papan_diaksi</color>
+</resources>

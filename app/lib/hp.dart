@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
@@ -22,6 +23,14 @@ class Kamera {
 
   /// Seperempat putaran searah jarum jam.
   final int putar;
+}
+
+/// Satu widget di layar utama HP. [atur] berisi yang dipilih saat memasangnya, dan null kalau belum dipilih.
+class PapanTerpasang {
+  const PapanTerpasang(this.id, this.jenis, [this.atur]);
+  final int id;
+  final String jenis;
+  final Map<String, Object?>? atur;
 }
 
 abstract class Hp {
@@ -112,11 +121,21 @@ abstract class Hp {
   /// Menampilkan contoh-contoh itu bergantian di Hyper Island.
   Future<void> cobaPulau(List<Map<String, Object?>> contoh);
 
-  /// Isi widget di layar utama: `judul`, `ket`, dan paling banyak tiga `baris`.
+  /// Isi semua widget di layar utama (`keadaan/papan.dart`). Yang menggambarnya Android, juga setelah app ditutup.
   Future<void> papan(Map<String, Object?> isi);
 
-  /// Meminta Android menaruh widgetnya di layar utama. False kalau layar utamanya tidak bisa.
-  Future<bool> pasangPapan();
+  /// Apakah layar utama HP ini menerima widget yang dipasang dari dalam app.
+  Future<bool> papanBisa();
+
+  /// Meminta Android menaruh satu widget di layar utama, dengan pilihannya. False kalau layar utamanya tidak bisa.
+  Future<bool> pasangPapan(String jenis, [Map<String, Object?>? atur]);
+
+  /// Widget yang terpasang, dengan pilihannya masing-masing.
+  Future<List<PapanTerpasang>> papanTerpasang();
+  Future<void> aturPapan(int id, Map<String, Object?> atur);
+
+  /// App ke belakang, jadi yang tampil layar utama HP.
+  Future<void> keLayarUtama();
 
   /// Pintasan ikon (`pintasan`), atau notifikasi ditekan (`aksi` null) atau salah satu tombolnya.
   Stream<Map<String, String?>> get aksiKabar;
@@ -214,7 +233,15 @@ class HpAndroid implements Hp {
   @override
   Future<void> tutupKabar(String chat) => _k.invokeMethod('tutupKabar', chat);
   @override
-  Future<bool> pasangPapan() async => await _k.invokeMethod<bool>('pasangPapan') ?? false;
+  Future<bool> papanBisa() async => await _k.invokeMethod<bool>('papanBisa') ?? false;
+  @override
+  Future<bool> pasangPapan(String jenis, [Map<String, Object?>? atur]) async => await _k.invokeMethod<bool>('pasangPapan', {'jenis': jenis, 'atur': atur == null ? null : jsonEncode(atur)}) ?? false;
+  @override
+  Future<List<PapanTerpasang>> papanTerpasang() async => [for (final x in await _k.invokeListMethod<Map<Object?, Object?>>('papanTerpasang') ?? const []) PapanTerpasang(x['id']! as int, x['jenis']! as String, switch (x['atur']) { final String s => (jsonDecode(s) as Map).cast(), _ => null })];
+  @override
+  Future<void> aturPapan(int id, Map<String, Object?> atur) => _k.invokeMethod('aturPapan', {'id': id, 'atur': jsonEncode(atur)});
+  @override
+  Future<void> keLayarUtama() => _k.invokeMethod('keLayarUtama');
   @override
   Future<void> papan(Map<String, Object?> isi) => _k.invokeMethod('papan', isi);
   @override

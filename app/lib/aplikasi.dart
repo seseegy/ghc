@@ -63,9 +63,16 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
 
   late final pengabar = Pengabar(this);
   late final rilis = PemeriksaRilis(this);
-  late final papan = PenulisPapan(hp, () => isiPapan(teks, server == null ? null : [for (final s in servers) ...s.baris.values], nama: servers.length == 1 ? server!.kenal.nama : '', rahasia: kunciApp));
+  late final papan = PenulisPapan(this);
 
-  /// Pintasan ikon atau widget yang ditekan: `baru` atau `cari`, menunggu dikerjakan oleh layar.
+  /// Kapan isi widget terakhir benar. Tidak mengubah layar mana pun, jadi tidak dikabarkan.
+  void catatPapan(int ms) {
+    _setelan['papan:pada'] = '$ms';
+    simpanan?.simpanSetelan('papan:pada', '$ms');
+  }
+
+  /// Pintasan ikon atau widget yang ditekan, menunggu dikerjakan oleh layar: `baru`, `lampir`, `cari`, atau tujuan lain
+  /// yang diurus `app.dart`.
   final pintasan = ValueNotifier<String?>(null);
 
   /// Versi app yang baru saja menggantikan yang lama, sampai kabarnya dibaca atau ditutup.
@@ -194,6 +201,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         pintasan.value = p;
         return;
       }
+      if (x['papan'] case final p?) return p == 'segarkan' ? pengabar.segarkanPapan() : papan.segarkanTerpasang();
       bukaChat.value = await pengabar.aksi(x) ?? bukaChat.value;
     });
     if (baca('versi') != versiApp) {
@@ -202,6 +210,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
       tulis('versi', versiApp);
     }
     papan.tulis();
+    unawaited(papan.segarkanTerpasang());
     unawaited(rilis.kalauPerlu());
     // Sisa gambar dari pesan yang batal ditulis sebelum app ditutup.
     unawaited(hp.bersihkanGambar([for (final s in servers) for (final p in s.keluar) for (final f in p.foto) f.sha]).catchError((Object _) {}));

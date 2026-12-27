@@ -45,10 +45,10 @@ class KolomTulis extends StatefulWidget {
   final bool mati;
 
   @override
-  State<KolomTulis> createState() => _KolomTulisState();
+  State<KolomTulis> createState() => KolomTulisState();
 }
 
-class _KolomTulisState extends State<KolomTulis> {
+class KolomTulisState extends State<KolomTulis> {
   List<Foto> get foto => widget.foto;
   List<String> get tempelan => widget.tempelan;
   TextEditingController get isi => widget.isi;
@@ -68,7 +68,7 @@ class _KolomTulisState extends State<KolomTulis> {
     final baris = Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (widget.onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(widget.berkas ? Ikon.klip : Ikon.gambar, label: widget.berkas ? context.t.lampirkan : context.t.lampirkanGambar, ukuran: 21, onTap: widget.mati || foto.length >= Batas.gambarSekali ? null : () => unawaited(_pilih(context)))),
+          if (widget.onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(widget.berkas ? Ikon.klip : Ikon.gambar, label: widget.berkas ? context.t.lampirkan : context.t.lampirkanGambar, ukuran: 21, onTap: widget.mati || foto.length >= Batas.gambarSekali ? null : () => unawaited(pilihLampiran(context)))),
           Expanded(
             child: TextField(
               controller: isi,
@@ -132,7 +132,7 @@ class _KolomTulisState extends State<KolomTulis> {
         ]));
   }
 
-  Future<void> _pilih(BuildContext context) async {
+  Future<void> pilihLampiran(BuildContext context) async {
     final app = Lingkup.baca(context), t = context.t;
     var tempel = false;
     try {

@@ -40,6 +40,11 @@ object Jembatan {
     /** Notifikasi ditekan, atau tombolnya. */
     fun aksi(x: Map<String, String?>) = aksi.kirim(x)
 
+    /** Kabar yang tidak berarti apa-apa kalau app sedang tidak berjalan. */
+    fun kabariKalauHidup(x: Map<String, String?>) {
+        if (FlutterEngineCache.getInstance().contains(MESIN)) utama.post { aksi.kirimKiniSaja(x) }
+    }
+
     fun siapkan(ctx: Context) {
         if (FlutterEngineCache.getInstance().contains(MESIN)) return
         val mesin = FlutterEngine(ctx)
@@ -142,8 +147,12 @@ object Jembatan {
                 "kabarSetelan" -> langsung { Kabar.bukaSetelan(ctx); null }
                 "kabar" -> langsung { Kabar.tampil(ctx, m.arguments as Map<*, *>); null }
                 "tutupKabar" -> langsung { Kabar.tutup(ctx, m.arguments as String); null }
-                "pasangPapan" -> langsung { Papan.pasang(ctx) }
-                "papan" -> langsung { Papan.isi(ctx, m.arguments as Map<*, *>); null }
+                "papanBisa" -> langsung { IsiPapan.bisa(ctx) }
+                "pasangPapan" -> langsung { IsiPapan.pasang(ctx, m.argument<String>("jenis")!!, m.argument<String>("atur")) }
+                "papanTerpasang" -> langsung { IsiPapan.terpasang(ctx) }
+                "aturPapan" -> langsung { IsiPapan.atur(ctx, m.argument<Int>("id")!!, m.argument<String>("atur")!!); null }
+                "papan" -> langsung { IsiPapan.isi(ctx, m.arguments as Map<*, *>); null }
+                "keLayarUtama" -> langsung { layar?.moveTaskToBack(true); null }
                 "kabarAktif" -> langsung { Kabar.aktif(ctx) }
                 "jagaKerja" -> langsung { PenjagaKerja.atur(ctx, m.argument<Boolean>("nyala") == true, m.argument<String>("judul") ?: "", m.argument<String>("isi") ?: "", m.argument<Boolean>("bangun") != false, m.argument<Map<String, Any?>>("pulau")); null }
                 "pulau" -> langsung { Pulau.keadaan(ctx) }

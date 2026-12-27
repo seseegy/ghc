@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView android:id="@+id/teks" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="@color/papan_redup" android:textSize="12sp" xmlns:android="http://schemas.android.com/apk/res/android" android:layout_marginTop="3dp"/>

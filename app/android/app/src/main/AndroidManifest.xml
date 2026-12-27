@@ -72,12 +72,73 @@
                 android:value="Menjaga sambungan SSH ke server milik pengguna selama agent di sana bekerja, supaya permintaan izinnya bisa dijawab. Berhenti begitu kerjaannya selesai"/>
         </service>
         <receiver android:name=".PenerimaAksi" android:exported="false"/>
-        <receiver android:name=".Papan" android:exported="false" android:label="@string/app">
+        <!-- Widget layar utama. Nama kelas Papan tidak boleh berubah: itu yang dikenal widget yang sudah terpasang. -->
+        <receiver android:name=".Papan" android:exported="false" android:label="@string/papan_chat">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan"/>
         </receiver>
+        <receiver android:name=".PapanIzin" android:exported="false" android:label="@string/papan_izin">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_izin"/>
+        </receiver>
+        <receiver android:name=".PapanTulis" android:exported="false" android:label="@string/papan_tulis">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_tulis"/>
+        </receiver>
+        <receiver android:name=".PapanPantau" android:exported="false" android:label="@string/papan_pantau">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_pantau"/>
+        </receiver>
+        <receiver android:name=".PapanNempel" android:exported="false" android:label="@string/papan_nempel">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_nempel"/>
+        </receiver>
+        <receiver android:name=".PapanAktivitas" android:exported="false" android:label="@string/papan_aktivitas">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_aktivitas"/>
+        </receiver>
+        <receiver android:name=".PapanKredit" android:exported="false" android:label="@string/papan_kredit">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_kredit"/>
+        </receiver>
+        <receiver android:name=".PapanServer" android:exported="false" android:label="@string/papan_server">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_server"/>
+        </receiver>
+        <receiver android:name=".PapanProyek" android:exported="false" android:label="@string/papan_proyek">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_proyek"/>
+        </receiver>
+        <receiver android:name=".PenerimaPapan" android:exported="false"/>
+        <!-- Dibuka layar utama HP saat widget yang perlu dipilih isinya dipasang dari daftar widget. Langsung diteruskan ke app. -->
+        <activity
+            android:name=".AturWidget"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+            </intent-filter>
+        </activity>
         <!-- Hanya berkas yang baru saja dibagikan pengguna, dan hanya untuk app yang dipilihnya. -->
         <provider
             android:name=".PenyediaBerkas"

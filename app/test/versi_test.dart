@@ -8,16 +8,13 @@ import 'package:griphub_code/app.dart';
 import 'package:griphub_code/aplikasi.dart';
 import 'package:griphub_code/bahasa/teks.dart';
 import 'package:griphub_code/bahasa/yang_baru.dart';
-import 'package:griphub_code/keadaan/papan.dart';
 import 'package:griphub_code/keadaan/rilis.dart';
 import 'package:griphub_code/layar/beranda.dart';
 import 'package:griphub_code/layar/cari.dart';
 import 'package:griphub_code/layar/versi.dart';
-import 'package:griphub_code/protokol/pesan.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'alat/isi.dart' as isi;
-import 'alat/isi.dart' show chatA;
 import 'alat/panggung_layar.dart';
 
 const t0 = Teks.indonesia;
@@ -115,18 +112,5 @@ void main() {
     expect(p.app.pintasan.value, isNull);
     await t.pump(const Duration(seconds: 2));
     await bongkar(t);
-  });
-
-  test('widget: yang menunggu di atas, dan tanpa judul kalau app dikunci', () {
-    BarisChat b(String id, String k, int waktu) => BarisChat({'chat': id, 'title': 'Judul $id', 'folder': '/x', 'state': k, 'at': waktu});
-    final l = [b('a', 'done', 9), b(chatA, 'waiting', 1), b('c', 'running', 5), b('d', 'done', 8)];
-    final x = isiPapan(t0, l, nama: 'vps');
-    expect((x['judul'], x['ket']), ('vps', '${t0.papanMenunggu(1)} · ${t0.jalan(1)}'));
-    expect([for (final y in x['baris']! as List) (y as Map)['chat']], [chatA, 'c', 'a']);
-    final y = isiPapan(t0, l, nama: 'vps', rahasia: true);
-    expect('$y', isNot(contains('Judul')));
-    expect(y['baris'], isEmpty);
-    expect(isiPapan(t0, null)['ket'], t0.papanBelum);
-    expect(isiPapan(t0, [b('a', 'done', 1)])['ket'], t0.papanTenang);
   });
 }

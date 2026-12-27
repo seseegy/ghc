@@ -121,7 +121,24 @@ class HpTiruan implements Hp {
   Stream<String> get tautan => tautanMasuk.stream;
   Map<String, Object?>? papanKini;
   @override
-  Future<bool> pasangPapan() async => false;
+  Future<bool> papanBisa() async => papanMau;
+  bool papanMau = false;
+  final papanDiminta = <(String, Map<String, Object?>?)>[];
+  final papanDiatur = <(int, Map<String, Object?>)>[];
+  List<PapanTerpasang> papanAda = [];
+  int keLuar = 0;
+  @override
+  Future<bool> pasangPapan(String jenis, [Map<String, Object?>? atur]) async {
+    papanDiminta.add((jenis, atur));
+    return papanMau;
+  }
+
+  @override
+  Future<List<PapanTerpasang>> papanTerpasang() async => papanAda;
+  @override
+  Future<void> aturPapan(int id, Map<String, Object?> atur) async => papanDiatur.add((id, atur));
+  @override
+  Future<void> keLayarUtama() async => keLuar++;
   @override
   Future<void> papan(Map<String, Object?> isi) async => papanKini = isi;
   @override

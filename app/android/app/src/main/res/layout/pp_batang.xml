@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/batang" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
+    <ProgressBar android:id="@+id/batang_aksi" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="7dp" android:max="1000" android:progressDrawable="@drawable/papan_batang_aksi" android:visibility="gone"/>
+    <ProgressBar android:id="@+id/batang_tanya" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="7dp" android:max="1000" android:progressDrawable="@drawable/papan_batang_tanya" android:visibility="gone"/>
+    <ProgressBar android:id="@+id/batang_gagal" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="7dp" android:max="1000" android:progressDrawable="@drawable/papan_batang_gagal" android:visibility="gone"/>
+</FrameLayout>

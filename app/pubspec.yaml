@@ -44,6 +44,8 @@ flutter:
         - { asset: huruf/JetBrainsMono-Medium.ttf, weight: 500 }
   assets:
     # Salinan docs/app.md dan docs/app.en.md, ditulis `npm run build` dan dijaga tes.
+    - gambar/papan-malam.webp
+    - gambar/papan-siang.webp
     - bantuan/app.md
     - bantuan/app.en.md
     - huruf/PlusJakartaSans-OFL.txt

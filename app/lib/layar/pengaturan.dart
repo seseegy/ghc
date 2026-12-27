@@ -33,6 +33,7 @@ import 'rute.dart';
 import 'servers.dart';
 import 'mulai.dart';
 import 'versi.dart';
+import 'widget.dart';
 
 class LayarPengaturan extends StatefulWidget {
   const LayarPengaturan({super.key, required this.server, this.awal, this.kini});
@@ -288,10 +289,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             ),
             if (a.pengabar.pulauHp != 'tidak')
               BarisMenu(ikon: Ikon.hp, judul: t.pulauNama, sub: a.pengabar.pulauHp == 'dilarang' ? t.kabarDilarang : (a.pengabar.pulauNyala ? t.pulauNyala : t.kabarNama('mati')), warnaSub: a.pengabar.pulauHp == 'dilarang' ? w.tanya : null, kanan: panah, onTap: _aturPulau),
-            BarisMenu(ikon: Ikon.hp, judul: t.pasangWidget, sub: t.pasangWidgetIsi, kanan: panah, onTap: () async {
-              final ya = await a.hp.pasangPapan().catchError((Object _) => false);
-              if (!ya) a.beriTahu(a.teks.widgetTakBisa);
-            }),
+            BarisMenu(ikon: Ikon.kotak, judul: t.widget, sub: t.widgetIsi, kanan: panah, onTap: () => unawaited(buka(context, const LayarWidget()))),
             BarisMenu(ikon: Ikon.gembok, judul: t.kunciApp, sub: t.kunciAppIsi, onTap: () => unawaited(a.aturKunci(!a.kunciApp)), kanan: ExcludeSemantics(child: Saklar(nyala: a.kunciApp, onUbah: (x) => unawaited(a.aturKunci(x))))),
             if (_besar != null) BarisMenu(ikon: Ikon.arsip, judul: t.ruangSimpan, sub: t.ruangSimpanSub(t.ukuran(_besar!)), kanan: panah, onTap: _kosongkan),
             BarisMenu(ikon: Ikon.unduh, judul: t.cadangan, sub: t.cadanganSub, kanan: panah, onTap: _cadangan),

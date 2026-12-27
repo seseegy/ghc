@@ -11,5 +11,25 @@
     <string name="kabar_buka_kunci">Buka kunci HP dulu</string>
     <string name="pintas_baru">Chat baru</string>
     <string name="pintas_cari">Cari chat</string>
-    <string name="papan_isi">Chat yang bekerja dan yang menunggumu</string>
+    <string name="papan_chat">Chat aktif</string>
+    <string name="papan_chat_isi">Chat yang menunggumu dan yang sedang jalan</string>
+    <string name="papan_izin">Izin menunggu</string>
+    <string name="papan_izin_isi">Yang minta izinmu. Tolak dari sini, atau buka untuk mengizinkan</string>
+    <string name="papan_tulis">Tulis cepat</string>
+    <string name="papan_tulis_isi">Kolom tulis yang langsung ke satu proyek</string>
+    <string name="papan_pantau">Pantau satu chat</string>
+    <string name="papan_pantau_isi">Langkah yang sedang jalan, model, dan kreditnya</string>
+    <string name="papan_nempel">Nempel</string>
+    <string name="papan_nempel_isi">Tidur, mengetik, melambai, atau sedih sesuai keadaan agent</string>
+    <string name="papan_aktivitas">Aktivitas</string>
+    <string name="papan_aktivitas_isi">Satu kotak per hari, sama dengan layar Aktivitas</string>
+    <string name="papan_kredit">Kredit dan batas</string>
+    <string name="papan_kredit_isi">Sisa kredit dan pemakaian hari ini</string>
+    <string name="papan_server">Server</string>
+    <string name="papan_server_isi">Server mana yang tersambung, versinya, dan chat yang jalan</string>
+    <string name="papan_proyek">Pintasan proyek</string>
+    <string name="papan_proyek_isi">Sekali tekan membuka chat baru di folder itu</string>
+    <string name="papan_belum">Belum ada isinya</string>
+    <string name="papan_belum_isi">Buka GripHub Code sekali untuk mengisinya.</string>
+    <string name="papan_memperbarui">Memperbarui widget</string>
 </resources>

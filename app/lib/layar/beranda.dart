@@ -38,6 +38,7 @@ import 'model.dart';
 import 'pengaturan.dart';
 import 'rute.dart';
 import 'urus_chat.dart';
+import 'widget.dart';
 import 'servers.dart';
 import 'versi.dart';
 
@@ -64,11 +65,27 @@ class _LayarBerandaState extends State<LayarBeranda> {
 
   Server get s => widget.server;
 
+  final _kolom = GlobalKey<KolomTulisState>();
+
   @override
   void initState() {
     super.initState();
-    s.addListener(_perluFolder);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _perluFolder());
+    s
+      ..addListener(_perluFolder)
+      ..addListener(_tawarkan);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _perluFolder();
+      _tawarkan();
+    });
+  }
+
+  bool _menawarkan = false;
+
+  /// Widget layar utama ditawarkan sekali, begitu ada chat yang selesai.
+  void _tawarkan() {
+    if (_menawarkan || !mounted || Lingkup.baca(context).baca('papan:tawar') != null || !s.baris.values.any((b) => b.keadaan == 'done')) return;
+    _menawarkan = true;
+    unawaited(tawarkanWidget(context).whenComplete(() => _menawarkan = false));
   }
 
   /// Folder yang sering dipakai, untuk beranda yang masih kosong.
@@ -94,7 +111,9 @@ class _LayarBerandaState extends State<LayarBeranda> {
 
   @override
   void dispose() {
-    s.removeListener(_perluFolder);
+    s
+      ..removeListener(_perluFolder)
+      ..removeListener(_tawarkan);
     _tulis.dispose();
     _fokus.dispose();
     super.dispose();
@@ -149,11 +168,12 @@ class _LayarBerandaState extends State<LayarBeranda> {
     final khusus = dokSambungan(context, s, chat: false);
     final jalan = s.yangJalan;
     if (_pilih != null) return _memilih(context);
-    if (a.pintasan.value == 'baru') {
+    if (a.pintasan.value case final p? when p == 'baru' || p == 'lampir') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || a.pintasan.value != 'baru') return;
+        if (!mounted || a.pintasan.value != p) return;
         a.pintasan.value = null;
-        _fokus.requestFocus();
+        if (p == 'baru') return _fokus.requestFocus();
+        if (_kolom.currentState case final k?) unawaited(k.pilihLampiran(k.context));
       });
     }
     return Kerangka(
@@ -172,7 +192,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
                     if (s.putusTampak) ...[KepalaPutus(s: s, isi: jalan > 0 ? t.putusIsi : t.putusDiam), jarakDok],
                     if (folder != null) SaranBerkas(key: ValueKey(folder), tulis: _tulis, server: s, folder: folder),
                     SaranPerintah(tulis: _tulis, semua: () => _perintah(a), fokus: _fokus, kabar: a.beriTahu),
-                    KolomTulis(isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () {
+                    KolomTulis(key: _kolom, isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () {
                       if (!jalankanPerintah(_tulis, _perintah(a), t, a.beriTahu)) unawaited(_kirim(a));
                     }, berkas: s.bisa.contains('file'), tempelan: _tempelan, onTempelan: (x) => setState(() => _tempelan = x), foto: s.fotoBaru, onFoto: (x) {
                       final lama = s.fotoBaru;
