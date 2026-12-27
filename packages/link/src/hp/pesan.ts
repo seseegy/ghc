@@ -105,6 +105,29 @@ export const fromPhone = kinds("t", {
 	/** Mode yang boleh dipilih dari HP di server ini. */
 	modes: { id: rid },
 	account: { id: rid },
+	/** Grafik aktivitas harian setahun dalam WIB. */
+	activity: { id: rid, by: opt(one("turns", "results", "credits")), project: opt(path), days: opt(int(7, 366)) },
+	/** Pesan terjadwal ke agent (kirim nanti dan rutin WIB). */
+	"schedule.list": { id: rid, chat: opt(chat) },
+	"schedule.add": {
+		id: rid,
+		name: opt(str(80)),
+		message: str(LIMITS.text, 1),
+		chat: opt(chat),
+		folder: path,
+		kind: one("once", "daily", "weekdays", "weekly"),
+		runAt: opt(int()),
+		hour: opt(int(0, 23)),
+		minute: opt(int(0, 59)),
+		weekday: opt(int(1, 7)),
+		maxCredits: num(0, 1_000_000),
+		maxTurns: opt(int(1, 100)),
+		mode: opt(one("ask_risky", "ask_all", "read_only", "bypass")),
+		branch: opt(bool),
+	},
+	"schedule.pause": { id: rid, schedule: id() },
+	"schedule.resume": { id: rid, schedule: id() },
+	"schedule.remove": { id: rid, schedule: id() },
 	"blob.put": { id: rid, sha: hex64, size: int(1, LIMITS.image), i: int(0, 1_000), n: int(1, 1_000), data: str(Math.ceil(LIMITS.blobChunk / 3) * 4) },
 	devices: { id: rid },
 	"device.remove": { id: rid, device: id() },
@@ -135,6 +158,8 @@ export const block = kinds("k", {
 	thought: { ms: int(), atMost: opt(bool), text: opt(str(16_384)) },
 	turn: {
 		ms: int(), at: int(), models: list(str(200)), auto: bool, requests: int(), tokens: int(), credits: num(0), agents: num(0), settled: bool, aborted: bool,
+		/** Lama fase model menulis (ms) dan jumlah token keluaran teks, untuk menampilkan `tok/s`. */
+		writeMs: opt(int()), outputTokens: opt(int()),
 		/** Kenapa Router Pintar memilih model itu. */
 		why: opt(str(1_000)), changed: bool, unsent: opt(bool), error: opt(obj({ kind: str(40), text: str(4_000) })), tests: opt(str(4_000)),
 	},
@@ -152,7 +177,7 @@ export type BlockOf<K extends Block["k"]> = Extract<Block, { k: K }>;
 
 // --- pertanyaan -------------------------------------------------------------------------------------------------------
 
-export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell"] as const;
+export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell", "ask"] as const;
 export type QuestionKind = (typeof QUESTIONS)[number];
 
 const line = str(200_000);
@@ -285,6 +310,7 @@ export const fromServer = kinds("t", {
 	job: { chat, job },
 	tests: { chat, state: one("running", "done"), command: opt(str(4_000)), line: opt(str(4_000)), status: opt(str(20)), clean: opt(bool), more: opt(bool) },
 	notice: { chat: opt(chat), code: id(), text: str(4_000) },
+	suggestions: { chat, items: list(obj({ text: str(200), from: one("rule", "model") }), 3) },
 	account: { balance: nullable(num()), today: num(0), daily: num(0), at: opt(int()) },
 	bye: { why: one("updating", "stopping", "revoked", "replaced"), text: opt(str(2_000)) },
 	/** Permintaan pairing yang menunggu persetujuan app ini. */

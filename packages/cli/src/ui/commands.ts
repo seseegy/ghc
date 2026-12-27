@@ -116,6 +116,61 @@ export const COMMANDS: Command[] = [
 	{ name: "pin", aliases: ["sematkan"], needs: "ready", run: (app) => more.pin(app) },
 	{ name: "export", aliases: ["ekspor"], needs: "ready", run: (app, args) => more.exportChat(app, args) },
 	{ name: "history", aliases: ["riwayat"], needs: "nothing", run: (app) => cards.history(app) },
+	{
+		name: "stats",
+		aliases: ["aktivitas"],
+		needs: "nothing",
+		panel: true,
+		run: async (app, args) => {
+			const { computeActivity, dataPaths } = await import("@griphub-code/core");
+			const { normalizeMetric, renderActivity } = await import("../stats.ts");
+			const { colorDepth, appearanceFromEnv, unicodeTerminal } = await import("./style.ts");
+			const parts = args.trim().split(/\s+/).filter(Boolean);
+			const byIdx = parts.indexOf("--by");
+			const by = normalizeMetric(byIdx >= 0 ? parts[byIdx + 1] : parts[0], app.s.isCustom());
+			const proj = parts.includes("--project") ? app.project : null;
+			const dayIdx = parts.indexOf("--day");
+			const day = dayIdx >= 0 ? parts[dayIdx + 1] : undefined;
+			const report = computeActivity({ dir: dataPaths().dir, by, project: proj });
+			const depth = colorDepth();
+			const appearance = appearanceFromEnv() ?? "dark";
+			const unicode = unicodeTerminal();
+			app.showPanel("stats", (width, s) => renderActivity(report, { width, s, lang: app.lang, depth, appearance, unicode, custom: app.s.isCustom(), ...(day && { day }) }));
+		},
+	},
+	{
+		name: "schedule",
+		aliases: ["jadwal"],
+		needs: "ready",
+		run: async (app, args) => {
+			const { scheduleCommand } = await import("../schedule.ts");
+			const trimmed = args.trim();
+			if (!trimmed || trimmed === "list") {
+				const { JadwalStore } = await import("@griphub-code/server");
+				const items = new JadwalStore().list();
+				if (!items.length) return app.note(app.lang === "id" ? "Belum ada jadwal. Contoh: /schedule add --message \"cek tes\" --every daily --time 07:00 --max-credits 5" : "No scheduled messages. Example: /schedule add --message \"run tests\" --every daily --time 07:00 --max-credits 5", "ok");
+				const lines = items.map((x) => {
+					const st = x.paused ? (app.lang === "id" ? "jeda" : "paused") : x.nextRunAt ? new Date(x.nextRunAt).toLocaleString(app.lang === "id" ? "id-ID" : "en-US", { timeZone: "Asia/Jakarta", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + " WIB" : "-";
+					return `${x.id} · ${x.name} [${x.kind} · ${x.maxCredits} kr] · ${st}`;
+				});
+				return app.showPanel("schedule", (_w, s) => [s.bold(app.t.panel.title.schedule), ...lines]);
+			}
+			const tokens = trimmed.match(/(?:[^\s"]+|"[^"]*")+/g)?.map((t) => t.replace(/^"|"$/g, "")) ?? [];
+			const lines: string[] = [];
+			const origLog = console.log;
+			const origErr = console.error;
+			console.log = (...a: unknown[]) => lines.push(a.map(String).join(" "));
+			console.error = (...a: unknown[]) => lines.push(a.map(String).join(" "));
+			let code = 0;
+			try {
+				code = await scheduleCommand(tokens, app.lang);
+			} finally {
+				console.log = origLog;
+				console.error = origErr;
+			}
+			app.note(lines.join("\n") || (code === 0 ? "OK" : "Error"), code === 0 ? "ok" : "bad");
+		},
+	},
 	{ name: "settings", aliases: ["setelan"], needs: "idle", run: (app) => cards.settings(app) },
 	{
 		name: "doctor",

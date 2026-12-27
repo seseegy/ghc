@@ -22,6 +22,7 @@ import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'bantuan.dart';
 import 'dok_sambungan.dart';
 import 'berkas.dart';
 import 'rute.dart';
@@ -209,7 +210,7 @@ class _LayarTinjauState extends State<LayarTinjau> {
   Widget build(BuildContext context) {
     final t = context.t, w = context.w, semua = _berkas;
     if (semua == null || semua.isEmpty) {
-      return Kerangka(nempel: false, kepala: Kepala(judul: t.tinjauPerubahan, sub: r.judul), isi: Center(child: Padding(padding: const EdgeInsets.all(24), child: semua == null && _galat == null ? const Memuat() : Text(_galat ?? t.tanpaPerubahan, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup)))), dok: null);
+      return Kerangka(nempel: false, kepala: Kepala(judul: t.tinjauPerubahan, sub: r.judul, kanan: TombolBantuan(jangkar: 'meninjau-undo-dan-git', server: r.server)), isi: Center(child: Padding(padding: const EdgeInsets.all(24), child: semua == null && _galat == null ? const Memuat() : Text(_galat ?? t.tanpaPerubahan, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup)))), dok: null);
     }
     final f = semua[_i], path = f['path']! as String;
     final folder = path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';

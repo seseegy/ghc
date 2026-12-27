@@ -134,5 +134,15 @@ export function questions(p: Pertanyaan, o: Isian): Omit<EngineHost, "event" | "
 		remember: (fact, scope, replaces, signal) => p.ask("remember", kartu.remember(fact, scope, replaces), signal),
 		tests: (cmd, signal) => p.ask("tests", kartu.tests(cmd), signal),
 		empty: (cheaper, signal) => p.ask("empty", kartu.empty(cheaper), signal),
+		askUser: async (qs, signal) => {
+			if (qs.length <= 1) return p.ask("ask", kartu.ask(qs), signal);
+			const answers: { question: string; header?: string; selected: string[]; custom?: string }[] = [];
+			for (const q of qs) {
+				const res = await p.ask("ask", kartu.ask([q]), signal);
+				if (res.cancelled) return res;
+				answers.push(...res.answers);
+			}
+			return { cancelled: false, answers };
+		},
 	};
 }

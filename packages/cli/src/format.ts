@@ -17,6 +17,13 @@ export function tokens(n: number, lang: Lang): string {
 	return n >= 1_000 ? `${Math.round(n / 1_000)}k` : String(Math.round(n));
 }
 
+/** Kecepatan jawaban: bilangan bulat di >= 100 (`1.580 tok/s`), satu desimal di < 100 (`4,2 tok/s`). */
+export function speed(tps: number, lang: Lang): string {
+	const digits = tps >= 100 ? 0 : 1;
+	const value = new Intl.NumberFormat(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(tps >= 100 ? Math.round(tps) : tps);
+	return `${value} tok/s`;
+}
+
 export function duration(ms: number, lang: Lang): string {
 	const id = lang === "id";
 	const s = Math.max(0, Math.round(ms / 1000));

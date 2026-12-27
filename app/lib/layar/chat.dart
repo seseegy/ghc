@@ -34,6 +34,7 @@ import 'cari.dart';
 import 'dok_sambungan.dart';
 import 'gambar.dart';
 import 'info_chat.dart';
+import 'jadwal.dart';
 import 'langkah.dart';
 import 'latar.dart';
 import 'kredit.dart';
@@ -571,6 +572,7 @@ class _LayarChatState extends State<LayarChat> {
           KolomTulis(
             isi: r.tulisan,
             fokus: r.fokus,
+            saran: k.saran,
             petunjuk: putus ? t.dokNanti : (k.hidup.fase == 'queued' ? t.dokTambah : (jalan ? t.dokArahkan : t.dokLanjut)),
             onKirim: () {
               if (r.tulisan.text.trimLeft().startsWith('!') && r.chat != null) return unawaited(r.shell(r.tulisan.text.trim()));
@@ -579,6 +581,16 @@ class _LayarChatState extends State<LayarChat> {
                 unawaited(Lingkup.baca(context).pengabar.tawarkan());
               }
             },
+            onTahanKirim: r.chat != null && s.tersambung
+                ? () => unawaited(bukaKirimNanti(
+                      context,
+                      server: s,
+                      chat: r.chat,
+                      folder: null,
+                      pesan: r.tulisan.text,
+                      setelah: () => r.tulisan.clear(),
+                    ))
+                : null,
             berkas: s.bisa.contains('file'),
             tempelan: r.tempelan,
             onTempelan: r.aturTempelan,

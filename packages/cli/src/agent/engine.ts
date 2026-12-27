@@ -26,8 +26,9 @@ import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, I
 import { type AgentRecord, type AgentView, type Subagent, Subagents } from "./subagents.ts";
 import { contextView } from "./context.ts";
 import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
-import { agentTools, type JobCall, jobTool, rememberTool, runShell, type Step, subagentTool } from "./tools.ts";
+import { agentTools, type AskAnswer, type AskQuestion, askTool, formatAskAnswer, type JobCall, jobTool, rememberTool, runShell, type Step, subagentTool } from "./tools.ts";
 import { McpManager } from "./mcp.ts";
+import { mergeSuggestions, parseNextBlock, ruleSuggestions } from "./suggestions.ts";
 import { searchers, Web } from "./web.ts";
 import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcome, Verifier, weakenedPrompt } from "./verify.ts";
 
@@ -138,6 +139,9 @@ export interface TurnSummary {
 	requests: number;
 	floored: number;
 	tokens: number;
+	/** Lama fase model menulis teks (ms) dan token keluaran teks, untuk `tok/s`. */
+	writeMs?: number;
+	outputTokens?: number;
 	credits: number;
 	/** Bagian dari [credits] yang dipakai subagent. */
 	agents: number;
@@ -190,6 +194,7 @@ export type EngineEvent =
 	| { type: "mcp" }
 	/** Lama berpikir di satu jawaban model, dikenali dari waktu pesannya. */
 	| ({ type: "thought"; message: number } & ThoughtTime)
+	| { type: "suggestions"; items: { text: string; from: "rule" | "model" }[] }
 	| { type: "opened" };
 
 export interface EngineHost {
@@ -213,6 +218,8 @@ export interface EngineHost {
 	tests(cmd: TestCommand, signal: AbortSignal | undefined): Promise<TestAnswer>;
 	/** Saldo akun habis. Tidak ada berarti cukup disebutkan. */
 	empty?(cheaper: string | null, signal: AbortSignal | undefined): Promise<"cheaper" | "stop">;
+	/** Agent bertanya dengan pilihan terstruktur. Tidak ada di mode skrip. */
+	askUser?(questions: AskQuestion[], signal: AbortSignal | undefined): Promise<AskAnswer>;
 	event(e: EngineEvent): void;
 	/** Kalimat untuk pengguna. Kodenya ada di galatnya, supaya tiap tampilan bisa memakai kalimatnya sendiri. */
 	errorText(e: RouterError, model: string): string;
@@ -382,6 +389,11 @@ export class Engine {
 		interject: Waiting[];
 		/** Dimulai pekerjaan latar, bukan pesan pengguna. */
 		auto: boolean;
+		/** Akumulasi fase menulis teks untuk `tok/s`. */
+		writeMs: number;
+		outputTokens: number;
+		/** Jumlah panggilan tool `ask` pada giliran ini. */
+		askCount: number;
 	} | null = null;
 	/** Pesan pengguna yang sudah diserahkan ke pi dan belum dibaca model, urut sampainya. */
 	private readonly waiting: Record<"steer" | "queue", Waiting[]> = { steer: [], queue: [] };
@@ -723,7 +735,7 @@ export class Engine {
 			noThemes: true,
 			noSkills: true,
 			additionalSkillPaths: [join(this.s.paths.agent, "skills"), join(homedir(), ".agents", "skills"), ...(this.o.skillDirs ?? [])].filter((d) => existsSync(d)),
-			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true, allowed: this.allowedAlways(), guide: GUIDE }),
+			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true, allowed: this.allowedAlways(), guide: GUIDE, suggestWithSession: this.settings.suggestions === "session" }),
 			appendSystemPrompt: [this.inPrompt, projectsNote(await this.nearby())].filter(Boolean),
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.extension(api) } as any],
 		});
@@ -732,7 +744,16 @@ export class Engine {
 		const old = sm.getBranch() as any[];
 		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
-		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal))])];
+		const customTools = [
+			...this.tools(),
+			...this.web.tools(),
+			subagentTool((id, o, signal) => this.agents.run(id, o, signal)),
+			...(this.o.script ? [] : [
+				jobTool(this.box !== null, (id, o) => this.job(id, o)),
+				rememberTool((o, signal) => this.remember(o, signal)),
+				...(this.host.askUser ? [askTool((qs, signal) => this.askUser(qs, signal))] : []),
+			]),
+		];
 		const { session } = await pi.createAgentSession({
 			cwd: this.project,
 			agentDir: this.s.paths.agent,
@@ -1108,7 +1129,7 @@ export class Engine {
 			this.guard.forgive();
 			if (answer.action === "direct") return { block: true, reason: `The user stopped this repeated call and gives this direction: ${answer.note}` };
 		}
-		if (tool === "todo" || tool === "find" || tool === "remember") return undefined;
+		if (tool === "todo" || tool === "find" || tool === "remember" || tool === "ask") return undefined;
 		if (tool === "job") {
 			if (input.action !== "start") return undefined;
 			if (typeof input.command !== "string" || !input.command.trim()) return { block: true, reason: "start needs a command." };
@@ -1952,6 +1973,7 @@ export class Engine {
 			requests: done.length,
 			floored: done.filter((r) => r.estimate?.floored).length,
 			tokens: done.reduce((n, r) => n + r.usage!.input + r.usage!.output + r.usage!.cacheRead + r.usage!.cacheWrite, 0),
+			...(run.writeMs >= 50 && run.outputTokens > 0 && { writeMs: Math.round(run.writeMs), outputTokens: Math.round(run.outputTokens) }),
 			credits: run.requests.reduce((n, r) => n + (priced(r) ?? 0), 0),
 			agents: run.requests.reduce((n, r) => n + (r.tag.kind === "agent" ? (priced(r) ?? 0) : 0), 0),
 			settled: done.length > 0 && done.every((r) => (r as any).credits !== undefined),
@@ -2045,7 +2067,7 @@ export class Engine {
 
 	private async drive(label: string, images: number, auto: boolean, first: (session: AgentSession) => Promise<unknown>): Promise<void> {
 		this.guard = new RunGuard(this.o.maxToolCalls);
-		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, tests: null, route: null, testing: null, interject: [], auto };
+		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, tests: null, route: null, testing: null, interject: [], auto, writeMs: 0, outputTokens: 0, askCount: 0 };
 		// Sebab berhenti hanya milik giliran itu; tanpa ini tes tidak pernah jalan lagi setelah satu kali dihentikan.
 		if (!this.o.script) this.stopped = null;
 		this.verifier.fresh();
@@ -2282,6 +2304,36 @@ export class Engine {
 		this.run = null;
 		this.saveResult(session, run.at, summary);
 		this.host.event({ type: "turn", at: run.at, summary });
+		if (!this.o.script && !summary.unsent) {
+			const lang = this.s.lang;
+			const lastText = Array.isArray(final?.content) ? final.content.filter((c: any) => c.type === "text").map((c: any) => String(c.text ?? "")).join("\n") : "";
+			const parsed = this.settings.suggestions === "session" ? parseNextBlock(lastText).suggestions : [];
+			const rules = ruleSuggestions(
+				{
+					testsFailed: summary.tests?.status === "failed" || summary.tests?.status === "timeout",
+					changed: summary.changed,
+					quotaError: summary.error?.kind === "rate_limit" || summary.error?.kind === "credits_exhausted" || Boolean(summary.error?.code?.startsWith("limit_")),
+					aborted: summary.aborted,
+				},
+				lang,
+			);
+			const items = mergeSuggestions(rules, parsed, 3);
+			if (items.length) this.host.event({ type: "suggestions", items });
+			if (this.settings.suggestions === "cheapest" && lastText.trim()) {
+				void this.side({
+					purpose: "suggest",
+					system: "Suggest 1 to 3 very short follow-up prompts the user might type next, one per line, no bullets or numbering, in the same language as the answer.",
+					text: `User asked: ${run.label}\n\nAssistant replied: ${shorten(lastText, 1_500)}`,
+				}).then(
+					(r) => {
+						const lines = r.text.split("\n").map((l) => l.replace(/^[-*•\d.)\s]+/, "").trim()).filter(Boolean);
+						const merged = mergeSuggestions(rules, lines, 3);
+						if (merged.length && !this.run) this.host.event({ type: "suggestions", items: merged });
+					},
+					() => {},
+				);
+			}
+		}
 		if (summary.error && outOfCredits(summary.error)) void this.outOfCredits().catch((e) => this.s.log("empty", e));
 		// Datang tepat saat giliran ini ditutup.
 		const rest = run.interject.splice(0);
@@ -2336,6 +2388,19 @@ export class Engine {
 		if (a.action === "change") return `The user wants changes to the plan: ${a.note}\nRevise it and call present_plan again.`;
 		this.leavePlan();
 		return "The user closed the plan without running it. Do not change anything now. Reply with one short sentence and wait.";
+	}
+
+	private async askUser(questions: AskQuestion[], signal: AbortSignal | undefined): Promise<{ text: string; ok: boolean; details?: unknown }> {
+		if (!this.host.askUser) return { text: formatAskAnswer({ cancelled: true }), ok: true };
+		if (this.run) {
+			if (this.run.askCount >= 3) {
+				return { text: "You already asked the user 3 times in this turn. Stop asking and proceed with the work using reasonable assumptions stated in your answer.", ok: false };
+			}
+			this.run.askCount += 1;
+		}
+		const answer = await this.ask<AskAnswer>(() => this.host.askUser!(questions, signal), signal, () => ({ cancelled: true }));
+		this.session.sessionManager.appendCustomEntry(ENTRY.ask, { v: 1, at: Date.now(), ...answer });
+		return { text: formatAskAnswer(answer), ok: true, details: answer };
 	}
 
 	/** `!perintah`: dijalankan atas nama pengguna, jadi tanpa pemeriksa izin. Hasilnya masuk konteks kecuali [silent]. */
@@ -2501,8 +2566,45 @@ export class Engine {
 		return { ms: Math.round(end - sentAt), atMost: true };
 	}
 
+	/** Jawaban yang sedang datang: waktu potongan teks pertama sampai terakhir, hanya untuk pesan yang menulis teks. */
+	private writing = { first: null as number | null, last: null as number | null, hasText: false };
+
+	private measureWriting(event: AgentSessionEvent): void {
+		if (!this.run || (event.type !== "message_start" && event.type !== "message_update" && event.type !== "message_end")) return;
+		const m: any = event.message;
+		if (m.role !== "assistant") return;
+		const w = this.writing;
+		const now = performance.now();
+		if (event.type === "message_start") {
+			w.first = null;
+			w.last = null;
+			w.hasText = false;
+			return;
+		}
+		if (event.type === "message_update") {
+			const e: any = event.assistantMessageEvent;
+			if (e?.type === "text_delta" && e.delta) {
+				w.first ??= now;
+				w.last = now;
+				w.hasText = true;
+			} else if (e?.type === "text_start") {
+				w.first ??= now;
+			} else if (e?.type === "text_end" && w.hasText) {
+				w.last = now;
+			}
+			return;
+		}
+		const hasText = w.hasText || (Array.isArray(m.content) && m.content.some((c: any) => c.type === "text" && String(c.text ?? "").trim().length > 0));
+		const out = Number(m.usage?.output ?? 0);
+		if (hasText && w.first !== null && w.last !== null && w.last - w.first >= 50 && out > 0) {
+			this.run.writeMs += w.last - w.first;
+			this.run.outputTokens += out;
+		}
+	}
+
 	private onSession(event: AgentSessionEvent): void {
 		this.measureThinking(event);
+		this.measureWriting(event);
 		// Yang diketik sebelum model mulai menjawab menyusul sekarang.
 		if (event.type === "agent_start" && this.run?.interject.length) for (const m of this.run.interject.splice(0)) void this.inOrder(() => this.hand(m)).catch((e) => this.s.log("steer", e));
 		if (event.type === "queue_update") this.trimWaiting();

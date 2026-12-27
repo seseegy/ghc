@@ -344,6 +344,7 @@ export class App {
 				brake: (spent, average, signal) => this.question(this.t.ui.notify.budget, () => cards.brake(this, spent, average, signal)),
 				tests: (cmd, signal) => this.question(this.t.ui.notify.question, () => cards.tests(this, cmd, signal)),
 				empty: (cheaper, signal) => cards.empty(this, cheaper, signal),
+				askUser: (questions, signal) => this.question(this.t.ui.notify.question, () => cards.ask(this, questions, signal)),
 				event: (e) => this.onEvent(e),
 				errorText: (e, m) => errorText(e, m, this.lang, this.s.isCustom()),
 				limitText: (c) => limitText(c, this.lang),
@@ -816,7 +817,11 @@ export class App {
 			case "thought":
 				this.thinking.get(e.message)?.add(e.message, { ms: e.ms, ...(e.atMost && { atMost: true as const }) });
 				break;
+			case "suggestions":
+				if (!this.asking) this.editor.setSuggestions(e.items);
+				break;
 			case "opened":
+				this.editor.clearSuggestions();
 				this.rebuild();
 				break;
 		}
@@ -1291,6 +1296,7 @@ export class App {
 	}
 
 	async submit(raw: string, how: "steer" | "queue"): Promise<void> {
+		this.editor.clearSuggestions();
 		const text = raw.trim();
 		if (!text) return;
 		const slash = /^\/([\w:-]+)(?:\s+([\s\S]*))?$/.exec(text);

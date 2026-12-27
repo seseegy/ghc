@@ -453,8 +453,21 @@ class GambarBarang extends StatelessWidget {
     final gagal = tes != null && tes.status == 'failed';
     final bersih = r.dihentikan || r.galat != null;
     final kartu = b.berkas.isNotEmpty || (tes != null && const {'passed', 'failed', 'timeout', 'error'}.contains(tes.status));
-    final biaya = [if (r.kredit > 0) t.biaya(t.angka(r.kredit), r.pasti), if (r.model.isNotEmpty) r.model.join(', ')].join(' · ');
-    final teks = Text(biaya, style: Huruf.kecil.w(w.redup));
+    final laju = (r.writeMs != null && r.writeMs! >= 50 && r.outputTokens != null && r.outputTokens! > 0) ? t.kecepatan(r.outputTokens! / (r.writeMs! / 1000)) : null;
+    final kiri = laju == null ? '' : [if (r.ms > 0) t.lama(r.ms), laju].join(' · ');
+    final kanan = [if (r.kredit > 0) t.biaya(t.angka(r.kredit), r.pasti), if (r.model.isNotEmpty) r.model.join(', ')].join(' · ');
+    final biaya = [if (kiri.isNotEmpty) kiri, if (kanan.isNotEmpty) kanan].join(' · ');
+    final teks = LayoutBuilder(
+      builder: (context, c) {
+        final gaya = Huruf.kecil.w(w.redup);
+        if (kiri.isEmpty || kanan.isEmpty) return Text(biaya, style: gaya);
+        final satuBaris = TextPainter(text: TextSpan(text: biaya, style: gaya), textDirection: Directionality.of(context), maxLines: 1, textScaler: MediaQuery.textScalerOf(context))..layout();
+        final muat = satuBaris.width <= c.maxWidth;
+        if (muat) return Text(biaya, style: gaya, maxLines: 1);
+        final rata = (b.jawaban.isNotEmpty && aksi.pilihan != null) ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+        return Column(crossAxisAlignment: rata, mainAxisSize: MainAxisSize.min, children: [Text(kiri, style: gaya), Text(kanan, style: gaya, softWrap: true)]);
+      },
+    );
     final Widget baris;
     if (b.jawaban.isNotEmpty && aksi.pilihan != null) {
       // Tombolnya di kiri, tepat di bawah tulisan yang disalin.

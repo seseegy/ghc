@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nempel lesu: mata setengah terbuka. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#E4EAFF" android:pathData="M29,33.5h15v5h-15zM64,33.5h15v5h-15zM29,38.5h15v5h-15zM64,38.5h15v5h-15z"/>
+    <path android:fillColor="#4C76FF" android:pathData="M29,43.5h15v5h-15zM29,48.5h5v5h-5zM29,53.5h5v5h-5z"/>
+    <path android:fillColor="#5A72FF" android:pathData="M29,58.5h10v5h-10zM34,63.5h10v5h-10z"/>
+    <path android:fillColor="#7867FF" android:pathData="M54,43.5h25v5h-25zM49,53.5h10v5h-10zM44,63.5h10v5h-10z"/>
+    <path android:fillColor="#8B5EFF" android:pathData="M59,53.5h10v5h-10zM54,63.5h10v5h-10z"/>
+    <path android:fillColor="#9E56FF" android:pathData="M74,48.5h5v10h-5zM64,58.5h15v5h-15zM64,63.5h10v5h-10z"/>
+    <path android:fillColor="#686DFF" android:pathData="M44,48.5h10v5h-10zM39,58.5h10v5h-10z"/>
+    <path android:fillColor="#17123A" android:pathData="M34,53.5h10v3h-10zM64,53.5h10v3h-10zM49,63.5h10v3h-10z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M34,56.5h10v3h-10zM64,56.5h10v3h-10z"/>
+    <path android:fillColor="#4B3BB8" android:pathData="M34,71.5h10v5h-10zM59,71.5h10v5h-10z"/>
+</vector>

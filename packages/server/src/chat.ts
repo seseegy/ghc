@@ -441,6 +441,7 @@ export class Obrolan {
 			this.cut = null;
 		} else if (e.type === "returned") for (const f of e.from) this.giveBack(this.handed.get(f.ref) ?? { ref: f.ref, text: "", how: "steer" });
 		else if (e.type === "spent") this.send({ t: "spent", credits: e.credits });
+		else if (e.type === "suggestions") this.siaran.suggestions(e.items);
 		this.siaran.event(e, () => this.branch());
 		if (e.type === "turn") this.turned(e);
 		else if (e.type === "settled") {

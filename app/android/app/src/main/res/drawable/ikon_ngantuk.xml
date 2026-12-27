@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nempel ngantuk: mata terpejam + z kecil. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#E4EAFF" android:pathData="M29,33.5h15v10h-15zM64,33.5h15v10h-15z"/>
+    <path android:fillColor="#5A72FF" android:pathData="M29,43.5h25v20h-25z"/>
+    <path android:fillColor="#8B5EFF" android:pathData="M54,43.5h25v20h-25z"/>
+    <path android:fillColor="#4B3BB8" android:pathData="M34,63.5h40v8h-40zM34,71.5h10v5h-10zM59,71.5h10v5h-10z"/>
+    <path android:fillColor="#17123A" android:pathData="M34,54.5h10v3h-10zM64,54.5h10v3h-10zM51,61.5h6v3h-6z"/>
+    <path android:fillColor="#E4EAFF" android:pathData="M73,22h10v2.5h-10zM79,24.5h4v2.5h-4zM75,27h4v2.5h-4zM73,29.5h10v2.5h-10z"/>
+</vector>

@@ -26,6 +26,7 @@ import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
 import '../sambungan/penghubung.dart';
+import 'aktivitas.dart';
 import 'cari.dart';
 import 'chat.dart';
 import 'dok_sambungan.dart';
@@ -53,7 +54,8 @@ class _LayarBerandaState extends State<LayarBeranda> {
   final _tulis = TextEditingController(), _fokus = FocusNode();
   List<Isi> _folder = const [];
   String _rumah = '';
-  bool _mintaFolder = false, _tahanDobel = false;
+  bool _mintaFolder = false, _mintaAktivitas = false, _tahanDobel = false;
+  LaporanAktivitas? _aktivitas;
   List<String> _tempelan = const [];
 
   /// Chat yang dicentang; null berarti tidak sedang memilih.
@@ -71,9 +73,23 @@ class _LayarBerandaState extends State<LayarBeranda> {
 
   /// Folder yang sering dipakai, untuk beranda yang masih kosong.
   void _perluFolder() {
+    if (!_mintaAktivitas && s.tersambung) {
+      _mintaAktivitas = true;
+      unawaited(_ambilAktivitas());
+    }
     if (_mintaFolder || !s.tersambung || !s.dimuat || s.baris.isNotEmpty) return;
     _mintaFolder = true;
     unawaited(_ambilFolder());
+  }
+
+  Future<void> _ambilAktivitas() async {
+    try {
+      final d = await s.minta('activity', {'by': 'turns'}) as Isi;
+      if (!mounted) return;
+      setState(() => _aktivitas = LaporanAktivitas.dari(d));
+    } catch (_) {
+      // Server lama mungkin belum mendukung `activity`.
+    }
   }
 
   Future<void> _ambilFolder() async {
@@ -336,6 +352,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
     final a = Lingkup.of(context), ada = memilih ? null : a.rilis.tersedia, terpasang = memilih ? null : a.baruTerpasang;
     final baris = <Widget Function()>[
       if (ada != null && a.baca('rilis:tutup') != ada.versi) () => _KartuVersi(t.versiTersedia(ada.versi), tutup: () => a.tulis('rilis:tutup', ada.versi)) else if (terpasang != null) () => _KartuVersi(t.versiTerpasang(terpasang), tutup: () => a.tulis('versi:kabar', null)),
+      if (!memilih && _aktivitas != null) () => Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 6), child: KartuAktivitas(laporan: _aktivitas!, server: s)),
       if (menunggu.isNotEmpty) () => _Bagian(t.menungguKamu, warna: w.tanya, awal: true),
       for (final b in menunggu) () => _KartuMenunggu(b, kini: _kini, onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
       if (jalan.isNotEmpty) () => _Bagian(t.sedangJalan, awal: menunggu.isEmpty),

@@ -98,6 +98,27 @@ final dariHp = Jenis('t', {
   'models': {'id': _nomor},
   'modes': {'id': _nomor},
   'account': {'id': _nomor},
+  'activity': {'id': _nomor, 'by': boleh(salahSatu(['turns', 'results', 'credits'])), 'project': boleh(_path), 'days': boleh(bulat(7, 366))},
+  'schedule.list': {'id': _nomor, 'chat': boleh(_chat)},
+  'schedule.add': {
+    'id': _nomor,
+    'name': boleh(teks(80)),
+    'message': teks(Batas.teks, 1),
+    'chat': boleh(_chat),
+    'folder': _path,
+    'kind': salahSatu(['once', 'daily', 'weekdays', 'weekly']),
+    'runAt': boleh(bulat()),
+    'hour': boleh(bulat(0, 23)),
+    'minute': boleh(bulat(0, 59)),
+    'weekday': boleh(bulat(1, 7)),
+    'maxCredits': angka(0, 1000000),
+    'maxTurns': boleh(bulat(1, 100)),
+    'mode': boleh(salahSatu(['ask_risky', 'ask_all', 'read_only', 'bypass'])),
+    'branch': boleh(yaTidak),
+  },
+  'schedule.pause': {'id': _nomor, 'schedule': id()},
+  'schedule.resume': {'id': _nomor, 'schedule': id()},
+  'schedule.remove': {'id': _nomor, 'schedule': id()},
   'blob.put': {'id': _nomor, 'sha': _hex64, 'size': bulat(1, Batas.gambar), 'i': bulat(0, 1000), 'n': bulat(1, 1000), 'data': teks((512 * 1024 / 3).ceil() * 4)},
   'devices': {'id': _nomor},
   'device.remove': {'id': _nomor, 'device': id()},
@@ -295,6 +316,7 @@ final dariServer = Jenis('t', {
     'status': boleh(teks(20)), 'clean': boleh(yaTidak), 'more': boleh(yaTidak),
   },
   'notice': {'chat': boleh(_chat), 'code': id(), 'text': teks(4000)},
+  'suggestions': {'chat': _chat, 'items': daftar(benda({'text': teks(200), 'from': salahSatu(['rule', 'model'])}), 3)},
   'account': {'balance': kosong(angka()), 'today': angka(0), 'daily': angka(0), 'at': boleh(bulat())},
   'bye': {'why': salahSatu(['updating', 'stopping', 'revoked', 'replaced']), 'text': boleh(teks(2000))},
   'pair.ask': {'pairing': id(), 'name': teks(200), 'words': daftar(teks(40), 4)},
@@ -378,6 +400,9 @@ extension type const Balok(Isi j) implements Object {
 extension type const Ringkasan(Isi j) implements Object {
   int get waktu => j['at']! as int;
   int get ms => j['ms']! as int;
+  int get tokens => (j['tokens'] as num?)?.round() ?? 0;
+  int? get writeMs => (j['writeMs'] as num?)?.round();
+  int? get outputTokens => (j['outputTokens'] as num?)?.round();
   num get kredit => j['credits']! as num;
   List<String> get model => (j['models']! as List).cast();
   bool get dihentikan => j['aborted'] == true;

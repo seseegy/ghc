@@ -45,6 +45,7 @@ const CASES: Record<Kind, Kasus> = {
 		after: (b) => assert.equal(b.events.some((e) => e.type === "tests" && e.state === "running"), false),
 	},
 	empty: { first: { error: ERR.noCredits as any } },
+	askUser: { first: call("ask", { questions: [{ question: "Pilih arah?", options: [{ label: "A" }, { label: "B" }] }] }) },
 };
 
 for (const [kind, k] of Object.entries(CASES) as [Kind, Kasus][]) {

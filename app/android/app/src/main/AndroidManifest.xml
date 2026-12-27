@@ -72,11 +72,45 @@
                 android:value="Menjaga sambungan SSH ke server milik pengguna selama agent di sana bekerja, supaya permintaan izinnya bisa dijawab. Berhenti begitu kerjaannya selesai"/>
         </service>
         <receiver android:name=".PenerimaAksi" android:exported="false"/>
+        <receiver android:name=".PenerimaPengingat" android:exported="false"/>
+        <receiver android:name=".AlarmPengingat" android:exported="false"/>
         <receiver android:name=".Papan" android:exported="false" android:label="@string/app">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan"/>
+        </receiver>
+        <receiver android:name=".WidgetIzin" android:exported="false" android:label="Izin menunggu">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_izin"/>
+        </receiver>
+        <receiver android:name=".WidgetTulis" android:exported="false" android:label="Tulis cepat">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tulis"/>
+        </receiver>
+        <receiver android:name=".WidgetPantau" android:exported="false" android:label="Pantau chat">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pantau"/>
+        </receiver>
+        <receiver android:name=".WidgetNempel" android:exported="false" android:label="Nempel">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_nempel"/>
+        </receiver>
+        <receiver android:name=".WidgetAktivitas" android:exported="false" android:label="Aktivitas">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_aktivitas"/>
+        </receiver>
+        <receiver android:name=".WidgetKredit" android:exported="false" android:label="Kredit &amp; batas">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_kredit"/>
+        </receiver>
+        <receiver android:name=".WidgetServer" android:exported="false" android:label="Server">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_server"/>
+        </receiver>
+        <receiver android:name=".WidgetProyek" android:exported="false" android:label="Pintasan proyek">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_proyek"/>
         </receiver>
         <!-- Hanya berkas yang baru saja dibagikan pengguna, dan hanya untuk app yang dipilihnya. -->
         <provider

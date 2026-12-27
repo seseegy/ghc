@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="latar">#F4F2FB</color>
+    <color name="kartu">#FFFFFF</color>
+    <color name="tombol">#E6E2F5</color>
+    <color name="garis">#D3CDEA</color>
+    <color name="teks">#17123A</color>
+    <color name="redup">#5A5380</color>
+    <color name="aksi">#5546DB</color>
+    <color name="tautan">#2F63E6</color>
+    <color name="tanya">#9A4D00</color>
+    <color name="berhasil">#137347</color>
+    <color name="gagal">#C02638</color>
+    <color name="kunci">#7F38D2</color>
     <color name="ikon">#1D1938</color>
 </resources>

@@ -1,6 +1,7 @@
 /** Pemeriksaan versi baru dan `griphub update`. Tidak pernah memasang sendiri tanpa diminta. */
 
 import { spawnSync } from "node:child_process";
+import { autoSnapshot, dataPaths } from "@griphub-code/core";
 import { type Lang, TEXT } from "./text.ts";
 import { waiting } from "./wait.ts";
 
@@ -53,6 +54,12 @@ export async function runInstaller(lang: Lang, version: string): Promise<number>
 	if (latest && newer(version, latest)) {
 		console.log(TEXT[lang].loading.ahead(version, latest, `curl -fsSL ${INSTALL_URL} | sh`));
 		return 0;
+	}
+	try {
+		const snap = autoSnapshot(dataPaths().dir, version);
+		console.log(lang === "id" ? `Snapshot tersimpan: ${snap.file} (pulihkan dengan \`griphub restore --last\`).` : `Snapshot saved: ${snap.file} (restore with \`griphub restore --last\`).`);
+	} catch (e) {
+		console.error(lang === "id" ? `Gagal membuat snapshot sebelum pembaruan: ${(e as Error).message}` : `Could not save pre-update snapshot: ${(e as Error).message}`);
 	}
 	return spawnSync("sh", ["-s"], { input: script, stdio: ["pipe", "inherit", "inherit"] }).status ?? 1;
 }

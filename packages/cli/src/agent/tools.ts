@@ -313,6 +313,105 @@ export function rememberTool(run: (o: { fact: string; scope: "user" | "project";
 	};
 }
 
+export interface AskOption {
+	label: string;
+	description?: string;
+	recommended?: boolean;
+}
+
+export interface AskQuestion {
+	question: string;
+	header?: string;
+	options: AskOption[];
+	multiple?: boolean;
+}
+
+export type AskAnswer =
+	| { cancelled: true }
+	| { cancelled: false; answers: { question: string; header?: string; selected: string[]; custom?: string }[] };
+
+export const MAX_ASK_QUESTIONS = 10;
+
+export function parseAskQuestions(raw: unknown): { ok: true; questions: AskQuestion[] } | { ok: false; error: string } {
+	if (!Array.isArray(raw) || raw.length === 0) return { ok: false, error: "Provide 1 to 10 questions." };
+	if (raw.length > MAX_ASK_QUESTIONS) return { ok: false, error: `At most ${MAX_ASK_QUESTIONS} questions per call (got ${raw.length}). Split them or keep only the most important ones.` };
+	const out: AskQuestion[] = [];
+	for (let i = 0; i < raw.length; i++) {
+		const q: any = raw[i];
+		const question = plainText(String(q?.question ?? "")).trim();
+		if (!question) return { ok: false, error: `Question ${i + 1} is empty.` };
+		const opts: any[] = Array.isArray(q?.options) ? q.options : [];
+		if (opts.length < 2 || opts.length > 5) return { ok: false, error: `Question ${i + 1} must have 2 to 5 options.` };
+		const options: AskOption[] = opts
+			.map((o: any): AskOption => ({
+				label: plainText(String(o?.label ?? "")).trim().slice(0, 120),
+				...(o?.description ? { description: plainText(String(o.description)).trim().slice(0, 300) } : {}),
+				...(o?.recommended === true ? { recommended: true } : {}),
+			}))
+			.filter((o) => o.label.length > 0);
+		if (options.length < 2) return { ok: false, error: `Question ${i + 1} must have at least 2 non-empty options.` };
+		// Pilihan yang disarankan tampil pertama tanpa dipilih otomatis.
+		options.sort((a, b) => Number(Boolean(b.recommended)) - Number(Boolean(a.recommended)));
+		const header = q?.header ? plainText(String(q.header)).trim().slice(0, 40) : undefined;
+		out.push({ question: question.slice(0, 600), ...(header && { header }), options, multiple: q?.multiple === true });
+	}
+	return { ok: true, questions: out };
+}
+
+export function formatAskAnswer(a: AskAnswer): string {
+	if (a.cancelled) return "The user did not answer. Continue with a clearly stated assumption or stop and explain what is blocking you.";
+	if (!a.answers.length) return "The user did not answer.";
+	return `The user answered:\n${a.answers.map((x, i) => {
+		const parts = [...x.selected, ...(x.custom ? [`(custom) ${x.custom}`] : [])];
+		return `${i + 1}. ${x.header ? `[${x.header}] ` : ""}${x.question} → ${parts.length ? parts.join(", ") : "(skipped)"}`;
+	}).join("\n")}`;
+}
+
+export function askTool(run: (questions: AskQuestion[], signal: AbortSignal | undefined) => Promise<{ text: string; ok: boolean; details?: unknown }>): Tool {
+	const parameters = object(
+		{
+			questions: {
+				type: "array",
+				description: "1 to 10 questions to ask the user. Batch related questions into one call.",
+				items: object(
+					{
+						question: str("The question"),
+						header: str("Short title or tag"),
+						multiple: { type: "boolean", description: "Allow selecting multiple options" },
+						options: {
+							type: "array",
+							description: "2 to 5 choices. The system adds a custom write-in option automatically.",
+							items: object(
+								{
+									label: str("Short label"),
+									description: str("One-sentence description"),
+									recommended: { type: "boolean", description: "Mark as recommended (shown first, not auto-selected)" },
+								},
+								["label"],
+							),
+						},
+					},
+					["question", "options"],
+				),
+			},
+		},
+		["questions"],
+	);
+	return {
+		name: "ask",
+		label: "ask",
+		description: "Ask the user 1 to 10 structured multiple-choice questions and wait for their answer in the same turn. Only use when the answer genuinely changes the outcome and cannot be found in the project. The system always adds a write-in option.",
+		executionMode: "sequential",
+		parameters,
+		async execute(_id, p: any, signal) {
+			const parsed = parseAskQuestions(p?.questions);
+			if (!parsed.ok) return { content: text(parsed.error), details: undefined, isError: true };
+			const r = await run(parsed.questions, signal);
+			return { content: text(r.text), details: r.details, isError: !r.ok };
+		},
+	};
+}
+
 const EMPTY = /^(?:none|null|undefined|nil|)$/i;
 
 /** Sebagian model mengisi parameter opsional dengan "None" atau mengirim angka sebagai teks. Dirapikan sebelum divalidasi. */

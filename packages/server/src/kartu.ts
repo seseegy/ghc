@@ -304,3 +304,53 @@ export function empty(cheaper: string | null): Tanya<"cheaper" | "stop"> {
 		},
 	};
 }
+
+/** Kartu untuk tool `ask`: pilihan agent ditambah "Tulis sendiri" dari sistem. */
+export function ask(questions: import("../../cli/src/agent/tools.ts").AskQuestion[]): Tanya<import("../../cli/src/agent/tools.ts").AskAnswer> {
+	const first = questions[0]!;
+	return {
+		cut: { cancelled: true },
+		answer: (choice, note) => {
+			if (choice === "cancel") return { cancelled: true };
+			if (choice === "custom") {
+				const text = note?.trim() ?? "";
+				if (!text) return { cancelled: true };
+				return { cancelled: false, answers: [{ question: first.question, ...(first.header && { header: first.header }), selected: [], custom: text }] };
+			}
+			const idx = Number.parseInt(choice.replace(/^opt_/, ""), 10);
+			const chosen = first.options[idx];
+			if (!chosen) return { cancelled: true };
+			return { cancelled: false, answers: [{ question: first.question, ...(first.header && { header: first.header }), selected: [chosen.label] }] };
+		},
+		card: (lang) => {
+			const head = lang === "id" ? "Agent bertanya" : "Agent asks";
+			const body: CardLine[] = [];
+			questions.forEach((q, qi) => {
+				if (questions.length > 1) body.push({ dim: `${qi + 1}/${questions.length}${q.header ? ` · ${visible(q.header)}` : ""}` });
+				body.push({ text: visible(q.question) });
+				if (q.multiple) body.push({ dim: lang === "id" ? "Bisa pilih lebih dari satu lewat Tulis sendiri." : "You can list multiple choices via Write your own." });
+				if (qi > 0) for (const o of q.options) body.push({ dim: `· ${visible(o.label)}${o.description ? ` — ${visible(o.description)}` : ""}` });
+			});
+			const options: CardOption[] = [
+				...first.options.map((o, i): CardOption => ({
+					id: `opt_${i}`,
+					label: `${o.recommended ? "✦ " : ""}${visible(o.label)}`,
+					...(o.description && { detail: visible(o.description) }),
+					...(o.recommended && { main: true }),
+				})),
+				{
+					id: "custom",
+					label: lang === "id" ? "Tulis sendiri…" : "Write your own…",
+					note: { title: lang === "id" ? "Jawabanmu" : "Your answer", hint: lang === "id" ? "Ketik jawaban atau arahan…" : "Type your answer…", needed: true },
+				},
+				{ id: "cancel", label: lang === "id" ? "Batal" : "Cancel", stop: true },
+			];
+			return {
+				title: questions.length > 1 ? `${head} (${questions.length})` : `${head}${first.header ? ` · ${visible(first.header)}` : ""}`,
+				tone: "warn",
+				body,
+				options,
+			};
+		},
+	};
+}

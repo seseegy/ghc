@@ -17,32 +17,27 @@ GripHub Code (perintah `griphub`) adalah agent coding yang memakai GripHub Route
 | `griphub mcp list`, `add`, `remove` | Server MCP. Contoh: `griphub mcp add dokumen -- npx -y nama-paket`, atau `--url https://…` |
 | `griphub skill list`, `add`, `update`, `remove` | Skill GitHub: `griphub skill add pemilik/repo/folder` |
 | `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak |
-| `griphub doctor`, `griphub update` | Pemeriksaan, dan memasang versi terbaru |
+| `griphub doctor`, `update`, `backup`, `restore`, `stats`, `schedule` | Periksa, perbarui, cadangkan/pulihkan, aktivitas, jadwal |
 
 ## Di dalam chat
 
-Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar berkasnya, `!perintah` menjalankan perintah sendiri dan hasilnya dibaca agent, `!!perintah` tanpa dibaca agent.
+Menulis: `@berkas`/`@folder/` melampirkan, `!perintah` dibaca agent, `!!perintah` tidak.
 
 | Perintah | Guna |
 |---|---|
-| `/model`, `/thinking` | Model dan tingkat berpikir. `Tab` di pemilih model mengganti urutan: rekomendasi, termurah, tercepat, terpopuler. `←` menyaring yang bisa membaca gambar. |
-| `/prompt` | Instruksimu sendiri untuk chat ini, seperti peran atau gaya. `/prompt <teks>` memasang, `/prompt hapus` menghapus; dari terminal `--prompt "<teks>"`. |
-| `/mode`, `/plan` | Kapan agent bertanya; mode rencana membaca dulu dan mengubah setelah disetujui |
-| `/balance`, `/topup`, `/cost`, `/limit` | Saldo, isi saldo, rincian biaya, batas kredit per chat atau harian |
-| `/diff`, `/undo`, `/redo`, `/commit` | Tinjau, kembalikan, batalkan undo, dan simpan perubahan ke git |
-| `/test` | Jalankan tes proyek. `/test <berkas>` meminta agent menulis tes |
-| `/review`, `/explain`, `/fix` | Permintaan siap pakai untuk meninjau, menjelaskan, dan memperbaiki |
-| `/init` | Menulis atau memperbarui `AGENTS.md` dari isi proyek |
-| `/skills` | Skill yang terpasang dan cara memakainya |
-| `/copy` | Salin jawaban terakhir; `/copy code` hanya blok kode terakhirnya. |
-| `/agents` | Subagent dan pekerjaan latar: buka untuk melihat langkah dan laporannya, juga setelah selesai, atau hentikan |
-| `/queue` | Pesan yang menunggu: ubah, hapus, kirim sekarang |
-| `/context`, `/compact` | Isi konteks dan biaya membawanya; ringkas sekarang |
-| `/memory` | Yang diingat antar chat. `/memory <fakta>` menambah untuk proyek ini |
-| `/new`, `/resume`, `/fork`, `/rename`, `/pin`, `/export` | Chat baru, lanjutkan, cabang, beri nama, sematkan, simpan ke Markdown atau HTML |
-| `/delete` | Hapus chat ini setelah konfirmasi (chat lain: `Ctrl+X` di `/resume`). Berkas proyek tetap |
-| `/mcp` | Keadaan server MCP dan tool-nya |
-| `/history`, `/settings`, `/doctor`, `/report`, `/dismiss`, `/login`, `/logout`, `/help`, `/quit` | Pesan lama, setelan, pemeriksaan, laporan masalah, tutup pengumuman, ganti atau hapus kunci, bantuan, keluar |
+| `/model`, `/thinking` | Model dan tingkat berpikir. `Tab` mengurutkan; `←` menyaring gambar. |
+| `/prompt` | Instruksi chat ini (`/prompt <teks>`, `/prompt hapus`, `--prompt`). |
+| `/mode`, `/plan` | Mode izin dan mode rencana |
+| `/balance`, `/topup`, `/cost`, `/limit` | Saldo, isi saldo, biaya, batas kredit |
+| `/diff`, `/undo`, `/redo`, `/commit` | Tinjau, kembalikan, batalkan undo, simpan ke git |
+| `/test` | Jalankan tes proyek (`/test <berkas>` untuk menulis tes) |
+| `/review`, `/explain`, `/fix` | Permintaan siap pakai: tinjau, jelaskan, perbaiki |
+| `/init`, `/skills`, `/copy` | Tulis `AGENTS.md`, skill, salin jawaban (`/copy code`) |
+| `/agents`, `/queue` | Subagent/pekerjaan latar dan antrean pesan |
+| `/context`, `/compact`, `/memory` | Konteks, ringkas sekarang, ingatan antar chat |
+| `/new`, `/resume`, `/fork`, `/rename`, `/pin`, `/export` | Kelola dan ekspor chat |
+| `/delete`, `/mcp` | Hapus chat ini; keadaan server MCP |
+| `/stats`, `/schedule`, `/history`, `/settings`, `/doctor`, `/report`, `/dismiss`, `/login`, `/logout`, `/help`, `/quit` | Aktivitas, jadwal, pesan lama, setelan, periksa, laporan, pengumuman, kunci, bantuan, keluar |
 
 Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail (setelah selesai, langkah dilipat), `Ctrl+T` lihat subagent yang bekerja, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah, `PgUp`/`PgDn` menggulir.
 

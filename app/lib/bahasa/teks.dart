@@ -825,6 +825,16 @@ class Teks {
 
   String token(num n) => n >= 999500 ? '${angka(n / 1e6, 1)}${_('jt', 'M')}' : (n >= 1000 ? '${(n / 1000).round()}k' : '${n.round()}');
 
+  /// Kecepatan jawaban: bilangan bulat di >= 100 (`1.580 tok/s`), satu desimal di < 100 (`4,2 tok/s`).
+  String kecepatan(num tps) {
+    final besar = tps >= 100;
+    final s = besar ? tps.round().toString() : tps.toStringAsFixed(1);
+    final [bulat, ...sisa] = s.split('.');
+    final ribuan = bulat.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}${id ? '.' : ','}');
+    final hasil = sisa.isEmpty ? ribuan : '$ribuan${id ? ',' : '.'}${sisa.first}';
+    return '$hasil tok/s';
+  }
+
   /// Singkat untuk sisi kanan baris: `41 dtk`, `2 mnt`, `1 j`.
   String lama(int ms) {
     final s = (ms / 1000).round().clamp(0, 1 << 40);

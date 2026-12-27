@@ -43,6 +43,7 @@ flutter:
       fonts:
         - { asset: huruf/JetBrainsMono-Medium.ttf, weight: 500 }
   assets:
+    - bantuan/app.md
     - huruf/PlusJakartaSans-OFL.txt
     - huruf/JetBrainsMono-OFL.txt
     - huruf/Lucide-ISC.txt

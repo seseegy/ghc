@@ -135,6 +135,15 @@ const CASES: Partial<Record<Kind | "selalu", Kasus>> = {
 		first: { error: ERR.noCredits as any }, o: { settings: { model: "claude-sonnet-5" } },
 		picks: [["cheaper", undefined, (h) => assert.notEqual(h.b.engine.currentModel(), "claude-sonnet-5")], ["stop", undefined, (h) => assert.equal(h.b.engine.currentModel(), "claude-sonnet-5")]],
 	},
+	ask: {
+		first: call("ask", { questions: [{ question: "Pilih cara?", header: "Arah", options: [{ label: "Cepat", recommended: true }, { label: "Teliti" }] }] }),
+		picks: [
+			["opt_0", undefined, (h) => assert.match(h.results.at(-1) ?? "", /Cepat/)],
+			["opt_1", undefined, (h) => assert.match(h.results.at(-1) ?? "", /Teliti/)],
+			["custom", "Pakai cara lain", (h) => assert.match(h.results.at(-1) ?? "", /Pakai cara lain/)],
+			["cancel", undefined, (h) => assert.match(h.results.at(-1) ?? "", /did not answer/)],
+		],
+	},
 };
 
 const teks = { closed: "sudah dijawab", changed: "berubah", choice: "tidak ada" } as const;

@@ -1,6 +1,8 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter/widgets.dart';
@@ -26,6 +28,9 @@ import 'dok_sambungan.dart';
 import 'qr.dart';
 import 'rute.dart';
 import 'servers.dart';
+import 'aktivitas.dart';
+import 'bantuan.dart';
+import 'jadwal.dart';
 import 'mulai.dart';
 import 'versi.dart';
 
@@ -51,6 +56,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
     if (widget.awal == null) unawaited(_ambil());
     unawaited(_ukur());
     unawaited(_cekPulau());
+    unawaited(_cekIkonSuasana());
     _kabar = s.kabarPairing.stream.listen((x) => unawaited(_ambil()));
   }
 
@@ -169,6 +175,122 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
     unawaited(bukaPilihan(context, judul: s.kenal.nama, isi: (_) => [FaktaSambungan(server: s, jawab: jawab, kini: kini)]));
   }
 
+  bool _ikonSuasana = false;
+
+  Future<void> _cekIkonSuasana() async {
+    final a = Lingkup.baca(context);
+    final aktif = await a.hp.ikonSuasanaAktif().catchError((Object _) => false);
+    if (mounted && aktif != _ikonSuasana) setState(() => _ikonSuasana = aktif);
+  }
+
+  Future<void> _simpanCadangan() async {
+    final a = Lingkup.baca(context), t = context.t;
+    final payload = <String, Object?>{
+      'formatVersion': 1,
+      'appVersion': versiApp,
+      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'note': 'Safe metadata backup only; SSH keys, pairing tokens, and API keys are never exported.',
+      'settings': {
+        'tema': a.baca('tema'),
+        'bahasa': a.baca('bahasa'),
+        'rincian': a.baca('rincian'),
+        'gerak': a.baca('gerak'),
+        'kabar': a.baca('kabar'),
+        'pulau': a.baca('pulau'),
+        'pengingat': {
+          for (final k in const ['pengingat_kerja', 'jeda_sehat', 'keamanan_perawatan', 'rekap_mingguan'])
+            k: a.baca('pengingat:$k') != 'mati',
+        },
+      },
+      'servers': [
+        for (final srv in a.servers) {'nama': srv.kenal.nama, 'versi': srv.versi},
+      ],
+    };
+    final bytes = Uint8List.fromList(utf8.encode('${const JsonEncoder.withIndent('  ').convert(payload)}\n'));
+    final tanggal = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+    final ok = await a.hp.simpanBerkas('griphub-app-backup-$tanggal.json', 'application/json', bytes).catchError((Object _) => false);
+    if (!mounted) return;
+    if (ok) a.beriTahu(t.id ? 'Cadangan setelan disimpan (tanpa kunci).' : 'Settings backup saved (no keys).');
+  }
+
+  void _aturIkonSuasana() {
+    final a = Lingkup.baca(context), t = context.t, w = context.w;
+    final suasana = <(String, String, String)>[
+      ('semangat', t.id ? 'Semangat' : 'Energetic', t.id ? 'Hari ini sudah ngoding' : 'Active today'),
+      ('lesu', t.id ? 'Lesu' : 'Tired', t.id ? 'Kemarin masih aktif' : 'Active yesterday'),
+      ('ngantuk', t.id ? 'Ngantuk' : 'Sleepy', t.id ? '2–6 hari tanpa giliran' : '2–6 days idle'),
+      ('pingsan', t.id ? 'Pingsan' : 'Fainted', t.id ? '7+ hari tanpa giliran' : '7+ days idle'),
+    ];
+    unawaited(bukaPilihan(context, judul: t.id ? 'Ikon ikut suasana' : 'Mood-based app icon', isi: (tutup) => [
+          Text(t.id ? 'Mati secara bawaan. Ikon berubah paling banyak 1×/hari saat app masuk latar belakang. Uji dulu di peluncur HP (terutama HyperOS).' : 'Off by default. Changes at most once per day in the background. Test on your launcher first (especially HyperOS).', style: Huruf.kecil.w(w.redup)),
+          jarakDok,
+          BarisMenu(
+            ikon: Ikon.bintang,
+            judul: t.id ? 'Aktifkan ikon ikut suasana' : 'Enable mood-based icon',
+            onTap: () async {
+              tutup();
+              final baru = !_ikonSuasana;
+              await a.hp.ikonSuasanaAtur(baru).catchError((Object _) {});
+              if (mounted) setState(() => _ikonSuasana = baru);
+            },
+            kanan: ExcludeSemantics(
+              child: Saklar(
+                nyala: _ikonSuasana,
+                onUbah: (x) async {
+                  tutup();
+                  await a.hp.ikonSuasanaAtur(x).catchError((Object _) {});
+                  if (mounted) setState(() => _ikonSuasana = x);
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final (_, label, desc) in suasana)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Container(width: 10, height: 10, decoration: BoxDecoration(color: w.tautan, shape: BoxShape.circle)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('$label — $desc', style: Huruf.kecil.w(w.teks))),
+                ],
+              ),
+            ),
+        ]));
+  }
+
+  void _aturPengingat() {
+    final a = Lingkup.baca(context), t = context.t, w = context.w;
+    final kategori = <(String, String, String)>[
+      ('pengingat_kerja', t.id ? 'Pengingat kerja' : 'Work reminders', t.id ? 'Perubahan belum ditinjau, izin lama menunggu, kuota pulih' : 'Unreviewed edits, pending permissions, quota reset'),
+      ('jeda_sehat', t.id ? 'Jeda sehat' : 'Healthy breaks', t.id ? 'Maksimal 2×/hari saat sesi panjang' : 'Up to 2×/day during long sessions'),
+      ('keamanan_perawatan', t.id ? 'Keamanan & perawatan' : 'Security & maintenance', t.id ? 'Kabar penting versi atau perangkat' : 'Important version or device alerts'),
+      ('rekap_mingguan', t.id ? 'Rekap mingguan' : 'Weekly recap', t.id ? 'Setiap Senin 08.00 WIB' : 'Mondays at 08:00 WIB'),
+    ];
+    unawaited(bukaPilihan(context, judul: t.id ? 'Notifikasi pengingat' : 'Reminder notifications', isi: (tutup) => [
+          Text(t.id ? 'Tenang di jam 22.00–07.00 WIB dan dibatasi supaya tidak mengganggu.' : 'Quiet hours 22:00–07:00 WIB with daily caps.', style: Huruf.kecil.w(w.redup)),
+          jarakDok,
+          for (final (id, judul, sub) in kategori) ...[
+            Builder(builder: (context) {
+              final nyala = a.baca('pengingat:$id') != 'mati';
+              Future<void> ganti(bool v) async {
+                a.tulis('pengingat:$id', v ? null : 'mati');
+                await a.hp.pengingatAtur(id, v).catchError((Object _) {});
+                if (mounted) setState(() {});
+                tutup();
+              }
+              return BarisMenu(
+                ikon: nyala ? Ikon.lonceng : Ikon.loncengMati,
+                judul: judul,
+                sub: sub,
+                onTap: () => unawaited(ganti(!nyala)),
+                kanan: ExcludeSemantics(child: Saklar(nyala: nyala, onUbah: (v) => unawaited(ganti(v)))),
+              );
+            }),
+          ],
+        ]));
+  }
+
   void _pilihSetelan(String judul, String kunci, List<(String?, String)> pilihan, String? kini, [Ikon Function(String?)? ikon]) {
     final a = Lingkup.baca(context);
     unawaited(bukaPilihan(context, judul: judul, isi: (tutup) => [
@@ -190,7 +312,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
       listenable: s,
       builder: (context, _) => Kerangka(
         nempel: false,
-        kepala: Kepala(judul: t.pengaturan, sub: s.kenal.nama),
+        kepala: Kepala(judul: t.pengaturan, sub: s.kenal.nama, kanan: TombolBantuan(jangkar: 'pengaturan', server: s)),
         isi: ListView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, Kerangka.balik + 24),
           children: [
@@ -231,16 +353,22 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
               kanan: panah,
               onTap: _aturKabar,
             ),
+            BarisMenu(ikon: Ikon.lonceng, judul: t.id ? 'Notifikasi pengingat' : 'Reminder notifications', sub: t.id ? 'Kerja, jeda sehat, keamanan, rekap mingguan' : 'Work, breaks, security, weekly recap', kanan: panah, onTap: _aturPengingat),
             if (a.pengabar.pulauHp != 'tidak')
               BarisMenu(ikon: Ikon.hp, judul: t.pulauNama, sub: a.pengabar.pulauHp == 'dilarang' ? t.kabarDilarang : (a.pengabar.pulauNyala ? t.pulauNyala : t.kabarNama('mati')), warnaSub: a.pengabar.pulauHp == 'dilarang' ? w.tanya : null, kanan: panah, onTap: _aturPulau),
+            BarisMenu(ikon: Ikon.bintang, judul: t.id ? 'Ikon ikut suasana' : 'Mood-based app icon', sub: _ikonSuasana ? (t.id ? 'Aktif' : 'Enabled') : (t.id ? 'Mati (bawaan)' : 'Off (default)'), kanan: panah, onTap: _aturIkonSuasana),
             BarisMenu(ikon: Ikon.hp, judul: t.pasangWidget, sub: t.pasangWidgetIsi, kanan: panah, onTap: () async {
               final ya = await a.hp.pasangPapan().catchError((Object _) => false);
               if (!ya) a.beriTahu(a.teks.widgetTakBisa);
             }),
             BarisMenu(ikon: Ikon.gembok, judul: t.kunciApp, sub: t.kunciAppIsi, onTap: () => unawaited(a.aturKunci(!a.kunciApp)), kanan: ExcludeSemantics(child: Saklar(nyala: a.kunciApp, onUbah: (x) => unawaited(a.aturKunci(x))))),
             if (_besar != null) BarisMenu(ikon: Ikon.arsip, judul: t.ruangSimpan, sub: t.ruangSimpanSub(t.ukuran(_besar!)), kanan: panah, onTap: _kosongkan),
+            BarisMenu(ikon: Ikon.unduh, judul: t.id ? 'Simpan cadangan' : 'Save backup', sub: t.id ? 'Setelan & metadata tanpa kunci (Auto Backup mati)' : 'Settings & metadata without keys (Auto Backup off)', kanan: panah, onTap: () => unawaited(_simpanCadangan())),
             if (a.laporan.isNotEmpty) BarisMenu(ikon: Ikon.ringkas, judul: t.catatanGalat, sub: t.catatanGalatSub(a.laporan.length), kanan: panah, onTap: () => unawaited(buka(context, const LayarLaporan()))),
             BarisMenu(ikon: Ikon.bintang, judul: t.yangBaru, sub: a.rilis.tersedia == null ? t.versiApp(versiApp) : t.versiTersedia(a.rilis.tersedia!.versi), warnaSub: a.rilis.tersedia == null ? null : w.tautan, kanan: panah, onTap: () => unawaited(buka(context, const LayarVersi()))),
+            BarisMenu(ikon: Ikon.jam, judul: t.id ? 'Jadwal' : 'Schedules', sub: t.id ? 'Semua pesan terjadwal di server ini' : 'All scheduled messages on this server', kanan: panah, onTap: () => unawaited(buka(context, LayarJadwal(server: s)))),
+            BarisMenu(ikon: Ikon.jam, judul: t.id ? 'Aktivitas' : 'Activity', sub: t.id ? 'Grafik harian setahun terakhir' : 'Past year daily activity graph', kanan: panah, onTap: () => unawaited(buka(context, LayarAktivitas(server: s)))),
+            BarisMenu(ikon: Ikon.info, judul: t.id ? 'Bantuan' : 'Help', sub: t.id ? 'Panduan app tanpa internet' : 'Offline app guide', kanan: panah, onTap: () => unawaited(buka(context, LayarBantuan(server: s)))),
             BarisMenu(ikon: Ikon.papanKlip, judul: t.lisensi, kanan: panah, onTap: () => unawaited(buka(context, const LayarLisensi()))),
           ],
         ),

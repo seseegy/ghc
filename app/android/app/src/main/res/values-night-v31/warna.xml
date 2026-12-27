@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="latar">@android:color/system_neutral1_900</color>
+    <color name="kartu">@android:color/system_neutral1_800</color>
+    <color name="tombol">@android:color/system_neutral2_800</color>
+    <color name="garis">@android:color/system_neutral2_700</color>
+    <color name="aksi">@android:color/system_accent1_300</color>
+    <color name="tautan">@android:color/system_accent1_200</color>
+</resources>

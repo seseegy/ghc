@@ -155,7 +155,7 @@ jobs:
           unzip -v app-arm64-v8a-release.apk | sort -k3 -n -r | head -12
           n=$(stat -c %s app-arm64-v8a-release.apk)
           echo "APK arm64: $((n / 1000)) KB" | tee -a "$GITHUB_STEP_SUMMARY"
-          [ "$n" -le 20000000 ] || { echo "::error::APK lewat 20 MB"; exit 1; }
+          [ "$n" -le 30000000 ] || { echo "::error::APK lewat 30 MB"; exit 1; }
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: apk-x64

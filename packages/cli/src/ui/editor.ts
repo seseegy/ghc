@@ -113,8 +113,49 @@ export class PromptEditor extends Editor {
 	/** Pesannya lebih dari satu baris di layar, jadi ↑ dan ↓ berarti memindahkan kursor. */
 	tall = false;
 
+	/** Saran prompt lanjutan (ghost text) saat kolom kosong. Tidak pernah terkirim otomatis oleh Enter. */
+	private suggestions: { text: string; from: "rule" | "model" }[] = [];
+	private suggestionIndex = 0;
+
+	setSuggestions(items: { text: string; from: "rule" | "model" }[]): void {
+		this.suggestions = items.slice(0, 3);
+		this.suggestionIndex = 0;
+		this.tui.requestRender();
+	}
+
+	clearSuggestions(): void {
+		if (!this.suggestions.length) return;
+		this.suggestions = [];
+		this.suggestionIndex = 0;
+	}
+
 	override handleInput(data: string): void {
 		if (this.intercept?.(data)) return;
+		if (this.empty && this.suggestions.length > 0) {
+			if (matchesKey(data, "tab")) {
+				// Tab pertama menerima saran, atau jika ada lebih dari satu berputar ke berikutnya.
+				const current = this.suggestions[this.suggestionIndex]!;
+				if (this.suggestions.length === 1) {
+					this.setText(current.text);
+					this.clearSuggestions();
+				} else {
+					this.suggestionIndex = (this.suggestionIndex + 1) % this.suggestions.length;
+					this.tui.requestRender();
+				}
+				return;
+			}
+			if (matchesKey(data, "right")) {
+				const current = this.suggestions[this.suggestionIndex]!;
+				this.setText(current.text);
+				this.clearSuggestions();
+				return;
+			}
+			if (matchesKey(data, "enter")) {
+				// Enter pada kolom kosong tidak pernah mengirim saran.
+				return;
+			}
+		}
+		if (this.suggestions.length > 0 && !matchesKey(data, "shift+tab")) this.clearSuggestions();
 		if (matchesKey(data, "enter")) this.catchUp();
 		super.handleInput(data);
 	}
@@ -177,7 +218,20 @@ export class PromptEditor extends Editor {
 		const end = raw.findIndex((l, i) => i > 0 && l.startsWith("\x00"));
 		const text = raw.slice(1, end).map((l) => this.label(l));
 		const menu = raw.slice(end + 1);
-		if (this.empty) text[0] = `${this.focused ? CURSOR_MARKER : ""}${s.dim(truncateToWidth(this.env.placeholder(), inner, s.sym.more))}`;
+		if (this.empty) {
+			const sug = this.suggestions[this.suggestionIndex];
+			if (sug) {
+				const hint = this.suggestions.length > 1 ? `Tab ⇥ ${this.suggestionIndex + 1}/${this.suggestions.length}` : "→ ⇥";
+				const mark = sug.from === "model" ? `${s.accent("✦")} ` : "";
+				const markW = sug.from === "model" ? 2 : 0;
+				const avail = Math.max(4, inner - markW - visibleWidth(hint) - 2);
+				const shown = truncateToWidth(sug.text, avail, s.sym.more);
+				const gap = " ".repeat(Math.max(1, inner - markW - visibleWidth(shown) - visibleWidth(hint)));
+				text[0] = `${this.focused ? CURSOR_MARKER : ""}${mark}${s.dim(shown)}${gap}${s.dim(hint)}`;
+			} else {
+				text[0] = `${this.focused ? CURSOR_MARKER : ""}${s.dim(truncateToWidth(this.env.placeholder(), inner, s.sym.more))}`;
+			}
+		}
 		const lines = text.map((l, i) => `${i ? "  " : `${s[this.env.tone()](s.sym.prompt)} `}${l}`);
 		const above = Number(raw[0]!.slice(1));
 		const below = Number(raw[end]!.slice(1));

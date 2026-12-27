@@ -15,9 +15,10 @@ Map<String, Object?> isiPapan(Teks t, Iterable<BarisChat>? semua, {String nama =
   int n(String k) => l.where((b) => b.keadaan == k).length;
   final menunggu = n('waiting'), jalan = n('running') + n('queued');
   return {
-    'judul': nama,
+    'judul': rahasia ? '' : nama,
+    'rahasia': rahasia,
     'ket': [if (menunggu > 0) t.papanMenunggu(menunggu), if (jalan > 0) t.jalan(jalan), if (menunggu + jalan == 0) t.papanTenang].join(' · '),
-    'baris': rahasia ? const <Object>[] : [for (final b in l.take(3)) {'chat': b.chat, 'teks': '${switch (b.keadaan) { 'waiting' => '?', 'running' || 'queued' => '…', 'cut' => '×', _ => '✓' }}  ${b.judul}'}],
+    'baris': rahasia ? const <Object>[] : [for (final b in l.take(3)) {'chat': b.chat, 'state': b.keadaan, 'teks': b.judul}],
   };
 }
 

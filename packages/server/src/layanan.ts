@@ -3,13 +3,13 @@
  * kotak masuk, giliran, batas harian). Mesin agent tidak pernah dimuat di sini, jadi chat yang mati tidak membawa yang lain.
  */
 
-import { type ChildProcess, fork } from "node:child_process";
+import { type ChildProcess, fork, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, type Server as NetServer } from "node:net";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
-import { AUTO_MODEL, atomicWrite, isObject, listFiles, RouterFailure, saveSettings, searchPaths, thinkingLevels, updateStore, wibDay } from "@griphub-code/core";
+import { AUTO_MODEL, atomicWrite, computeActivity, isObject, listFiles, RouterFailure, saveSettings, searchPaths, thinkingLevels, updateStore, wibDay } from "@griphub-code/core";
 import { BadShape, type ChatRow, type Code, type FromPhone, HP_VERSION, HpError, LIMITS, MIN_APP, olderThan, type Phone, type PhoneKind, readPhone, SERVER_CAN, type Server, TIMES } from "@griphub-code/link/hp";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
 import { allModels, healthWord, modelFacts, orderModels, price, waitOf } from "../../cli/src/info.ts";
@@ -19,6 +19,7 @@ import type { Services } from "../../cli/src/services.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { CHAT_KINDS, type ChatKind, type Cut, type DariChat, type Hidup, type KeChat, type Masuk, type Pilihan } from "./antar.ts";
 import { type Baris, gitBranch, Indeks } from "./indeks.ts";
+import { JadwalStore } from "./jadwal.ts";
 import { addKey, expiry, keyLine, removeKeys } from "./kunci.ts";
 import { KotakMasuk } from "./masuk.ts";
 import { type Kabar, newId, Pairing, type Pemulai } from "./pairing.ts";
@@ -236,6 +237,7 @@ export class Layanan {
 		every(60_000, () => {
 			if (this.turns.size) void this.refreshToday();
 		});
+		every(30_000, () => this.runScheduled());
 		every(3_600_000, () => this.prune());
 		this.prune();
 		this.log("start", { versi: this.o.version, pid: process.pid });
@@ -992,6 +994,53 @@ export class Layanan {
 					const a = this.s.account.snapshot().account;
 					return { ...now, login: this.s.key() !== undefined, ...(a && { tier: a.tier ?? null, batches: a.batches.filter((b) => b.remaining > 0).slice(0, 10).map((b) => ({ left: b.remaining, expires: b.expiresAt ?? null })) }) };
 				});
+			case "activity": {
+				const custom = this.s.isCustom();
+				const by = custom && m.by === "credits" ? "turns" : (m.by ?? "turns");
+				return s.reply(m.id, {
+					...computeActivity({ by, ...(m.project && { project: m.project }), ...(m.days && { numDays: m.days }) }),
+					custom,
+				});
+			}
+			case "schedule.list":
+				return s.reply(m.id, { items: new JadwalStore().list(m.chat) });
+			case "schedule.add": {
+				try {
+					const item = new JadwalStore().add({
+						name: m.name ?? "",
+						message: m.message,
+						chat: m.chat ?? null,
+						folder: m.folder,
+						kind: m.kind,
+						...(m.runAt !== undefined && { runAt: m.runAt }),
+						...(m.hour !== undefined && { hour: m.hour }),
+						...(m.minute !== undefined && { minute: m.minute }),
+						...(m.weekday !== undefined && { weekday: m.weekday }),
+						maxCredits: m.maxCredits,
+						...(m.maxTurns !== undefined && { maxTurns: m.maxTurns }),
+						mode: m.mode ?? "ask_risky",
+						...(m.branch !== undefined && { branch: m.branch }),
+					});
+					return s.reply(m.id, { item });
+				} catch (e) {
+					const msg = (e as Error).message;
+					throw new Galat("bad_message", () => msg);
+				}
+			}
+			case "schedule.pause": {
+				const item = new JadwalStore().pause(m.schedule);
+				if (!item) throw new Galat("closed", (l) => (l === "id" ? "Jadwal tidak ditemukan." : "Schedule not found."));
+				return s.reply(m.id, { item });
+			}
+			case "schedule.resume": {
+				const item = new JadwalStore().resume(m.schedule);
+				if (!item) throw new Galat("closed", (l) => (l === "id" ? "Jadwal tidak ditemukan." : "Schedule not found."));
+				return s.reply(m.id, { item });
+			}
+			case "schedule.remove": {
+				if (!new JadwalStore().remove(m.schedule)) throw new Galat("closed", (l) => (l === "id" ? "Jadwal tidak ditemukan." : "Schedule not found."));
+				return s.reply(m.id, { removed: m.schedule });
+			}
 			case "blob.put":
 				return this.blob(s, m);
 			case "devices":
@@ -1268,6 +1317,70 @@ export class Layanan {
 		this.touch(c.id);
 		c.outbox.push({ t: "prompt", item });
 		this.ensure(c);
+	}
+
+	/** Menjalankan pesan terjadwal yang jatuh tempo; chat yang sedang jalan menerima pesan lewat antrean (tidak disela). */
+	private runScheduled(): void {
+		const store = new JadwalStore();
+		const { run } = store.due();
+		for (const j of run) {
+			try {
+				if (j.mode === "bypass" && !readBypass(this.p)) {
+					store.markRun(j.id, false, "bypass disabled on server");
+					continue;
+				}
+				const ref = `sch_${j.id}_${Date.now()}`;
+				const mode = j.mode === "read_only" ? "plan" : j.mode;
+				if (j.chat) {
+					const c = this.find(j.chat);
+					this.needsBody(c);
+					const how = c.live?.running ? "queue" : "steer";
+					const item: Masuk = { ref, text: j.message, how, lang: "id" };
+					c.inbox.add(item);
+					this.refs.set(ref, c.id);
+					this.save(c);
+					if (j.maxCredits > 0) this.ask(c, { t: "limit", n: ++this.n, credits: j.maxCredits }, { s: null, re: 0 });
+					if (!c.proc) c.outbox.push({ t: "prompt", item });
+					if (c.proc) this.give(c, { t: "prompt", item });
+					else this.ensure(c);
+				} else {
+					const folder = realpathSync(j.folder);
+					if (!statSync(folder).isDirectory()) throw new Error("folder not found");
+					if (j.branch) {
+						const inside = spawnSync("git", ["-C", folder, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8", timeout: 5_000 });
+						if (inside.status === 0 && inside.stdout.trim() === "true") {
+							const dirty = spawnSync("git", ["-C", folder, "status", "--porcelain"], { encoding: "utf8", timeout: 5_000 });
+							if (dirty.status === 0 && !dirty.stdout.trim()) {
+								const slug = (j.name || j.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || j.id;
+								const branchName = `jadwal/${slug}-${wibDay(Date.now())}`;
+								const exists = spawnSync("git", ["-C", folder, "show-ref", "--verify", "--quiet", `refs/heads/${branchName}`], { timeout: 5_000 });
+								const sw = spawnSync("git", ["-C", folder, "checkout", ...(exists.status === 0 ? [branchName] : ["-b", branchName])], { encoding: "utf8", timeout: 5_000 });
+								if (sw.status !== 0) this.log("schedule.branch", { id: j.id, ok: false });
+							} else {
+								this.log("schedule.branch", { id: j.id, skipped: "dirty" });
+							}
+						}
+					}
+					const c = this.chat(chatId(), folder);
+					c.pick = { mode };
+					const item: Masuk = { ref, text: j.message, how: "steer", lang: "id" };
+					c.inbox.add(item);
+					this.refs.set(ref, c.id);
+					this.save(c);
+					this.index.begin(c.id, folder, j.name || j.message);
+					this.touch(c.id);
+					c.outbox.push({ t: "prompt", item });
+					this.ensure(c);
+					if (j.maxCredits > 0) this.ask(c, { t: "limit", n: ++this.n, credits: j.maxCredits }, { s: null, re: 0 });
+				}
+				store.markRun(j.id, true);
+				this.log("schedule", { id: j.id, ok: true });
+			} catch (e) {
+				const msg = (e as Error).message;
+				store.markRun(j.id, false, msg);
+				this.fail("schedule", e);
+			}
+		}
 	}
 
 	private setLimits(s: Sambungan, m: Phone<"limits.set">): void {

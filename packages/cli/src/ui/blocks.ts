@@ -3,7 +3,7 @@
 import { type Component, type Markdown, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { failureExcerpt, plainText, withoutNotes } from "@griphub-code/core";
 import type { JobDetails, ThoughtTime, TurnSummary } from "../agent/engine.ts";
-import { credits, duration, seconds, tokens } from "../format.ts";
+import { credits, duration, seconds, speed, tokens } from "../format.ts";
 import type { AgentStep, AgentView } from "../agent/subagents.ts";
 import { cleanPass, type TestOutcome } from "../agent/verify.ts";
 import { testLine, testNotes } from "../messages.ts";
@@ -102,7 +102,7 @@ export class TextBlock extends Block {
 	private look: Style | null = null;
 	private text = "";
 	set(text: string): void {
-		const clean = plainText(text).trimEnd();
+		const clean = plainText(text).replace(/\s*<next>[\s\S]*?(?:<\/next>|$)/i, "").replace(/<\/?next>/gi, "").trimEnd();
 		if (clean === this.text) return;
 		this.text = clean;
 		this.md?.setText(clean);
@@ -702,10 +702,14 @@ export class TurnBlock extends Block {
 		const dot = s.dim(` ${s.sym.dot} `);
 		// Pekerjaan yang tidak diuji tidak boleh terlihat sama dengan yang lulus.
 		const tested = !u.tests || u.error || u.aborted ? "" : u.tests.status === "failed" || u.tests.status === "timeout" ? s.bad(this.v.t().tests.stillFailing) : u.tests.status === "passed" ? "" : s.dim(this.v.t().tests.untested);
-		const left = `${state}${dot}${s.accent2((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${tested ? dot + tested : ""}`;
-		const facts = [model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", !this.v.custom() && (u.requests || u.credits) ? cost : ""].filter(Boolean);
+		const tps = u.writeMs && u.writeMs >= 50 && u.outputTokens && u.outputTokens > 0 ? speed(u.outputTokens / (u.writeMs / 1000), lang) : "";
+		const baseLeft = `${state}${dot}${s.accent2((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${tested ? dot + tested : ""}`;
+		const innerW = Math.max(8, width - p.length);
+		const tpsLeft = tps && visibleWidth(baseLeft + dot + tps) <= innerW;
+		const left = tpsLeft ? `${state}${dot}${s.accent2((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${dot}${s.dim(tps)}${tested ? dot + tested : ""}` : baseLeft;
+		const facts = [tps && !tpsLeft ? s.dim(tps) : "", model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", !this.v.custom() && (u.requests || u.credits) ? cost : ""].filter(Boolean);
 		const one = `${left}${facts.length ? `   ${facts.join(dot)}` : ""}`;
-		const lines = visibleWidth(one) + p.length <= width ? [one] : [left, ...wrapFacts(facts, dot, width - p.length)];
+		const lines = visibleWidth(one) + p.length <= width ? [one] : [...wrapTextWithAnsi(left, innerW), ...wrapFacts(facts, dot, innerW)];
 		if (this.v.open() && u.requests) {
 			lines.push(s.dim(t.requests(u.requests, u.floored)));
 			if (u.auto && u.route) lines.push(...wrapTextWithAnsi(s.dim(t.route(u.route.level, u.route.reasons.map((r) => t.routeWhy[r]).filter(Boolean).join(", "))), Math.max(8, width - p.length)));

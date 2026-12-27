@@ -51,6 +51,8 @@ export interface Settings {
 	memory: boolean;
 	/** Kurung perintah agent bila perangkatnya mendukung. */
 	sandbox: boolean;
+	/** Saran prompt lanjutan: model sesi (`<next>`), model termurah (`side`), atau mati (hanya aturan). */
+	suggestions: "session" | "cheapest" | "off";
 }
 
 export const DEFAULTS: Settings = {
@@ -76,6 +78,7 @@ export const DEFAULTS: Settings = {
 	agentCredits: 10,
 	memory: true,
 	sandbox: true,
+	suggestions: "session",
 };
 
 const oneOf =
@@ -109,6 +112,7 @@ export const VALID: { [K in keyof Settings]: (v: unknown) => boolean } = {
 	memory: (v) => typeof v === "boolean",
 	sandbox: (v) => typeof v === "boolean",
 	testCommand: (v) => typeof v === "string" && v.length <= 500 && !/[\x00-\x1f\x7f]/.test(v),
+	suggestions: oneOf("session", "cheapest", "off"),
 };
 
 const PROJECT_KEYS = ["model", "thinking", "compaction", "replyLanguage", "sessionLimit", "testCommand"] as const;

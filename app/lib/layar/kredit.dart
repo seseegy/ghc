@@ -17,6 +17,7 @@ import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'bantuan.dart';
 import 'dok_sambungan.dart';
 import 'model.dart';
 
@@ -115,7 +116,7 @@ class _LayarKreditState extends State<LayarKredit> {
     Widget judul(String x) => Padding(padding: const EdgeInsets.only(top: 24, bottom: 4), child: Semantics(header: true, child: Text(x, style: Huruf.kecil.w(w.redup))));
     return Kerangka(
       nempel: false,
-      kepala: Kepala(judul: t.kreditJudul, sub: tingkat == null ? s.kenal.nama : '${t.tingkatAkun}: $tingkat'),
+      kepala: Kepala(judul: t.kreditJudul, sub: tingkat == null ? s.kenal.nama : '${t.tingkatAkun}: $tingkat', kanan: TombolBantuan(jangkar: 'biaya-dan-model', server: s)),
       isi: SegarkanTarik(
         onSegarkan: _ambil,
         child: ListView(

@@ -113,6 +113,21 @@ object Jembatan {
                 }
                 "adaTempelan" -> langsung { Gambar.adaTempelan(ctx) }
                 "tempelan" -> latar { Gambar.tempelan(ctx).take(m.arguments as Int).map { Gambar.simpan(ctx, it) } }
+                "gambarUri" -> latar {
+                    val uri = Uri.parse(m.arguments as String)
+                    if (uri.scheme != "content") return@latar null
+                    Gambar.simpan(ctx, uri)
+                }
+                "gambarBytes" -> latar {
+                    val bytes = m.arguments as ByteArray
+                    val tmp = java.io.File.createTempFile("kb-img-", ".bin", ctx.cacheDir)
+                    try {
+                        tmp.writeBytes(bytes)
+                        Gambar.simpan(ctx, Uri.fromFile(tmp))
+                    } finally {
+                        tmp.delete()
+                    }
+                }
                 "berkas" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
                     Berkas.pilih(l, m.arguments as Int) { uri -> latar { uri.take(Gambar.PALING).map { Berkas.salin(ctx, it) } } }
@@ -139,6 +154,11 @@ object Jembatan {
                 "jagaKerja" -> langsung { PenjagaKerja.atur(ctx, m.argument<Boolean>("nyala") == true, m.argument<String>("judul") ?: "", m.argument<String>("isi") ?: "", m.argument<Boolean>("bangun") != false, m.argument<Map<String, Any?>>("pulau")); null }
                 "pulau" -> langsung { Pulau.keadaan(ctx) }
                 "pulauCoba" -> langsung { Pulau.coba(ctx, m.arguments as List<*>); null }
+                "pengingat" -> langsung { Pengingat.tampil(ctx, m.arguments as Map<*, *>) }
+                "pengingatAtur" -> langsung { Pengingat.aturJenis(ctx, m.argument<String>("jenis")!!, m.argument<Boolean>("nyala") == true); null }
+                "ikonSuasanaAktif" -> langsung { IkonSuasana.aktif(ctx) }
+                "ikonSuasanaAtur" -> langsung { IkonSuasana.aturAktif(ctx, m.arguments == true); null }
+                "ikonSuasanaCek" -> langsung { IkonSuasana.periksaSaatLatar(ctx, (m.arguments as Number).toInt()) }
                 "bersihkanGambar" -> latar { Gambar.bersihkan(ctx, (m.arguments as List<*>).map { "$it" }.toSet()); null }
                 else -> jawab.notImplemented()
             }

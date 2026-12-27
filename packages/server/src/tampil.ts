@@ -113,7 +113,10 @@ export class Gambar {
 					// Beberapa bagian pikiran di satu jawaban punya satu lama yang sama.
 					if (old?.k === "thought") old.text = tail(`${old.text}\n\n${plainText(c.thinking).trim()}`).text;
 					else out.push({ k: "thought", ms: Math.round(time?.ms ?? 0), ...((!time || time.atMost) && { atMost: true }), text: tail(plainText(c.thinking).trim()).text });
-				} else if (c.type === "text" && c.text.trim()) out.push({ k: "text", md: plainText(c.text).trim() });
+				} else if (c.type === "text" && c.text.trim()) {
+					const clean = plainText(c.text).replace(/\s*<next>[\s\S]*?<\/next>\s*$/i, "").replace(/<\/?next>/gi, "").trim();
+					if (clean) out.push({ k: "text", md: clean });
+				}
 				else if (c.type === "toolCall") {
 					this.calls.set(c.id, { name: c.name, args: c.arguments ?? {} });
 					if (c.name === "present_plan" && c.arguments?.plan) out.push({ k: "text", md: plainText(String(c.arguments.plan)).trim() });
@@ -196,6 +199,13 @@ export class Gambar {
 			}
 			case ENTRY.redo:
 				return [{ k: "redo", what: "files", files: this.undone?.files ?? 0 }];
+			case ENTRY.ask: {
+				const head = this.lang === "id" ? "Agent bertanya" : "Agent asked";
+				const d = e.data;
+				if (!d || d.cancelled || !Array.isArray(d.answers)) return [{ k: "note", text: `${head}: ${this.lang === "id" ? "tidak dijawab" : "unanswered"}` }];
+				const lines = d.answers.map((x: any) => `${x.question} → ${[...(x.selected ?? []), ...(x.custom ? [x.custom] : [])].join(", ")}`).join("\n");
+				return [{ k: "note", text: `${head}\n${lines}` }];
+			}
 			default:
 				return [];
 		}
@@ -213,7 +223,10 @@ export class Gambar {
 	turn({ at, summary: u }: ResultEntry): Extract<Block, { k: "turn" }> {
 		return {
 			k: "turn", at, ms: Math.max(0, Math.round(u.ms)), models: u.models, auto: u.auto, requests: u.requests, tokens: Math.round(u.tokens), credits: Math.max(0, u.credits), agents: Math.max(0, u.agents),
-			settled: u.settled, aborted: u.aborted, changed: u.changed, ...(u.auto && u.route && { why: routeText(u.route, this.lang) }),
+			settled: u.settled, aborted: u.aborted, changed: u.changed,
+			...(u.writeMs !== undefined && u.writeMs > 0 && { writeMs: Math.round(u.writeMs) }),
+			...(u.outputTokens !== undefined && u.outputTokens > 0 && { outputTokens: Math.round(u.outputTokens) }),
+			...(u.auto && u.route && { why: routeText(u.route, this.lang) }),
 			...(u.error && { error: { kind: u.error.code?.startsWith("limit_") ? "limit" : u.error.kind, text: cut(hpErrorText(u.error, u.models.at(-1) ?? "", this.lang), 2_000) } }),
 			...(u.tests && { tests: testLine(u.tests, this.lang) }),
 		};

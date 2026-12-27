@@ -256,12 +256,12 @@ void main() {
     for (var i = 0; i < 20; i++) {
       await t.pump(const Duration(milliseconds: 30));
     }
-    final isi = find.text(id.app).first;
-    for (final (tombol, tampak) in [(id.tema, id.temaNama('gelap')), (id.bahasa, 'English'), (id.hpIni, id.cabutIniIsi)]) {
-      await t.ensureVisible(find.text(tombol).first);
+    for (final (tombol, tampak) in [(id.hpIni, id.cabutIniIsi), (id.tema, id.temaNama('gelap')), (id.bahasa, 'English')]) {
+      final isi = find.text(tombol).first;
+      await t.ensureVisible(isi);
       await t.pump();
       final tempat = t.getTopLeft(isi);
-      await t.tap(find.text(tombol).first);
+      await t.tap(isi);
       for (var i = 0; i < 20; i++) {
         await t.pump(const Duration(milliseconds: 30));
         expect(t.getTopLeft(isi), tempat);

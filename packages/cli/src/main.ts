@@ -76,6 +76,20 @@ async function dispatch(argv: string[]): Promise<number> {
 		if (extra === "key") return (await import("./terminal.ts")).keyCommand(sv, argv[1]);
 		return extra === "mcp" ? c.mcpCommand(sv, argv.slice(1)) : c.skillCommand(sv, argv.slice(1));
 	}
+	if (argv[0] === "backup" || argv[0] === "restore") {
+		const b = await import("./backup.ts");
+		const lang = usualLang();
+		return argv[0] === "backup" ? b.backupCommand(argv.slice(1), lang, manifest().version) : b.restoreCommand(argv.slice(1), lang);
+	}
+	if (argv[0] === "stats") {
+		const { openServices } = await import("./services.ts");
+		const lang = usualLang();
+		const sv = openServices(lang);
+		return (await import("./stats.ts")).statsCommand(argv.slice(1), lang, sv.isCustom());
+	}
+	if (argv[0] === "schedule") {
+		return (await import("./schedule.ts")).scheduleCommand(argv.slice(1), usualLang());
+	}
 	{
 		const link = await import("./link/command.ts");
 		if (link.isLinkCommand(argv)) return link.linkCommand(argv, usualLang());

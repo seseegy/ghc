@@ -62,3 +62,17 @@ test("cek-biaya.mjs dan cek-alir.mjs di repo sama dengan hasil bangun dari sumbe
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("panduan app di APK sama dengan docs/app.md dan semua jangkar tombol bantuan ada", () => {
+	const doc = readFileSync(join(root, "docs/app.md"), "utf8");
+	const asset = readFileSync(join(root, "app/bantuan/app.md"), "utf8");
+	assert.equal(asset, doc, "salin docs/app.md ke app/bantuan/app.md");
+	const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
+	const anchors = new Set([...doc.matchAll(/^##\s+(.+)$/gm)].map((m) => slug(m[1]!)));
+	for (const f of globSync("app/lib/**/*.dart", { cwd: root })) {
+		const src = readFileSync(join(root, f), "utf8");
+		for (const m of src.matchAll(/jangkar:\s*['"]([a-z0-9-]+)['"]/g)) {
+			assert.ok(anchors.has(m[1]!), `${f} merujuk jangkar #${m[1]} yang tidak ada di docs/app.md`);
+		}
+	}
+});

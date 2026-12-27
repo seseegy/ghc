@@ -22,7 +22,7 @@ import 'tekan.dart';
 
 /// Kolom tulis di dok, tinggi 54 sampai 160.
 class KolomTulis extends StatelessWidget {
-  const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.fokus, this.mati = false, this.onUbah, this.foto = const [], this.onFoto, this.berkas = false, this.tempelan = const [], this.onTempelan});
+  const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.onTahanKirim, this.saran = const [], this.fokus, this.mati = false, this.onUbah, this.foto = const [], this.onFoto, this.berkas = false, this.tempelan = const [], this.onTempelan});
 
   /// Teks panjang yang ditempel. [onTempelan] null berarti semuanya tetap masuk kolom.
   final List<String> tempelan;
@@ -40,6 +40,12 @@ class KolomTulis extends StatelessWidget {
 
   /// Dipanggil hanya kalau ada isinya.
   final VoidCallback? onKirim;
+
+  /// Tekan lama tombol kirim (mis. untuk "Kirim nanti…" / jadwal).
+  final VoidCallback? onTahanKirim;
+
+  /// Saran prompt lanjutan (Draft 11); mengetuk hanya mengisi kolom, tidak langsung mengirim.
+  final List<({String text, String from})> saran;
   final VoidCallback? onUbah;
   final bool mati;
 
@@ -59,6 +65,12 @@ class KolomTulis extends StatelessWidget {
               maxLines: null,
               onChanged: onUbah == null ? null : (_) => onUbah!(),
               inputFormatters: onTempelan == null ? null : [_PenangkapTempelan((x) => onTempelan!([...tempelan, x]))],
+              contentInsertionConfiguration: (onFoto == null || mati)
+                  ? null
+                  : ContentInsertionConfiguration(
+                      allowedMimeTypes: const ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+                      onContentInserted: (isi) => unawaited(_sisipKeyboard(context, isi)),
+                    ),
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
               style: Huruf.isi.w(w.teks),
@@ -75,7 +87,13 @@ class KolomTulis extends StatelessWidget {
           ),
           ValueListenableBuilder(
             valueListenable: isi,
-            builder: (context, v, _) => TombolKirim(onTap: mati || onKirim == null || (v.text.trim().isEmpty && foto.isEmpty && tempelan.isEmpty) ? null : onKirim),
+            builder: (context, v, _) {
+              final boleh = !mati && onKirim != null && (v.text.trim().isNotEmpty || foto.isNotEmpty || tempelan.isEmpty == false);
+              return TombolKirim(
+                onTap: boleh ? onKirim : null,
+                onLongPress: !mati && onTahanKirim != null && v.text.trim().isNotEmpty ? onTahanKirim : null,
+              );
+            },
           ),
         ],
       );
@@ -83,6 +101,48 @@ class KolomTulis extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (saran.isNotEmpty)
+          ValueListenableBuilder(
+            valueListenable: isi,
+            builder: (context, v, _) {
+              if (v.text.isNotEmpty || mati) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final (i, x) in saran.indexed)
+                        Padding(
+                          padding: EdgeInsets.only(left: i == 0 ? 0 : 6),
+                          child: Tekan(
+                            onTap: () {
+                              isi.value = TextEditingValue(text: x.text, selection: TextSelection.collapsed(offset: x.text.length));
+                              fokus?.requestFocus();
+                            },
+                            label: x.text,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(color: w.tombol, borderRadius: BorderRadius.circular(14), border: Border.all(color: w.garis)),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (x.from == 'model') Padding(padding: const EdgeInsets.only(right: 5), child: Text('✦', style: Huruf.kecil.w(w.tautan))),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 240),
+                                    child: Text(x.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.kecil.w(w.teks)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         if (foto.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: DeretFoto(foto, onHapus: (f) => onFoto!([for (final x in foto) if (x.sha != f.sha) x]))),
         for (final (i, x) in tempelan.indexed) Padding(padding: const EdgeInsets.only(bottom: 8), child: _KartuTempelan(x, onHapus: () => _hapusTempelan(i), onTap: () => _bukaTempelan(context, i))),
         _BerbingkaiFokus(fokus: fokus, batas: const BoxConstraints(minHeight: 54, maxHeight: 160), child: baris),
@@ -153,6 +213,18 @@ class KolomTulis extends StatelessWidget {
     } on PlatformException {
       app.beriTahu(berkas ? app.teks.berkasTakTerbaca : app.teks.gambarTakTerbaca);
     }
+  }
+
+  Future<void> _sisipKeyboard(BuildContext context, KeyboardInsertedContent isi) async {
+    final app = Lingkup.baca(context);
+    if (isi.uri.isEmpty && (isi.data == null || isi.data!.isEmpty)) {
+      app.beriTahu(app.teks.gambarTakTerbaca);
+      return;
+    }
+    await _ambil(app, (_) async {
+      final hasil = isi.uri.isNotEmpty ? await app.hp.gambarDariUri(isi.uri) : await app.hp.gambarDariBytes(isi.data!);
+      return [hasil];
+    });
   }
 }
 
@@ -292,8 +364,9 @@ class KolomCatatan extends StatelessWidget {
 }
 
 class TombolKirim extends StatelessWidget {
-  const TombolKirim({super.key, required this.onTap, this.ikon = Ikon.panahAtas, this.label});
+  const TombolKirim({super.key, required this.onTap, this.onLongPress, this.ikon = Ikon.panahAtas, this.label});
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final Ikon ikon;
   final String? label;
   @override
@@ -301,6 +374,7 @@ class TombolKirim extends StatelessWidget {
     final w = context.w;
     return Tekan(
       onTap: onTap,
+      onLongPress: onLongPress,
       label: label ?? context.t.kirim,
       sentuh: const Size(52, 52),
       child: AnimatedOpacity(

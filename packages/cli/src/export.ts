@@ -8,6 +8,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { maskSecrets, plainText, redactKeys } from "@griphub-code/core";
 import { ENTRY, type JobDetails, userText } from "./agent/engine.ts";
+import { stripNextBlock } from "./agent/suggestions.ts";
 import type { TestOutcome } from "./agent/verify.ts";
 import { duration } from "./format.ts";
 import type { Lang, Text } from "./text.ts";
@@ -47,6 +48,12 @@ export function exportItems(entries: any[], o: { project: string; t: Text; lang:
 		} else if (e.type === "custom_message" && e.customType === "griphub.job") {
 			const j = e.details as JobDetails;
 			items.push({ kind: "note", text: clean(`${o.t.jobs.name}: ${j.title} (${j.state === "failed" && j.code !== null ? o.t.tool.code(j.code) : o.t.jobs.state[j.state]}, ${duration(j.ms, o.lang)})`), bad: j.state === "failed" });
+		} else if (e.type === "custom" && e.customType === ENTRY.ask && Array.isArray(e.data?.answers)) {
+			const head = o.lang === "id" ? "Agent bertanya" : "Agent asked";
+			const lines = e.data.cancelled
+				? `${head}: (${o.lang === "id" ? "tidak dijawab" : "unanswered"})`
+				: `${head}:\n${e.data.answers.map((x: any) => `- ${x.question} → ${[...(x.selected ?? []), ...(x.custom ? [x.custom] : [])].join(", ")}`).join("\n")}`;
+			items.push({ kind: "note", text: clean(lines) });
 		}
 		if (e.type !== "message") continue;
 		const m = e.message;
@@ -55,7 +62,10 @@ export function exportItems(entries: any[], o: { project: string; t: Text; lang:
 			items.push({ kind: "user", text: [clean(userText(m)), n ? `(${o.t.ui.images(n)})` : ""].filter(Boolean).join("\n\n") });
 		} else if (m.role === "assistant") {
 			for (const c of m.content) {
-				if (c.type === "text" && c.text.trim()) items.push({ kind: "answer", text: clean(c.text.trim()) });
+				if (c.type === "text" && c.text.trim()) {
+					const stripped = stripNextBlock(c.text.trim());
+					if (stripped) items.push({ kind: "answer", text: clean(stripped) });
+				}
 				else if (c.type === "toolCall" && c.name === "present_plan") items.push({ kind: "answer", text: clean(String(c.arguments?.plan ?? "")) });
 				else if (c.type === "toolCall" && c.name !== "todo") {
 					const item: ExportItem = { kind: "tool", text: clean(toolTitle({ name: c.name, args: c.arguments ?? {} }, o.t, o.project)) };

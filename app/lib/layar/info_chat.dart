@@ -24,6 +24,7 @@ import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'alat_chat.dart';
 import 'dok_sambungan.dart';
+import 'jadwal.dart';
 import 'kredit.dart';
 import 'model.dart';
 import 'rute.dart';
@@ -91,6 +92,7 @@ class LayarInfo extends StatelessWidget {
       BarisMenu(ikon: Ikon.otak, judul: t.ingatan, sub: t.ingatanSub, kanan: panah, onTap: () => ke(LayarIngatan(ruang: r))),
       BarisMenu(ikon: Ikon.bintang, judul: 'Skill', sub: t.skillSub, kanan: panah, onTap: () => ke(LayarSkill(ruang: r))),
       BarisMenu(ikon: Ikon.server, judul: 'MCP', sub: t.mcpSub, kanan: panah, onTap: () => ke(LayarMcp(ruang: r))),
+      BarisMenu(ikon: Ikon.jam, judul: t.id ? 'Jadwal' : 'Schedules', sub: t.id ? 'Pesan terjadwal untuk chat ini' : 'Scheduled messages for this chat', kanan: panah, onTap: () => ke(LayarJadwal(server: s, chat: r.chat))),
       BarisMenu(ikon: Ikon.unduh, judul: t.ekspor, sub: t.eksporSub, onTap: !s.tersambung ? null : () => unawaited(eksporChat(context, r))),
     ];
   }

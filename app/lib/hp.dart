@@ -68,6 +68,10 @@ abstract class Hp {
   Future<bool> adaGambarTempelan();
   Future<List<Foto?>> gambarTempelan(int paling);
 
+  /// Menyimpan gambar yang disisipkan dari papan ketik (content:// atau bytes). Null kalau tidak bisa dibaca.
+  Future<Foto?> gambarDariUri(String uri);
+  Future<Foto?> gambarDariBytes(Uint8List bytes);
+
   /// Membuka pemilih berkas Android. Null di dalamnya: berkas itu tidak bisa dibaca, atau terlalu besar.
   Future<List<Foto?>> pilihBerkas(int paling);
 
@@ -111,6 +115,15 @@ abstract class Hp {
 
   /// Menghapus salinan gambar selain yang masih ditunggu pesan di kotak keluar.
   Future<void> bersihkanGambar(Iterable<String> dipakai);
+
+  /// Ikon ikut suasana (Draft 7; mati secara bawaan).
+  Future<bool> ikonSuasanaAktif();
+  Future<void> ikonSuasanaAtur(bool aktif);
+  Future<String> ikonSuasanaCek(int hariDiam);
+
+  /// Notifikasi pengingat lokal (Draft 10).
+  Future<void> pengingat(Map<String, Object?> isi);
+  Future<void> pengingatAtur(String jenis, bool nyala);
 }
 
 class HpAndroid implements Hp {
@@ -174,6 +187,16 @@ class HpAndroid implements Hp {
   @override
   Future<List<Foto?>> gambarTempelan(int paling) async => _foto(await _k.invokeListMethod<Object?>('tempelan', paling));
   @override
+  Future<Foto?> gambarDariUri(String uri) async {
+    final m = await _k.invokeMethod<Map<Object?, Object?>>('gambarUri', uri);
+    return m == null ? null : Foto.dari(m.cast());
+  }
+  @override
+  Future<Foto?> gambarDariBytes(Uint8List bytes) async {
+    final m = await _k.invokeMethod<Map<Object?, Object?>>('gambarBytes', bytes);
+    return m == null ? null : Foto.dari(m.cast());
+  }
+  @override
   Future<List<Foto?>> pilihBerkas(int paling) async => _foto(await _k.invokeListMethod<Object?>('berkas', paling));
   @override
   Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) => _k.invokeMethod('bagikanBerkas', {'nama': nama, 'mime': mime, 'isi': isi});
@@ -208,6 +231,16 @@ class HpAndroid implements Hp {
 
   @override
   Future<void> rahasiakan(bool ya) => _k.invokeMethod('rahasia', ya);
+  @override
+  Future<bool> ikonSuasanaAktif() async => await _k.invokeMethod<bool>('ikonSuasanaAktif') ?? false;
+  @override
+  Future<void> ikonSuasanaAtur(bool aktif) => _k.invokeMethod('ikonSuasanaAtur', aktif);
+  @override
+  Future<String> ikonSuasanaCek(int hariDiam) async => await _k.invokeMethod<String>('ikonSuasanaCek', hariDiam) ?? 'semangat';
+  @override
+  Future<void> pengingat(Map<String, Object?> isi) => _k.invokeMethod('pengingat', isi);
+  @override
+  Future<void> pengingatAtur(String jenis, bool nyala) => _k.invokeMethod('pengingatAtur', {'jenis': jenis, 'nyala': nyala});
 
   @override
   Future<bool?> kunciLayar(String alasan) async {

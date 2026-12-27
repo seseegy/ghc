@@ -136,6 +136,12 @@ export class Siaran {
 		this.each((g) => ({ t: "notice", code, text: text(g.lang) }));
 	}
 
+	suggestions(items: { text: string; from: "rule" | "model" }[]): void {
+		this.flush();
+		const clean = items.slice(0, 3).map((x) => ({ text: x.text.slice(0, 200), from: x.from }));
+		this.send(null, { t: "suggestions", items: clean });
+	}
+
 	// --- keadaan --------------------------------------------------------------------------------------------------------
 
 	private stateOf(lang: Lang): Omit<Isi<"state">, "t"> {

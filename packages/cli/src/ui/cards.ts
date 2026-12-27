@@ -824,7 +824,7 @@ export async function settings(app: App): Promise<void> {
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
-		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "sandbox"];
+		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "sandbox", "suggestions"];
 		// Batas dalam kredit tidak berlaku di endpoint khusus.
 		if (app.s.isCustom()) for (const x of ["dailyLimit", "sessionLimit", "agentCredits"] as const) keys.splice(keys.indexOf(x), 1);
 		const k = await app.card<Key>({ title: t.title, start: at, values: true, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: x === "sandbox" && app.s.settings.sandbox && box.why ? app.t.sandbox.off[box.why] : words(x, app.s.settings[x]), value: x })) });
@@ -887,4 +887,87 @@ export async function report(app: App): Promise<void> {
 	const file = join(app.s.paths.logs, `laporan-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.md`);
 	writeFileSync(file, text, { mode: 0o600 });
 	app.note(t.saved(file, `${REPO_URL}/issues/new`), "ok");
+}
+
+// --- agent bertanya --------------------------------------------------------------------------------------------------
+
+export async function ask(
+	app: App,
+	questions: import("../agent/tools.ts").AskQuestion[],
+	signal: AbortSignal | undefined,
+): Promise<import("../agent/tools.ts").AskAnswer> {
+	const id = app.lang === "id";
+	const answers: { question: string; header?: string; selected: string[]; custom?: string }[] = [];
+	for (let qi = 0; qi < questions.length; qi++) {
+		const q = questions[qi]!;
+		const progress = questions.length > 1 ? ` · ${qi + 1} ${id ? "dari" : "of"} ${questions.length}` : "";
+		const title = `${id ? "Agent bertanya" : "Agent asks"}${progress}${q.header ? ` — ${visible(q.header)}` : ""}`;
+		const chosen = new Set<string>();
+		let customText: string | undefined;
+
+		if (!q.multiple) {
+			const options: Option<string>[] = [
+				...q.options.map((o, i): Option<string> => ({
+					label: `${o.recommended ? `${app.style.accent("✦")} ` : ""}${visible(o.label)}`,
+					...(o.description && { detail: visible(o.description) }),
+					value: `opt_${i}`,
+				})),
+				{ label: id ? "Tulis sendiri…" : "Write your own…", value: "__custom__" },
+			];
+			const pick = await app.card<string>(
+				{
+					title,
+					tone: "warn",
+					body: (width) => wrap(visible(q.question), width),
+					options,
+				},
+				signal,
+			);
+			if (pick === null) return { cancelled: true };
+			if (pick === "__custom__") {
+				const note = await app.ask({ title: id ? "Jawabanmu" : "Your answer", placeholder: id ? "Ketik jawaban…" : "Type your answer…" }, signal);
+				if (note === null) return { cancelled: true };
+				if (note.trim()) customText = note.trim();
+			} else {
+				const idx = Number.parseInt(pick.slice(4), 10);
+				if (q.options[idx]) chosen.add(q.options[idx]!.label);
+			}
+		} else {
+			for (;;) {
+				const options: Option<string>[] = [
+					...q.options.map((o, i): Option<string> => ({
+						label: `[${chosen.has(o.label) ? "x" : " "}] ${o.recommended ? "✦ " : ""}${visible(o.label)}`,
+						...(o.description && { detail: visible(o.description) }),
+						value: `opt_${i}`,
+					})),
+					{ label: customText ? `[x] ${id ? "Tulis sendiri" : "Custom"}: ${visible(customText)}` : id ? "Tulis sendiri…" : "Write your own…", value: "__custom__" },
+					{ label: id ? "Selesai memilih" : "Done selecting", value: "__done__" },
+				];
+				const pick = await app.card<string>(
+					{
+						title,
+						tone: "warn",
+						body: (width, s) => [...wrap(visible(q.question), width), s.dim(id ? "Pilih satu atau lebih, lalu Selesai." : "Select one or more, then Done.")],
+						options,
+					},
+					signal,
+				);
+				if (pick === null) return { cancelled: true };
+				if (pick === "__done__") break;
+				if (pick === "__custom__") {
+					const note = await app.ask({ title: id ? "Jawabanmu" : "Your answer", placeholder: id ? "Ketik jawaban…" : "Type your answer…" }, signal);
+					if (note !== null && note.trim()) customText = note.trim();
+				} else {
+					const idx = Number.parseInt(pick.slice(4), 10);
+					const label = q.options[idx]?.label;
+					if (label) {
+						if (chosen.has(label)) chosen.delete(label);
+						else chosen.add(label);
+					}
+				}
+			}
+		}
+		answers.push({ question: q.question, ...(q.header && { header: q.header }), selected: [...chosen], ...(customText && { custom: customText }) });
+	}
+	return { cancelled: false, answers };
 }

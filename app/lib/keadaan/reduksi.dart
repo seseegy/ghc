@@ -37,6 +37,7 @@ class KeadaanChat {
   /// Tahap setiap pesan yang dikirim: saved, read, atau returned.
   final tahap = <String, ({String tahap, String? e})>{};
   final kabar = <({String kode, String teks})>[];
+  List<({String text, String from})> saran = const [];
   bool terminal = false, adaLama = false;
 
   /// `snapshot` sudah datang, jadi keadaan hidupnya lengkap.
@@ -65,6 +66,7 @@ class KeadaanChat {
           entri = [...entri, x];
         }
         if (x.isi.any((b) => const {'text', 'call', 'thought'}.contains(b.k))) tulisan = pikiran = '';
+        if (x.isi.any((b) => b.k == 'user')) saran = const [];
         return Berubah.isi;
       case 'snapshot':
         final l = m['live']! as Isi;
@@ -160,6 +162,10 @@ class KeadaanChat {
         return Berubah.hidup;
       case 'notice':
         kabar.add((kode: m['code']! as String, teks: m['text']! as String));
+        return Berubah.hidup;
+      case 'suggestions':
+        final list = (m['items']! as List).cast<Isi>();
+        saran = [for (final x in list) (text: x['text']! as String, from: x['from']! as String)];
         return Berubah.hidup;
       default:
         return Berubah.tidak;

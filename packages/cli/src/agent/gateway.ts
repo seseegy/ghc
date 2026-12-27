@@ -14,7 +14,7 @@ type Options = any;
 export type StreamSimple = (model: Model<Api>, context: Context, options?: Options) => AssistantMessageEventStream;
 
 /** Siapa yang mengirim permintaan. `main` adalah chat; selain itu biayanya dicatat terpisah. */
-export type Purpose = "main" | "compact" | "commit" | "search" | "vision" | "agent";
+export type Purpose = "main" | "compact" | "commit" | "search" | "vision" | "agent" | "suggest";
 export interface Tag {
 	kind: Purpose;
 	/** Id subagent. */

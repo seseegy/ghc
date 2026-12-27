@@ -50,6 +50,15 @@ class HpTiruan implements Hp {
   Future<bool> adaGambarTempelan() async => tempelan.isNotEmpty;
   @override
   Future<List<Foto?>> gambarTempelan(int paling) async => tempelan;
+  Foto? gambarKeyboard;
+  final uriKeyboard = <String>[];
+  @override
+  Future<Foto?> gambarDariUri(String uri) async {
+    uriKeyboard.add(uri);
+    return gambarKeyboard;
+  }
+  @override
+  Future<Foto?> gambarDariBytes(Uint8List bytes) async => gambarKeyboard;
 
   /// Yang dikembalikan pemilih berkas berikutnya.
   List<Foto?> berkas = const [];
@@ -99,6 +108,18 @@ class HpTiruan implements Hp {
   Future<bool> pasangPapan() async => false;
   @override
   Future<void> papan(Map<String, Object?> isi) async => papanKini = isi;
+  bool _ikonSuasana = false;
+  final pengingatDiatur = <String, bool>{};
+  @override
+  Future<bool> ikonSuasanaAktif() async => _ikonSuasana;
+  @override
+  Future<void> ikonSuasanaAtur(bool aktif) async => _ikonSuasana = aktif;
+  @override
+  Future<String> ikonSuasanaCek(int hariDiam) async => hariDiam >= 7 ? 'pingsan' : hariDiam >= 2 ? 'ngantuk' : hariDiam >= 1 ? 'lesu' : 'semangat';
+  @override
+  Future<void> pengingat(Map<String, Object?> isi) async {}
+  @override
+  Future<void> pengingatAtur(String jenis, bool nyala) async => pengingatDiatur[jenis] = nyala;
   @override
   Future<List<String>> kabarAktif() async => kabarTampil.keys.toList();
   @override
