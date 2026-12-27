@@ -295,7 +295,8 @@ class PenulisPapan {
           r.addListener(berubah);
         }
         // Isinya mengalir hanya selama chat itu bekerja.
-        if (r.dimuat && !r.menonton && (_sibuk.contains(s.baris[c]!.keadaan) || r.k.entri.isEmpty)) unawaited(r.tonton());
+        // Server lama akan menganggap chatnya sedang dibaca, dan kabar selesainya hilang. Di sana cukup yang ada di daftar.
+        if (s.bisa.contains('peek') && r.dimuat && !r.menonton && (_sibuk.contains(s.baris[c]!.keadaan) || r.k.entri.isEmpty)) unawaited(r.tonton());
       }
     }
     _dipantau.removeWhere((r) => !app.servers.any((s) => s.ruang.containsValue(r)));
@@ -322,7 +323,9 @@ class PenulisPapan {
   /// Server sudah menerima penolakannya. Kartunya diganti dulu, supaya izin berikutnya tidak ikut tertekan.
   void ditolak(String chat, Tanya q) {
     _ditolak = (q: q.q, chat: chat, kode: Pengabar.isiKartu(q.kartu).split('\n').first, pada: DateTime.now().millisecondsSinceEpoch);
-    _tanya.remove(chat);
+    // Barisnya masih menunggu sampai server mengabarkan perubahannya; kartu yang sama tidak diambil lagi.
+    final b = app.serverUntuk(chat)?.baris[chat];
+    b == null ? _tanya.remove(chat) : _tanya[chat] = ('${b.waktu}:${b.baris}', null);
     tulis(paksa: true);
   }
 

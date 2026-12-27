@@ -251,8 +251,10 @@ class RuangChat extends ChangeNotifier {
   Future<void> tonton() async {
     if (chat == null || !dimuat || !server.tersambung) return;
     final ujung = k.ujung;
+    // Untuk notifikasi atau widget, bukan dibaca orang: chatnya tetap belum dibaca, jadi kabar selesainya tetap datang.
+    final intip = (!dilihat || server.istirahat) && server.bisa.contains('peek');
     try {
-      await server.minta('chat.open', {'chat': chat, 'after': ?ujung});
+      await server.minta('chat.open', {'chat': chat, 'after': ?ujung, if (intip) 'peek': true});
       menonton = true;
     } on GalatServer catch (e) {
       if (e.kode == Kode.tanpaChat) hilang = true;

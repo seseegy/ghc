@@ -120,7 +120,7 @@ Pasang dari **Pengaturan > Widget**: ketuk **Pasang**, lalu setujui pertanyaan A
 | Chat aktif | Yang menunggu dan yang jalan. Dibesarkan, daftarnya bisa digulir |
 | Izin menunggu | Permintaan yang paling lama menunggu. **Tolak** langsung dari sini; **Lihat & izinkan** membuka app |
 | Tulis cepat | Kolom tulis untuk satu proyek. Bisa dipasang beberapa kali, satu per proyek |
-| Pantau satu chat | Langkah, model, dan kredit chat yang kamu pilih |
+| Pantau satu chat | Langkah, model, dan kredit chat yang kamu pilih. Perlu `griphub` 0.7.1 di server; di bawah itu hanya langkah terakhirnya |
 | Nempel | Mengetik saat agent bekerja, melambai saat ada yang menunggumu, tidur saat tenang, sedih saat putus |
 | Aktivitas | Kotak per hari, sama dengan di beranda |
 | Kredit dan batas | Sisa kredit dan pemakaian hari ini. Tidak ada di endpoint sendiri |

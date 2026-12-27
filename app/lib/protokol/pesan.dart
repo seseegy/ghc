@@ -52,7 +52,7 @@ final dariHp = Jenis('t', {
   'pong': {},
   'chats.list': {'id': _nomor, 'q': boleh(teks(200)), 'folder': boleh(_path), 'archived': boleh(yaTidak), 'after': boleh(teks(80)), 'limit': boleh(bulat(1, 200))},
   'chat.new': {'id': _nomor, 'folder': _path, 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)), 'mode': boleh(salahSatu(_modeHp)), ..._pesanan, 'shared': boleh(yaTidak)},
-  'chat.open': {'id': _nomor, 'chat': _chat, 'after': boleh(_entri), 'limit': boleh(bulat(1, 1000))},
+  'chat.open': {'id': _nomor, 'chat': _chat, 'after': boleh(_entri), 'limit': boleh(bulat(1, 1000)), 'peek': boleh(yaTidak)},
   'chat.older': {'id': _nomor, 'chat': _chat, 'before': _entri, 'limit': boleh(bulat(1, 1000))},
   'chat.close': {'id': _nomor, 'chat': _chat},
   'prompt': {'id': _nomor, 'chat': _chat, ..._pesanan, 'how': salahSatu(['steer', 'queue']), 'shared': boleh(yaTidak)},

@@ -227,8 +227,47 @@ void main() {
       await t.pump(const Duration(minutes: 20));
     });
 
-    testWidgets('Pantau: langkah chat itu, dan berhenti mengalir setelah widgetnya dilepas', (t) async {
+    testWidgets('widget tidak membuat chat dianggap sudah dibaca, dan kartu yang ditolak tidak diambil lagi', (t) async {
+      final p = Panggung()..sapa(['peek'])..pesan(beranda);
+      p.hub.jawab = (m) => jawabBiasa(p, m);
+      p.hp.papanAda = const [PapanTerpasang(5, 'izin', null), PapanTerpasang(7, 'pantau', {'chat': chatA})];
+      p.app.pengabar.pasang(p.server);
+      await p.app.papan.segarkanTerpasang();
+      await t.pump(const Duration(seconds: 3));
+      List<Isi> buka(String c) => [for (final m in p.hub.terkirim) if (m['t'] == 'chat.open' && m['chat'] == c) m];
+      expect([for (final m in [...buka(chatA), ...buka(chatB)]) m['peek']], [true, true]);
+      final tolak = (p.hp.papanKini!['izin']! as Map)['tolak']! as Map;
+      await t.runAsync(() => p.app.pengabar.aksi({'chat': chatB, 'aksi': tolak['id'] as String, 'tanya': tolak['tanya'] as String, 'sidik': tolak['sidik'] as String, 'asal': 'papan'}));
+      final n = buka(chatB).length;
+      await t.pump(const Duration(seconds: 5));
+      p.app.papan.tulis(paksa: true);
+      await t.pump(const Duration(seconds: 5));
+      expect(buka(chatB).length, n);
+      // Dibuka orang: barulah dianggap dibaca.
+      p.server.buka(chatA).lihat();
+      await t.pump(const Duration(seconds: 1));
+      expect(buka(chatA).last.containsKey('peek'), isFalse);
+      p.server.buka(chatA).tinggalkan();
+      p.app.pengabar.lepas();
+      p.app.papan.lepas();
+      await t.pump(const Duration(minutes: 20));
+    });
+
+    testWidgets('server lama: Pantau tidak membuka chatnya, supaya kabar selesainya tidak hilang', (t) async {
       final p = Panggung()..pesan(beranda);
+      p.hub.jawab = (m) => jawabBiasa(p, m);
+      p.hp.papanAda = const [PapanTerpasang(7, 'pantau', {'chat': chatA})];
+      await p.app.papan.segarkanTerpasang();
+      await t.pump(const Duration(seconds: 3));
+      expect(p.hub.terkirim.where((m) => m['t'] == 'chat.open'), isEmpty);
+      final x = (p.hp.papanKini!['pantau']! as Map)[chatA] as Map;
+      expect((x['judul'], ((x['langkah']! as List).last as Map)['t']), ('Tambah ekspor CSV', 'Menjalankan npm test'));
+      p.app.papan.lepas();
+      await t.pump(const Duration(minutes: 20));
+    });
+
+    testWidgets('Pantau: langkah chat itu, dan berhenti mengalir setelah widgetnya dilepas', (t) async {
+      final p = Panggung()..sapa(['peek'])..pesan(beranda);
       p.hub.jawab = (m) => jawabBiasa(p, m, naskah: () => bekerja().pesan);
       p.hp.papanAda = const [PapanTerpasang(7, 'pantau', {'chat': chatA, 'judul': 'x'})];
       await p.app.papan.segarkanTerpasang();

@@ -169,6 +169,10 @@ class Server extends ChangeNotifier {
       if (dulu == FaseSambung.tersambung) {
         sejak = null;
         terakhir = DateTime.now().millisecondsSinceEpoch;
+        // Server melupakan siapa yang menonton begitu sambungannya putus.
+        for (final r in ruang.values) {
+          r.menonton = false;
+        }
       }
       if (dulu == FaseSambung.tersambung || _tunggu.isNotEmpty) {
         final semua = _tunggu.values.toList();

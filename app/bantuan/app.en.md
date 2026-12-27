@@ -120,7 +120,7 @@ Add them from **Settings > Widgets**: tap **Add**, then accept Android’s quest
 | Active chats | What is waiting and what is running. Made larger, the list scrolls |
 | Waiting for permission | The request that has waited longest. **Deny** right here; **View & allow** opens the app |
 | Quick message | A message box for one project. Can be added several times, one per project |
-| Follow one chat | Steps, model, and credits of the chat you choose |
+| Follow one chat | Steps, model, and credits of the chat you choose. Needs `griphub` 0.7.1 on the server; below that, only the latest step |
 | Nempel | Types while the agent works, waves when something is waiting, sleeps when all is quiet, sad when offline |
 | Activity | One square per day, the same as on the app’s home screen |
 | Credits and limit | Credits left and today’s use. Not available on your own endpoint |

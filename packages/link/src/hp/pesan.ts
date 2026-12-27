@@ -47,7 +47,8 @@ export const fromPhone = kinds("t", {
 	pong: {},
 	"chats.list": { id: rid, q: opt(str(200)), folder: opt(path), archived: opt(bool), after: opt(str(80)), limit: opt(int(1, 200)) },
 	"chat.new": { id: rid, folder: path, model: opt(str(200, 1)), thinking: opt(one(...THINKING)), mode: opt(one(...MODES_HP)), ...prompt, shared: opt(bool) },
-	"chat.open": { id: rid, chat, after: opt(entry), limit: opt(int(1, 1_000)) },
+	/** [peek]: isinya dibutuhkan widget atau notifikasi, bukan dibaca orang, jadi chatnya tetap belum dibaca. */
+	"chat.open": { id: rid, chat, after: opt(entry), limit: opt(int(1, 1_000)), peek: opt(bool) },
 	"chat.older": { id: rid, chat, before: entry, limit: opt(int(1, 1_000)) },
 	"chat.close": { id: rid, chat },
 	prompt: { id: rid, chat, ...prompt, how: one("steer", "queue"), shared: opt(bool) },

@@ -77,6 +77,8 @@ interface Penonton {
 	tip: string | null;
 	/** Antreannya penuh: siaran dibuang sampai kosong, lalu dikirim potret baru. */
 	behind: boolean;
+	/** Bukan orang yang membaca: tidak menandai chatnya sudah dibaca. */
+	peek: boolean;
 }
 
 interface Anak {
@@ -696,7 +698,7 @@ export class Layanan {
 				c.idleSince = Date.now();
 				const path = this.index.path(c.id) ?? c.file;
 				if (path) this.index.refresh(path);
-				for (const v of c.viewers.values()) if (v.s.device) this.index.saw(c.id, v.s.device);
+				for (const v of c.viewers.values()) if (v.s.device && !v.peek) this.index.saw(c.id, v.s.device);
 				return this.touch(c.id);
 			}
 			case "made": {
@@ -867,7 +869,7 @@ export class Layanan {
 		const state = this.stateOf(c, r.id);
 		const line = live && live.state !== "idle" ? live.line[s.lang] : this.index.line(r.id);
 		const branch = gitBranch(r.folder);
-		const watching = c?.viewers.has(s.id) === true;
+		const watching = c?.viewers.get(s.id)?.peek === false;
 		return {
 			chat: r.id, title: (r.title || TEKS[s.lang].untitled).slice(0, 1_000), folder: r.folder, state, at: Math.max(0, Math.round(r.at)),
 			...(branch && { branch }), ...(line && { line }), ...(r.tip && { tip: r.tip }), ...(!watching && s.device && this.index.unread(r, s.device) && { unread: true }), ...(r.archived && { archived: true }),
@@ -980,11 +982,11 @@ export class Layanan {
 				this.needsBody(c);
 				if (!c.proc) c.deaths = [];
 				this.ensure(c);
-				const v: Penonton = { s, joined: false, tip: null, behind: false };
+				const v: Penonton = { s, joined: false, tip: null, behind: false, peek: m.peek === true };
 				c.viewers.set(s.id, v);
 				this.give(c, { t: "watching", on: true });
 				this.show(c, v, m.id, { after: m.after, limit: m.limit });
-				this.index.saw(c.id, s.device!);
+				if (!v.peek) this.index.saw(c.id, s.device!);
 				return this.touch(c.id);
 			}
 			case "chat.close": {
@@ -1189,8 +1191,10 @@ export class Layanan {
 	}
 
 	private unwatch(c: Chat, s: Sambungan): void {
-		if (!c.viewers.delete(s.id)) return;
-		if (s.device) this.index.saw(c.id, s.device);
+		const v = c.viewers.get(s.id);
+		if (!v) return;
+		c.viewers.delete(s.id);
+		if (s.device && !v.peek) this.index.saw(c.id, s.device);
 		c.idleSince = Date.now();
 		if (!c.viewers.size && c.proc) this.tell(c.proc, { t: "watching", on: false });
 	}
