@@ -18,6 +18,7 @@ GripHub Code (perintah `griphub`) adalah agent coding yang memakai GripHub Route
 | `griphub skill list`, `add`, `update`, `remove` | Skill GitHub: `griphub skill add pemilik/repo/folder` |
 | `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak |
 | `griphub doctor`, `griphub update` | Pemeriksaan, dan memasang versi terbaru |
+| `griphub backup`, `griphub restore` | Cadangkan dan pulihkan chat, ingatan, dan setelan, juga ke GitHub atau mesin lain (`--help`) |
 
 ## Di dalam chat
 
@@ -83,21 +84,21 @@ Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRI
 
 ## Menyambung dengan app GripHub
 
-Untuk app **GripHub**: agent di server (VPS), atau app mode HP dengan sinkron GitHub. App **GripHub Code** ada di bagian berikutnya.
+Untuk app **GripHub**. App **GripHub Code** ada di bagian berikutnya.
 
 | Perintah | Guna |
 |---|---|
-| `griphub pair` | Mendaftarkan mesin ini ke agent di server. Tempel satu baris yang ditampilkan di terminal server di app; baris itu mencetak kode `griphubcode1:` yang ditempel balik. Kode `griphub1:` dari skrip pemasangan server juga diterima. `--lupakan` menghapus sambungannya |
+| `griphub pair` | Mendaftarkan mesin ini ke agent di server. Tempel satu baris yang ditampilkan di terminal server di app; baris itu mencetak kode `griphubcode1:` yang ditempel balik. `--lupakan` menghapus sambungannya |
 | `griphub attach` | Melanjutkan chat yang terbuka di server dari terminal. HP terputus selama di sini (ditanyakan dulu, `--takeover` melewatinya); kembali lewat Take over. Keluar tidak menghentikan agent. Perintah di dalamnya: `/chats`, `/buka <nomor>`, `/stop`, `/keluar` |
 | `griphub pull` | Mengambil chat dari server menjadi chat baru di sini, bersama perubahan kode yang belum di-commit. Folder yang kotor atau di commit lain mendapat worktree baru |
 | `griphub send server` | Mengirim chat terakhir di folder ini dan perubahan kodenya ke server. Chat muncul di app tanpa memutus HP |
-| `griphub pull --hp`, `griphub send hp` | Lewat repo privat `griphub-sync` milik app mode HP. Selalu chat baru; chat di HP tidak diubah. Sebutkan repo sekali dengan `--repo pemilik/griphub-sync` |
+| `griphub pull --hp`, `griphub send hp` | Lewat repo privat `griphub-sync` milik app mode HP. Selalu chat baru. Sebutkan repo sekali dengan `--repo pemilik/griphub-sync` |
 
 Yang tidak pernah ikut: kunci API, token, kunci SSH, setelan, berkas rahasia (`.env` dan sejenisnya). Rahasia di dalam chat ditanyakan dulu: kirim, samarkan, atau batal. `attach` tidak memakai kunci API mesin ini; agent di server memakai kredit seperti biasa.
 
 ## Layanan untuk app GripHub Code di HP
 
-Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. App Android: `griphub-code.apk` di GitHub Releases `seseegy/ghc`; cara pakai di `docs/app.md`. App terpisah dari app GripHub di bagian sebelumnya, dan memberi tahu kalau butuh griphub yang lebih baru.
+Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. App Android: `griphub-code.apk` di GitHub Releases `seseegy/ghc`; cara pakai di `docs/app.md`. Terpisah dari app GripHub.
 
 | Perintah | Guna |
 |---|---|
@@ -119,6 +120,7 @@ Satu chat hanya ditulis satu tempat pada satu saat. Selama HP sedang bekerja di 
 
 - Semuanya di `~/.griphub-code`: chat, setelan, izin, ingatan, titik undo. Kunci di keychain atau berkas 0600.
 - Chat dikirim ke GripHub Router dan penyedia modelnya. Tidak ada pelacakan pemakaian.
+- `griphub update` menyimpan data dulu; `griphub restore --last` mengembalikannya.
 - `/undo` tidak mengembalikan perubahan di luar proyek, di database, atau yang sudah dikirim ke server lain.
 
 ## Masalah yang sering ditanyakan

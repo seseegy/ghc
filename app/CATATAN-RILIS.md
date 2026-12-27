@@ -1,5 +1,9 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.4.0**
+
+- **Cadangan app** di Pengaturan: simpan setelan tampilan dan draf di HP ini ke satu berkas, dan pulihkan di HP baru. Chat ada di server; cadangkan di sana dengan `griphub backup` (0.6.0).
+
 **Yang baru di 0.3.1**
 
 - **Tempel gambar dari keyboard**: gambar di Papan klip, stiker, dan GIF langsung menjadi lampiran. Lokasi dan data kameranya dibuang, dan GIF dikirim sebagai gambar diam.

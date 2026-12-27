@@ -4,8 +4,8 @@ Agent coding untuk [GripHub Router](https://griphubrouter.web.id), di terminal d
 
 | Versi sekarang | |
 |---|---|
-| `griphub` (terminal dan server) | 0.5.3, untuk Linux, macOS, dan Windows lewat WSL |
-| App Android | 0.3.1, untuk Android 7.0 ke atas, arm64 |
+| `griphub` (terminal dan server) | 0.6.0, untuk Linux, macOS, dan Windows lewat WSL |
+| App Android | 0.4.0, untuk Android 7.0 ke atas, arm64 |
 
 <p>
   <img src="app/test/emas/01-beranda.png" width="190" alt="Beranda app: chat yang menunggu, sedang jalan, dan selesai">
@@ -53,6 +53,7 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 | `griphub -p "pesan"` | Sekali jalan untuk skrip dan CI; lihat [mode skrip](docs/skrip.md) |
 | `griphub server`, `griphub hp` | Jalankan chat di server, dan sambungkan HP |
 | `griphub mcp`, `griphub skill` | Server MCP, dan skill dari GitHub |
+| `griphub backup`, `griphub restore` | Cadangkan dan pulihkan chat, ingatan, dan setelan; lihat [cadangan](docs/cadangan.md) |
 | `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak. Tidak menjalankan apa pun |
 | `griphub login`, `logout`, `balance`, `models`, `doctor`, `update` | Kunci, saldo, daftar model, pemeriksaan, pembaruan |
 

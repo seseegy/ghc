@@ -118,6 +118,15 @@ Menempel dari panel **Papan klip** keyboard (Gboard dan sejenisnya), atau dari s
 
 ## Draf 3 — Backup dan pulihkan
 
+**Sudah dikerjakan** di `griphub` 0.6.0 dan app 0.4.0; cara pakainya di [cadangan.md](cadangan.md). Yang tadinya belum diputuskan:
+
+- Kunci API boleh ikut lewat `--with-keys`, dan berkasnya selalu terenkripsi.
+- Checkpoint tidak ikut secara bawaan. `--with-checkpoints` juga selalu terenkripsi, karena isinya salinan berkas proyek yang tidak bisa dipindai.
+- Tidak ada kunci pemulihan. Passphrase diketik dua kali, dan peringatannya ditulis setiap kali.
+- Folder proyek dipetakan dari proyek git yang sama, folder home yang baru, `--map`, atau ditanyakan.
+- Ide 3 memakai repo sendiri, `griphub-backup`, bukan `griphub-sync`: cadangan yang besar tidak ikut terunduh ke HP.
+- Ide 4 memakai pemilih berkas. HP tidak menitipkan cadangan ke server, karena chatnya memang sudah di sana.
+
 ### Keadaan sekarang
 
 Belum ada backup. Yang ada hanya `/export` (satu chat ke Markdown atau HTML) dan pindah chat lewat server atau GitHub (`griphub send`, `griphub pull`). Data tersebar di:

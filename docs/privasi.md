@@ -2,7 +2,7 @@
 
 Isi chat, termasuk kode yang dibaca agent, dikirim ke GripHub Router dan penyedia modelnya. Tanpa itu, model tidak bisa bekerja. GripHub Code sendiri tidak punya server lain dan tidak melacak pemakaian. Bila kamu memasang [endpoint khusus](#yang-dikirim-ke-router), isi chat dikirim ke alamat itu, bukan ke GripHub Router.
 
-Halaman ini menjelaskan yang dilakukan program di repo ini, per 27 Desember 2026 (`griphub` 0.5.3 dan app 0.3.1). Penyimpanan di router dan penyedia model diatur pihak masing-masing; lihat [yang belum bisa dipastikan](#yang-belum-bisa-dipastikan).
+Halaman ini menjelaskan yang dilakukan program di repo ini, per 27 Desember 2026 (`griphub` 0.6.0 dan app 0.4.0). Penyimpanan di router dan penyedia model diatur pihak masing-masing; lihat [yang belum bisa dipastikan](#yang-belum-bisa-dipastikan).
 
 > **In short:** your chat, including the code the agent reads, is sent to GripHub Router and its model providers. If you set your own endpoint, it goes there instead. GripHub Code has no other server and no usage tracking. Chats, settings and memory stay in `~/.griphub-code` on your device. What the router and the providers keep is listed below as an open question.
 
@@ -44,6 +44,7 @@ Cara paling pasti supaya sebuah berkas tidak dikirim: jangan simpan di folder ya
 | `api.ipify.org`, atau `icanhazip.com` bila yang pertama tidak menjawab | `griphub hp`, bila IP publik server belum diketahui | Tidak ada, selain alamat IP yang memang terlihat |
 | Server MCP yang kamu pasang | Saat agent memakai tool-nya, setelah kamu setujui | Isi panggilan tool itu |
 | Server atau repo sinkronmu | `griphub pair`, `attach`, `pull`, `send` | Chat dan perubahan kode yang kamu pindahkan |
+| Repo GitHub privatmu, atau mesin yang kamu sebut | `griphub backup --github` (juga setiap hari bila dinyalakan), `griphub backup --to` | [Cadangan](cadangan.md) chat, ingatan, dan setelan, dikunci sebelum dikirim |
 
 Setiap pihak yang dihubungi melihat alamat IP-mu, termasuk router. Perintah yang kamu izinkan, misalnya `git push` atau `npm ci`, bisa menghubungi alamat lain.
 
@@ -54,6 +55,7 @@ Semuanya di `~/.griphub-code`, kecuali yang disebut lain:
 - **Chat:** isi lengkap, sampai kamu menghapusnya.
 - **Titik simpan untuk `/undo`:** salinan berkas proyek, sekitar 30 hari.
 - **Setelan, izin, dan ingatan.**
+- **Simpanan sebelum pembaruan:** salinan chat, ingatan, dan setelan dari tiga `griphub update` terakhir, tanpa kunci.
 - **Simpanan saldo dan daftar model.**
 - **Log galat:** kunci disamarkan.
 - **Kunci API:** di keychain bila ada, selain itu di berkas yang hanya bisa dibaca akunmu.
@@ -65,7 +67,7 @@ Menghapus: `/delete` untuk satu chat, `griphub logout` untuk kunci, dan `rm -rf 
 
 ## App Android
 
-Chat dan kunci API ada di servermu, bukan di app, jadi yang ditulis di atas berlaku untuk server itu. App berhubungan dengan servermu lewat SSH, tanpa perantara, juga untuk notifikasi. Selain itu ia hanya membuka GitHub untuk memeriksa versi baru, paling sering sekali sehari dan bisa dimatikan, dan situs yang kamu buka sendiri: gambar dari internet di jawaban baru dimuat setelah diketuk. Foto yang kamu kirim dibuat ulang di HP, jadi lokasi dan data kameranya tidak ikut. Salinan chat disimpan di HP dan tidak ikut cadangan Android. Catatan galat app tetap di HP sampai kamu menyalinnya sendiri.
+Chat dan kunci API ada di servermu, bukan di app, jadi yang ditulis di atas berlaku untuk server itu. App berhubungan dengan servermu lewat SSH, tanpa perantara, juga untuk notifikasi. Selain itu ia hanya membuka GitHub untuk memeriksa versi baru, paling sering sekali sehari dan bisa dimatikan, dan situs yang kamu buka sendiri: gambar dari internet di jawaban baru dimuat setelah diketuk. Foto yang kamu kirim dibuat ulang di HP, jadi lokasi dan data kameranya tidak ikut. Salinan chat disimpan di HP dan tidak ikut cadangan Android. Berkas dari **Cadangan app** berisi setelan dan drafmu apa adanya. Catatan galat app tetap di HP sampai kamu menyalinnya sendiri.
 
 ## Laporan masalah
 

@@ -3,6 +3,16 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.6.0": {
+		id: [
+			"griphub backup menyimpan chat, ingatan, dan setelan ke satu berkas, ke repo GitHub privat, atau langsung ke mesin lain lewat SSH. griphub restore menggabungkannya tanpa menimpa yang sudah ada.",
+			"griphub update sekarang menyimpan chat dan setelan dulu. Kalau versi baru bermasalah: griphub restore --last.",
+		],
+		en: [
+			"griphub backup saves chats, memory, and settings to one file, to a private GitHub repo, or straight to another machine over SSH. griphub restore merges it without overwriting what is already there.",
+			"griphub update now saves your chats and settings first. If a new version misbehaves: griphub restore --last.",
+		],
+	},
 	"0.5.3": {
 		id: ["Di bawah jawaban sekarang ada kecepatan model menulis (tok/s), dihitung dari token keluaran selama ia menulis saja. App GripHub Code 0.3.1 menampilkannya juga."],
 		en: ["Below each answer you now see how fast the model wrote it (tok/s), counted from output tokens only while it was writing. The GripHub Code 0.3.1 phone app shows it too."],

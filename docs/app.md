@@ -2,7 +2,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.3.1 dengan `griphub` 0.5.3 di server.
+Panduan ini untuk app 0.4.0 dengan `griphub` 0.6.0 di server.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
 
@@ -129,6 +129,7 @@ Ganti `nyala` dengan `mati` untuk mencabutnya; berlaku saat itu juga. Sebelum me
 | Pasang widget | Chat yang bekerja dan yang menunggumu, di layar utama HP |
 | Kunci app | Minta sidik jari atau PIN HP saat dibuka. Notifikasi juga tidak menyebut isi chat |
 | Ruang simpan | Mengosongkan salinan chat di HP. Chatnya tetap ada di server |
+| Cadangan app | Menyimpan setelan dan draf di HP ke berkas, dan memulihkannya. [Yang ikut dan tidak](cadangan.md#app-android) |
 | Yang baru | Catatan versi, dan pemeriksaan versi baru: sehari sekali ke GitHub, bisa dimatikan. App tidak memasang apa pun sendiri |
 
 ## Kalau ada masalah

@@ -3,6 +3,11 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.4.0',
+    id: ['**Cadangan app** di Pengaturan: simpan setelan dan draf di HP ini ke berkas, dan pulihkan di HP baru.'],
+    en: ['**App backup** in Settings: save the settings and drafts on this phone to a file, and restore them on a new one.'],
+  ),
+  (
     versi: '0.3.1',
     id: [
       '**Tempel gambar dari keyboard**: Papan klip, stiker, dan GIF langsung menjadi lampiran. GIF dikirim sebagai gambar diam.',
