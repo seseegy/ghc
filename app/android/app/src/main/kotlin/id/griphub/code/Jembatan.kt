@@ -113,6 +113,8 @@ object Jembatan {
                 }
                 "adaTempelan" -> langsung { Gambar.adaTempelan(ctx) }
                 "tempelan" -> latar { Gambar.tempelan(ctx).take(m.arguments as Int).map { Gambar.simpan(ctx, it) } }
+                "gambarUri" -> latar { Gambar.dariUri(ctx, m.arguments as String) }
+                "gambarIsi" -> latar { Gambar.dariIsi(ctx, m.arguments as ByteArray) }
                 "berkas" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
                     Berkas.pilih(l, m.arguments as Int) { uri -> latar { uri.take(Gambar.PALING).map { Berkas.salin(ctx, it) } } }

@@ -81,6 +81,20 @@ object Gambar {
         return List(c.itemCount) { c.getItemAt(it).uri }.filterNotNull().filter { it.scheme == "content" }
     }
 
+    /** Gambar yang disisipkan keyboard. Selain `content://` tidak dibuka, supaya berkas app ini sendiri tidak bisa ditunjuk. */
+    fun dariUri(ctx: Context, alamat: String) = Uri.parse(alamat).takeIf { it.scheme == "content" }?.let { simpan(ctx, it) }
+
+    /** Isinya lewat berkas sementara, supaya jalurnya sama dengan gambar lain. */
+    fun dariIsi(ctx: Context, isi: ByteArray): Map<String, Any>? {
+        val f = File.createTempFile("papan", null, ctx.cacheDir)
+        try {
+            f.writeBytes(isi)
+            return simpan(ctx, Uri.fromFile(f))
+        } finally {
+            f.delete()
+        }
+    }
+
     fun dipilih(data: Intent?) {
         val banyak = data?.clipData
         val semua = if (banyak != null) List(banyak.itemCount) { banyak.getItemAt(it).uri } else listOfNotNull(data?.data)

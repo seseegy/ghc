@@ -51,6 +51,20 @@ class HpTiruan implements Hp {
   @override
   Future<List<Foto?>> gambarTempelan(int paling) async => tempelan;
 
+  /// Gambar yang bisa dibaca dari alamat keyboard; yang tidak ada di sini izinnya sudah dicabut.
+  final dariUri = <String, Foto>{};
+  final uriDiminta = <String>[];
+  @override
+  Future<Foto?> gambarDariUri(String uri) async {
+    uriDiminta.add(uri);
+    return dariUri[uri] ?? (throw PlatformException(code: 'gagal', message: 'SecurityException'));
+  }
+
+  /// Null: isinya bukan gambar.
+  Foto? Function(Uint8List isi) dariIsi = (_) => null;
+  @override
+  Future<Foto?> gambarDariIsi(Uint8List isi) async => dariIsi(isi);
+
   /// Yang dikembalikan pemilih berkas berikutnya.
   List<Foto?> berkas = const [];
   @override

@@ -1,10 +1,10 @@
 """APK rilis di emulator: versi lama disambungkan ke server uji dan dipakai, ditimpa versi ini, lalu ditimpa versi
 berikutnya. Setiap kali, chat dan sambungannya harus tetap ada tanpa pairing lagi.
-Dipakai: pasang_ulang.py <apk lama> <apk ini> <apk berikutnya>. pembantu.py harus sudah jalan."""
+Dipakai: pasang_ulang.py <apk lama> <apk ini> <apk berikutnya> <apk papan uji>. pembantu.py harus sudah jalan."""
 import html, json, re, socket, struct, subprocess, sys, time, zlib
 
 ID = "id.griphub.code"
-LAMA, INI, BERIKUTNYA = sys.argv[1:4]
+LAMA, INI, BERIKUTNYA, PAPAN = sys.argv[1:5]
 
 
 def adb(*a):
@@ -370,6 +370,59 @@ else:
 adb("shell", "locksettings", "clear", "--old", "1234")
 minta("bypass", on=False)
 print("HASIL| Bypass perlu izin server dan PIN HP, dan mati dengan satu ketukan")
+
+# Gambar dari papan ketik. Papan uji menempel seperti Papan klip Gboard: hanya kalau kolomnya mengaku menerima gambar.
+PAPAN_ID = "id.griphub.papan"
+
+
+def tempel(nama, mime):
+    adb("logcat", "-c")
+    adb("shell", "am", "broadcast", "-a", f"{PAPAN_ID}.TEMPEL", "-p", PAPAN_ID, "--es", "nama", nama, "--es", "mime", mime)
+    for _ in range(20):
+        ada = adb("logcat", "-d", "-s", "PAPAN:I")
+        if f"{nama} diserahkan: true" in ada:
+            return
+        if f"{nama} di" in ada:
+            break
+        time.sleep(0.5)
+    sys.exit(f"{nama} tidak diterima kolom tulis: {ada}")
+
+
+hasil = adb("install", "-r", PAPAN)
+if "Success" not in hasil:
+    sys.exit(f"Papan uji ditolak: {hasil}")
+awal_papan = adb("shell", "settings", "get", "secure", "default_input_method")
+adb("shell", "ime", "enable", f"{PAPAN_ID}/.Papan")
+adb("shell", "ime", "set", f"{PAPAN_ID}/.Papan")
+minta("scripts", list=[{"when": "lihat tempelan", "steps": [{"text": "Dua gambar dari papan ketik."}]}])
+a, b, c, d = tampil("Lampirkan", "Attach")
+ketuk((c + 100, b, c + 300, d))
+# Papan ketik ada di jendelanya sendiri, jadi tidak terbaca dari layar app.
+for _ in range(20):
+    ime = adb("shell", "dumpsys", "input_method")
+    if f"{PAPAN_ID}/.Papan" in "".join(re.findall(r"m(?:CurId|CurMethodId|SelectedMethodId)=.*", ime)) and "mInputShown=true" in ime:
+        break
+    time.sleep(1)
+else:
+    sys.exit(f"Papan uji tidak terbuka: {re.findall(r'm(?:CurId|CurMethodId|InputShown|SelectedMethodId)=.*', ime)}")
+tempel("lokasi.jpg", "image/jpeg")
+tampil("Hapus gambar 1", "Remove image 1", detik=20)
+tempel("gerak.gif", "image/gif")
+tampil("Hapus gambar 2", "Remove image 2", detik=20)
+foto("papan-ketik")
+tempel("rusak.png", "image/png")
+tampil("Gambar dari keyboard tidak bisa dibaca", "The image from the keyboard could not be read", detik=20)
+if any("Hapus gambar 3" in t or "Remove image 3" in t for t, _ in layar()):
+    sys.exit("Berkas yang bukan gambar ikut terlampir")
+tulis("lihat tempelan")
+ketuk(tampil("Kirim", "Send"))
+tampil("Dua gambar dari papan ketik")
+isi = minta("calls")["pictures"]
+if [x["mime"] for x in isi[-2:]] != ["image/jpeg", "image/jpeg"] or any(x["meta"] for x in isi):
+    sys.exit(f"Gambar dari papan ketik tidak sampai, atau masih membawa lokasi: {isi}")
+adb("shell", "ime", "set", awal_papan)
+adb("uninstall", PAPAN_ID)
+print("HASIL| gambar dan GIF dari papan ketik terlampir, terkirim tanpa lokasi, dan yang rusak dikatakan")
 
 # Pintasan ikon dan widget.
 if "baru" not in adb("shell", "dumpsys", "shortcut", ID):

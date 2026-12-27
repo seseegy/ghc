@@ -68,6 +68,12 @@ abstract class Hp {
   Future<bool> adaGambarTempelan();
   Future<List<Foto?>> gambarTempelan(int paling);
 
+  /// Gambar yang disisipkan keyboard, dari alamat `content://`-nya. Null: tidak bisa dibaca.
+  Future<Foto?> gambarDariUri(String uri);
+
+  /// Sama, dari isinya. Dibuat ulang seperti gambar lain, jadi lokasi dan data kameranya tidak ikut.
+  Future<Foto?> gambarDariIsi(Uint8List isi);
+
   /// Membuka pemilih berkas Android. Null di dalamnya: berkas itu tidak bisa dibaca, atau terlalu besar.
   Future<List<Foto?>> pilihBerkas(int paling);
 
@@ -173,6 +179,10 @@ class HpAndroid implements Hp {
   Future<bool> adaGambarTempelan() async => await _k.invokeMethod<bool>('adaTempelan') ?? false;
   @override
   Future<List<Foto?>> gambarTempelan(int paling) async => _foto(await _k.invokeListMethod<Object?>('tempelan', paling));
+  @override
+  Future<Foto?> gambarDariUri(String uri) async => _foto([await _k.invokeMethod<Object?>('gambarUri', uri)]).single;
+  @override
+  Future<Foto?> gambarDariIsi(Uint8List isi) async => _foto([await _k.invokeMethod<Object?>('gambarIsi', isi)]).single;
   @override
   Future<List<Foto?>> pilihBerkas(int paling) async => _foto(await _k.invokeListMethod<Object?>('berkas', paling));
   @override

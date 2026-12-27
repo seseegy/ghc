@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../aplikasi.dart';
 import '../bahasa/teks.dart';
 import '../data/simpanan.dart' show Foto;
+import '../hp.dart' show Hp;
 import '../keadaan/chat.dart' show gabungTempelan, tempelanPanjang;
 import '../layar/dok_sambungan.dart' show bukaPilihan;
 import '../layar/pilih_teks.dart';
@@ -21,7 +22,7 @@ import 'salin.dart';
 import 'tekan.dart';
 
 /// Kolom tulis di dok, tinggi 54 sampai 160.
-class KolomTulis extends StatelessWidget {
+class KolomTulis extends StatefulWidget {
   const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.fokus, this.mati = false, this.onUbah, this.foto = const [], this.onFoto, this.berkas = false, this.tempelan = const [], this.onTempelan});
 
   /// Teks panjang yang ditempel. [onTempelan] null berarti semuanya tetap masuk kolom.
@@ -44,21 +45,40 @@ class KolomTulis extends StatelessWidget {
   final bool mati;
 
   @override
+  State<KolomTulis> createState() => _KolomTulisState();
+}
+
+class _KolomTulisState extends State<KolomTulis> {
+  List<Foto> get foto => widget.foto;
+  List<String> get tempelan => widget.tempelan;
+  TextEditingController get isi => widget.isi;
+
+  /// Gambar dari Papan klip, stiker, atau GIF di keyboard. Tanpa ini keyboard menganggap kolomnya hanya menerima teks.
+  late final _dariKeyboard = ContentInsertionConfiguration(
+    allowedMimeTypes: const ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+    onContentInserted: (x) => unawaited(_sisipkan(x)),
+  );
+
+  /// Gambar dari keyboard masuk satu per satu: stiker yang ditekan cepat beruntun tidak boleh saling menimpa.
+  Future<void> _antre = Future.value();
+
+  @override
   Widget build(BuildContext context) {
     final w = context.w;
     final baris = Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(berkas ? Ikon.klip : Ikon.gambar, label: berkas ? context.t.lampirkan : context.t.lampirkanGambar, ukuran: 21, onTap: mati || foto.length >= Batas.gambarSekali ? null : () => unawaited(_pilih(context)))),
+          if (widget.onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(widget.berkas ? Ikon.klip : Ikon.gambar, label: widget.berkas ? context.t.lampirkan : context.t.lampirkanGambar, ukuran: 21, onTap: widget.mati || foto.length >= Batas.gambarSekali ? null : () => unawaited(_pilih(context)))),
           Expanded(
             child: TextField(
               controller: isi,
-              focusNode: fokus,
-              enabled: !mati,
+              focusNode: widget.fokus,
+              enabled: !widget.mati,
               minLines: 1,
               maxLines: null,
-              onChanged: onUbah == null ? null : (_) => onUbah!(),
-              inputFormatters: onTempelan == null ? null : [_PenangkapTempelan((x) => onTempelan!([...tempelan, x]))],
+              onChanged: widget.onUbah == null ? null : (_) => widget.onUbah!(),
+              inputFormatters: widget.onTempelan == null ? null : [_PenangkapTempelan((x) => widget.onTempelan!([...tempelan, x]))],
+              contentInsertionConfiguration: widget.onFoto == null ? null : _dariKeyboard,
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
               style: Huruf.isi.w(w.teks),
@@ -66,8 +86,8 @@ class KolomTulis extends StatelessWidget {
               decoration: InputDecoration(
                 border: InputBorder.none,
                 isCollapsed: true,
-                contentPadding: EdgeInsets.fromLTRB(onFoto == null ? 19 : 6, 14.5, 8, 14.5),
-                hintText: petunjuk,
+                contentPadding: EdgeInsets.fromLTRB(widget.onFoto == null ? 19 : 6, 14.5, 8, 14.5),
+                hintText: widget.petunjuk,
                 hintStyle: Huruf.isi.w(w.redup),
                 hintMaxLines: 1,
               ),
@@ -75,7 +95,7 @@ class KolomTulis extends StatelessWidget {
           ),
           ValueListenableBuilder(
             valueListenable: isi,
-            builder: (context, v, _) => TombolKirim(onTap: mati || onKirim == null || (v.text.trim().isEmpty && foto.isEmpty && tempelan.isEmpty) ? null : onKirim),
+            builder: (context, v, _) => TombolKirim(onTap: widget.mati || widget.onKirim == null || (v.text.trim().isEmpty && foto.isEmpty && tempelan.isEmpty) ? null : widget.onKirim),
           ),
         ],
       );
@@ -83,14 +103,14 @@ class KolomTulis extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (foto.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: DeretFoto(foto, onHapus: (f) => onFoto!([for (final x in foto) if (x.sha != f.sha) x]))),
+        if (foto.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: DeretFoto(foto, onHapus: (f) => widget.onFoto!([for (final x in foto) if (x.sha != f.sha) x]))),
         for (final (i, x) in tempelan.indexed) Padding(padding: const EdgeInsets.only(bottom: 8), child: _KartuTempelan(x, onHapus: () => _hapusTempelan(i), onTap: () => _bukaTempelan(context, i))),
-        _BerbingkaiFokus(fokus: fokus, batas: const BoxConstraints(minHeight: 54, maxHeight: 160), child: baris),
+        _BerbingkaiFokus(fokus: widget.fokus, batas: const BoxConstraints(minHeight: 54, maxHeight: 160), child: baris),
       ],
     );
   }
 
-  void _hapusTempelan(int i) => onTempelan!([for (final (n, x) in tempelan.indexed) if (n != i) x]);
+  void _hapusTempelan(int i) => widget.onTempelan!([for (final (n, x) in tempelan.indexed) if (n != i) x]);
 
   void _bukaTempelan(BuildContext context, int i) {
     final t = context.t, x = tempelan[i];
@@ -138,7 +158,7 @@ class KolomTulis extends StatelessWidget {
             tutup();
             unawaited(_ambil(app, app.hp.gambarTempelan));
           }),
-          if (berkas) BarisMenu(ikon: Ikon.berkas, judul: t.lampirkanBerkas, sub: t.lampirkanBerkasIsi, onTap: () {
+          if (widget.berkas) BarisMenu(ikon: Ikon.berkas, judul: t.lampirkanBerkas, sub: t.lampirkanBerkasIsi, onTap: () {
             tutup();
             unawaited(_ambil(app, app.hp.pilihBerkas, berkas: true));
           }),
@@ -146,13 +166,44 @@ class KolomTulis extends StatelessWidget {
   }
 
   Future<void> _ambil(Aplikasi app, Future<List<Foto?>> Function(int paling) dari, {bool berkas = false}) async {
-    final n = Batas.gambarSekali - foto.length;
+    final semula = widget;
     try {
-      final semua = app.tambahFoto(foto, await dari(n), berkas: berkas);
-      if (semua.length != foto.length) onFoto!(semua);
+      final baru = await dari(Batas.gambarSekali - foto.length);
+      // Lampirannya bisa sudah berubah selagi menunggu, dan layarnya bisa sudah ditinggalkan.
+      final kini = mounted ? widget : semula;
+      final semua = app.tambahFoto(kini.foto, baru, berkas: berkas);
+      if (semua.length != kini.foto.length) kini.onFoto!(semua);
     } on PlatformException {
       app.beriTahu(berkas ? app.teks.berkasTakTerbaca : app.teks.gambarTakTerbaca);
     }
+  }
+
+  Future<void> _sisipkan(KeyboardInsertedContent x) async {
+    final app = Lingkup.baca(context), sebelum = _antre, selesai = Completer<void>();
+    _antre = selesai.future;
+    await sebelum;
+    try {
+      if (mounted && foto.length >= Batas.gambarSekali) return app.beriTahu(app.teks.lampiranPaling(Batas.gambarSekali));
+      final f = await _baca(app.hp, x);
+      if (f == null) return app.beriTahu(app.teks.gambarKeyboardTakTerbaca);
+      await _ambil(app, (_) async => [f]);
+      // Yang berikutnya melihat daftar yang sudah memuat gambar ini.
+      await WidgetsBinding.instance.endOfFrame;
+    } finally {
+      selesai.complete();
+    }
+  }
+
+  /// Izin membaca alamatnya sering sudah dicabut keyboard begitu isinya diserahkan. Isi yang ikut diserahkan lalu dipakai.
+  static Future<Foto?> _baca(Hp hp, KeyboardInsertedContent x) async {
+    for (final cara in [if (x.uri.isNotEmpty) () => hp.gambarDariUri(x.uri), if (x.hasData) () => hp.gambarDariIsi(x.data!)]) {
+      try {
+        if (await cara() case final f?) return f;
+      } on PlatformException {
+        // Dicoba cara berikutnya; kalau habis, pengguna diberi tahu.
+      }
+    }
+    return null;
   }
 }
 

@@ -1,11 +1,13 @@
 // Gambar yang dikirim dari HP: dipilih, dihapus, diunggah sebelum pesannya, dan tidak hilang saat sinyal putus.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/app.dart';
@@ -262,5 +264,95 @@ void main() {
     expect(p.server.fotoBaru, isEmpty);
     await t.pump(const Duration(seconds: 2));
     await bongkar(t);
+  });
+
+  group('dari keyboard', () {
+    /// Seperti mesin Flutter meneruskan `commitContent` dari keyboard Android.
+    Future<void> sisipkan(WidgetTester t, {String mime = 'image/png', String uri = 'content://papan/1', List<int>? isi}) async {
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'flutter/textinput',
+        const JSONMethodCodec().encodeMethodCall(MethodCall('TextInputClient.performAction', [-1, 'TextInputAction.commitContent', {'mimeType': mime, 'uri': uri, 'data': ?isi}])),
+        (_) {},
+      );
+      await maju(t);
+    }
+
+    Future<RuangChat> buka(WidgetTester t) async {
+      final r = siap();
+      await pasang(t, p, LayarChat(ruang: r));
+      await t.showKeyboard(find.byType(EditableText));
+      return r;
+    }
+
+    testWidgets('kolomnya mengaku menerima gambar, dan yang ditempel menjadi lampiran', (t) async {
+      final r = await buka(t);
+      expect(t.testTextInput.setClientArgs!['contentCommitMimeTypes'], ['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+      r.tulisan.text = 'lihat ini';
+      p.hp.dariUri['content://papan/1'] = fotoUji(8, 8);
+      await sisipkan(t, isi: [1, 2, 3]);
+      expect(r.foto.single.sha, p.hp.dariUri.values.single.sha);
+      expect(find.bySemanticsLabel(t0.hapusGambar(1)), findsOneWidget);
+      expect(r.tulisan.text, 'lihat ini', reason: 'tulisannya tidak berubah');
+      expect(kirim('prompt'), isEmpty, reason: 'tidak terkirim sendiri');
+      await t.pump(const Duration(seconds: 5));
+      await bongkar(t);
+    });
+
+    testWidgets('izin membaca alamatnya sudah dicabut, atau tanpa alamat: isinya yang dipakai', (t) async {
+      final r = await buka(t), a = fotoUji(8, 8, benih: 2), b = fotoUji(8, 8, benih: 3);
+      p.hp.dariIsi = (isi) => isi.first == 2 ? a : b;
+      await sisipkan(t, uri: 'content://papan/dicabut', isi: [2, 255, 0]);
+      expect([for (final f in r.foto) f.sha], [a.sha]);
+      await sisipkan(t, mime: 'image/gif', uri: '', isi: [3]);
+      expect([for (final f in r.foto) f.sha], [a.sha, b.sha]);
+      expect(p.hp.uriDiminta, ['content://papan/dicabut'], reason: 'alamat kosong tidak dicoba');
+      await t.pump(const Duration(seconds: 5));
+      await bongkar(t);
+    });
+
+    testWidgets('yang tidak bisa dibaca dikatakan, bukan galat diam', (t) async {
+      final r = await buka(t);
+      await sisipkan(t, isi: [9]);
+      expect(find.text(t0.gambarKeyboardTakTerbaca), findsOneWidget);
+      expect(r.foto, isEmpty);
+      await t.pump(const Duration(seconds: 5));
+      await sisipkan(t);
+      expect(find.text(t0.gambarKeyboardTakTerbaca), findsOneWidget, reason: 'juga tanpa isi');
+      expect(t.takeException(), isNull);
+      await t.pump(const Duration(seconds: 5));
+      await bongkar(t);
+    });
+
+    testWidgets('lewat batas: pesannya sama seperti lewat tombol lampirkan', (t) async {
+      final r = await buka(t);
+      p.hp.gambar = [for (var i = 0; i < Batas.gambarSekali + 1; i++) fotoUji(8, 8, benih: i)];
+      await dariGaleri(t);
+      expect(r.foto.length, Batas.gambarSekali);
+      expect(find.text(t0.lampiranPaling(Batas.gambarSekali)), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await maju(t);
+      expect(find.text(t0.lampiranPaling(Batas.gambarSekali)), findsNothing);
+      await t.showKeyboard(find.byType(EditableText));
+      p.hp.dariUri['content://papan/1'] = fotoUji(8, 8, benih: 99);
+      await sisipkan(t);
+      expect(find.text(t0.lampiranPaling(Batas.gambarSekali)), findsOneWidget);
+      expect(r.foto.length, Batas.gambarSekali);
+      await t.pump(const Duration(seconds: 5));
+      await bongkar(t);
+    });
+
+    testWidgets('dua stiker beruntun: tidak ada yang hilang', (t) async {
+      final r = await buka(t), a = fotoUji(8, 8, benih: 5), b = fotoUji(8, 8, benih: 6);
+      p.hp.dariUri.addAll({'content://papan/a': a, 'content://papan/b': b});
+      for (final x in ['a', 'b']) {
+        unawaited(sisipkan(t, uri: 'content://papan/$x').catchError((Object _) {}));
+      }
+      for (var i = 0; i < 6; i++) {
+        await maju(t);
+      }
+      expect({for (final f in r.foto) f.sha}, {a.sha, b.sha});
+      await t.pump(const Duration(seconds: 5));
+      await bongkar(t);
+    });
   });
 }
