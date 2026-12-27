@@ -114,7 +114,7 @@ Menempel dari panel **Papan klip** keyboard (Gboard dan sejenisnya), atau dari s
 - Gambar yang ditempel lewat keyboard tidak membawa EXIF/lokasi.
 - Melebihi `Batas.gambarSekali` memberi pesan yang sama seperti lewat 📎.
 - Uri yang tidak bisa dibaca memberi pesan, bukan galat diam.
-- Build APK tetap di bawah 20 MB (tidak ada plugin baru).
+- Build APK tetap di bawah 30 MB (tidak ada plugin baru).
 
 ## Draf 3 — Backup dan pulihkan
 
@@ -254,7 +254,7 @@ Panduan lengkapnya sudah ditulis di `docs/app.md` (menyambungkan, memulai kerjaa
 ### Yang belum diputuskan
 
 - Panduan Inggris ditulis sekarang atau menyusul.
-- Ukuran APK: panduan berupa teks hanya beberapa puluh KB, tetapi gambar contoh (misalnya dari `app/test/emas/`) bisa menambah banyak; batas 20 MB tetap berlaku.
+- Ukuran APK: panduan berupa teks hanya beberapa puluh KB, tetapi gambar contoh (misalnya dari `app/test/emas/`) bisa menambah banyak; batas 30 MB tetap berlaku.
 - Bantuan juga disediakan dari server (selalu terbaru) atau hanya yang dibundel (selalu cocok dengan versi app).
 
 ### Uji yang perlu ada
@@ -423,7 +423,7 @@ Yang kurang:
 - **Mode rahasia** (kunci app menyala): judul chat, nama proyek, isi izin, dan perintah tidak ikut, seperti `isiPapan` sekarang. Yang tampil hanya jumlah dan keadaan.
 - **Pratinjau**: `previewLayout` untuk Android 12 ke atas, `previewImage` untuk peluncur lama, supaya daftar widget tidak menampilkan kotak kosong.
 - **Aksi** lewat `PenerimaAksi` yang sudah ada; aksi yang mengubah sesuatu di server tetap melewati kunci app bila menyala.
-- Semuanya XML dan Kotlin tanpa plugin, jadi batas APK 20 MB aman.
+- Semuanya XML dan Kotlin tanpa plugin, jadi batas APK 30 MB aman.
 
 ### Widget 1 — Chat aktif (perbaikan widget sekarang)
 

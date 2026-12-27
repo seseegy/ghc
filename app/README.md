@@ -42,7 +42,7 @@ Tes yang memakai server menyalakan `test/fixtures/panggung-app.ts`: layanan sung
 - Beberapa server hidup bersamaan. Yang pertama memakai `griphub.db`, yang lain `griphub-<id>.db`, jadi data dari versi 0.1.0 dipakai apa adanya.
 - Yang butuh griphub baru di server dikenali dari `can` di sapaan server. Kalau belum ada, app menyebut `griphub update`, dan tulisannya tidak hilang. `test/server_lama_test.dart` menjalankannya melawan griphub sebelum 0.2.0.
 - Rumus dan diagram Mermaid digambar sendiri (`bagian/rumus.dart`, `bagian/diagram.dart`): alur, keadaan, dan urutan. Yang tidak dikenali tetap tampil sebagai kode.
-- Hyper Island (`keadaan/pulau.dart`, `Pulau.kt`) memakai kunci `miui.focus.*` pada notifikasi yang sama. Frame Nempel dan `PulauGambar.kt` dibuat `npm run nempel`. APK mendekati batas 20 MB, jadi kartunya memakai huruf sistem dan gerak naik-turun dibuat dengan menggeser gambar.
+- Hyper Island (`keadaan/pulau.dart`, `Pulau.kt`) memakai kunci `miui.focus.*` pada notifikasi yang sama. Frame Nempel dan `PulauGambar.kt` dibuat `npm run nempel`. Supaya APK tetap kecil (batasnya 30 MB), kartunya memakai huruf sistem dan gerak naik-turun dibuat dengan menggeser gambar.
 - Dikte diserahkan ke papan ketik HP.
 - Perintah garis miring memakai nama yang sama dengan CLI dan membuka layar yang sudah ada. `/review`, `/explain`, `/fix`, dan `/init` dikirim sebagai pesan biasa. Tulisan seperti `/etc/hosts` tidak dianggap perintah.
 - Gambar dari keyboard dibaca dari alamat `content://`-nya, lalu dari isi yang ikut diserahkan: Flutter mencabut izin alamat itu begitu isinya diteruskan. Di emulator dicoba dengan papan ketik kecil di `ci/papan`, yang tidak ikut ke APK.
