@@ -210,8 +210,16 @@ tulis("kerja di belakang")
 ketuk(tampil("Kirim", "Send"))
 # Judul dialognya juga memuat kata "Allow", jadi tombolnya dicari persis.
 ketuk(tampil("Allow", "Izinkan", persis=True))
-if "POST_NOTIFICATIONS: granted=true" not in adb("shell", "dumpsys", "package", ID):
-    sys.exit("Izin notifikasi tidak diberikan")
+# Ketukan selagi dialognya masih bergerak masuk tidak diterima, dan izinnya tercatat sesaat setelah diketuk.
+for _ in range(15):
+    if "POST_NOTIFICATIONS: granted=true" in adb("shell", "dumpsys", "package", ID):
+        break
+    lagi = [k for t, k in layar() if t in ("Allow", "Izinkan")]
+    if lagi:
+        ketuk(lagi[0])
+    time.sleep(1)
+else:
+    sys.exit(f"Izin notifikasi tidak diberikan. Di layar: {[t for t, _ in layar()]}")
 time.sleep(1)
 adb("shell", "input", "keyevent", "3")
 for _ in range(10):
