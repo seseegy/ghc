@@ -74,14 +74,15 @@ function extras(m: any) {
 	const top: any = isObject(m?.top_provider) ? m.top_provider : {};
 	const kiro: any = isObject(m?.kiro) ? m.kiro : {};
 	const inputs: string[] = Array.isArray(m?.architecture?.input_modalities) ? m.architecture.input_modalities.map((x: unknown) => String(x).toLowerCase()) : [];
-	const efforts: string[] = Array.isArray(kiro.effort_levels) ? kiro.effort_levels.map((x: unknown) => String(x).toLowerCase()) : [];
+	const kiroEfforts = Array.isArray(kiro.effort_levels) ? kiro.effort_levels.map((x: unknown) => String(x).toLowerCase()) : null;
 	return {
 		c,
 		top,
 		vision: bool(c.vision) ?? bool(m?.supports_vision) ?? (inputs.length ? inputs.includes("image") : undefined),
 		pdf: bool(c.pdf) ?? (inputs.length ? inputs.includes("file") || inputs.includes("pdf") : undefined),
-		reasoning: typeof c.reasoning === "boolean" ? c.reasoning : (bool(m?.supports_reasoning) ?? (efforts.length ? true : undefined)),
-		canDisableThinking: bool(c.thinkingCanDisable) ?? (efforts.length ? efforts.includes("none") : undefined),
+		// Daftar effort yang kosong tetap pernyataan: model itu tidak menawarkan tingkat berpikir.
+		reasoning: typeof c.reasoning === "boolean" ? c.reasoning : (bool(m?.supports_reasoning) ?? (kiroEfforts ? kiroEfforts.length > 0 : undefined)),
+		canDisableThinking: bool(c.thinkingCanDisable) ?? (kiroEfforts?.length ? kiroEfforts.includes("none") : undefined),
 	};
 }
 

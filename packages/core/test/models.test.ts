@@ -74,6 +74,18 @@ test("bentuk OpenRouter: konteks, keluaran, dan effort dari gateway lain ikut te
 	assert.equal(m?.vision, undefined, "gateway itu tidak menyebut gambar");
 });
 
+test("daftar effort kosong berarti model itu memang tidak menawarkan tingkat berpikir", () => {
+	const [auto, tanpa] = parseModels({
+		data: [
+			{ id: "auto", kiro: { rate_multiplier: 1.0, effort_levels: [] } },
+			{ id: "polos" },
+		],
+	});
+	assert.equal(auto?.reasoning, false);
+	assert.equal(auto?.reasoningUnknown, undefined, "sudah diketahui, bukan belum");
+	assert.equal(tanpa?.reasoningUnknown, true, "yang tidak menyebut tetap belum diketahui");
+});
+
 test("modalitas masukan OpenRouter menentukan gambar dan PDF", () => {
 	const [gambar, teks, gpt] = parseModels({
 		data: [
