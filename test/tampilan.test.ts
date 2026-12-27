@@ -234,7 +234,7 @@ describe("lama berpikir yang datang terlambat", () => {
 		const line = (t: { ms: number; atMost?: true }) => {
 			const thought = new Thought();
 			thought.add(1, t);
-			const b = new ThinkingBlock({ style: () => style, t: () => TEXT.id, lang: () => "id", open: () => false, project: "/", rows: () => 40 }, thought, 1, true);
+			const b = new ThinkingBlock({ style: () => style, t: () => TEXT.id, lang: () => "id", open: () => false, project: "/", rows: () => 40, custom: () => false }, thought, 1, true);
 			b.set("Dihitung dulu.");
 			return b.render(66).join("\n").replace(/\x1b\[\d+m/g, "");
 		};

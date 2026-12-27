@@ -2,7 +2,39 @@
 
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { AccountService, dataPaths, type Key, loadKey, ModelService, Notices, type TrustContent, userMcpFile, readSettings, redactKeys, RouterClient, type Settings, type StoreProblem, systemKeychain } from "@griphub-code/core";
+import {
+	AccountService,
+	BASE_URL_ENV,
+	type BaseUrlProblem,
+	baseUrlProblem,
+	cleanKey,
+	CUSTOM_KEY_ENV,
+	dataPaths,
+	deleteKeyFile,
+	endpointTag,
+	forgetKey as forgetGripHubKey,
+	KEY_ENV,
+	type Key,
+	loadKey,
+	ModelService,
+	normalizeBaseUrl,
+	Notices,
+	readKeyFile,
+	redactKeys,
+	readSettings,
+	readStore,
+	RouterClient,
+	saveKeyFile,
+	type Settings,
+	settingsStore,
+	type StoreProblem,
+	storeKey,
+	systemKeychain,
+	takeBaseUrlFromEnv,
+	takeKeyFromEnv,
+	type TrustContent,
+	userMcpFile,
+} from "@griphub-code/core";
 import { type Lang, systemLang } from "./text.ts";
 
 /** Kunci dan akun layanan lain. pi akan menawarkan 200 lebih model lain bila melihatnya, jadi disembunyikan dari pi saja. */
@@ -18,6 +50,8 @@ export function hideOtherServices(env: NodeJS.ProcessEnv = process.env): NodeJS.
 	return hidden;
 }
 
+export type KeyPlace = "env" | "file" | "keychain";
+
 export interface Services {
 	paths: ReturnType<typeof dataPaths> & { usage: string; notices: string; trust: string; log: string };
 	settings: Settings;
@@ -28,9 +62,23 @@ export interface Services {
 	client: RouterClient;
 	/** Environment yang disembunyikan dari pi dan dikembalikan untuk perintah pengguna. */
 	hidden: NodeJS.ProcessEnv;
+	/** Variabel environment milik kita yang harus diwariskan ke proses anak (kunci khusus / alamat khusus). */
+	ownEnv: NodeJS.ProcessEnv;
 	key: () => string | undefined;
 	keyInfo: () => Key | "locked" | null;
 	setKey: (k: Key | null) => void;
+	/** Alamat API khusus yang sudah dinormalisasi; undefined berarti GripHub Router. */
+	baseUrl: () => string | undefined;
+	/** true = endpoint khusus (OpenAI-compatible), bukan GripHub Router. */
+	isCustom: () => boolean;
+	/** Alamat khusus yang tidak bisa dipakai. Selama ada, tidak ada kunci yang dimuat dan tidak ada yang dikirim. */
+	readonly baseError: { fromEnv: boolean; problem: BaseUrlProblem } | undefined;
+	/** Alamatnya dari `GRIPHUB_BASE_URL`, jadi setelan `baseUrl` tidak berpengaruh. */
+	endpointFromEnv: boolean;
+	/** Menyimpan kunci ke tempat yang benar untuk mode sekarang. */
+	saveKey: (raw: string) => KeyPlace;
+	/** Menghapus kunci mode sekarang. */
+	forgetKey: () => boolean;
 	/** Membaca lagi kunci dan setelan yang mungkin diubah proses lain. */
 	reload: () => { key: boolean; settings: boolean };
 	problems: StoreProblem[];
@@ -43,32 +91,111 @@ export function openServices(asked?: Lang): Services {
 	const problems: StoreProblem[] = [];
 	const onProblem = (p: StoreProblem) => void problems.push(p);
 	const settings = readSettings(paths.settings, onProblem);
-	// Paling awal, sebelum pi dimuat atau proses anak apa pun dimulai.
-	let key = loadKey(paths.credentials);
+
+	// Alamat dan kunci dibaca paling awal, sebelum pi dimuat atau proses anak apa pun dimulai.
+	const envBaseRaw = takeBaseUrlFromEnv();
+	const readBase = (): { url?: string; problem?: BaseUrlProblem } => {
+		// Dibaca mentah: `readSettings` membuang nilai yang salah, dan diam-diam kembali ke GripHub tidak boleh terjadi.
+		const raw: unknown = envBaseRaw ?? (readStore(settingsStore(paths.settings)) as { baseUrl?: unknown }).baseUrl;
+		if (raw === undefined || raw === "") return {};
+		const problem = typeof raw === "string" ? baseUrlProblem(raw) : "invalid";
+		return problem ? { problem } : { url: normalizeBaseUrl(raw as string)! };
+	};
+	let endpoint = readBase();
+	const custom = () => endpoint.url !== undefined || endpoint.problem !== undefined;
+
+	// Kedua kunci selalu dicabut dari environment supaya tidak diwarisi perintah pengguna.
+	const ghEnvKey = takeKeyFromEnv(process.env, KEY_ENV);
+	const customEnvKey = takeKeyFromEnv(process.env, CUSTOM_KEY_ENV);
+	const ownEnv: NodeJS.ProcessEnv = {
+		...(ghEnvKey && { [KEY_ENV]: ghEnvKey }),
+		...(customEnvKey && { [CUSTOM_KEY_ENV]: customEnvKey }),
+		...(envBaseRaw && { [BASE_URL_ENV]: envBaseRaw }),
+	};
+	// Kunci endpoint khusus dari environment hanya untuk alamat pertama yang dipakai proses ini.
+	let envKeyUrl = endpoint.url;
+	const keyFile = () => join(paths.dir, `credentials-custom-${endpointTag(endpoint.url!)}.json`);
+	const storedKey = (): Key | "locked" | null => {
+		if (!custom()) return loadKey(paths.credentials, {}, systemKeychain());
+		const f = endpoint.url ? readKeyFile(keyFile()) : null;
+		return f ? { key: f.key, source: "file" } : null;
+	};
+	const currentKey = (): Key | "locked" | null => {
+		if (endpoint.problem) return null;
+		if (custom()) {
+			envKeyUrl ??= endpoint.url;
+			return customEnvKey && envKeyUrl === endpoint.url ? { key: customEnvKey, source: "env" } : storedKey();
+		}
+		return ghEnvKey ? { key: ghEnvKey, source: "env" } : storedKey();
+	};
+	let key = currentKey();
 	const hidden = hideOtherServices();
 	const current = () => (key && key !== "locked" ? key.key : undefined);
-	const client = new RouterClient({ key: current });
+	// Alamat yang salah diarahkan ke nama yang pasti tidak ada, tidak pernah ke GripHub Router.
+	const client = new RouterClient({ key: current, baseUrl: () => (endpoint.problem ? "https://invalid.invalid/v1" : endpoint.url) });
+	// Saldo dan daftar model disimpan terpisah per endpoint.
+	const cacheFile = (file: string) => (custom() ? file.replace(/\.json$/, `-${endpointTag(endpoint.url ?? "")}.json`) : file);
 	const services: Services = {
 		paths,
 		settings,
 		lang: asked ?? (settings.language === "auto" ? systemLang() : settings.language),
 		client,
-		account: new AccountService(client, paths.account, onProblem),
-		models: new ModelService(client, paths.models, onProblem),
+		account: new AccountService(client, cacheFile(paths.account), onProblem),
+		models: new ModelService(client, cacheFile(paths.models), onProblem),
 		notices: new Notices(client, paths.notices),
 		hidden,
+		ownEnv,
 		key: current,
 		keyInfo: () => key,
 		setKey: (k) => {
 			key = k;
 			// Simpanan akun milik kunci lama tidak boleh tampil untuk kunci baru.
-			services.account = new AccountService(client, paths.account, onProblem);
+			services.account = new AccountService(client, cacheFile(paths.account), onProblem);
+		},
+		baseUrl: () => endpoint.url,
+		isCustom: custom,
+		get baseError() {
+			return endpoint.problem ? { fromEnv: envBaseRaw !== null, problem: endpoint.problem } : undefined;
+		},
+		endpointFromEnv: envBaseRaw !== null,
+		saveKey: (raw) => {
+			const clean = cleanKey(raw);
+			if (!clean) throw new Error("not a key");
+			if (custom()) {
+				if (!endpoint.url) throw new Error("the endpoint address is not valid");
+				// Kunci endpoint khusus tidak pernah memakai keychain atau berkas kunci GripHub.
+				saveKeyFile(keyFile(), clean);
+				services.setKey({ key: clean, source: "file" });
+				return "file";
+			}
+			const source = storeKey(paths.credentials, clean);
+			services.setKey({ key: clean, source });
+			return source;
+		},
+		forgetKey: () => {
+			let had = false;
+			if (custom()) {
+				had = endpoint.url !== undefined && readKeyFile(keyFile()) !== null;
+				if (endpoint.url) deleteKeyFile(keyFile());
+				// Berkas versi pertama fitur ini tidak terikat alamat, jadi tidak dipakai lagi.
+				deleteKeyFile(paths.customCredentials);
+			} else had = forgetGripHubKey(paths.credentials);
+			services.setKey(null);
+			return had;
 		},
 		reload: () => {
 			let changed = false;
-			// Kunci dari environment dipilih pengguna untuk proses ini, jadi tidak diganti isi berkas.
-			if (!(key && key !== "locked" && key.source === "env")) {
-				const fresh = loadKey(paths.credentials, {}, systemKeychain());
+			const next = readSettings(paths.settings, onProblem);
+			const nextBase = readBase();
+			if (nextBase.url !== endpoint.url || nextBase.problem !== endpoint.problem) {
+				endpoint = nextBase;
+				key = currentKey();
+				services.account = new AccountService(client, cacheFile(paths.account), onProblem);
+				services.models = new ModelService(client, cacheFile(paths.models), onProblem);
+				changed = true;
+			} else if (!(key && key !== "locked" && key.source === "env")) {
+				// Kunci dari environment dipilih pengguna untuk proses ini, jadi tidak diganti isi berkas.
+				const fresh = storedKey();
 				const id = (k: Key | "locked" | null) => (k && k !== "locked" ? k.key : k);
 				if (id(fresh) !== id(key)) {
 					services.setKey(fresh === "locked" ? null : fresh);
@@ -76,7 +203,6 @@ export function openServices(asked?: Lang): Services {
 					changed = true;
 				}
 			}
-			const next = readSettings(paths.settings, onProblem);
 			const settings = JSON.stringify(next) !== JSON.stringify(services.settings);
 			services.settings = next;
 			return { key: changed, settings };

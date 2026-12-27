@@ -1,8 +1,8 @@
 /** Perintah `/` di dalam chat (rancangan 6.2). Tombol pintas memakai daftar yang sama. */
 
-import { type Mode, floorOf, forgetKey } from "@griphub-code/core";
+import { type Mode, floorOf } from "@griphub-code/core";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { balanceLines, costLines, doctor, doctorLines, sessionRows } from "../info.ts";
+import { balanceLines, costLines, doctor, doctorLines, sessionRows, tokenLines } from "../info.ts";
 import type { App } from "./app.ts";
 import * as cards from "./cards.ts";
 import * as changes from "./changes.ts";
@@ -18,6 +18,8 @@ export interface Command {
 	panel?: true;
 	/** Tidak ditawarkan di pelengkapan. */
 	hidden?: boolean;
+	/** Soal saldo dan kredit GripHub; tidak ditawarkan di endpoint khusus. */
+	credits?: true;
 	/** Mengganti atau memundurkan chat yang terbuka. Yang diketik sesudahnya menunggu sampai selesai. */
 	switches?: boolean;
 	run: (app: App, args: string) => Promise<unknown> | unknown;
@@ -51,22 +53,35 @@ export const COMMANDS: Command[] = [
 	},
 	{
 		name: "balance",
+		credits: true,
 		aliases: ["saldo"],
 		needs: "nothing",
 		panel: true,
 		run: async (app) => {
+			if (app.s.isCustom()) return app.note(app.t.customBalance(app.s.baseUrl()!), "ok");
 			const problem = await readAccount(app, app.t.loading.balance, () => app.s.account.refresh(0).then(() => app.s.account.refreshToday(0)));
 			if (problem === null) return;
 			app.showPanel("balance", (width, s) => [...warning(problem, width, s), ...balanceLines(account(app), s, app.lang), s.dim(app.t.topup.how)]);
 		},
 	},
-	{ name: "topup", aliases: ["isi", "isisaldo"], needs: "nothing", panel: true, run: (app) => cards.topup(app) },
+	{
+		name: "topup",
+		credits: true,
+		aliases: ["isi", "isisaldo"],
+		needs: "nothing",
+		panel: true,
+		run: (app) => (app.s.isCustom() ? app.note(app.t.customBalance(app.s.baseUrl()!), "ok") : cards.topup(app)),
+	},
 	{
 		name: "cost",
 		aliases: ["biaya"],
 		needs: "ready",
 		panel: true,
 		run: async (app) => {
+			if (app.s.isCustom()) {
+				const rows = sessionRows(app.engine.session.sessionManager.getEntries() as any[], () => undefined, 1);
+				return app.showPanel("cost", (width, s) => tokenLines(rows, width, s, app.lang));
+			}
 			const problem = await readAccount(app, app.t.loading.cost, () => Promise.all([app.s.account.refreshToday(0), app.s.account.refreshRequests()]));
 			if (problem === null) return;
 			const a = account(app);
@@ -74,7 +89,7 @@ export const COMMANDS: Command[] = [
 			app.showPanel("cost", (width, s) => [...warning(problem, width, s), ...costLines({ session, cache: a, width, s, lang: app.lang })]);
 		},
 	},
-	{ name: "limit", aliases: ["batas"], needs: "ready", run: (app, args) => cards.limit(app, args) },
+	{ name: "limit", credits: true, aliases: ["batas"], needs: "ready", run: (app, args) => (app.s.isCustom() ? app.note(app.t.customBalance(app.s.baseUrl()!), "ok") : cards.limit(app, args)) },
 	{ name: "prompt", aliases: ["instruksi"], needs: "ready", run: (app, args) => more.prompt(app, args) },
 	{ name: "undo", aliases: ["urungkan"], needs: "idle", switches: true, run: (app) => cards.undo(app) },
 	{ name: "redo", aliases: [], needs: "idle", run: (app) => changes.redo(app) },
@@ -131,9 +146,9 @@ export const COMMANDS: Command[] = [
 		needs: "idle",
 		run: (app) => {
 			const k = app.s.keyInfo();
-			forgetKey(app.s.paths.credentials);
-			app.s.setKey(null);
-			app.note(k && k !== "locked" && k.source === "env" ? app.t.logoutEnv : app.t.loggedOut, "ok");
+			const custom = app.s.isCustom();
+			app.s.forgetKey();
+			app.note(k && k !== "locked" && k.source === "env" ? (custom ? app.t.logoutEnvCustom : app.t.logoutEnv) : app.t.loggedOut, "ok");
 		},
 	},
 	{ name: "quit", aliases: ["keluar", "exit"], needs: "nothing", run: (app) => app.leave() },
@@ -149,7 +164,7 @@ function help(app: App, width: number, s: App["style"]): string[] {
 	};
 	return [
 		s.bold(t.help.commands),
-		...COMMANDS.filter((c) => !c.hidden).flatMap((c) => row(`/${c.name}${c.aliases[0] ? ` /${c.aliases[0]}` : ""}`, t.commands[c.name as keyof typeof t.commands], 24)),
+		...COMMANDS.filter((c) => !c.hidden && !(c.credits && app.s.isCustom())).flatMap((c) => row(`/${c.name}${c.aliases[0] ? ` /${c.aliases[0]}` : ""}`, t.commands[c.name as keyof typeof t.commands], 24)),
 		"",
 		s.bold(t.help.keys),
 		...t.help.keyList.flatMap(([k, text]) => row(k!, text!, 24)),

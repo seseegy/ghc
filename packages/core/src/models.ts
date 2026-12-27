@@ -161,6 +161,8 @@ export interface ModelsCache {
 
 const DAY = 24 * 3_600_000;
 
+const NOT_CHAT = /embed|whisper|transcri|\btts\b|tts-|dall-e|moderation|rerank/i;
+
 export class ModelService {
 	private readonly client: RouterClient;
 	private readonly spec: StoreSpec<ModelsCache>;
@@ -186,7 +188,10 @@ export class ModelService {
 	async refresh(maxAgeMs = DAY): Promise<ModelInfo[]> {
 		const now = this.client.now();
 		if (this.cache.fetchedAt !== null && this.cache.models.length && now - this.cache.fetchedAt < maxAgeMs) return this.cache.models;
-		const models = parseModels(await this.client.get("/v1/models"));
+		const parsed = parseModels(await this.client.get("/v1/models"));
+		// Endpoint khusus diperlakukan sebagai OpenAI-compatible: semua model lewat chat completions.
+		// Daftar OpenAI-compatible mencampur model yang tidak bisa dipakai chat tanpa menandainya.
+		const models = this.client.isCustom() ? parsed.filter((m) => !NOT_CHAT.test(m.id)).map((m) => ({ ...m, endpoint: "chat" as Endpoint })) : parsed;
 		// Daftar kosong hampir pasti gangguan: jangan menghapus daftar yang masih baik.
 		if (!models.length) throw new Error("the router returned no models");
 		this.cache = await updateStore(this.spec, (c) => ({ ...c, models, fetchedAt: now }));
@@ -196,6 +201,7 @@ export class ModelService {
 	/** Model yang paling sering dipakai di GripHub. Tidak butuh kunci. */
 	async refreshRank(maxAgeMs = DAY): Promise<Record<string, number>> {
 		const now = this.client.now();
+		if (this.client.isCustom()) return this.cache.rank ?? {};
 		if (this.cache.rank && this.cache.rankAt !== undefined && now - this.cache.rankAt < maxAgeMs) return this.cache.rank;
 		const rank = parseRank(await this.client.get("/api/public/model-rank", false));
 		this.cache = await updateStore(this.spec, (c) => ({ ...c, rank, rankAt: now }));
@@ -204,6 +210,7 @@ export class ModelService {
 
 	async refreshHealth(maxAgeMs = 5 * 60_000): Promise<Record<string, HealthInfo>> {
 		const now = this.client.now();
+		if (this.client.isCustom()) return this.cache.health;
 		if (this.cache.healthAt !== null && now - this.cache.healthAt < maxAgeMs) return this.cache.health;
 		const health = parseHealth(await this.client.get("/api/portal/model-status?window=24h"), "24h");
 		this.cache = await updateStore(this.spec, (c) => ({ ...c, health, healthAt: now }));

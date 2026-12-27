@@ -3,7 +3,7 @@
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { AccountService, atomicWrite, forgetKey, type Key, Ledger, newKeyIn, ROUTER_ORIGIN, RouterFailure, storeKey, thinkingLevels } from "@griphub-code/core";
+import { AccountService, atomicWrite, type Key, Ledger, newKeyIn, ROUTER_ORIGIN, RouterFailure, storeKey, thinkingLevels } from "@griphub-code/core";
 import { credits, tokens } from "./format.ts";
 import { allModels, balanceLines, doctor, doctorLines, healthWord, modelFacts, orderModels, price, table } from "./info.ts";
 import { errorText } from "./messages.ts";
@@ -73,15 +73,22 @@ export async function loginCommand(sv: Services): Promise<number> {
 	const t = TEXT[sv.lang].login;
 	const { tryKey } = await import("./ui/onboarding.ts");
 	// Hanya untuk orang yang mengetik kuncinya; skrip tidak perlu membacanya setiap kali.
-	if (process.stdin.isTTY) console.error(`${t.dataNote}\n`);
+	if (process.stdin.isTTY) console.error(`${sv.isCustom() ? t.customBody(sv.baseUrl()!) : t.dataNote}\n`);
+
 	for (let left = 3; left > 0; left--) {
-		const raw = await readSecret(t.prompt);
+		const raw = await readSecret(sv.isCustom() ? t.customPrompt : t.prompt);
 		if (raw === null) return 130;
 		const problem = await waiting(t.testing, sv.lang, () => tryKey(sv, raw, sv.lang));
 		if (problem === null) break;
 		console.error(problem);
 		// Kode 4 hanya untuk kunci yang memang ditolak; router yang tidak terjangkau bukan salah kuncinya.
-		if (left === 1 || !process.stdin.isTTY) return problem === t.rejected || problem === t.notAKey ? NO_KEY : 1;
+		if (left === 1 || !process.stdin.isTTY) return problem === t.rejected || problem === t.notAKey || (sv.isCustom() && problem === t.customRejected(sv.baseUrl()!)) ? NO_KEY : 1;
+	}
+	if (sv.isCustom()) {
+		console.log(t.customStored(sv.baseUrl()!));
+		const k = sv.keyInfo();
+		if (k && k !== "locked" && k.source === "file") console.log(t.inFile);
+		return 0;
 	}
 	const a = await waiting(t.reading, sv.lang, () => sv.account.refresh(0)).catch(() => null);
 	console.log(a ? t.welcome(credits(a.balance, sv.lang)) : t.stored);
@@ -92,16 +99,21 @@ export async function loginCommand(sv: Services): Promise<number> {
 
 export function logoutCommand(sv: Services): number {
 	const t = TEXT[sv.lang];
-	const had = forgetKey(sv.paths.credentials);
 	const k = sv.keyInfo();
+	const had = sv.forgetKey();
 	if (had) console.log(t.loggedOut);
-	if (k && k !== "locked" && k.source === "env") console.log(t.logoutEnv);
+	if (k && k !== "locked" && k.source === "env") console.log(sv.isCustom() ? t.logoutEnvCustom : t.logoutEnv);
 	else if (!had) console.log(t.wasLoggedOut);
 	return 0;
 }
 
 export async function balanceCommand(sv: Services, json: boolean): Promise<number> {
 	if (!needKey(sv)) return NO_KEY;
+	if (sv.isCustom()) {
+		if (json) console.log(JSON.stringify({ v: 1, custom: true, endpoint: sv.baseUrl() }));
+		else console.log(TEXT[sv.lang].customBalance(sv.baseUrl()!));
+		return 0;
+	}
 	const account: AccountService = sv.account;
 	let today: Awaited<ReturnType<typeof account.refreshToday>> | null;
 	try {
@@ -159,6 +171,7 @@ export async function keyCommand(sv: Services, what: string | undefined): Promis
 		console.log(t.usage(ROUTER_ORIGIN));
 		return what === undefined ? 0 : 2;
 	}
+	if (sv.isCustom()) return console.error(t.custom), 2;
 	if (!needKey(sv)) return NO_KEY;
 	const k = sv.keyInfo() as Key;
 	// Kunci di environment tidak bisa diperbarui dari sini, jadi yang baru akan hilang begitu saja.

@@ -2,7 +2,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.2.1 dengan `griphub` 0.4.1 di server.
+Panduan ini untuk app 0.3.0 dengan `griphub` 0.5.0 di server.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
 
@@ -95,6 +95,15 @@ Notifikasi datang lewat sambungan ke servermu sendiri, tanpa Google. App memberi
 Selama ada chat yang bekerja, Android menampilkan satu notifikasi tetap, tanda bahwa sambungannya dijaga. Penjagaan berhenti setelah 10 menit menunggu jawabanmu, atau 15 menit server tidak terjangkau. Kalau tidak ada yang bekerja, sambungan diputus 60 detik setelah app ditinggalkan.
 
 **Sinyal putus?** Agent tetap bekerja, chat yang sudah dibuka tetap bisa dibaca, dan pesanmu menunggu di HP lalu terkirim sekali saat tersambung lagi.
+
+### Hyper Island (Xiaomi, Redmi, POCO)
+
+Di HyperOS, kerjaan agent juga tampil di sekitar kamera depan. Nempel berubah bentuk mengikuti yang sedang dikerjakan, dan kartunya terbuka bila disentuh lama.
+
+- Perintah bisa diizinkan dari island hanya bila terlihat utuh di kartunya. Yang panjang hanya bisa ditolak atau dibuka. Selagi HP terkunci, menyetujui ditolak.
+- Dengan kunci app, island tidak menyebut isi chat dan tidak bisa menjawab.
+- Coba lewat Pengaturan, Hyper Island, Coba sekarang. Di sana juga bisa dimatikan.
+- HyperOS membatasi notifikasi fokus untuk app tertentu. Kalau island tidak muncul, notifikasinya tetap datang seperti biasa; cek izin notifikasi fokus di setelan HP.
 
 ## Yang harus dinyalakan di server
 

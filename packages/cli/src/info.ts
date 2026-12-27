@@ -98,6 +98,13 @@ export function sessionRows(branch: any[], floorOf: (model: string) => number | 
 	return { rows: sum(rows), estimated, purposes };
 }
 
+/** `/cost` di endpoint khusus: hanya yang benar-benar diketahui, yaitu permintaan dan token chat ini. */
+export function tokenLines(session: ReturnType<typeof sessionRows>, width: number, s: Style, lang: Lang): string[] {
+	const t = TEXT[lang].costs;
+	const rows = session.rows.map((r) => [r.model, String(r.requests), r.tokens ? tokens(r.tokens, lang) : ""]);
+	return [s.bold(t.session), ...(rows.length ? table([[t.model, t.requests, t.tokens], ...rows], width, s) : [s.dim(t.none)]), "", ...wrapTextWithAnsi(s.dim(t.noPrice), width)];
+}
+
 export function costLines(o: { session: ReturnType<typeof sessionRows>; cache: AccountCache; width: number; s: Style; lang: Lang; now?: number }): string[] {
 	const { s, lang, cache, width } = o;
 	const now = o.now ?? Date.now();
@@ -212,15 +219,30 @@ export async function doctor(sv: Services, version: string): Promise<Check[]> {
 	if (!k) add("bad", t.key, t.noKey);
 	else if (k === "locked") add("bad", t.key, t.locked);
 	else add(k.source === "env" ? "warn" : "ok", t.key, t.keyFrom[k.source]);
+	if (sv.baseError) add("bad", t.endpoint, TEXT[sv.lang].badEndpoint(sv.baseError.fromEnv ? "GRIPHUB_BASE_URL" : sv.paths.settings, TEXT[sv.lang].settings.baseUrlBad[sv.baseError.problem]));
 	const started = Date.now();
-	try {
-		const a = await sv.account.refresh(0);
-		add("ok", t.network, t.reached(Date.now() - started));
-		add(a.balance > 0 && !a.suspended ? "ok" : "bad", t.balance, TEXT[sv.lang].balance.credits(credits(a.balance, sv.lang)));
-	} catch (e) {
-		const info = e instanceof RouterFailure ? e.info : null;
-		if (info?.kind === "invalid_key") add(k ? "bad" : "warn", t.network, k ? errorText(info, "", sv.lang) : t.noKey);
-		else add("bad", t.network, info ? errorText(info, "", sv.lang) : redactKeys(String((e as Error).message)));
+	if (sv.baseError) {
+		// Tidak ada alamat untuk dihubungi.
+	} else if (sv.isCustom()) {
+		add("ok", t.endpoint, sv.baseUrl()!);
+		try {
+			const models = await sv.models.refresh(0);
+			add("ok", t.server, t.reached(Date.now() - started));
+			add(models.length ? "ok" : "warn", t.models, t.modelsOk(models.length));
+		} catch (e) {
+			const info = e instanceof RouterFailure ? e.info : null;
+			add(k ? "bad" : "warn", t.server, info?.kind === "invalid_key" ? TEXT[sv.lang].login.customRejected(sv.baseUrl()!) : info ? errorText(info, "", sv.lang) : redactKeys(String((e as Error).message)));
+		}
+	} else {
+		try {
+			const a = await sv.account.refresh(0);
+			add("ok", t.network, t.reached(Date.now() - started));
+			add(a.balance > 0 && !a.suspended ? "ok" : "bad", t.balance, TEXT[sv.lang].balance.credits(credits(a.balance, sv.lang)));
+		} catch (e) {
+			const info = e instanceof RouterFailure ? e.info : null;
+			if (info?.kind === "invalid_key") add(k ? "bad" : "warn", t.network, k ? errorText(info, "", sv.lang) : t.noKey);
+			else add("bad", t.network, info ? errorText(info, "", sv.lang) : redactKeys(String((e as Error).message)));
+		}
 	}
 	const git = has("git");
 	add(git ? "ok" : "warn", "git", git ? git.replace(/^git version /, "") : t.noGit);

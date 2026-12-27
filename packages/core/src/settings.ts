@@ -10,10 +10,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isObject, readStore, type StoreProblem, type StoreSpec, updateStore } from "./storage.ts";
 import type { Thinking } from "./models.ts";
+import { normalizeBaseUrl } from "./client.ts";
 
 export const AUTO_MODEL = "auto";
 
 export interface Settings {
+	/** Endpoint OpenAI-compatible kustom; kosong berarti GripHub Router bawaan. */
+	baseUrl: string;
 	language: "auto" | "id" | "en";
 	replyLanguage: "auto" | "id" | "en";
 	/** `auto` = Router Pintar. */
@@ -51,6 +54,7 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
+	baseUrl: "",
 	language: "auto",
 	replyLanguage: "auto",
 	model: AUTO_MODEL,
@@ -83,6 +87,7 @@ const modelId = (v: unknown): v is string => typeof v === "string" && /^[\w.:/@-
 
 /** Nilai yang boleh untuk setiap setelan; dipakai saat membaca dan oleh menu setelan. */
 export const VALID: { [K in keyof Settings]: (v: unknown) => boolean } = {
+	baseUrl: (v) => typeof v === "string" && v.length <= 2_000 && !/[\x00-\x20\x7f]/.test(v) && (!v || (() => { try { return normalizeBaseUrl(v) !== undefined; } catch { return false; } })()),
 	language: oneOf("auto", "id", "en"),
 	replyLanguage: oneOf("auto", "id", "en"),
 	model: modelId,

@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
-	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
-	type FolderRisk, folderRisk, isLight, type Level, isSecretLine, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling,
+	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, freeBook, ROUTER_ORIGIN, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
+	type FolderRisk, folderRisk, isLight, type Level, isSecretLine, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling, type PriceBook,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, VALID, type Verdict,
 } from "@griphub-code/core";
 import { reasons, ruleText } from "../policy-check.ts";
@@ -449,7 +449,7 @@ export class Engine {
 		this.web = new Web({
 			known: () => [this.s.key()].filter((k): k is string => !!k),
 			search: async (body, usage, signal) => {
-				const book = this.s.account.snapshot().book;
+				const book = this.priceBook();
 				const all = searchers(this.catalog(), this.settings.blockedModels, (id) => this.ledger.credits(book, id, 8_000));
 				const models = all.flatMap((m) => (this.notAllowed.has(m.id) ? [] : (this.runtime.getPhysicalModel(PROVIDER, m.id) ?? []))).slice(0, 3);
 				if (!models.length) throw new Error("no available model can search the web right now");
@@ -570,6 +570,7 @@ export class Engine {
 		this.registerModels();
 		const gateway = (this.gateway = new Gateway({
 			key: () => this.s.key(),
+			baseUrl: () => this.s.client.baseUrl(),
 			account: { estimate: (...a: Parameters<Services["account"]["estimate"]>) => this.s.account.estimate(...a) },
 			ledger: this.ledger,
 			admit: (m, sent, signal, tag) => this.admit(m, sent, signal, tag),
@@ -598,11 +599,27 @@ export class Engine {
 		(this.runtime as any).streamSimple = (model: Model<Api>, context: any, options: any) => (model.api === "pi-virtual" ? inner(model, context, options) : guarded(model, context, options));
 	}
 
+	/** Alamat yang terdaftar di pi ("" = GripHub Router), atau null sebelum ada. */
+	private providerBase: string | null = null;
+
 	/** Dipanggil lagi setelah daftar model disegarkan. */
 	registerModels(): void {
-		const models = this.s.models.snapshot().models.flatMap((m) => toPi(m) ?? []);
-		if (!models.length) return;
-		this.runtime.registerProvider(PROVIDER, { name: "GripHub", baseUrl: "https://griphubrouter.web.id/v1", api: "openai-completions", apiKey: "griphub", models });
+		const custom = this.s.isCustom();
+		const base = custom ? this.s.client.baseUrl() : undefined;
+		const models = this.s.models.snapshot().models.flatMap((m) => toPi(m, base) ?? []);
+		const moved = this.providerBase !== null && this.providerBase !== (base ?? "");
+		if (moved) {
+			this.route = null;
+			this.router = START;
+			this.notAllowed.clear();
+		}
+		if (!models.length) {
+			// Model milik alamat lama tidak boleh tertinggal.
+			if (moved) this.runtime.unregisterProvider(PROVIDER);
+			return;
+		}
+		this.providerBase = base ?? "";
+		this.runtime.registerProvider(PROVIDER, { name: custom ? "Custom" : "GripHub", baseUrl: base ?? `${ROUTER_ORIGIN}/v1`, api: "openai-completions", apiKey: "griphub", models });
 		this.runtime.registerVirtualModel({
 			provider: PROVIDER,
 			id: AUTO_MODEL,
@@ -612,9 +629,10 @@ export class Engine {
 			maxTokens: 32_768,
 			route: (r) => this.routeRequest(r),
 		});
-		// Chat yang dibuka sebelum daftar model terbaca belum punya model.
-		if (this._session && this._session.model?.provider !== PROVIDER) {
-			const m = this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
+		// Chat yang dibuka sebelum daftar model terbaca belum punya model; yang pindah endpoint masih memegang alamat lama.
+		const held = this._session?.model;
+		if (this._session && (held?.provider !== PROVIDER || moved)) {
+			const m = (held?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, held.id) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
 			if (m) void this._session.setModel(m, { persist: false }).catch((e) => this.s.log("model", e));
 		}
 	}
@@ -648,15 +666,25 @@ export class Engine {
 
 	/** Batas bawaan ditulis di awal chat baru, untuk layar yang tidak punya baris status. */
 	announceLimit(): void {
+		// Batas kredit tidak berlaku di endpoint khusus.
+		if (this.s.isCustom()) return;
 		const credits = this.budget.limit("session");
 		const balance = this.s.account.snapshot().account?.balance;
 		if (credits > 0) this.session.sessionManager.appendCustomEntry(ENTRY.limit, { v: 1, credits, start: true, ...(balance !== undefined && { balance }) } satisfies LimitEntry);
 	}
 
+	/** Buku tarif yang berlaku. Endpoint khusus tidak punya tarif kredit GripHub, jadi semua model dianggap gratis. */
+	private priceBook(): PriceBook {
+		const a = this.s.account.snapshot();
+		return this.s.isCustom() ? freeBook(this.s.models.snapshot().models) : a.book;
+	}
+
 	catalog(): CatalogEntry[] {
 		const { models, health } = this.s.models.snapshot();
 		const a = this.s.account.snapshot();
-		return catalog(models, a.book, a.modelUp, health);
+		const entries = catalog(models, this.priceBook(), a.modelUp, health);
+		// Daftar OpenAI-compatible biasanya tidak menyebut jendela konteks; dipakai angka yang sama dengan `toPi`.
+		return this.s.isCustom() ? entries.map((m) => ({ ...m, contextWindow: m.contextWindow ?? 128_000 })) : entries;
 	}
 
 	/** Repo di bawah folder ini, hanya kalau foldernya sendiri bukan bagian dari sebuah repo. */
@@ -1246,7 +1274,7 @@ export class Engine {
 	async describe(images: { type: "image"; data: string; mimeType: string }[], hint: string, signal?: AbortSignal): Promise<string | null> {
 		const reader = this.cheapest(images.length * 1_500 + 500, true);
 		if (this.eyes === null) {
-			const cost = this.ledger.credits(this.s.account.snapshot().book, reader, images.length * 1_500 + 500);
+			const cost = this.ledger.credits(this.priceBook(), reader, images.length * 1_500 + 500);
 			const said = await this.ask<boolean | null>(async () => this.eyes ?? (await this.host.vision(reader, cost, images.length, signal)), signal, () => null);
 			if (signal?.aborted) return null;
 			this.eyes = said;
@@ -1599,7 +1627,7 @@ export class Engine {
 
 	/** Model termurah yang sanggup, tanpa melihat kelas. Melempar kalimat untuk pengguna bila tidak ada. */
 	cheapest(tokens: number, vision = false): string {
-		const found = select(this.catalog(), this.need(tokens + 2_000, vision), 0, this.s.account.snapshot().book, this.ledger);
+		const found = select(this.catalog(), this.need(tokens + 2_000, vision), 0, this.priceBook(), this.ledger);
 		if (!found.ok) throw new EngineError("no_model", this.host.noModelText(found.rejected));
 		return found.choice.model.id;
 	}
@@ -1645,7 +1673,7 @@ export class Engine {
 		const tokens = tokensOf(text.length);
 		if (tokens < BIG_MESSAGE_TOKENS) return null;
 		const total = this.contextTokens() + tokens;
-		const book = this.s.account.snapshot().book;
+		const book = this.priceBook();
 		let id: string | undefined;
 		if (this.isAuto) {
 			const level = Math.min(this.settings.smartMax, Math.max(this.router.floor, classify({ text, images: 0, contextTokens: total }).level)) as Level;
@@ -1653,7 +1681,7 @@ export class Engine {
 			id = found.ok ? found.choice.model.id : undefined;
 		} else id = this.session.model?.id;
 		const window = id ? this.runtime.getPhysicalModel(PROVIDER, id)?.contextWindow : undefined;
-		return { tokens, model: id ?? this.currentModel(), credits: id ? this.ledger.credits(book, id, total) : null, fits: window !== undefined && total < window };
+		return { tokens, model: id ?? this.currentModel(), credits: id && !this.s.isCustom() ? this.ledger.credits(book, id, total) : null, fits: window !== undefined && total < window };
 	}
 
 	contextTokens(): number {
@@ -1670,7 +1698,7 @@ export class Engine {
 	private compactsAt(): number | null {
 		const m = this.limitsModel();
 		if (!m) return null;
-		const base = compactAt(this.settings.compaction, m.contextWindow, breakEvenTokens(this.s.account.snapshot().book, m.id));
+		const base = compactAt(this.settings.compaction, m.contextWindow, breakEvenTokens(this.priceBook(), m.id));
 		return Math.min(m.contextWindow, this.compaction.threshold(base, m.contextWindow));
 	}
 
@@ -1715,7 +1743,7 @@ export class Engine {
 			level = this.settings.smartMax;
 			reasons.push("capped");
 		}
-		const book = this.s.account.snapshot().book;
+		const book = this.priceBook();
 		const found = select(this.catalog(), this.need(tokens + 6_000, vision), level, book, this.ledger);
 		if (!found.ok) {
 			// pi hanya meneruskan kalimatnya, jadi kodenya dicocokkan lagi di [finish].
@@ -1744,7 +1772,7 @@ export class Engine {
 		const level = entry ? bandOf(entry, priceBands(models)) : 1;
 		const need = this.need(sent, vision);
 		need.failed.add(failed.id);
-		const found = select(models, need, level, this.s.account.snapshot().book, this.ledger);
+		const found = select(models, need, level, this.priceBook(), this.ledger);
 		if (!found.ok) return null;
 		switched.set(failed.id, found.choice.model.id);
 		if (main && this.isAuto && this.route) this.route = { ...this.route, model: found.choice.model.id };
@@ -1755,7 +1783,7 @@ export class Engine {
 
 	/** Biaya terbesar yang mungkin untuk satu permintaan, menurut batas konteks model yang bisa dipakai sekarang. */
 	worstRequest(): { model: string; credits: number } | null {
-		const book = this.s.account.snapshot().book;
+		const book = this.priceBook();
 		const blocked = new Set(this.settings.blockedModels);
 		const models = this.catalog().filter((m) => (this.isAuto ? m.endpoint !== "messages" && m.endpoint !== "images" && !m.down && !blocked.has(m.id) : m.id === this.chosen));
 		const all = models.map((m) => ({ model: m.id, credits: requestCeiling(book, m) })).filter((x) => Number.isFinite(x.credits));
@@ -1765,7 +1793,7 @@ export class Engine {
 	/** Model yang lebih murah per giliran daripada yang sekarang, untuk kartu batas dan saldo. */
 	cheaper(): string | null {
 		const now = this.limitsModel()?.id;
-		const book = this.s.account.snapshot().book;
+		const book = this.priceBook();
 		const tokens = Math.max(20_000, this.contextTokens());
 		const found = select(this.catalog(), { ...this.need(tokens, false), failed: new Set([...this.notAllowed, ...(now ? [now] : [])]) }, 0, book, this.ledger);
 		if (!found.ok) return null;
@@ -1787,12 +1815,12 @@ export class Engine {
 			}
 		}
 		if (tag.kind === "agent" && tag.id) {
-			const next = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
+			const next = this.ledger.credits(this.priceBook(), model.id, sent) ?? 0;
 			if (this.agents.room(tag.id, next, sent > model.contextWindow * 0.7) === "stop") throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: "limit_agent", message: "the credit limit for this task is reached" });
 		}
 		if (run) await this.brake(run, signal);
 		for (;;) {
-			const next = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
+			const next = this.ledger.credits(this.priceBook(), model.id, sent) ?? 0;
 			const check = this.budget.check(next + this.inflight);
 			if (check.state === "ok") break;
 			const cheaper = this.cheaper();
@@ -1811,7 +1839,7 @@ export class Engine {
 				this.budget.accept(check.scope);
 				if (main) await this.setModel(cheaper);
 				model = this.runtime.getPhysicalModel(PROVIDER, cheaper) ?? model;
-				if (this.budget.check(this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0).state !== "stop") break;
+				if (this.budget.check(this.ledger.credits(this.priceBook(), model.id, sent) ?? 0).state !== "stop") break;
 			} else if (answer.action === "continue" && check.state !== "stop") {
 				this.budget.accept(check.scope);
 				break;
@@ -1822,7 +1850,7 @@ export class Engine {
 			}
 		}
 		if (run && main) run.turns++;
-		const held = this.ledger.credits(this.s.account.snapshot().book, model.id, sent) ?? 0;
+		const held = this.ledger.credits(this.priceBook(), model.id, sent) ?? 0;
 		this.inflight += held;
 		return { model, held };
 	}
@@ -1879,6 +1907,11 @@ export class Engine {
 	}
 
 	private async settle(session: AgentSession): Promise<void> {
+		// Endpoint khusus tidak punya log permintaan GripHub untuk dicocokkan; perkiraan sudah dicatat.
+		if (this.s.isCustom()) {
+			this.pending.length = 0;
+			return;
+		}
 		const actual = new Map<Pending, number>();
 		for (const wait of this.o.settleDelays ?? [0, 700, 2_000, 5_000]) {
 			if (!this.pending.length || (wait > 1_000 && this.hurried)) break;
@@ -1936,7 +1969,7 @@ export class Engine {
 	private compactionSettings(): { enabled: boolean; reserveTokens: number; keepRecentTokens: number } {
 		const m = this._session ? this.limitsModel() : undefined;
 		if (!m) return { enabled: true, reserveTokens: 16_384, keepRecentTokens: 20_000 };
-		const base = compactAt(this.settings.compaction, m.contextWindow, breakEvenTokens(this.s.account.snapshot().book, m.id));
+		const base = compactAt(this.settings.compaction, m.contextWindow, breakEvenTokens(this.priceBook(), m.id));
 		const at = this.compaction.threshold(base, m.contextWindow);
 		return { enabled: true, reserveTokens: Number.isFinite(at) ? Math.max(0, m.contextWindow - at) : 0, keepRecentTokens: Math.min(20_000, Math.floor(m.contextWindow / 5)) };
 	}

@@ -31,6 +31,8 @@ git diff | griphub -p - --no-session
 
 Di CI, simpan kunci sebagai rahasia dan berikan lewat `GRIPHUB_API_KEY`. Pakai kunci khusus dengan batas kredit yang dibuat di portal GripHub. Kunci di argumen ditolak, karena argumen terlihat di daftar proses.
 
+Untuk endpoint OpenAI-compatible sendiri, isi `GRIPHUB_BASE_URL` (misalnya `https://api.example.com/v1`) dan `GRIPHUB_CUSTOM_API_KEY`. Keduanya bisa dipakai bersama `-p` tanpa `griphub login`. Pada mode ini tidak ada saldo kredit GripHub, jadi `--max-credits` tidak membatasi tagihan penyedia.
+
 ## Kode keluar
 
 | Kode | `status` | Arti |

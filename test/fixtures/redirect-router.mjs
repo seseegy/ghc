@@ -1,5 +1,5 @@
 // Dimuat lebih dulu di proses griphub yang diuji (node --import): membelokkan alamat router ke server tiruan di
-// MOCK_ORIGIN dan menolak alamat lain. Kode produk sendiri tidak punya cara mengganti alamat router.
+// MOCK_ORIGIN dan menolak alamat lain. Alamat khusus (GRIPHUB_BASE_URL) boleh menunjuk ke MOCK_ORIGIN yang sama.
 // MOCK_BLOCKED mencatat setiap alamat lain yang dicoba, lewat fetch maupun soket langsung.
 import dns from "node:dns/promises";
 import { appendFileSync } from "node:fs";
@@ -33,7 +33,7 @@ Socket.prototype.connect = function (...args) {
 let real = globalThis.fetch;
 const redirected = (input, init) => {
 	const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-	if (!url.startsWith("https://griphubrouter.web.id/")) return Promise.reject(block(url));
+	if (!url.startsWith("https://griphubrouter.web.id/") && !url.startsWith(`${MOCK_ORIGIN}/`)) return Promise.reject(block(url));
 	const to = url.replace("https://griphubrouter.web.id", MOCK_ORIGIN);
 	return typeof input === "object" && "method" in input ? real(new Request(to, input), init) : real(to, init);
 };

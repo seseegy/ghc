@@ -92,7 +92,13 @@ abstract class Hp {
   Future<List<String>> kabarAktif();
 
   /// Layanan di depan Android, supaya sambungannya tidak diputus selama app di belakang.
-  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true});
+  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true, Map<String, Object?>? pulau});
+
+  /// `tidak` (HP ini tidak punya), `dilarang`, atau `boleh`.
+  Future<String> pulau();
+
+  /// Menampilkan contoh-contoh itu bergantian di Hyper Island.
+  Future<void> cobaPulau(List<Map<String, Object?>> contoh);
 
   /// Isi widget di layar utama: `judul`, `ket`, dan paling banyak tiga `baris`.
   Future<void> papan(Map<String, Object?> isi);
@@ -190,7 +196,11 @@ class HpAndroid implements Hp {
   @override
   Future<List<String>> kabarAktif() async => await _k.invokeListMethod<String>('kabarAktif') ?? const [];
   @override
-  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true}) => _k.invokeMethod('jagaKerja', {'nyala': nyala, 'judul': judul, 'isi': isi, 'bangun': bangun});
+  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true, Map<String, Object?>? pulau}) => _k.invokeMethod('jagaKerja', {'nyala': nyala, 'judul': judul, 'isi': isi, 'bangun': bangun, 'pulau': pulau});
+  @override
+  Future<String> pulau() async => await _k.invokeMethod<String>('pulau') ?? 'tidak';
+  @override
+  Future<void> cobaPulau(List<Map<String, Object?>> contoh) => _k.invokeMethod('pulauCoba', contoh);
   @override
   late final Stream<Map<String, String?>> aksiKabar = const EventChannel('griphub/aksi').receiveBroadcastStream().map((x) => (x as Map).cast<String, String?>());
   @override

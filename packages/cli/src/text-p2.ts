@@ -9,6 +9,8 @@ import type { JobState } from "./agent/jobs.ts";
 import type { MemoryScope, ReviewItem, SandboxKind, SandboxOff, SecretKind, UndoItem, WebProblem } from "@griphub-code/core";
 
 export const id2 = {
+	customBalance: (url: string) => `Endpoint khusus sedang dipakai: ${url}\nSaldo kredit GripHub tidak berlaku untuk endpoint ini; tagihan dan batasnya ada di penyedianya.`,
+	logoutEnvCustom: "Kunci berasal dari GRIPHUB_CUSTOM_API_KEY. Untuk benar-benar keluar, hapus juga variabel itu dari shell-mu.",
 	loading: {
 		stop: "Esc untuk batal",
 		skip: "Esc untuk batal menunggu",
@@ -241,6 +243,7 @@ export const id2 = {
 	key: {
 		usage: (url: string) => `Cara pakai: griphub key rotate\n\nMengganti kunci membuat kunci lama mati di semua perangkat, termasuk app GripHub di HP.\n\nMau kunci terpisah untuk server atau CI, dengan batas kredit, masa berlaku, dan daftar modelnya sendiri? Buat di portal: ${url}\nLalu pasang dengan griphub login di perangkat itu.`,
 		fromEnv: "Kunci yang dipakai sekarang berasal dari GRIPHUB_API_KEY, dan griphub tidak bisa memperbarui variabel itu. Simpan kuncinya dulu dengan griphub login, hapus variabelnya, lalu ulangi.",
+		custom: "Endpoint khusus sedang dipakai. Kunci endpoint itu diganti di penyedianya, bukan di sini; setelah itu jalankan griphub login lagi.",
 		needsTerminal: "Mengganti kunci perlu dikonfirmasi di terminal, jadi tidak bisa dari skrip.",
 		warning: "Kunci lama langsung mati di semua perangkat: HP, server, CI, dan app lain yang memakainya.\nKunci baru tersimpan di perangkat ini saja. Perangkat lain harus login lagi. Ini tidak bisa dibatalkan.",
 		word: "GANTI",
@@ -407,6 +410,8 @@ export const id2 = {
 type Loose<T> = T extends (...a: infer A) => infer R ? (...a: A) => Loose<R> : T extends string ? string : T extends readonly (infer U)[] ? Loose<U>[] : { [K in keyof T]: Loose<T[K]> };
 
 export const en2: Loose<typeof id2> = {
+	customBalance: (url) => `A custom endpoint is in use: ${url}\nGripHub credit balance does not apply to this endpoint; billing and limits live with that provider.`,
+	logoutEnvCustom: "The key comes from GRIPHUB_CUSTOM_API_KEY. To fully log out, remove that variable from your shell too.",
 	loading: {
 		stop: "Esc to cancel",
 		skip: "Esc to stop waiting",
@@ -639,6 +644,7 @@ export const en2: Loose<typeof id2> = {
 	key: {
 		usage: (url) => `Usage: griphub key rotate\n\nReplacing the key stops the old one on every device, including the GripHub app on your phone.\n\nWant a separate key for a server or CI, with its own credit limit, expiry and model list? Create it in the portal: ${url}\nThen run griphub login on that device.`,
 		fromEnv: "The key in use comes from GRIPHUB_API_KEY, and griphub cannot update that variable. Save the key with griphub login first, remove the variable, then try again.",
+		custom: "A custom endpoint is in use. Change that provider's key there, not here; then run griphub login again.",
 		needsTerminal: "Replacing the key has to be confirmed in a terminal, so it cannot run from a script.",
 		warning: "The old key stops working at once on every device: phone, servers, CI and other apps that use it.\nThe new key is saved on this device only. Other devices have to log in again. This cannot be undone.",
 		word: "REPLACE",

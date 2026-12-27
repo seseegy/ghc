@@ -4,8 +4,8 @@ Agent coding untuk [GripHub Router](https://griphubrouter.web.id), di terminal d
 
 | Versi sekarang | |
 |---|---|
-| `griphub` (terminal dan server) | 0.4.1, untuk Linux, macOS, dan Windows lewat WSL |
-| App Android | 0.2.1, untuk Android 7.0 ke atas, arm64 |
+| `griphub` (terminal dan server) | 0.5.0, untuk Linux, macOS, dan Windows lewat WSL |
+| App Android | 0.3.0, untuk Android 7.0 ke atas, arm64 |
 
 <p>
   <img src="app/test/emas/01-beranda.png" width="190" alt="Beranda app: chat yang menunggu, sedang jalan, dan selesai">
@@ -71,6 +71,8 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 
 Selengkapnya di [panduan](docs/panduan.md). Agent juga membacanya, jadi kamu bisa bertanya langsung di chat, misalnya "cara membatasi kredit?".
 
+**Endpoint khusus:** mau pakai API OpenAI-compatible sendiri (OpenRouter, LiteLLM, vLLM, Ollama, …)? Isi `GRIPHUB_BASE_URL=https://api.example.com/v1` dan `GRIPHUB_CUSTOM_API_KEY=...`, atau pilih "Endpoint sendiri" saat pertama membuka (bisa juga lewat `/settings`). Kunci endpoint khusus disimpan per alamat, terpisah dari kunci GripHub. Di endpoint khusus tidak ada saldo, perkiraan biaya, atau batas kredit; tagihannya di penyedia itu, dan isi chat dikirim ke sana, bukan ke GripHub Router. Lihat [panduan](docs/panduan.md#endpoint-khusus-openai-compatible).
+
 Layar chat memakai seluruh terminal. Usap layar, panah, atau `PgUp` dan `PgDn` menggulirnya, dan `End` kembali ke yang terbaru. Mouse tidak diambil alih, jadi mengetuk layar di Termux tetap membuka keyboard dan memilih teks tetap milik terminal. Kecuali di tmux dengan `mouse on`: di sana griphub ikut memakai mouse supaya roda dan usapan bekerja.
 
 ## Pakai dari HP
@@ -80,6 +82,8 @@ App Android membuka chat di servermu lewat SSH. Agent tetap bekerja di server sa
 1. Pasang `griphub-code.apk` dari [Releases](https://github.com/seseegy/ghc/releases).
 2. Di server, jalankan `griphub login` bila belum masuk, lalu `griphub server` dan `griphub hp`.
 3. Pindai kodenya dari app, samakan empat katanya, lalu setujui di server.
+
+Di Xiaomi, Redmi, dan POCO dengan HyperOS, kerjaan agent juga tampil di [Hyper Island](docs/app.md#hyper-island-xiaomi-redmi-poco).
 
 Dari HP kamu bisa memulai kerjaan, menjawab izin (yang ringan juga dari notifikasi), mengirim gambar dan berkas, meninjau perubahan, undo, dan menyimpan ke git. `!perintah` dan mode Bypass mati sampai kamu menyalakannya di server. HP hilang? `griphub perangkat cabut <nama>`.
 
@@ -94,6 +98,8 @@ Cara memakai semuanya ada di [panduan app](docs/app.md).
 | App di emulator Android: pairing, izin, 50 kali mode pesawat, dan pemasangan versi baru di atas yang lama | Kelancaran dan daya tahan baterai di berbagai HP |
 | Pemeriksa perintah: 0 dari 915 perintah berbahaya lolos, 0 dari 955 yang aman ditanya | Celah di luar daftar itu. Izin [bukan pagar keamanan](docs/keamanan.md) |
 | `attach`, `pull`, dan `send` dengan agent server tiruan | Ketiganya dengan agent dan app GripHub sungguhan |
+| Endpoint khusus dengan endpoint tiruan | Endpoint khusus dengan penyedia sungguhan |
+| Isi Hyper Island dalam tes otomatis | Hyper Island di HP HyperOS sungguhan |
 
 Belum ada: Windows tanpa WSL, app iOS, paket npm, dan mode pembaca layar.
 

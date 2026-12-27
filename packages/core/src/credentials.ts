@@ -14,6 +14,10 @@ import { chmodSync, readFileSync, rmSync, statSync } from "node:fs";
 import { atomicWrite } from "./storage.ts";
 
 export const KEY_ENV = "GRIPHUB_API_KEY";
+/** Kunci untuk endpoint khusus, terpisah dari kunci GripHub. */
+export const CUSTOM_KEY_ENV = "GRIPHUB_CUSTOM_API_KEY";
+/** Alamat API khusus (OpenAI-compatible). Dibaca sekali lalu dicabut dari environment. */
+export const BASE_URL_ENV = "GRIPHUB_BASE_URL";
 
 export interface FoundKey {
 	key: string;
@@ -28,10 +32,17 @@ export function cleanKey(raw: string): string | null {
 	return key.length >= 8 && key.length <= 512 && /^[\x21-\x7e]+$/.test(key) ? key : null;
 }
 
-export function takeKeyFromEnv(env: NodeJS.ProcessEnv = process.env): string | null {
-	const raw = env[KEY_ENV];
-	delete env[KEY_ENV];
+export function takeKeyFromEnv(env: NodeJS.ProcessEnv = process.env, name = KEY_ENV): string | null {
+	const raw = env[name];
+	delete env[name];
 	return raw === undefined ? null : cleanKey(raw);
+}
+
+/** Alamat API khusus dari environment, mentah. Validasi lewat `normalizeBaseUrl`. */
+export function takeBaseUrlFromEnv(env: NodeJS.ProcessEnv = process.env): string | null {
+	const raw = env[BASE_URL_ENV];
+	delete env[BASE_URL_ENV];
+	return raw === undefined ? null : raw.trim() || null;
 }
 
 export function readKeyFile(file: string): FoundKey | null {
@@ -90,6 +101,9 @@ export function newKeyIn(body: string, old: string): string | null {
 	const pool = named.size ? named : loose;
 	return pool.size === 1 ? [...pool][0]! : null;
 }
+
+/** Nama pendek yang tetap untuk satu endpoint khusus: kunci dan simpanannya terikat ke alamat itu. */
+export const endpointTag = (url: string): string => createHash("sha256").update(`endpoint:${url}`).digest("hex").slice(0, 12);
 
 export const deleteKeyFile = (file: string): void => rmSync(file, { force: true });
 

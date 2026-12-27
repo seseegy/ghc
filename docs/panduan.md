@@ -15,7 +15,7 @@ GripHub Code (perintah `griphub`) adalah agent coding yang memakai GripHub Route
 | `griphub key rotate` | Ganti kunci. Kunci lama mati di semua perangkat |
 | `griphub balance`, `griphub models` | Saldo dan daftar model. `models` juga menyebut kemampuannya. `--json` untuk skrip |
 | `griphub mcp list`, `add`, `remove` | Server MCP. Contoh: `griphub mcp add dokumen -- npx -y nama-paket`, atau `--url https://…` |
-| `griphub skill list`, `add`, `update`, `remove` | Skill dari GitHub. Contoh: `griphub skill add pemilik/repo/folder` |
+| `griphub skill list`, `add`, `update`, `remove` | Skill GitHub: `griphub skill add pemilik/repo/folder` |
 | `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak |
 | `griphub doctor`, `griphub update` | Pemeriksaan, dan memasang versi terbaru |
 
@@ -40,17 +40,21 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 | `/context`, `/compact` | Isi konteks dan biaya membawanya; ringkas sekarang |
 | `/memory` | Yang diingat antar chat. `/memory <fakta>` menambah untuk proyek ini |
 | `/new`, `/resume`, `/fork`, `/rename`, `/pin`, `/export` | Chat baru, lanjutkan, cabang, beri nama, sematkan, simpan ke Markdown atau HTML |
-| `/delete` | Hapus riwayat chat ini setelah konfirmasi. Untuk chat lain: `Ctrl+X` di `/resume`. Berkas proyek tidak berubah |
+| `/delete` | Hapus chat ini setelah konfirmasi (chat lain: `Ctrl+X` di `/resume`). Berkas proyek tetap |
 | `/mcp` | Keadaan server MCP dan tool-nya |
 | `/history`, `/settings`, `/doctor`, `/report`, `/dismiss`, `/login`, `/logout`, `/help`, `/quit` | Pesan lama, setelan, pemeriksaan, laporan masalah, tutup pengumuman, ganti atau hapus kunci, bantuan, keluar |
 
-Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail (setelah giliran selesai, langkahnya dilipat menjadi satu ringkasan), `Ctrl+T` lihat subagent yang bekerja, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah dan `PgUp`/`PgDn` menggulir chat.
+Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail (setelah selesai, langkah dilipat), `Ctrl+T` lihat subagent yang bekerja, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah, `PgUp`/`PgDn` menggulir.
+
+## Endpoint khusus (OpenAI-compatible)
+
+Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRIPHUB_CUSTOM_API_KEY`. Di sana tanpa saldo dan batas kredit. Lihat [keamanan](keamanan.md).
 
 ## Biaya
 
 - Setiap permintaan ditagih yang lebih besar antara tarif token dan minimum model, lalu dipotong diskon tier.
 - Angka dengan `~` masih perkiraan; tanpa `~` sudah dari log router.
-- Otomatis (Pintar) memilih model termurah yang sanggup untuk setiap pesan, menghitung juga model yang tesnya sering gagal, dan naik kelas bila gagal. Kelas tertingginya di `/settings`. "lanjut" atau "gas" memakai kelas pekerjaan sebelumnya. Alasan pilihannya tampil di bawah baris Selesai setelah `Ctrl+O`.
+- Otomatis (Pintar) memilih model termurah yang sanggup untuk setiap pesan, termasuk yang tesnya sering gagal, dan naik kelas bila gagal. Kelas tertingginya di `/settings`. "lanjut" atau "gas" memakai kelas pekerjaan sebelumnya. Alasan pilihannya tampil di bawah baris Selesai setelah `Ctrl+O`.
 - Setiap chat dibatasi 50 kredit, termasuk subagent. Agent bertanya di 90% dan berhenti di batasnya; satu permintaan yang sudah terkirim bisa melewatinya. `/limit 5` untuk chat ini, `/limit 0` tanpa batas, `/limit harian 50` untuk seluruh akun per hari WIB; bawaannya di `/settings`. `griphub -p` memakai `--max-credits`.
 - Pesan sangat besar (±20 ribu token) ditanyakan dulu beserta perkiraan kreditnya.
 - `konteks 40%` di baris bawah dihitung ke titik ringkas otomatis (bawaannya 120 ribu token), bukan ke jendela model. Di 100% chat diringkas sendiri.
@@ -84,7 +88,7 @@ Untuk app **GripHub**: agent di server (VPS), atau app mode HP dengan sinkron Gi
 | Perintah | Guna |
 |---|---|
 | `griphub pair` | Mendaftarkan mesin ini ke agent di server. Tempel satu baris yang ditampilkan di terminal server di app; baris itu mencetak kode `griphubcode1:` yang ditempel balik. Kode `griphub1:` dari skrip pemasangan server juga diterima. `--lupakan` menghapus sambungannya |
-| `griphub attach` | Melanjutkan chat yang terbuka di server dari terminal. HP terputus selama kamu di sini (ditanyakan dulu, `--takeover` melewatinya), dan bisa kembali dengan Take over. Keluar tidak menghentikan agent. Perintah di dalamnya: `/chats`, `/buka <nomor>`, `/stop`, `/keluar` |
+| `griphub attach` | Melanjutkan chat yang terbuka di server dari terminal. HP terputus selama di sini (ditanyakan dulu, `--takeover` melewatinya); kembali lewat Take over. Keluar tidak menghentikan agent. Perintah di dalamnya: `/chats`, `/buka <nomor>`, `/stop`, `/keluar` |
 | `griphub pull` | Mengambil chat dari server menjadi chat baru di sini, bersama perubahan kode yang belum di-commit. Folder yang kotor atau di commit lain mendapat worktree baru |
 | `griphub send server` | Mengirim chat terakhir di folder ini dan perubahan kodenya ke server. Chat muncul di app tanpa memutus HP |
 | `griphub pull --hp`, `griphub send hp` | Lewat repo privat `griphub-sync` milik app mode HP. Selalu chat baru; chat di HP tidak diubah. Sebutkan repo sekali dengan `--repo pemilik/griphub-sync` |
@@ -93,11 +97,11 @@ Yang tidak pernah ikut: kunci API, token, kunci SSH, setelan, berkas rahasia (`.
 
 ## Layanan untuk app GripHub Code di HP
 
-Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. App Android-nya, `griphub-code.apk`, ada di GitHub Releases repo `seseegy/ghc`; cara memakainya di `docs/app.md` di repo itu. App terpisah dari app GripHub di bagian sebelumnya, dan memberi tahu kalau butuh griphub yang lebih baru.
+Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. App Android: `griphub-code.apk` di GitHub Releases `seseegy/ghc`; cara pakai di `docs/app.md`. App terpisah dari app GripHub di bagian sebelumnya, dan memberi tahu kalau butuh griphub yang lebih baru.
 
 | Perintah | Guna |
 |---|---|
-| `griphub server` | Memasang dan menyalakan layanan. Tanpa root, dijaga systemd atau crontab. Kalau perlu langkah admin, perintahnya ditampilkan |
+| `griphub server` | Memasang dan menyalakan layanan. Tanpa root, dijaga systemd/crontab; langkah admin ditampilkan |
 | `griphub server status`, `log` | Versi, memori, chat yang terbuka, HP yang tersambung, galat terakhir. Lognya tidak memuat isi chat |
 | `griphub server atur [giliran\|chat\|diam] <angka>` | Giliran yang boleh bekerja bersamaan, chat yang boleh terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. Bawaannya menurut memori server. `atur perintah nyala` mengizinkan `!` dari HP, `atur bypass nyala` mode Bypass |
 | `griphub server berhenti` | Mematikan layanan sampai `griphub server` dijalankan lagi, juga setelah restart |
@@ -113,7 +117,7 @@ Satu chat hanya ditulis satu tempat pada satu saat. Selama HP sedang bekerja di 
 
 ## Data
 
-- Semuanya di `~/.griphub-code`: chat, setelan, izin, ingatan, titik simpan untuk undo. Kunci di keychain bila ada, selain itu di berkas yang hanya bisa kamu baca.
+- Semuanya di `~/.griphub-code`: chat, setelan, izin, ingatan, titik undo. Kunci di keychain atau berkas 0600.
 - Chat dikirim ke GripHub Router dan penyedia modelnya. Tidak ada pelacakan pemakaian.
 - `/undo` tidak mengembalikan perubahan di luar proyek, di database, atau yang sudah dikirim ke server lain.
 

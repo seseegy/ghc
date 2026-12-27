@@ -10,9 +10,9 @@ function cleanKey(raw) {
   const key = raw.trim();
   return key.length >= 8 && key.length <= 512 && /^[\x21-\x7e]+$/.test(key) ? key : null;
 }
-function takeKeyFromEnv(env = process.env) {
-  const raw = env[KEY_ENV];
-  delete env[KEY_ENV];
+function takeKeyFromEnv(env = process.env, name = KEY_ENV) {
+  const raw = env[name];
+  delete env[name];
   return raw === void 0 ? null : cleanKey(raw);
 }
 
@@ -263,6 +263,23 @@ function parseUserUsage(body, now) {
 
 // packages/core/src/client.ts
 var ROUTER_ORIGIN = "https://griphubrouter.web.id";
+var LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
+function normalizeBaseUrl(raw) {
+  if (!raw?.trim()) return void 0;
+  let url;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new Error("GRIPHUB_BASE_URL must be an absolute HTTP(S) URL");
+  }
+  const local = LOOPBACK.includes(url.hostname.toLowerCase());
+  if (!(url.protocol === "https:" || url.protocol === "http:" && local) || url.username || url.password || url.search || url.hash) {
+    throw new Error("GRIPHUB_BASE_URL must use HTTPS (HTTP is allowed only for localhost) and contain no credentials, query, or fragment");
+  }
+  let path = url.pathname.replace(/\/+$/, "");
+  if (!/(?:^|\/)v1$/i.test(path)) path += "/v1";
+  return `${url.origin}${path}`;
+}
 var MAX_BODY = 8 * 1024 * 1024;
 async function readCapped(res, cap) {
   if (!res.body) return "";
@@ -281,6 +298,23 @@ var RouterClient = class {
   holdUntil = 0;
   constructor(opts) {
     this.opts = opts;
+  }
+  baseUrl() {
+    return normalizeBaseUrl(this.opts.baseUrl?.()) ?? ROUTER_ORIGIN;
+  }
+  /** Alamat khusus sedang dipakai, bukan GripHub Router. */
+  isCustom() {
+    return normalizeBaseUrl(this.opts.baseUrl?.()) !== void 0;
+  }
+  endpoint(path, auth = true) {
+    const suffix = path.startsWith("/") ? path : `/${path}`;
+    const configured = normalizeBaseUrl(this.opts.baseUrl?.());
+    if (configured && !auth) return `${ROUTER_ORIGIN}${suffix}`;
+    if (configured) {
+      const trimmed = /^\/v1(?=[/?]|$)/.test(suffix) ? suffix.slice(3) : suffix;
+      return `${configured}${trimmed || "/"}`;
+    }
+    return `${ROUTER_ORIGIN}${suffix}`;
   }
   now() {
     return this.opts.now?.() ?? Date.now();
@@ -304,7 +338,7 @@ var RouterClient = class {
     const key = this.opts.key();
     if (!key) throw new RouterFailure({ kind: "invalid_key", recovery: "stop", message: "no key" });
     try {
-      const res = await (this.opts.fetch ?? fetch)(`${ROUTER_ORIGIN}${path}`, {
+      const res = await (this.opts.fetch ?? fetch)(this.endpoint(path), {
         method: "POST",
         headers: { accept: "application/json", "content-type": "application/json", "user-agent": "griphub-code", authorization: `Bearer ${key}` },
         body: "{}",
@@ -324,7 +358,7 @@ var RouterClient = class {
     let res;
     let body;
     try {
-      res = await (this.opts.fetch ?? fetch)(`${ROUTER_ORIGIN}${path}`, {
+      res = await (this.opts.fetch ?? fetch)(this.endpoint(path, auth), {
         headers: { accept: "application/json", "user-agent": "griphub-code", ...auth && { authorization: `Bearer ${key}` } },
         signal: AbortSignal.timeout(this.opts.timeoutMs ?? 3e4),
         // Pengalihan tidak diikuti: header kunci tidak boleh terbawa ke alamat lain.

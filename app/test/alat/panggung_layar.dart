@@ -102,7 +102,19 @@ class HpTiruan implements Hp {
   @override
   Future<List<String>> kabarAktif() async => kabarTampil.keys.toList();
   @override
-  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true}) async => penjaga.add((nyala, judul, isi));
+  Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true, Map<String, Object?>? pulau}) async {
+    penjaga.add((nyala, judul, isi));
+    pulauJaga = pulau;
+  }
+
+  /// Seperti HP tanpa Hyper Island, kecuali diubah.
+  String keadaanPulau = 'tidak';
+  Map<String, Object?>? pulauJaga;
+  final pulauDicoba = <List<Map<String, Object?>>>[];
+  @override
+  Future<String> pulau() async => keadaanPulau;
+  @override
+  Future<void> cobaPulau(List<Map<String, Object?>> contoh) async => pulauDicoba.add(contoh);
   @override
   Stream<Map<String, String?>> get aksiKabar => aksi.stream;
 

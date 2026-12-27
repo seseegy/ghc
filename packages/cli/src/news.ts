@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.5.0": {
+		id: [
+			"Bisa memakai API OpenAI-compatible sendiri (OpenRouter, LiteLLM, vLLM, Ollama, …): atur di /settings, atau isi GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY.",
+			"Di endpoint sendiri, isi chat dikirim ke alamat itu. Saldo, biaya, dan batas kredit tidak ada di sana; tagihannya di penyedia itu.",
+			"App GripHub Code 0.3.0 menampilkan kerjaan agent di Hyper Island (Xiaomi, Redmi, dan POCO dengan HyperOS).",
+		],
+		en: [
+			"You can use your own OpenAI-compatible API (OpenRouter, LiteLLM, vLLM, Ollama, …): set it in /settings, or set GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY.",
+			"On your own endpoint, your chat is sent to that address. There is no balance, cost or credit limit there; that provider bills you.",
+			"The GripHub Code 0.3.0 phone app shows the agent's work on Hyper Island (Xiaomi, Redmi and POCO with HyperOS).",
+		],
+	},
 	"0.4.1": {
 		id: ["Mode Bypass bisa dipilih dari app HP 0.2.1, per chat, setelah kamu mengizinkannya di server: griphub server atur bypass nyala."],
 		en: ["Bypass mode can be chosen in the phone app 0.2.1, per chat, once you allow it on the server: griphub server atur bypass nyala."],

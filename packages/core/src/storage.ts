@@ -42,6 +42,7 @@ export function dataPaths(dir = dataDir()) {
 		settings: join(dir, "settings.json"),
 		permissions: join(dir, "permissions.json"),
 		credentials: join(dir, "credentials.json"),
+		customCredentials: join(dir, "credentials-custom.json"),
 		agent: join(dir, "agent"),
 		cache: join(dir, "cache"),
 		account: join(dir, "cache", "account.json"),

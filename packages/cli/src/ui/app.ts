@@ -198,7 +198,7 @@ export class App {
 			},
 		});
 		this.history = new History(this.s.paths.cache, this.project);
-		this.view = { style: () => this.style, t: () => this.t, lang: () => this.lang, open: () => this.open, project: this.project, rows: () => this.terminal.rows };
+		this.view = { style: () => this.style, t: () => this.t, lang: () => this.lang, open: () => this.open, project: this.project, rows: () => this.terminal.rows, custom: () => this.s.isCustom() };
 		this.editor = new PromptEditor(this.tui, { style: () => this.style, t: () => this.t, placeholder: () => (this.busy ? this.t.ui.placeholderBusy : this.t.ui.placeholder), tone: () => (this.mode === "bypass" ? "bad" : this.shellAbort || this.editor?.getText().startsWith("!") ? "warn" : "accent") });
 		this.editor.setAutocompleteProvider(new Completion(this.project, () => this.slashItems()));
 		for (const h of this.history.items) this.editor.addToHistory(h);
@@ -345,7 +345,7 @@ export class App {
 				tests: (cmd, signal) => this.question(this.t.ui.notify.question, () => cards.tests(this, cmd, signal)),
 				empty: (cheaper, signal) => cards.empty(this, cheaper, signal),
 				event: (e) => this.onEvent(e),
-				errorText: (e, m) => errorText(e, m, this.lang),
+				errorText: (e, m) => errorText(e, m, this.lang, this.s.isCustom()),
 				limitText: (c) => limitText(c, this.lang),
 				// Dibaca model, jadi selalu dalam bahasa Inggris.
 				noModelText: (r) => noModelText(r, this.lang),
@@ -458,7 +458,7 @@ export class App {
 	}
 
 	failure(e: unknown): string {
-		return e instanceof RouterFailure ? errorText(e.info, "", this.lang) : this.t.routerFailed((e as Error).message);
+		return e instanceof RouterFailure ? errorText(e.info, "", this.lang, this.s.isCustom()) : this.t.routerFailed((e as Error).message);
 	}
 
 	// --- isi chat ------------------------------------------------------------------------------------------------------
@@ -539,13 +539,18 @@ export class App {
 		const { names } = more.readMarks(this.s.paths.dir);
 		return recentChats(dir, 3).map((c) => ({ ...c, title: names[basename(c.path)] ?? c.title }));
 	}
+	endpointHost(): string {
+		const url = this.s.baseUrl();
+		return url ? new URL(url).host : "";
+	}
 	private header(): void {
 		this.recent = this.recentNamed(sessionDir(this.s.paths.agent, this.project));
 		const block = new LinesBlock(this.view, (width, s) => {
 			const t = this.t;
-			const a = this.s.account.snapshot().account;
+			const custom = this.s.isCustom();
+			const a = custom ? null : this.s.account.snapshot().account;
 			const title = `${s.bold(s.accent("GripHub Code"))} ${s.dim(this.version)}`;
-			const balance = a ? s.dim(t.ui.balanceShort(credits(a.balance, this.lang))) : "";
+			const balance = custom ? s.dim(this.endpointHost()) : a ? s.dim(t.ui.balanceShort(credits(a.balance, this.lang))) : "";
 			const folder = `${s.name(this.shortFolder())}${this.branch ? s.dim(`  (${this.branch})`) : ""}`;
 			const art = this.introArt(width);
 			let out: string[];
@@ -570,7 +575,7 @@ export class App {
 			if (!begun && (this.isReady || (this.o.open === "new" && !this.o.prompt))) {
 				const limit = this.engine?.isOpen ? this.engine.budget.limit("session") : this.settings.sessionLimit;
 				// Isi saldo terkecil sama dengan batas bawaannya, jadi yang habis lebih dulu bisa saldonya.
-				if (limit > 0) out.push(...wrapTextWithAnsi(s.dim(a && a.balance > 0 && a.balance <= limit ? t.limits.introAll(credits(limit, this.lang), credits(a.balance, this.lang)) : t.limits.intro(credits(limit, this.lang))), width));
+				if (!custom && limit > 0) out.push(...wrapTextWithAnsi(s.dim(a && a.balance > 0 && a.balance <= limit ? t.limits.introAll(credits(limit, this.lang), credits(a.balance, this.lang)) : t.limits.intro(credits(limit, this.lang))), width));
 				out.push("");
 				if (this.recent.length) out.push(s.dim(t.ui.recent), ...this.recent.map((c) => `  ${sides(visible(c.title), s.dim(ago(c.at, this.lang)), width - 2, s.sym.more)}`), s.dim(t.ui.resumeWith));
 				else out.push(s.dim(t.ui.examples), ...t.ui.exampleList.map((e) => truncateToWidth(`  ${e}`, width, s.sym.more)));
@@ -1282,7 +1287,7 @@ export class App {
 	private slashItems() {
 		const t = this.t.commands;
 		const skills = this.isReady ? this.engine.session.resourceLoader.getSkills().skills.map((k) => ({ name: `skill:${k.name}`, description: plainText(k.description).replace(/\s+/g, " ") })) : [];
-		return [...COMMANDS.filter((c) => !c.hidden).map((c) => ({ name: c.name, description: t[c.name as keyof typeof t], aliases: c.aliases })), ...skills];
+		return [...COMMANDS.filter((c) => !c.hidden && !(c.credits && this.s.isCustom())).map((c) => ({ name: c.name, description: t[c.name as keyof typeof t], aliases: c.aliases })), ...skills];
 	}
 
 	async submit(raw: string, how: "steer" | "queue"): Promise<void> {
@@ -1560,7 +1565,8 @@ export class App {
 	async keyChanged(): Promise<void> {
 		await this.background();
 		await this.s.models.refresh().catch(() => {});
-		if (this.isReady) {
+		// Mesin yang sudah dimuat tetapi belum siap juga harus mengenal model yang baru.
+		if (this.isReady || this.engine?.isOpen) {
 			this.engine.registerModels();
 		}
 	}
@@ -1742,6 +1748,7 @@ export class App {
 				session: this.spent.credits,
 				estimated: this.spent.estimated,
 				limit: open ? this.engine.budget.limit("session") : this.settings.sessionLimit,
+				host: this.s.isCustom() ? this.endpointHost() : null,
 				balance: a?.balance ?? null,
 				level: a ? balanceLevel(a, cache.daily, wibDay(now), now).level : "ok",
 				stale: a !== null && a !== undefined && now - a.fetchedAt > 10 * 60_000,

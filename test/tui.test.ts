@@ -36,6 +36,7 @@ describe("syarat selesai Tahap 1", { concurrency: 3 }, () => {
 		await withTui([[/halo/i, [{ text: "Halo juga." }]]], { settled: false, env: { GRIPHUB_API_KEY: undefined, LANG: "id_ID.UTF-8" } }, async (u) => {
 			await u.see("Bahasa / Language");
 			u.key("enter");
+			await u.answer("Mau memakai layanan yang mana?", "1");
 			await u.see("Kunci API GripHub");
 			await u.see("Isi chat, termasuk kode yang dibaca agent");
 			u.paste("kunci-salah-000000000000");

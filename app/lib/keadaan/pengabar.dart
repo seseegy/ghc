@@ -10,6 +10,7 @@ import '../protokol/pesan.dart';
 import '../protokol/sidik.dart';
 import '../sambungan/penghubung.dart' show FaseSambung;
 import 'chat.dart';
+import 'pulau.dart';
 import 'server.dart';
 
 /// `semua`: izin, selesai, dan gagal. `perlu`: hanya yang menunggu jawaban dan yang gagal. `mati`: tidak ada.
@@ -26,6 +27,16 @@ class Pengabar {
   static Duration lamaPutus = const Duration(minutes: 15);
 
   String get tingkat => app.baca('kabar') ?? 'semua';
+
+  /// Keadaan Hyper Island di HP ini (`Hp.pulau`), dan apakah pengguna memakainya.
+  String pulauHp = 'tidak';
+  bool get pulauNyala => app.baca('pulau') != 'mati';
+  bool get _pulau => pulauNyala && pulauHp != 'tidak';
+
+  /// Langkah agent berganti cepat; island diperbarui paling sering sekali dalam rentang ini, selama Nempel tampil.
+  static Duration jedaPulau = const Duration(milliseconds: 1500);
+  Timer? _tundaPulau;
+  bool _baruDikirim = false;
   bool boleh = false;
   bool _belakang = false, _jaga = false;
   bool get menjaga => _jaga;
@@ -78,6 +89,11 @@ class Pengabar {
   }
 
   Future<void> _segarkanIzin() async {
+    try {
+      pulauHp = await app.hp.pulau();
+    } catch (_) {
+      pulauHp = 'tidak';
+    }
     try {
       boleh = await app.hp.kabarBoleh();
     } catch (_) {
@@ -164,11 +180,22 @@ class Pengabar {
     final t = app.teks;
     final judul = kerja.isNotEmpty ? t.chatBekerja(kerja.length) : (mengirim ? t.pesanKirim : t.menungguJawabanmu);
     final isi = app.kunciApp ? '' : (kerja.length == 1 ? kerja.first.judul : kerja.map((b) => b.judul).join(', '));
-    final baru = '$judul|$isi|$sibuk';
+    final pulau = _pulau && kerja.isNotEmpty && boleh && tingkat != 'mati' ? pulauKerja(t, kerja, tutupi: app.kunciApp, kini: DateTime.now().millisecondsSinceEpoch) : null;
+    final baru = '$judul|$isi|$sibuk|${pulau?['bentuk']}|${pulau?['langkah']}';
     if (_jaga && baru == _tulisanJaga) return;
+    // Yang berubah hanya langkahnya: ditahan sebentar, lalu yang terbaru yang dikirim.
+    if (_jaga && pulau != null && _baruDikirim && _tulisanJaga.startsWith('$judul|$isi|$sibuk|')) return;
+    if (pulau != null) {
+      _baruDikirim = true;
+      _tundaPulau?.cancel();
+      _tundaPulau = Timer(jedaPulau, () {
+        _baruDikirim = false;
+        _atur();
+      });
+    }
     _jaga = true;
     _tulisanJaga = baru;
-    void kirim() => unawaited(app.hp.jagaKerja(true, judul: judul, isi: isi, bangun: sibuk || _mengerjakan > 0).catchError((Object _) {
+    void kirim() => unawaited(app.hp.jagaKerja(true, judul: judul, isi: isi, bangun: sibuk || _mengerjakan > 0, pulau: pulau).catchError((Object _) {
           // Android menolak, misalnya karena app sudah terlalu lama di belakang.
           _jaga = false;
         }));
@@ -181,7 +208,9 @@ class Pengabar {
     _perpanjang?.cancel();
     _tungguHabis?.cancel();
     _putusHabis?.cancel();
-    _perpanjang = _tungguHabis = _putusHabis = null;
+    _tundaPulau?.cancel();
+    _baruDikirim = false;
+    _perpanjang = _tungguHabis = _putusHabis = _tundaPulau = null;
     _tulisanJaga = '';
     if (!_jaga) return;
     _jaga = false;
@@ -225,13 +254,13 @@ class Pengabar {
     unawaited(app.hp.tutupKabar(chat).catchError((Object _) {}));
   }
 
-  void _kirim(BarisChat b, String jenis, {required String isi, String? panjang, List<Map<String, Object?>> aksi = const [], bool diam = false}) {
+  void _kirim(BarisChat b, String jenis, {required String isi, String? panjang, List<Map<String, Object?>> aksi = const [], bool diam = false, Map<String, Object?>? pulau}) {
     final t = app.teks, tutupi = app.kunciApp;
     _tampil[b.chat] = jenis;
     final publik = jenis == 'tanya' ? t.agentMenunggu : t.kerjaanBerhenti;
     unawaited(app.hp.kabar({
       'chat': b.chat, 'saluran': jenis == 'tanya' ? 'tanya' : 'selesai', 'judul': tutupi ? 'GripHub Code' : b.judul, 'isi': tutupi ? publik : isi, 'panjang': tutupi ? publik : panjang ?? isi, //
-      'publik': publik, 'waktu': b.waktu, 'aksi': tutupi ? const <Object>[] : aksi, 'diam': diam,
+      'publik': publik, 'waktu': b.waktu, 'aksi': tutupi ? const <Object>[] : aksi, 'diam': diam, if (_pulau) 'pulau': ?pulau,
     }).catchError((Object _) {}));
   }
 
@@ -240,18 +269,19 @@ class Pengabar {
     final gagal = b.keadaan == 'cut' || b.akhir == 'failed';
     if (b.akhir == 'stopped' || (tingkat == 'perlu' && !gagal)) return;
     final baris = b.baris.trim();
-    _kirim(b, 'selesai', isi: [gagal ? t.kerjaanGagal : t.kerjaanSelesai, if (baris.isNotEmpty) baris].join(': '), aksi: [if (b.keadaan != 'cut') {'id': 'balas', 'label': t.balas, 'petunjuk': t.dokLanjut, 'aman': false}]);
+    _kirim(b, 'selesai', pulau: pulauSelesai(t, b, gagal: gagal, tutupi: app.kunciApp), isi: [gagal ? t.kerjaanGagal : t.kerjaanSelesai, if (baris.isNotEmpty) baris].join(': '), aksi: [if (b.keadaan != 'cut') {'id': 'balas', 'label': t.balas, 'petunjuk': t.dokLanjut, 'aman': false}]);
   }
 
   /// Kartunya diambil dulu, supaya yang tampil di notifikasi sama dengan yang akan dijawab.
   Future<void> _kabariTanya(BarisChat b) async {
     final t = app.teks;
-    _kirim(b, 'tanya', isi: b.baris.isEmpty ? t.agentMenunggu : b.baris);
+    _kirim(b, 'tanya', isi: b.baris.isEmpty ? t.agentMenunggu : b.baris, pulau: pulauTanya(t, b, tutupi: app.kunciApp));
     final q = await _ambilTanya(b.chat);
     // Sementara itu bisa sudah dijawab dari tempat lain.
     if (q == null || _tampil[b.chat] != 'tanya') return;
     final isi = isiKartu(q.kartu);
-    _kirim(b, 'tanya', isi: q.kartu.judul, panjang: [q.kartu.judul, if (isi.isNotEmpty) isi].join('\n'), aksi: aksiKartu(q), diam: true);
+    final aksi = aksiKartu(q);
+    _kirim(b, 'tanya', isi: q.kartu.judul, panjang: [q.kartu.judul, if (isi.isNotEmpty) isi].join('\n'), aksi: aksi, diam: true, pulau: pulauTanya(t, b, q: q, aksi: aksi, tutupi: app.kunciApp));
   }
 
   Future<Tanya?> _ambilTanya(String chat) async {
