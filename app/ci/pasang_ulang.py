@@ -456,7 +456,7 @@ adb("shell", "input", "keyevent", "4")
 time.sleep(1)
 ketuk(tampil("Tersambung", "Connected"))
 for _ in range(8):
-    baris = [k for t, k in layar() if t == "Widget" or t.startswith("Widget\n")]
+    baris = [k for t, k in layar() if re.match(r"Widgets?(\n|$)", t)]
     if baris and baris[0][3] < 1900:
         break
     adb("shell", "input", "swipe", "500", "1500", "500", "900", "300")
@@ -532,8 +532,8 @@ time.sleep(1)
 di_layar_utama("node tulis.js", detik=90)
 foto("widget-izin")
 ketuk(tampil("Tolak", "Deny", persis=True))
+tampil("Sudah ditolak", "Denied", "Menolak", "Denying", detik=10)
 foto("widget-ditolak")
-print("HASIL| setelah Tolak:", [t for t, _ in layar()])
 tunggu_kabar("Lanjut tanpa perintah itu", 60)
 if minta("exists", path="bocor.txt")["ok"]:
     sys.exit("Perintah yang ditolak dari widget tetap jalan")

@@ -128,6 +128,10 @@ object IsiPapan {
         return x.optString("atur").ifEmpty { null }
     }
 
+    /** Layar pilihan yang dibuka layar utama tepat setelah app mengisi widget ini tidak perlu bertanya lagi. */
+    fun ingatBaru(ctx: Context, id: Int) = simpanan(ctx).edit().putString("baru", JSONObject().put("id", id).put("pada", System.currentTimeMillis()).toString()).apply()
+    fun baruDiisi(ctx: Context, id: Int) = json(simpanan(ctx).getString("baru", null))?.let { it.optInt("id") == id && System.currentTimeMillis() - it.optLong("pada") in 0..15_000 } == true
+
     /** Sisi Dart mengumpulkan hanya yang dipakai widget yang terpasang. Kalau app tidak berjalan, ia menanyakannya sendiri nanti. */
     fun kabari() = Jembatan.kabariKalauHidup(mapOf("papan" to "berubah"))
 
@@ -209,7 +213,12 @@ class PenerimaPapan : BroadcastReceiver() {
                 val id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
                 IsiPapan.baruDipasang(ctx, IsiPapan.jenis(ctx, id))
                 val atur = i.getStringExtra("atur")
-                if (id != 0 && atur != null) IsiPapan.atur(ctx, id, atur) else IsiPapan.kabari()
+                if (id != 0 && atur != null) {
+                    IsiPapan.ingatBaru(ctx, id)
+                    IsiPapan.atur(ctx, id, atur)
+                } else {
+                    IsiPapan.kabari()
+                }
             }
             "segarkan" -> {
                 IsiPapan.segarkan(ctx)
@@ -237,7 +246,7 @@ class AturWidget : Activity() {
         }
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         val sudah = IsiPapan.baruDipasang(this, jenis)
-        if (sudah != null) IsiPapan.atur(this, id, sudah) else startActivity(PapanLukis.ke(this, "atur:$id:$jenis"))
+        if (sudah != null) IsiPapan.atur(this, id, sudah) else if (!IsiPapan.baruDiisi(this, id)) startActivity(PapanLukis.ke(this, "atur:$id:$jenis"))
         finish()
     }
 }
