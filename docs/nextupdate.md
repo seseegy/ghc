@@ -411,6 +411,13 @@ minggu ini 38 ↑12 · paling sibuk Kam 26 Des (14)
 
 ## Draf 6 — Widget layar utama APK
 
+**Sudah dikerjakan** di app 0.7.0, dengan desain yang disetujui 27 Desember 2026. Yang tadinya belum diputuskan:
+
+- Tolak langsung dari widget hanya selama kunci app mati. Izinkan selalu lewat app.
+- Warna GripHub sebagai bawaan; ikut warna HP bisa dipilih di Pengaturan > Widget, untuk Android 12 ke atas.
+- Yang ditawarkan hanya Chat aktif, sekali, setelah chat pertama selesai. Kesembilannya bisa dipasang dari Pengaturan > Widget.
+- Isi Pantau, Izin, dan Aktivitas hanya dikumpulkan kalau widgetnya terpasang, supaya tidak menambah pemakaian data dan baterai.
+
 ### Keadaan sekarang
 
 Ada satu widget: `Papan.kt` dengan `res/layout/papan.xml` dan `res/xml/papan.xml`, diisi dari `app/lib/keadaan/papan.dart`. Isinya judul, satu keterangan ("2 menunggu · 1 jalan"), tombol +, dan paling banyak tiga chat dengan tanda teks `? … × ✓`.

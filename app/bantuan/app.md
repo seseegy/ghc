@@ -4,9 +4,9 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.6.0 dengan `griphub` 0.7.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.7.0 dengan `griphub` 0.7.1 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
-**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
+**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Widget](#widget) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
 
 ## Menyambungkan
 
@@ -111,6 +111,27 @@ Di HyperOS, kerjaan agent juga tampil di sekitar kamera depan. Nempel berubah be
 - Coba lewat Pengaturan, Hyper Island, Coba sekarang. Di sana juga bisa dimatikan.
 - HyperOS membatasi notifikasi fokus untuk app tertentu. Kalau island tidak muncul, notifikasinya tetap datang seperti biasa; cek izin notifikasi fokus di setelan HP.
 
+## Widget
+
+Pasang dari **Pengaturan > Widget**: ketuk **Pasang**, lalu setujui pertanyaan Android. Kalau layar utama HP-mu tidak menerimanya, tekan lama layar utama, pilih **Widget**, lalu cari GripHub Code.
+
+| Widget | Isi |
+|---|---|
+| Chat aktif | Yang menunggu dan yang jalan. Dibesarkan, daftarnya bisa digulir |
+| Izin menunggu | Permintaan yang paling lama menunggu. **Tolak** langsung dari sini; **Lihat & izinkan** membuka app |
+| Tulis cepat | Kolom tulis untuk satu proyek. Bisa dipasang beberapa kali, satu per proyek |
+| Pantau satu chat | Langkah, model, dan kredit chat yang kamu pilih |
+| Nempel | Mengetik saat agent bekerja, melambai saat ada yang menunggumu, tidur saat tenang, sedih saat putus |
+| Aktivitas | Kotak per hari, sama dengan di beranda |
+| Kredit dan batas | Sisa kredit dan pemakaian hari ini. Tidak ada di endpoint sendiri |
+| Server | Tersambung atau putus, untuk setiap server |
+| Pintasan proyek | Chat baru di satu folder: yang paling sering dipakai, atau yang kamu pilih |
+
+- **Mengganti pilihannya:** tekan lama widgetnya, lalu ketuk ikon pengaturan. Di Android 11 ke bawah, hapus lalu pasang lagi.
+- **Kesegaran:** isinya mengikuti selama app terbuka atau ada chat yang bekerja. Yang lebih lama dari 5 menit ditulis waktunya, dan tombol putar memperbaruinya.
+- **Kunci app:** kalau menyala, widget hanya menampilkan jumlah dan keadaan. Judul, proyek, dan isi izin disembunyikan, dan menolak pun lewat app.
+- **Warna:** warna GripHub, atau ikut warna HP di Android 12 ke atas.
+
 ## Yang harus dinyalakan di server
 
 Dua hal ini mati dari awal, dan HP tidak bisa menyalakannya sendiri:
@@ -131,7 +152,7 @@ Ganti `nyala` dengan `mati` untuk mencabutnya; berlaku saat itu juga. Sebelum me
 | Kartu aktivitas di beranda | Bisa dimatikan. Grafiknya tetap ada di `/stats` |
 | Detail langkah | Ringkas, Sedang (bawaan), atau Lengkap |
 | Notifikasi | Izin, selesai, dan gagal; hanya saat perlu kamu; atau mati |
-| Pasang widget | Chat yang bekerja dan yang menunggumu, di layar utama HP |
+| Widget | Memasang [sembilan widget](#widget) di layar utama HP, dan memilih warnanya |
 | Kunci app | Minta sidik jari atau PIN HP saat dibuka. Notifikasi juga tidak menyebut isi chat |
 | Ruang simpan | Mengosongkan salinan chat di HP. Chatnya tetap ada di server |
 | Cadangan app | Menyimpan setelan dan draf di HP ke berkas, dan memulihkannya. [Yang ikut dan tidak](cadangan.md#app-android) |

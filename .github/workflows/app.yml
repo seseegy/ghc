@@ -211,7 +211,7 @@ jobs:
   rilis:
     needs: apk
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - *ambil
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
@@ -223,11 +223,16 @@ jobs:
           PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb install -r apk/app-x86_64-release.apk
           python3 app/ci/rilis.py
-      - name: Versi lama ditimpa versi ini dan versi berikutnya, tanpa pairing ulang
+      - name: Kesembilan widget di setiap ukuran dan keadaan
         working-directory: app
         run: |
           PATH="$ANDROID_HOME/platform-tools:$PATH"
           bash ci/papan/bangun.sh "$RUNNER_TEMP/papan.apk"
+          python3 -u ci/widget.py "$RUNNER_TEMP/papan.apk"
+      - name: Versi lama ditimpa versi ini dan versi berikutnya, tanpa pairing ulang
+        working-directory: app
+        run: |
+          PATH="$ANDROID_HOME/platform-tools:$PATH"
           python3 ci/pembantu.py >/tmp/pembantu.log 2>&1 &
           python3 -u ci/pasang_ulang.py ../apk/lama.apk ../apk/app-x86_64-release.apk ../apk/berikutnya.apk "$RUNNER_TEMP/papan.apk" || { cat /tmp/pembantu.log; adb exec-out screencap -p > ../layar-gagal.png; exit 1; }
       - if: always()

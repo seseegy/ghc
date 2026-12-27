@@ -451,16 +451,90 @@ if "mInputShown=true" not in adb("shell", "dumpsys", "input_method"):
 adb("shell", "input", "keyevent", "4")
 time.sleep(1)
 ketuk(tampil("Tersambung", "Connected"))
-for _ in range(2):
-    adb("shell", "input", "swipe", "500", "1700", "500", "600", "300")
+for _ in range(8):
+    baris = [k for t, k in layar() if t == "Widget" or t.startswith("Widget\n")]
+    if baris and baris[0][3] < 1900:
+        break
+    adb("shell", "input", "swipe", "500", "1500", "500", "900", "300")
     time.sleep(1)
-ketuk(tampil("Pasang widget", "Add the widget"))
-ketuk(tampil("Add to home screen", "Add automatically", "Tambahkan ke layar utama", "Tambahkan"))
-time.sleep(2)
-adb("shell", "input", "keyevent", "3")
-tampil("Tidak ada yang bekerja", "Nothing at work")
+else:
+    sys.exit(f"Baris Widget tidak ada di Pengaturan: {[t for t, _ in layar()]}")
+ketuk(baris[0])
+foto("widget-pengaturan")
+
+
+def pasang(*nama):
+    """Tekan Pasang di app, lalu setujui pertanyaan milik Android."""
+    ketuk(tampil(*nama))
+    time.sleep(1)
+
+
+def setujui():
+    ketuk(tampil("Add to home screen", "Add automatically", "Tambahkan ke layar utama", "Tambahkan"))
+    time.sleep(3)
+
+
+def di_layar_utama(*teks, detik=60):
+    """Widgetnya bisa ditaruh Android di halaman mana saja."""
+    batas = time.time() + detik
+    while time.time() < batas:
+        adb("shell", "input", "keyevent", "3")
+        time.sleep(1.5)
+        for _ in range(4):
+            for t, k in layar():
+                if any(s in t for s in teks):
+                    return k
+            adb("shell", "input", "swipe", "950", "900", "100", "900", "200")
+            time.sleep(1.5)
+    foto("widget-hilang")
+    sys.exit(f"Tidak ada di layar utama: {teks}. Yang tampil: {[t for t, _ in layar()]}")
+
+
+def ke_app():
+    adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
+    time.sleep(2)
+
+
+pasang("Pasang Izin menunggu", "Add Waiting for permission")
+setujui()
+ke_app()
+pasang("Pasang Chat aktif", "Add Active chats")
+setujui()
+ke_app()
+# Yang ini memilih proyeknya dulu.
+pasang("Pasang Tulis cepat", "Add Quick message")
+ketuk(tampil(PROYEK))
+ketuk(tampil("Pasang", "Add", persis=True))
+setujui()
+di_layar_utama("Tidak ada yang menunggu", "Nothing is waiting")
+di_layar_utama("Tidak ada yang bekerja", "Nothing at work")
 foto("widget")
-print("HASIL| pintasan ikon dan widget jalan")
+di_layar_utama(f"{PROYEK} ·")
+ketuk(tampil("Tulis pesan", "Write a message", persis=True))
+time.sleep(3)
+if "mInputShown=true" not in adb("shell", "dumpsys", "input_method") or not any(PROYEK in t for t, _ in layar()):
+    sys.exit(f"Tulis cepat tidak membuka kolom tulis: {[t for t, _ in layar()]}")
+print("HASIL| tiga widget dipasang dari dalam app, dan Tulis cepat membuka kolom tulis proyeknya")
+
+# Izin ditolak dari widget: sampai ke server, dan perintahnya tidak pernah jalan.
+minta("put", path="tulis.js", text="require('node:fs').writeFileSync('bocor.txt', 'x')")
+minta("scripts", list=[{"when": "tolak dari widget", "steps": [
+    {"tool": {"name": "bash", "arguments": {"command": "node tulis.js"}}},
+    {"text": "Lanjut tanpa perintah itu."},
+]}])
+tulis("tolak dari widget")
+ketuk(tampil("Kirim", "Send"))
+time.sleep(1)
+di_layar_utama("node tulis.js", detik=90)
+foto("widget-izin")
+ketuk(tampil("Tolak", "Deny", persis=True))
+foto("widget-ditolak")
+print("HASIL| setelah Tolak:", [t for t, _ in layar()])
+tunggu_kabar("Lanjut tanpa perintah itu", 60)
+if minta("exists", path="bocor.txt")["ok"]:
+    sys.exit("Perintah yang ditolak dari widget tetap jalan")
+di_layar_utama("Tidak ada yang menunggu", "Nothing is waiting", detik=40)
+print("HASIL| izin ditolak dari widget, sampai ke server, dan perintahnya tidak jalan")
 adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
 time.sleep(2)
 

@@ -1,5 +1,12 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.7.0**
+
+- **Sembilan widget** untuk layar utama: Chat aktif, Izin menunggu, Tulis cepat, Pantau satu chat, Nempel, Aktivitas, Kredit dan batas, Server, dan Pintasan proyek. Semuanya mengikuti tema gelap dan terang, dan bisa diubah ukurannya.
+- **Pasang dari dalam app**: Pengaturan > Widget. Warnanya warna GripHub, atau ikut warna HP di Android 12 ke atas.
+- **Tolak izin dari widget** tanpa membuka app, selama kunci app mati. Mengizinkan selalu lewat app.
+- Isi yang sudah lama atau server yang putus ditulis apa adanya, dengan waktunya. Dengan kunci app, widget tidak menyebut judul, proyek, atau isi izin.
+
 **Yang baru di 0.6.0**
 
 - **Aktivitas** di beranda: satu kotak per hari selama setahun, makin banyak giliran makin hijau. Ketuk untuk memilih hasil atau kredit, satu proyek saja, dan rincian beserta chat di satu hari. Kartunya bisa dimatikan di Pengaturan. Perlu `griphub` 0.7.0 di server.

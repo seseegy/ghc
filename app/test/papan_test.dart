@@ -1,6 +1,7 @@
 /// Widget layar utama: isi tiap widget, yang tidak boleh terlihat saat app dikunci, menolak dari widget, dan memasangnya dari dalam app.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -407,6 +408,66 @@ void main() {
         await tutup(t, p);
       }
     });
+  });
+
+  /// Isi untuk uji emulator (`ci/widget.py`), dibuat dari kode yang sama dengan di HP. Waktunya relatif terhadap sekarang.
+  test('contoh isi untuk uji emulator sama dengan yang ditulis app', () async {
+    Object? geser(Object? x, [String? k]) => switch (x) {
+          Map() => {for (final MapEntry(:key, :value) in x.entries) '$key': geser(value, '$key')},
+          List() => [for (final y in x) geser(y)],
+          int() when const {'pada', 'sejak', 'putus'}.contains(k) && x > 1000000000000 => x - kiniUji.millisecondsSinceEpoch,
+          _ => x,
+        };
+    final panjang = [
+      {'t': 'chats', 'more': false, 'rows': [
+        baris(chatB, 'Rapikan retur pesanan yang masuk setelah stok opname bulan Desember', 'toko-kopi-cabang-bandung', 'waiting', 'docker compose up -d', jam(21, 3)),
+        baris(chatA, 'Tambah ekspor CSV', 'pakar', 'running', 'Menjalankan npm test', jam(21, 3), sejak: jam(21, 2)),
+        baris('c3', 'Cari sumber lambatnya login', 'pakar', 'running', 'Berpikir', jam(21, 2), sejak: jam(20, 3)),
+        baris('c4', 'Perbaiki tampilan struk', 'toko-kopi', 'done', '3 berkas, tes lulus', jam(19, 40)),
+        baris('c5', 'Naikkan versi Prisma', 'pakar', 'cut', '', jam(17, 12)),
+        baris('c6', 'Rapikan README', 'kasir', 'done', 'README lebih pendek', jam(16, 12)),
+        baris('c7', 'Ganti ikon', 'kasir', 'done', 'Selesai', jam(15, 12)),
+      ]},
+    ];
+    const terpasang = [PapanTerpasang(1, 'pantau', {'chat': chatA}), PapanTerpasang(2, 'aktivitas', null)];
+    Future<Panggung> siap({bool en = false, List<Isi>? chat, Isi akun = const {'balance': 5.1, 'today': .9, 'daily': 2}, Map<String, String> setelan = const {}, bool kosong = false, Naskah Function()? naskah}) async {
+      final p = Panggung(en: en, setelan: setelan)..sapa(['activity'])..pesan(chat ?? panjang)..pesan([{'t': 'account', ...akun}]);
+      p.hub.jawab = (m) => m['t'] == 'activity' ? contohAktif(kosong: kosong) : const <String, Object?>{};
+      await p.server.ambilAktivitas();
+      final r = p.server.buka(chatA);
+      unawaited(r.tonton());
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      p.pesan((naskah ?? bekerja)().pesan);
+      final q = Panggung()..pesan(const [{'t': 'chats', 'more': false, 'rows': <Isi>[]}]);
+      q.hub.fase(FaseSambung.jeda);
+      q.server.terakhir = jam(18, 41);
+      p.app.tambahUji([p.server, q.server]);
+      return p;
+    }
+
+    Map<String, Object?> tulis(Panggung p) => isi(p, terpasang: terpasang, tanya: {chatB: Tanya(izin(chatB))});
+    List<Isi> selesaiSemua() => [{'t': 'chats', 'more': false, 'rows': [baris(chatA, 'Tambah ekspor CSV', 'pakar', 'done', 'Beres', jam(20, 40))]}];
+    final penuh = tulis(await siap());
+    final contoh = {
+      'penuh': penuh,
+      'inggris': tulis(await siap(en: true)),
+      'rahasia': tulis(await siap(setelan: {'kunci': 'ya'})),
+      'tenang': tulis(await siap(chat: selesaiSemua(), akun: const {'balance': 1234.5, 'today': 2.4, 'daily': 2}, naskah: selesai)),
+      'kosong': tulis(await siap(chat: const [{'t': 'chats', 'more': false, 'rows': <Isi>[]}], akun: const {'balance': null, 'today': 0, 'daily': 0}, kosong: true)),
+      'tanpa-batas': tulis(await siap(akun: const {'balance': 5.1, 'today': 1.8, 'daily': 0})),
+      'hampir': tulis(await siap(akun: const {'balance': 5.1, 'today': 1.8, 'daily': 2})),
+      'ditolak': {...penuh, 'ditolak': {'q': 'q_0', 'chat': chatB, 'kode': 'docker compose up -d', 'pada': kiniUji.millisecondsSinceEpoch}},
+      'basi': {...penuh, 'pada': kiniUji.subtract(const Duration(minutes: 42)).millisecondsSinceEpoch},
+      'putus': {...penuh, 'pada': jam(18, 41), 'putus': jam(18, 41)},
+      'putus-rahasia': {...tulis(await siap(setelan: {'kunci': 'ya'})), 'pada': jam(18, 41), 'putus': jam(18, 41)},
+      'belum': {for (final k in ['pada', 'rahasia', 'hp', 'kata']) k: penuh[k], 'belum': true},
+    };
+    final f = File('ci/widget-contoh.json'), kini = '${const JsonEncoder.withIndent(' ').convert(geser({
+      'kata': {'id': penuh['kata'], 'en': contoh['inggris']!['kata']},
+      'isi': {for (final MapEntry(:key, :value) in contoh.entries) key: {...value}..remove('kata')},
+    }))}\n';
+    if (autoUpdateGoldenFiles) f.writeAsStringSync(kini);
+    expect(f.readAsStringSync() == kini, isTrue, reason: 'jalankan lagi dengan --update-goldens');
   });
 
   testWidgets('ketukan di widget membuka tempat yang dipilih', (t) async {

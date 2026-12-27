@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.7.1": {
+		id: ["Panduan app 0.7.0: sembilan widget layar utama, dari chat yang menunggu sampai kredit. Agent bisa menjawab soal cara memasangnya."],
+		en: ["Guide for app 0.7.0: nine home screen widgets, from waiting chats to credits. The agent can tell you how to add them."],
+	},
 	"0.7.0": {
 		id: ["/stats dan griphub stats menampilkan aktivitasmu per hari selama setahun: giliran, hasil, atau kredit, untuk semua proyek atau satu proyek. App 0.6.0 menampilkannya juga di beranda."],
 		en: ["/stats and griphub stats show your activity per day for a year: turns, output, or credits, for all projects or just one. App 0.6.0 shows it on the home screen too."],

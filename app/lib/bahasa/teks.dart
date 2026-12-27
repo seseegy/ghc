@@ -825,7 +825,7 @@ class Teks {
   String get sudahTerbaru => _('Ini sudah versi terbaru', 'This is the latest version');
   String get bukaUnduhan => _('Buka halaman unduhan', 'Open the download page');
   String get tanpaCatatan => _('Tidak ada catatan untuk versi ini.', 'No notes for this version.');
-  String get widget => 'Widget';
+  String get widget => _('Widget', 'Widgets');
   String get widgetIsi => _('Sembilan widget untuk layar utama HP', 'Nine widgets for your phone’s home screen');
   String get warnaWidget => _('Warna widget', 'Widget colors');
   String get warnaHp => _('Ikut warna HP', 'Match the phone');

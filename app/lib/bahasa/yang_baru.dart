@@ -3,6 +3,19 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.7.0',
+    id: [
+      '**Sembilan widget** untuk layar utama: chat, izin, tulis cepat, pantau satu chat, Nempel, aktivitas, kredit, server, dan proyek. Pasang di Pengaturan > Widget.',
+      '**Tolak izin dari widget** tanpa membuka app, selama kunci app mati. Mengizinkan selalu lewat app.',
+      'Widget yang sudah terpasang berganti rupa sendiri. Warnanya warna GripHub, atau ikut warna HP.',
+    ],
+    en: [
+      '**Nine widgets** for your home screen: chats, permissions, quick message, one chat, Nempel, activity, credits, servers, and projects. Add them in Settings > Widgets.',
+      '**Deny a permission from the widget** without opening the app, while the app lock is off. Allowing always goes through the app.',
+      'A widget you already have gets the new look by itself. It uses GripHub colors, or your phone’s colors.',
+    ],
+  ),
+  (
     versi: '0.6.0',
     id: [
       '**Aktivitas** di beranda: satu kotak per hari selama setahun, makin banyak giliran makin hijau. Perlu griphub 0.7.0 di server.',

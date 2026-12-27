@@ -4,9 +4,9 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.6.0 with `griphub` 0.7.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.7.0 with `griphub` 0.7.1 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
-**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
+**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Widgets](#widgets) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
 
 ## Connecting
 
@@ -111,6 +111,27 @@ On HyperOS, the agent’s work also shows around the front camera. Nempel change
 - Try it in Settings, Hyper Island, Try it now. It can be turned off there too.
 - HyperOS limits focus notifications to certain apps. If the island does not show, notifications still arrive as usual; check the focus notification permission in the phone’s settings.
 
+## Widgets
+
+Add them from **Settings > Widgets**: tap **Add**, then accept Android’s question. If your home screen does not accept it, long-press the home screen, choose **Widgets**, then find GripHub Code.
+
+| Widget | What it shows |
+|---|---|
+| Active chats | What is waiting and what is running. Made larger, the list scrolls |
+| Waiting for permission | The request that has waited longest. **Deny** right here; **View & allow** opens the app |
+| Quick message | A message box for one project. Can be added several times, one per project |
+| Follow one chat | Steps, model, and credits of the chat you choose |
+| Nempel | Types while the agent works, waves when something is waiting, sleeps when all is quiet, sad when offline |
+| Activity | One square per day, the same as on the app’s home screen |
+| Credits and limit | Credits left and today’s use. Not available on your own endpoint |
+| Servers | Connected or not, for every server |
+| Project shortcuts | A new chat in one folder: the ones used most, or the ones you choose |
+
+- **Changing the choice:** long-press the widget, then tap the settings icon. On Android 11 and below, remove it and add it again.
+- **Freshness:** it keeps up while the app is open or a chat is working. Anything older than 5 minutes shows its time, and the refresh button updates it.
+- **App lock:** when on, widgets show only counts and states. Titles, projects, and requests are hidden, and denying goes through the app too.
+- **Color:** GripHub colors, or your phone’s colors on Android 12 and up.
+
 ## What to turn on at the server
 
 Two things are off from the start, and the phone cannot turn them on by itself:
@@ -131,7 +152,7 @@ Replace `nyala` with `mati` to take it back; it applies right away. Before turni
 | Activity card on the home screen | Can be turned off. The graph stays available with `/stats` |
 | Step detail | Brief, Medium (the default), or Full |
 | Notifications | Permission, done, and failed; only when you are needed; or off |
-| Add the widget | Chats that are working and waiting for you, on the phone’s home screen |
+| Widgets | Adds the [nine widgets](#widgets) to the phone’s home screen, and sets their color |
 | App lock | Asks for your fingerprint or phone PIN on open. Notifications also leave out what the chat is about |
 | Storage | Clears the copies of chats on the phone. The chats stay on the server |
 | App backup | Saves the settings and drafts on this phone to a file, and restores them. [What is included](cadangan.md#app-android) |
