@@ -63,7 +63,8 @@ public class Tuan extends Activity {
         s.setBackgroundColor(Color.GRAY);
         setContentView(s);
         tuan.startListening();
-        kerjakan(getIntent());
+        if (b == null) kerjakan(getIntent());
+        else Log.i("TUAN", "GAGAL layarnya dibuat ulang, jadi widgetnya hilang");
     }
 
     @Override

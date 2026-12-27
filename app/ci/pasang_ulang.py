@@ -125,6 +125,10 @@ tampil("Jawaban untuk versi lama")
 time.sleep(3)
 
 timpa(INI)
+# Chat pertamanya sudah selesai, jadi widgetnya ditawarkan. Sekali saja: setelah ditimpa lagi di bawah tidak muncul.
+tampil("Taruh di layar utama?", "Put it on your home screen?", bukan=SAMBUNG)
+foto("tawar-widget")
+ketuk(tampil("Nanti", "Later", persis=True))
 ketuk(tampil("halo lama", "Jawaban untuk versi lama", bukan=SAMBUNG))
 tampil("Jawaban untuk versi lama")
 adb("shell", "input", "keyevent", "4")
@@ -565,7 +569,7 @@ foto("aktivitas")
 print("HASIL| grafik aktivitas tampil dari riwayat di server")
 
 timpa(BERIKUTNYA)
-tampil("Beres dikerjakan", "kerja di belakang", bukan=SAMBUNG)
+tampil("Beres dikerjakan", "kerja di belakang", bukan=(*SAMBUNG, "Taruh di layar utama?", "Put it on your home screen?"))
 print("HASIL| ditimpa versi", versi(), "dan chatnya masih ada, tanpa pairing")
 
 # Kamera: app kamera milik Android menulis fotonya lewat penyedia berkas app ini.

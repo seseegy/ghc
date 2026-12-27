@@ -7,15 +7,15 @@ import json, re, subprocess, sys, time
 ID, TUAN = "id.griphub.code", "id.griphub.papan"
 CONTOH = json.load(open("ci/widget-contoh.json"))
 CHAT = "0199a2b4-7c1e-7d20-9f00-000000000001"
-# Terkecil yang boleh, bawaan, dan terbesar yang wajar di HP.
+# Terkecil, bawaan, dan terbesar yang wajar di HP, dalam dp. Satu kotak paling pendek sekitar 51 dp: HP yang direbahkan.
 UKURAN = {
-    "Papan": ["110x40", "250x40", "110x110", "250x110", "320x180", "380x420"],
+    "Papan": ["110x50", "250x50", "110x110", "250x110", "320x180", "380x420"],
     "PapanIzin": ["110x110", "180x110", "250x110", "320x180", "380x300"],
-    "PapanTulis": ["180x40", "250x40", "380x70"],
-    "PapanPantau": ["180x40", "320x40", "180x110", "250x110", "320x180", "380x300"],
-    "PapanNempel": ["40x40", "110x110", "180x180"],
+    "PapanTulis": ["180x50", "250x50", "380x70"],
+    "PapanPantau": ["180x50", "320x50", "180x110", "250x110", "320x180", "380x300"],
+    "PapanNempel": ["50x50", "110x110", "180x180"],
     "PapanAktivitas": ["180x110", "250x110", "320x180", "380x300"],
-    "PapanKredit": ["110x40", "250x40", "110x110", "170x180", "320x180"],
+    "PapanKredit": ["110x50", "250x50", "110x110", "170x180", "320x180"],
     "PapanServer": ["180x110", "250x110", "320x180", "380x300"],
     "PapanProyek": ["110x110", "170x180", "320x110", "380x300"],
 }
@@ -130,35 +130,38 @@ def periksa(nama, keadaan, gelap, hp=False, diatur=True, huruf=1.0):
             utuh[-1] += b[7:]
     ada = [json.loads(b) for b in utuh]
     if len(ada) != len(pasang):
-        salah.append(f"{nama}: hanya {len(ada)} dari {len(pasang)} widget tergambar")
+        salah.append((nama, "semua", ("tidak tergambar", "", f"{len(ada)} dari {len(pasang)}")))
     milik = {*dinamis(x), "toko-kopi", "vps-utama", "Tambah ekspor CSV"}
     rahasia = [s for s in dinamis(CONTOH["isi"]["penuh"]) if s not in ("GripHub Code", "vps-utama") and not s.startswith(("griphub", "terakhir"))]
     for w in ada:
         dilihat += 1
-        di = f"{nama} {w['w']}"
+
+        def catat(apa, t):
+            salah.append((nama, w["w"], (apa, t.get("di", ""), t)))
+
         if not w["isi"] and not w["gambar"]:
-            salah.append(f"{di}: kosong")
+            catat("kosong", {})
         for t in w["isi"]:
             s = t.get("t", "(gambar)")
             if t.get("keluar") and not t.get("gulir"):
-                salah.append(f"{di}: di luar widget: {t}")
+                catat("di luar widget", t)
             elif t.get("tinggi"):
-                salah.append(f"{di}: terpotong {t['tinggi']}px ke bawah: {t}")
+                catat("terpotong ke bawah", t)
             elif t.get("potong") and not any(m in s or s in m for m in milik):
-                salah.append(f"{di}: kalimat terpotong: {t}")
+                catat("kalimat terpotong", t)
             elif t.get("jelas", 9) < 3:
-                salah.append(f"{di}: tidak terbaca, {t['jelas']}: {t}")
+                catat("sulit dibaca", t)
             if x["rahasia"] and any(r in s for r in rahasia):
-                salah.append(f"{di}: bocor saat dikunci: {s}")
+                catat("bocor saat dikunci", t)
             if "Error" in s or "Problem loading" in s or "{" in s:
-                salah.append(f"{di}: {s}")
+                catat("salah isi", t)
     adb("pull", f"/sdcard/Android/data/{TUAN}/files/{nama}.png", f"../layar-widget-{nama}.png")
     print(f"HASIL| {nama}: {len(ada)} widget")
     return {w["w"]: w for w in ada}
 
 
 def kata(w):
-    return " | ".join(t.get("t", "") for t in w["isi"])
+    return " | ".join(t.get("t", "").replace("\n", " / ") for t in w["isi"])
 
 
 gelap = periksa("penuh-gelap", "penuh", True)
@@ -166,11 +169,11 @@ terang = periksa("penuh-terang", "penuh", False)
 for w in gelap.values():
     print("LIHAT|", w["w"], "|", kata(w))
 if gelap["Papan:250x110"]["latar"] == terang["Papan:250x110"]["latar"]:
-    salah.append("Latar gelap dan terang sama")
+    salah.append(("tema", "Papan", ("latar gelap dan terang sama", "", "")))
 warna = periksa("warna-hp-gelap", "penuh", True, hp=True)
 periksa("warna-hp-terang", "penuh", False, hp=True)
 if warna["Papan:250x110"]["latar"] == gelap["Papan:250x110"]["latar"]:
-    salah.append("Warna HP tidak dipakai")
+    salah.append(("warna", "Papan", ("warna HP tidak dipakai", "", "")))
 periksa("belum-diatur", "penuh", True, diatur=False)
 for n, keadaan in enumerate(k for k in CONTOH["isi"] if k != "penuh"):
     ada = periksa(keadaan, keadaan, n % 2 == 0)
@@ -182,6 +185,11 @@ periksa("huruf-besar-izin", "ditolak", True, huruf=1.3)
 adb("shell", "settings", "put", "system", "font_scale", "1.0")
 adb("shell", "cmd", "uimode", "night", "no")
 if salah:
-    print("\n".join(f"SALAH| {s[:420]}" for s in salah[:120]))
+    # Kesalahan yang sama di banyak keadaan ditulis sekali.
+    kelompok = {}
+    for keadaan, widget, x in salah:
+        kelompok.setdefault((widget, x[0], x[1]), []).append((keadaan, x[2]))
+    for (widget, apa, di), semua in sorted(kelompok.items()):
+        print(f"SALAH| {widget} {di} {apa} ({len(semua)}x: {', '.join(dict.fromkeys(k for k, _ in semua))[:120]}): {str(semua[0][1])[:200]}")
     sys.exit(f"{len(salah)} hal salah di {dilihat} gambar widget")
 print("HASIL|", dilihat, "gambar widget: tidak ada yang keluar, terpotong, atau sulit dibaca")

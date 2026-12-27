@@ -8,8 +8,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -40,6 +45,11 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
     /** Huruf yang diperbesar di setelan HP butuh baris yang lebih tinggi. */
     private val huruf = ctx.resources.configuration.fontScale.coerceIn(1f, 2f)
 
+    /** Ukuran widget yang sedang digambar, dan ruang di dalam tepinya. */
+    private var lw = 0f
+    private var lh = 0f
+    private var lebarIsi = 0f
+
     private fun String.isi(n: Any) = replace("{n}", "$n").replace("{x}", "$n")
     private fun k(nama: String) = kata.optString(nama)
     private fun JSONObject.teks(nama: String) = if (isNull(nama)) "" else optString(nama)
@@ -61,6 +71,31 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
     }
 
     private fun umur() = if (memperbarui) k("memperbarui") else if (kini - pada < 3600_000) k("lalu").isi(lama(kini - pada)) else if (kini - pada < 86_400_000) k("pada").isi(jam(pada)) else k("lalu").isi(lama(kini - pada))
+
+    // --- mengukur tulisan, supaya yang tidak muat mengecil atau hilang, bukan terpotong ---
+
+    private val kuas = TextPaint()
+    private fun kuas(sp: Float, tebal: Boolean) = kuas.also {
+        it.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, ctx.resources.displayMetrics)
+        it.typeface = if (tebal) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    }
+
+    private fun panjang(s: String, sp: Float, tebal: Boolean = false) = if (s.isEmpty()) 0f else kuas(sp, tebal).measureText(s) / ctx.resources.displayMetrics.density + 1.5f
+    private fun tinggi(sp: Float) = kuas(sp, false).let { it.fontMetrics.descent - it.fontMetrics.ascent } / ctx.resources.displayMetrics.density + .5f
+    private fun jumlahBaris(s: String, sp: Float, tebal: Boolean, lebar: Float): Int {
+        val w = ((lebar - 1) * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val l = StaticLayout.Builder.obtain(s, 0, s.length, kuas(sp, tebal), w).setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
+        // Kata yang lebih panjang dari barisnya dipotong di tengah, jadi dihitung tidak muat.
+        return if (s.split(' ').any { panjang(it, sp, tebal) > lebar }) 99 else l.lineCount
+    }
+
+    private fun pas(s: String, lebar: Float, sp: Float, tebal: Boolean, terkecil: Float): Float {
+        var x = sp
+        while (x > terkecil && panjang(s, x, tebal) > lebar) x -= .5f
+        return x
+    }
+
+    private fun RemoteViews.muat(v: Int, s: String, lebar: Float, sp: Float, tebal: Boolean, terkecil: Float) = pas(s, lebar, sp, tebal, terkecil).also { if (it < sp) setTextViewTextSize(v, TypedValue.COMPLEX_UNIT_SP, it) }
 
     // --- alat ---
 
@@ -117,21 +152,39 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         if (Build.VERSION.SDK_INT >= 31) v.setColorStateList(AKAR, "setBackgroundTintList", null as android.content.res.ColorStateList?)
         v.latar(AKAR, if (tanya) R.drawable.papan_b_tanya else R.drawable.papan_b_kartu, if (tanya) Nada.DITANYA else Nada.KARTU)
         val d = ctx.resources.displayMetrics.density
-        v.setViewPadding(AKAR, (kiri * d).toInt(), (atas * d).toInt(), (kanan * d).toInt(), (bawah * d).toInt())
+        // Setinggi satu kotak, tombolnya 44 dp dan sisanya untuk tepi.
+        val tipis = if (lh < 70) ((lh - 44) / 2).coerceIn(2f, 13f) else 99f
+        v.setViewPadding(AKAR, (kiri * d).toInt(), (minOf(atas.toFloat(), tipis) * d).toInt(), (kanan * d).toInt(), (minOf(bawah.toFloat(), tipis) * d).toInt())
+        lebarIsi = lw - kiri - kanan
         v.setOnClickPendingIntent(AKAR, ke)
         return v
     }
 
     private fun RemoteViews.tambah(anak: RemoteViews, di: Int = AKAR) = also { addView(di, anak) }
 
-    private fun kepala(judul: String, tebal: String = "", ket: String = "", nadaTebal: Nada = Nada.TANYA, tanda: String? = null, samping: String = "", nadaSamping: Nada = Nada.TANYA): RemoteViews {
+    /** [tombol]: lebar tombol di kanannya. [milik]: judul dari pengguna, yang boleh berakhir dengan titik tiga. */
+    private fun kepala(judul: String, tebal: String = "", ket: String = "", nadaTebal: Nada = Nada.TANYA, tanda: String? = null, samping: String = "", nadaSamping: Nada = Nada.TANYA, tombol: Float = 0f, milik: Boolean = false, ketMilik: Boolean = false): RemoteViews {
         val v = blok(R.layout.pp_kepala)
+        val pakaiTanda = tanda != null && lebarIsi >= 130
+        val dasar = lebarIsi - tombol - if (pakaiTanda) 35 else 0
+        // Keterangan di kanan mengalah kalau judulnya jadi tidak muat.
+        val kanan = if (samping.isNotEmpty() && dasar - panjang(samping, 12f) - 9 >= (if (milik) 70f else panjang(judul, 12f, true))) samping else ""
+        val ruang = dasar - if (kanan.isEmpty()) 0f else panjang(kanan, 12f) + 9
         v.tulis(R.id.judul, judul, Nada.TEKS)
-        v.setViewVisibility(R.id.baris_ket, if (tebal.isEmpty() && ket.isEmpty()) View.GONE else View.VISIBLE)
+        val sp = v.muat(R.id.judul, judul, ruang, 15f, true, if (milik) 13f else 11f)
+        val duaBaris = !milik && panjang(judul, sp, true) > ruang
+        if (duaBaris) v.setInt(R.id.judul, "setMaxLines", 2)
+        val semua = tebal + ket
+        val ketSp = if (ketMilik) 12f else pas(semua, ruang, 12f, false, 10.5f)
+        val tampil = !duaBaris && semua.isNotEmpty() && (ketMilik || panjang(tebal, ketSp, true) + panjang(ket, ketSp) <= ruang + 2 || tebal.isNotEmpty())
+        // Kalau keduanya tidak muat, yang tebal lebih penting.
+        val sisa = if (tebal.isEmpty() || panjang(tebal, ketSp, true) + panjang(ket, ketSp) <= ruang + 2) ket else ""
+        v.setViewVisibility(R.id.baris_ket, if (tampil) View.VISIBLE else View.GONE)
         v.tulis(R.id.ket_tebal, tebal, nadaTebal)
-        v.tulis(R.id.ket, ket, Nada.REDUP)
-        v.tulis(R.id.samping, samping, nadaSamping)
-        if (tanda != null) v.tanda(R.id.tanda, tanda)
+        v.tulis(R.id.ket, sisa, Nada.REDUP)
+        if (ketSp < 12f) for (x in listOf(R.id.ket_tebal, R.id.ket)) v.setTextViewTextSize(x, TypedValue.COMPLEX_UNIT_SP, ketSp)
+        v.tulis(R.id.samping, kanan, nadaSamping)
+        if (pakaiTanda) v.tanda(R.id.tanda, tanda!!)
         return v
     }
 
@@ -145,10 +198,11 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
     private fun RemoteViews.tombolBaru() = tombolBulat(R.drawable.papan_i_tambah, true, k("baru"), tekan("baru"))
     private fun RemoteViews.tombolUlang() = tombolBulat(R.drawable.papan_i_ulang, false, k("perbarui"), segarkan())
 
-    private fun tombol(isi: String, gaya: String, ke: PendingIntent, lebar: Boolean = false): RemoteViews {
+    private fun tombol(isi: String, gaya: String, ke: PendingIntent, lebar: Boolean = false, ruang: Float = lebarIsi): RemoteViews {
         val v = blok(if (lebar) R.layout.pp_tombol_lebar else R.layout.pp_tombol)
         v.gaya(R.id.tombol, gaya)
         v.setTextViewText(R.id.tombol, isi)
+        v.muat(R.id.tombol, isi, ruang - 17, 14f, true, 10f)
         v.setOnClickPendingIntent(R.id.tombol, ke)
         return v
     }
@@ -180,11 +234,23 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         return v
     }
 
+    /** Gambar, judul, dan keterangan di ruang setinggi [h]. Gambarnya hilang dulu, lalu keterangannya. */
     private fun kabar(judul: String, isi: String, gambar: Int, h: Float): RemoteViews {
         val v = blok(R.layout.pp_kabar)
+        val pakaiGambar = h >= 60 && lebarIsi >= 180
+        val lebar = lebarIsi - if (pakaiGambar) 71 else 0
         v.setImageViewResource(R.id.gambar, gambar)
+        v.setViewVisibility(R.id.gambar, if (pakaiGambar) View.VISIBLE else View.GONE)
+        var sp = 15f
+        while (judul.isNotEmpty() && sp > 11f && jumlahBaris(judul, sp, true, lebar).let { it > 2 || it * tinggi(sp) > h }) sp -= .5f
+        val barisJudul = if (judul.isEmpty()) 0 else jumlahBaris(judul, sp, true, lebar).coerceAtMost(3)
         v.tulis(R.id.judul, judul, Nada.TEKS)
-        v.tulis(R.id.ket, if (h < 60) "" else isi, Nada.REDUP)
+        v.setTextViewTextSize(R.id.judul, TypedValue.COMPLEX_UNIT_SP, sp)
+        v.setInt(R.id.judul, "setMaxLines", barisJudul.coerceAtLeast(1))
+        val barisIsi = if (isi.isEmpty()) 0 else jumlahBaris(isi, 12f, false, lebar)
+        val cukup = barisIsi in 1..5 && barisJudul * tinggi(sp) + 4 + barisIsi * tinggi(12f) <= h
+        v.tulis(R.id.ket, if (cukup) isi else "", Nada.REDUP)
+        v.setInt(R.id.ket, "setMaxLines", barisIsi.coerceIn(1, 5))
         return v
     }
 
@@ -208,6 +274,8 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
 
     fun lukis(w: Float, h: Float): RemoteViews {
         // Kata-katanya datang bersama isinya, jadi tanpa isi yang dipakai kalimat dari sumber daya app.
+        lw = w
+        lh = h
         if (x == null) return belum(w, h, ctx.getString(R.string.papan_belum), ctx.getString(R.string.papan_belum_isi))
         if (x.optBoolean("belum")) return belum(w, h, k("belum"), k("belum_isi"))
         return when (jenis) {
@@ -223,7 +291,7 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         }
     }
 
-    private fun belum(w: Float, h: Float, judul: String, isi: String): RemoteViews = if (w < 150) gambarSaja(R.drawable.papan_nempel_tidur, judul) else akar(atas = 8, bawah = 8).tambah(kabar(judul, isi, R.drawable.papan_nempel_tidur, h))
+    private fun belum(w: Float, h: Float, judul: String, isi: String): RemoteViews = if (w < 150) gambarSaja(R.drawable.papan_nempel_tidur, judul) else akar(atas = 8, bawah = 8).tambah(kabar(judul, isi, R.drawable.papan_nempel_tidur, h - 16))
 
     private fun gambarSaja(gambar: Int, nama: String): RemoteViews {
         val v = blok(R.layout.pp_nempel)
@@ -240,11 +308,18 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         // Setinggi satu kotak: jumlahnya saja.
         if (h < 100 * huruf || w < 200) {
             if (lamaIsinya) {
+                // Yang sempit tidak punya tempat untuk tombolnya, jadi seluruh widgetnya yang memperbarui.
+                val sempit = w < 160
+                val a = akar(kiri = 14, atas = 6, kanan = if (sempit) 14 else 9, bawah = 6, ke = if (sempit) segarkan() else tekan("buka"))
                 val v = blok(R.layout.pp_kecil)
-                v.tulis(R.id.judul, if (putus > 0) k("putus") else k("lama"), if (putus > 0) Nada.GAGAL else Nada.TEKS)
-                v.tulis(R.id.ket, if (memperbarui) k("memperbarui") else jam(if (putus > 0) putus else pada), Nada.REDUP)
-                v.tombolUlang()
-                return akar(kiri = 14, atas = 6, kanan = 9, bawah = 6).tambah(v)
+                val ruang = lebarIsi - if (sempit) 0 else 50
+                val (judul, ket) = (if (putus > 0) k("putus") else k("lama")) to (if (memperbarui) k("memperbarui") else jam(if (putus > 0) putus else pada))
+                v.tulis(R.id.judul, judul, if (putus > 0) Nada.GAGAL else Nada.TEKS)
+                v.muat(R.id.judul, judul, ruang, 14f, true, 11f)
+                v.tulis(R.id.ket, ket, Nada.REDUP)
+                v.muat(R.id.ket, ket, ruang, 13f, false, 10f)
+                if (sempit) v.setViewVisibility(R.id.tombol_kepala, View.GONE) else v.tombolUlang()
+                return a.tambah(v)
             }
             if (w < 140) {
                 val v = blok(R.layout.pp_hitung)
@@ -254,21 +329,24 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
                 v.tulis(R.id.ket, "$jalan", Nada.TEKS)
                 return akar(kiri = 8, atas = 6, kanan = 8, bawah = 6).tambah(v).also { it.setContentDescription(AKAR, "${k("menunggu").isi(menunggu)}, ${k("jalan").isi(jalan)}") }
             }
+            val a = akar(kiri = 14, atas = 6, kanan = 9, bawah = 6)
             val v = blok(R.layout.pp_kecil)
-            if (menunggu > 0) v.tulis(R.id.judul, k("menunggu").isi(menunggu), Nada.TANYA) else v.tulis(R.id.judul, if (jalan > 0) k("jalan").isi(jalan) else k("tenang"), if (jalan > 0) Nada.JALAN else Nada.TEKS)
+            val isi = if (menunggu > 0) k("menunggu").isi(menunggu) else if (jalan > 0) k("jalan").isi(jalan) else k("tenang")
+            v.tulis(R.id.judul, isi, if (menunggu > 0) Nada.TANYA else if (jalan > 0) Nada.JALAN else Nada.TEKS)
+            v.muat(R.id.judul, isi, lebarIsi - 50, 14f, true, 11f)
             v.tulis(R.id.ket, if (menunggu > 0 && jalan > 0) k("jalan").isi(jalan) else "", Nada.REDUP)
             v.tombolBaru()
-            return akar(kiri = 14, atas = 6, kanan = 9, bawah = 6).tambah(v)
+            return a.tambah(v)
         }
         val a = akar(atas = 11, kanan = 11, bawah = 9)
         val judul = x!!.teks("judul")
         val daftar = x.optJSONArray("chat").daftar()
         if (lamaIsinya) {
-            a.tambah((if (putus > 0) kepala(judul, k("putus"), " · " + (if (memperbarui) k("memperbarui") else k("terakhir").isi(jam(putus))), Nada.GAGAL) else kepala(judul, ket = umur())).tombolUlang())
+            a.tambah((if (putus > 0) kepala(judul, k("putus"), " · " + (if (memperbarui) k("memperbarui") else k("terakhir").isi(jam(putus))), Nada.GAGAL, tombol = 53f, milik = true) else kepala(judul, ket = umur(), tombol = 53f, milik = true)).tombolUlang())
         } else if (rahasia) {
-            a.tambah(kepala(judul, ket = k("tersembunyi")).tombolBaru())
+            a.tambah(kepala(judul, ket = k("tersembunyi"), tombol = 53f, milik = true).tombolBaru())
         } else {
-            a.tambah(kepala(judul, if (menunggu > 0) k("menunggu").isi(menunggu) else "", (if (menunggu > 0 && jalan > 0) " · " else "") + (if (jalan > 0) k("jalan").isi(jalan) else if (menunggu > 0) "" else k("tak_kerja"))).tombolBaru())
+            a.tambah(kepala(judul, if (menunggu > 0) k("menunggu").isi(menunggu) else "", (if (menunggu > 0 && jalan > 0) " · " else "") + (if (jalan > 0) k("jalan").isi(jalan) else if (menunggu > 0) "" else k("tak_kerja")), tombol = 53f, milik = true).tombolBaru())
         }
         val ruang = h - 20 - 50
         if (rahasia) {
@@ -337,16 +415,21 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         val jumlah = q.optInt("jumlah")
         val chat = q.teks("chat")
         val kecil = w < 200
+        // Terlalu pendek untuk kotak perintah: perintahnya sendiri yang ditulis di bawah judul.
+        val pendek = h < 128 * huruf
         fun dasar(tanya: Boolean) = akar(tanya, 12, 12, 12, 12, if (chat.isEmpty()) tekan("buka") else tekan(chat, "chat"))
         fun bersih(judul: String, isi: String, gambar: Int, tombol: String?) = if (kecil) {
             akar(kiri = 12, atas = 12, kanan = 12, bawah = 12).tambah(blok(R.layout.pp_nempel).also {
                 it.setImageViewResource(R.id.gambar, gambar)
                 it.setTextViewText(R.id.judul, judul)
+                var sp = 14f
+                while (sp > 10f && jumlahBaris(judul, sp, true, lebarIsi) > 2) sp -= .5f
+                it.setTextViewTextSize(R.id.judul, TypedValue.COMPLEX_UNIT_SP, sp)
                 it.setInt(R.id.judul, "setMaxLines", 2)
                 it.warna(R.id.judul, Nada.TEKS)
             })
         } else {
-            akar(kiri = 14, atas = 12, kanan = 14, bawah = 12).tambah(kabar(judul, isi, gambar, h - 24)).also { if (tombol != null && h >= 130 * huruf) it.tambah(lajur(tombol(tombol, "biasa", tekan("buka")))) }
+            akar(kiri = 14, atas = 12, kanan = 14, bawah = 12).tambah(kabar(judul, isi, gambar, h - 24 - if (tombol != null && h >= 130 * huruf) 50 else 0)).also { if (tombol != null && h >= 130 * huruf) it.tambah(lajur(tombol(tombol, "biasa", tekan("buka")))) }
         }
         val menolak = IsiPapan.menolak(ctx, kini)
         val ditolak = x.optJSONObject("ditolak")?.takeIf { kini - it.optLong("pada") in 0..IsiPapan.JEDA_TOLAK }
@@ -354,7 +437,7 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
             val d = ditolak ?: menolak!!
             val a = dasar(false)
             a.tambah(kepala(if (ditolak != null) k("sudah_ditolak") else k("menolak"), ket = if (kecil || ditolak == null) "" else k("berikutnya"), tanda = if (ditolak != null) "gagal" else "lama"))
-            a.tambah(kotak(d.teks("kode"), if (kecil || ditolak == null || h < 150 * huruf) "" else k("lanjut_tanpa"), 1, true, false))
+            a.tambah(if (pendek) blok(R.layout.pp_pengisi) else kotak(d.teks("kode"), if (kecil || ditolak == null || h < 150 * huruf) "" else k("lanjut_tanpa"), 1, true, false))
             return a.tambah(lajur(tombol(k("buka_chat"), "biasa", tekan(d.teks("chat"), "chat"))))
         }
         if (putus > 0) return bersih(k("server_putus"), k("putus_izin").isi(jam(putus)), R.drawable.papan_nempel_sedih, k("buka_app"))
@@ -362,53 +445,58 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         if (jumlah == 0) return bersih(k("tak_menunggu"), umur(), R.drawable.papan_nempel_tidur, null)
         if (rahasia) {
             val a = dasar(true)
-            a.tambah(kepala(k("n_izin").isi(jumlah), ket = if (kecil) "" else k("izin_rahasia"), tanda = "tanya")).tambah(blok(R.layout.pp_pengisi))
+            a.tambah(kepala(k(if (kecil) "menunggu" else "n_izin").isi(jumlah), ket = if (kecil) "" else k("izin_rahasia"), tanda = "tanya")).tambah(blok(R.layout.pp_pengisi))
             return a.tambah(lajur(tombol(k("buka_kunci"), "tanya", tekan(chat.ifEmpty { "buka" }, if (chat.isEmpty()) "pintasan" else "chat"))))
         }
         val kode = q.teks("kode")
         if (basi) {
             val a = dasar(false)
-            a.tambah(kepala(k("mungkin_dijawab"), ket = umur(), tanda = "lama")).tambah(kotak(kode, if (h < 150 * huruf) "" else q.teks("di"), 1, true, false))
-            return a.tambah(lajur(tombol(k("periksa"), "biasa", tekan(chat, "chat"))))
+            a.tambah(kepala(if (kecil) k("lama") else k("mungkin_dijawab"), ket = if (kecil) lama(kini - pada) else umur(), tanda = "lama")).tambah(if (pendek) blok(R.layout.pp_pengisi) else kotak(kode, if (h < 150 * huruf) "" else q.teks("di"), 1, true, false))
+            return a.tambah(lajur(tombol(if (kecil) k("lihat") else k("periksa"), "biasa", tekan(chat, "chat"))))
         }
         val sejak = q.optLong("sejak")
         val menunggu = if (sejak > 0) lama(kini - sejak) else ""
         val lagi = if (jumlah > 1) k("lainnya").isi(jumlah - 1) else ""
         val a = dasar(true)
         if (kecil) {
-            a.tambah(kepala(k("minta_izin"), tanda = "tanya", samping = if (w >= 150) menunggu else "", nadaSamping = Nada.REDUP))
-            a.tambah(kotak(kode, lagi.ifEmpty { q.teks("proyek") }, if (h < 150 * huruf) 1 else 2, false, true))
+            a.tambah(kepala(k("minta_izin"), ket = if (pendek) kode.substringBefore('\n') else "", ketMilik = true, tanda = "tanya", samping = menunggu, nadaSamping = Nada.REDUP))
+            a.tambah(if (pendek) blok(R.layout.pp_pengisi) else kotak(kode, lagi.ifEmpty { q.teks("proyek") }, if (h < 150 * huruf) 1 else 2, false, true))
             return a.tambah(lajur(tombol(k("lihat"), "tanya", tekan(chat, "chat"))))
         }
         val lega = h >= 150 * huruf
-        // Terlalu pendek untuk kotak perintah: perintahnya sendiri yang ditulis di bawah judul.
-        val pendek = h < 128 * huruf
         a.tambah(
-            kepala(q.teks("judul"), ket = if (lega) listOf(q.teks("proyek"), if (menunggu.isEmpty()) "" else k("menunggu_lama").isi(menunggu)).filter { it.isNotEmpty() }.joinToString(" · ") else if (pendek) kode else "", tanda = "tanya", samping = lagi.ifEmpty { if (lega) "" else menunggu }, nadaSamping = if (lagi.isEmpty()) Nada.REDUP else Nada.TANYA),
+            kepala(q.teks("judul"), ket = if (lega) listOf(q.teks("proyek"), if (menunggu.isEmpty()) "" else k("menunggu_lama").isi(menunggu)).filter { it.isNotEmpty() }.joinToString(" · ") else if (pendek) kode.substringBefore('\n') else "", ketMilik = true, tanda = "tanya", samping = lagi.ifEmpty { if (lega) "" else menunggu }, nadaSamping = if (lagi.isEmpty()) Nada.REDUP else Nada.TANYA),
         )
         a.tambah(if (pendek) blok(R.layout.pp_pengisi) else kotak(kode, if (lega) q.teks("di") else "", if (h >= 200) 4 else 1, false, true))
         val tolak = q.optJSONObject("tolak")
-        val lihat = tombol(k("lihat_izinkan"), "tanya", tekan(chat, "chat"), true)
+        val sepertiga = (lebarIsi - 8) / 3
+        val lihat = tombol(k("lihat_izinkan"), "tanya", tekan(chat, "chat"), true, if (tolak == null) lebarIsi else sepertiga * 2)
         if (tolak == null) return a.tambah(lajur(lihat))
         val i = Intent(ctx, PenerimaAksi::class.java).setData(Uri.fromParts("papan", "$chat/${tolak.teks("tanya")}", null)).putExtra("chat", chat).putExtra("aksi", tolak.teks("id")).putExtra("tanya", tolak.teks("tanya")).putExtra("sidik", tolak.teks("sidik")).putExtra("aman", true).putExtra("asal", "papan")
-        return a.tambah(lajur(tombol(k("tolak"), "tolak", PendingIntent.getBroadcast(ctx, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)), lihat))
+        return a.tambah(lajur(tombol(k("tolak"), "tolak", PendingIntent.getBroadcast(ctx, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT), ruang = sepertiga), lihat))
     }
 
     private fun tulisCepat(w: Float): RemoteViews {
         val a = atur
         val tujuan = if (a == null) "atur:$id:tulis" else "folder:${a.teks("server")}|${a.teks("folder")}"
+        val sempit = w < 220
+        val akar = akar(kiri = if (sempit) 14 else 6, atas = 6, kanan = 10, bawah = 6, ke = tekan(tujuan))
+        val ruang = lebarIsi - 56 - if (sempit) 0 else 44
         val v = blok(R.layout.pp_tulis)
         v.ikon(R.id.klip, R.drawable.papan_i_klip, Nada.REDUP)
         v.setContentDescription(R.id.klip, k("lampirkan"))
         v.tulis(R.id.judul, k("lanjut"), Nada.TEKS)
-        v.tulis(R.id.ket, if (a == null) k("pilih_proyek") else if (rahasia) "" else listOf(a.teks("nama"), a.teks("tempat")).filter { it.isNotEmpty() }.joinToString(" · "), Nada.REDUP)
+        v.muat(R.id.judul, k("lanjut"), ruang, 15f, false, 10f)
+        val pilih = if (panjang(k("pilih_proyek"), 12f) <= ruang) k("pilih_proyek") else k("pilih_proyek_pendek")
+        v.tulis(R.id.ket, if (a == null) pilih else if (rahasia) "" else listOf(a.teks("nama"), a.teks("tempat")).filter { it.isNotEmpty() }.joinToString(" · "), Nada.REDUP)
+        if (a == null) v.muat(R.id.ket, pilih, ruang, 12f, false, 10f)
         v.latar(R.id.kirim, R.drawable.papan_t_aksi, Nada.AKSI)
         v.ikon(R.id.kirim, R.drawable.papan_i_kirim, Nada.DIAKSI)
         v.setContentDescription(R.id.kirim, k("tulis"))
         v.setOnClickPendingIntent(R.id.kirim, tekan(tujuan))
         if (a != null) v.setOnClickPendingIntent(R.id.klip, tekan("lampir:${a.teks("server")}|${a.teks("folder")}"))
-        if (w < 220) v.setViewVisibility(R.id.klip, View.GONE)
-        return akar(kiri = if (w < 220) 14 else 6, atas = 6, kanan = 10, bawah = 6, ke = tekan(tujuan)).tambah(v)
+        if (sempit) v.setViewVisibility(R.id.klip, View.GONE)
+        return akar.tambah(v)
     }
 
     private fun pantau(w: Float, h: Float): RemoteViews {
@@ -421,8 +509,10 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
             val hilang = c != null
             val judul = if (chat.isEmpty()) k("pilih_chat") else if (hilang) k("chat_dihapus") else atur!!.teks("judul").ifEmpty { k("belum") }.let { if (rahasia) k("satu_dipantau") else it }
             val a = akar(kiri = 14, atas = 8, kanan = 14, bawah = if (rendah) 8 else 12, ke = if (chat.isEmpty() || hilang) pilih else tekan(chat, "chat"))
-            a.tambah(kabar(judul, if (chat.isEmpty() || hilang) k("pilih_chat_isi") else k("belum_isi"), R.drawable.papan_nempel_tidur, h - 20))
-            return if (rendah || !(chat.isEmpty() || hilang)) a else a.tambah(lajur(tombol(k("pilih_chat"), "biasa", pilih)))
+            val bertombol = !rendah && (chat.isEmpty() || hilang)
+            // Judulnya sama dengan tombolnya, jadi yang tampil keterangannya saja.
+            a.tambah(kabar(if (bertombol && chat.isEmpty()) k("pilih_chat_isi") else judul, if (bertombol && chat.isEmpty()) "" else if (chat.isEmpty() || hilang) k("pilih_chat_isi") else k("belum_isi"), R.drawable.papan_nempel_tidur, h - (if (rendah) 16 else 20) - if (bertombol) 42 else 0))
+            return if (!bertombol) a else a.tambah(lajur(tombol(k("pilih_chat"), "biasa", pilih)))
         }
         val keadaan = c.teks("k")
         val sibuk = keadaan == "jalan" || keadaan == "antre" || keadaan == "tanya"
@@ -442,6 +532,7 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
             else -> c.teks("hasil").ifEmpty { terakhir }
         }
         if (rendah) {
+            val a = akar(atas = 6, bawah = 6, ke = keChat)
             val v = blok(R.layout.pp_sebaris)
             v.tanda(R.id.tanda, if (usang) "lama" else keadaan)
             v.tulis(R.id.judul, judul, Nada.TEKS)
@@ -450,15 +541,16 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
             v.setViewVisibility(R.id.biaya, if (angka.isEmpty()) View.GONE else View.VISIBLE)
             v.tulis(R.id.samping, angka, Nada.TEKS)
             v.tulis(R.id.kanan, k("kredit"), Nada.REDUP)
-            return akar(atas = 6, bawah = 6, ke = keChat).tambah(v)
+            return a.tambah(v)
         }
         val a = akar(atas = 11, kanan = 14, bawah = 11, ke = keChat)
         if (rahasia) {
             a.tambah(kepala(judul, ket = k("pantau_rahasia")))
+            if (h < 128 * huruf) return a.tambah(tegak(listOf(baris(if (usang) "lama" else keadaan, ringkas, lamanya, nadaKeadaan(keadaan)))))
             a.tambah(tegak(listOf(baris(if (usang) "lama" else keadaan, ringkas, lamanya, nadaKeadaan(keadaan)))))
             return a.tambah(lajur(tombol(k("buka_kunci"), "biasa", keChat)))
         }
-        val kepala = if (putus > 0) kepala(judul, k("putus"), " · " + (if (memperbarui) k("memperbarui") else k("terakhir").isi(jam(putus))), Nada.GAGAL).tombolUlang() else if (usang) kepala(judul, ket = umur()).tombolUlang() else kepala(judul, ket = c.teks("tempat"))
+        val kepala = if (putus > 0) kepala(judul, k("putus"), " · " + (if (memperbarui) k("memperbarui") else k("terakhir").isi(jam(putus))), Nada.GAGAL, tombol = 53f, milik = true).tombolUlang() else if (usang) kepala(judul, ket = umur(), tombol = 53f, milik = true).tombolUlang() else kepala(judul, ket = c.teks("tempat"), milik = true, ketMilik = true)
         val tombol = if (usang) "" else c.teks("tombol")
         if (tombol.isNotEmpty()) {
             kepala.gaya(R.id.aksi_kepala, if (keadaan == "tanya") "tanya" else "aksi")
@@ -467,7 +559,7 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
             kepala.setOnClickPendingIntent(R.id.aksi_kepala, keChat)
         }
         a.tambah(kepala)
-        if (putus > 0 && sibuk) return a.tambah(kabar("", k("tetap_bekerja"), R.drawable.papan_nempel_sedih, h))
+        if (putus > 0 && sibuk) return a.tambah(kabar("", k("tetap_bekerja"), R.drawable.papan_nempel_sedih, h - 70))
         val hasil = if (!sibuk) c.teks("hasil") else ""
         val kaki = (if (c.teks("model").isEmpty() && c.teks("biaya").isEmpty()) 0f else 22f) * huruf
         val muat = ((h - 22 - (if (tombol.isEmpty() && !usang) 38 else 46) - kaki - (if (hasil.isEmpty()) 0f else 19 * huruf)) / (24 * huruf)).toInt().coerceIn(1, 6)
@@ -495,7 +587,7 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         val (gambar, teks, nada) = when {
             putus > 0 -> Triple(R.drawable.papan_nempel_sedih, k("putus"), Nada.GAGAL)
             // Yang tadi bekerja belum tentu masih bekerja.
-            basi && menunggu + jalan > 0 -> Triple(R.drawable.papan_nempel_tidur, umur(), Nada.REDUP)
+            basi && menunggu + jalan > 0 -> Triple(R.drawable.papan_nempel_tidur, if (w < 170) k("lama") else umur(), Nada.REDUP)
             menunggu > 0 -> Triple(R.drawable.papan_nempel_lambai, k("menunggu").isi(menunggu), Nada.TANYA)
             jalan > 0 -> Triple(R.drawable.papan_nempel_ketik, k("jalan").isi(jalan), Nada.JALAN)
             else -> Triple(R.drawable.papan_nempel_tidur, k("tenang"), Nada.REDUP)
@@ -504,6 +596,7 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         val v = blok(R.layout.pp_nempel)
         v.setImageViewResource(R.id.gambar, gambar)
         v.tulis(R.id.judul, teks, nada)
+        v.muat(R.id.judul, teks, w - 24, 14f, true, 10f)
         return akar(kiri = 12, atas = 16, kanan = 12, bawah = 14).tambah(v).also { it.setContentDescription(AKAR, "Nempel. $teks") }
     }
 
@@ -512,7 +605,7 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
     private fun aktivitas(w: Float, h: Float): RemoteViews {
         val g = x!!.optJSONObject("aktivitas")
         val a = akar(atas = 12, bawah = 12, ke = tekan("aktivitas"))
-        if (g == null) return a.tambah(kabar(k("aktivitas"), k("aktivitas_belum"), R.drawable.papan_nempel_tidur, h))
+        if (g == null) return a.tambah(kabar(k("aktivitas"), k("aktivitas_belum"), R.drawable.papan_nempel_tidur, h - 24))
         val kosong = g.optBoolean("kosong")
         val lega = w >= 270
         val kepala = kepala(k("aktivitas"), ket = if (basi && h >= 170 * huruf) umur() else "", samping = if (kosong) "" else g.teks(if (lega) "minggu" else "angka"), nadaSamping = Nada.REDUP)
@@ -527,6 +620,7 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         a.tambah(v)
         if (kosong) a.tambah(blok(R.layout.pp_teks).also {
             it.setTextViewText(R.id.teks, k("aktivitas_kosong"))
+            it.muat(R.id.teks, k("aktivitas_kosong"), lebarIsi, 12f, false, 10f)
             it.warna(R.id.teks, Nada.REDUP)
             it.setInt(R.id.teks, "setMaxLines", 1)
         })
@@ -594,12 +688,17 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         val rendah = h < 110 * huruf
         if (c.teks("sisa").isEmpty()) {
             val (judul, isi) = if (c.optBoolean("khusus")) k("tanpa_kredit") to k("tanpa_kredit_isi") else k("saldo_belum") to k("belum_isi")
-            return if (w < 200) akar(ke = ke).tambah(kepala(judul)) else akar(ke = ke, atas = 8, bawah = 8).tambah(kabar(judul, isi, R.drawable.papan_nempel_tidur, h - 16))
+            return akar(ke = ke, atas = 8, bawah = 8).tambah(kabar(judul, isi, R.drawable.papan_nempel_tidur, h - 16))
         }
         val nada = when (c.teks("nada")) { "gagal" -> Nada.GAGAL; "tanya" -> Nada.TANYA; else -> Nada.TEKS }
         val angka = blok(R.layout.pp_angka).also {
             it.tulis(R.id.judul, c.teks("sisa"), Nada.TEKS)
             it.tulis(R.id.ket, k("tersisa"), Nada.REDUP)
+            if (rendah) {
+                it.setTextViewTextSize(R.id.judul, TypedValue.COMPLEX_UNIT_SP, 20f)
+                // Tepinya paling sedikit 4 dp, dan jarak antarbarisnya 2 dp.
+                if (tinggi(20f) + tinggi(12f) + 8 > h) it.setViewVisibility(R.id.ket, View.GONE)
+            }
         }
         val ada = c.optInt("bagian", -1)
         val batang = blok(R.layout.pp_batang).also {
@@ -628,10 +727,12 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         a.tambah(blok(R.layout.pp_hari).also {
             it.tulis(R.id.teks, c.teks("hari"), nada)
             it.tulis(R.id.kanan, "", Nada.REDUP)
+            it.muat(R.id.teks, c.teks("hari"), lebarIsi, 13f, false, 10f)
         })
-        val ket = if (basi) umur() else c.teks("dari")
+        val ket = if (basi) (if (panjang(umur(), 11f) > lebarIsi) k("lama") else umur()) else c.teks("dari")
         if (ket.isNotEmpty() && h >= 160 * huruf) a.tambah(blok(R.layout.pp_teks).also {
             it.setTextViewText(R.id.teks, ket)
+            it.muat(R.id.teks, ket, lebarIsi, 12f, false, 10f)
             it.warna(R.id.teks, Nada.REDUP)
             it.setInt(R.id.teks, "setMaxLines", 1)
         })
@@ -656,12 +757,12 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
     private fun proyek(w: Float, h: Float): RemoteViews {
         if (rahasia) {
             val a = akar(kiri = 14, atas = 12, kanan = 14, bawah = 12)
-            if (w < 200) return a.tambah(kepala(k("proyek_rahasia"))).tambah(blok(R.layout.pp_pengisi)).tambah(lajur(tombol(k("buka_kunci"), "biasa", tekan("baru"))))
-            return a.tambah(kabar(k("proyek_rahasia"), k("proyek_rahasia_isi"), R.drawable.papan_i_gembok, h - 24)).tambah(lajur(tombol(k("buka_kunci"), "biasa", tekan("baru"))))
+            if (w < 200) return a.tambah(kabar(k("proyek_rahasia"), "", R.drawable.papan_i_gembok, h - 24 - 42)).tambah(lajur(tombol(k("buka_kunci"), "biasa", tekan("baru"))))
+            return a.tambah(kabar(k("proyek_rahasia"), k("proyek_rahasia_isi"), R.drawable.papan_i_gembok, h - 24 - 42)).tambah(lajur(tombol(k("buka_kunci"), "biasa", tekan("baru"))))
         }
         val pilihan = atur?.optJSONArray("pilih").daftar().ifEmpty { x!!.optJSONArray("proyek").daftar() }
-        if (pilihan.isEmpty()) return akar(atas = 10, bawah = 10).let { a -> if (w < 200) a.tambah(kepala(k("belum_proyek"))) else a.tambah(kabar(k("belum_proyek"), k("belum_proyek_isi"), R.drawable.papan_nempel_tidur, h - 20)) }
-        val kolom = (w / 72).toInt().coerceIn(1, 4)
+        if (pilihan.isEmpty()) return akar(atas = 10, bawah = 10).let { a -> a.tambah(kabar(k("belum_proyek"), k("belum_proyek_isi"), R.drawable.papan_nempel_tidur, h - 20)) }
+        val kolom = (w / 60).toInt().coerceIn(1, 4)
         val barisan = (h / (62 * huruf)).toInt().coerceIn(1, 3)
         val tempat = h / barisan >= 78 * huruf
         val a = akar(kiri = 7, atas = 7, kanan = 7, bawah = 7)

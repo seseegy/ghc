@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.BIND_APPWIDGET"/>
     <queries><package android:name="id.griphub.code"/></queries>
     <application android:label="Papan uji">
-        <activity android:name=".Tuan" android:exported="true" android:launchMode="singleTop" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:configChanges="orientation|screenSize"/>
+        <activity android:name=".Tuan" android:exported="true" android:launchMode="singleTop" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|fontScale|density"/>
         <service android:name=".Papan" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/papan"/>

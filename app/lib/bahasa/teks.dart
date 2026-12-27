@@ -918,6 +918,7 @@ class Teks {
   String get papanTolak => _('Tolak', 'Deny');
   String papanDi(String x) => _('di $x', 'in $x');
   String get papanPilihProyek => _('Ketuk untuk memilih proyek', 'Tap to choose a project');
+  String get papanPilihProyekPendek => _('Pilih proyek', 'Choose project');
   String get papanTulis => _('Tulis pesan', 'Write a message');
   String get papanPilihChat => _('Pilih chat', 'Choose a chat');
   String get papanPilihChatIsi => _('Pilih chat untuk dipantau di sini.', 'Choose a chat to follow here.');
