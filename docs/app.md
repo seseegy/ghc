@@ -2,7 +2,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.3.0 dengan `griphub` 0.5.2 di server.
+Panduan ini untuk app 0.3.1 dengan `griphub` 0.5.3 di server.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
 
@@ -42,6 +42,7 @@ Nempel, tokoh kecil di atas kolom tulis, berubah bentuk menurut yang dikerjakan:
 |---|---|
 | Pesan selagi agent bekerja | Mengarahkan pekerjaan yang sedang jalan. Ketuk **Arahkan sekarang** untuk menggantinya menjadi antre sampai giliran selesai |
 | Ikon gambar | Mengirim gambar dari galeri, kamera, atau papan klip, dan berkas sampai 10 MB. Paling banyak 8 per pesan |
+| Papan klip, stiker, atau GIF di keyboard | Melampirkan gambarnya ke pesan. GIF dikirim sebagai gambar diam |
 | Tombol Bagikan di app lain | Mengirim teks, gambar, atau berkas ke GripHub Code |
 | `@` | Saran berkas dari proyek |
 | `/` | Perintah, dengan nama yang sama seperti di terminal |
@@ -84,6 +85,7 @@ Tekan lama chat di beranda, atau buka menu **⋯** di dalam chat, untuk menggant
 
 - Ketuk saldo di beranda untuk melihat sisa kredit, tanggal hangusnya, dan batas harian.
 - Batas satu chat ada di **Info chat**. Bawaannya 50 kredit. Menaikkan atau mematikan batas perlu kunci layar HP.
+- Di bawah setiap jawaban ada lama giliran, kecepatan model menulis (`tok/s`), kredit, dan modelnya. `tok/s` dihitung dari token keluaran selama model menulis saja, tanpa menunggu, tool, dan berpikir yang disebut terpisah oleh penyedianya. Kalau tidak terukur, misalnya jawabannya tiba sekaligus atau dihentikan, angkanya tidak ditampilkan. Perlu `griphub` 0.5.3 di server.
 - Layar model bisa diurutkan menurut yang termurah, tercepat, terpopuler, atau konteks terbesar, dan model bisa dijadikan favorit. **Pintar** memilih yang termurah yang sanggup.
 
 Mengisi saldo dilakukan di portal GripHub atau dengan `/topup` di terminal.

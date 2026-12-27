@@ -1,5 +1,10 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.3.1**
+
+- **Tempel gambar dari keyboard**: gambar di Papan klip, stiker, dan GIF langsung menjadi lampiran. Lokasi dan data kameranya dibuang, dan GIF dikirim sebagai gambar diam.
+- **Kecepatan jawaban** (tok/s) dan lamanya tampil di bawah setiap jawaban. Kecepatannya perlu `griphub` 0.5.3 di server.
+
 **Yang baru di 0.3.0**
 
 - **Hyper Island** di Xiaomi, Redmi, dan POCO dengan HyperOS: Nempel di sekitar kamera depan berubah bentuk mengikuti kerjaan agent. Bisa dimatikan di Pengaturan.

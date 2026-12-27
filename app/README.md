@@ -45,6 +45,7 @@ Tes yang memakai server menyalakan `test/fixtures/panggung-app.ts`: layanan sung
 - Hyper Island (`keadaan/pulau.dart`, `Pulau.kt`) memakai kunci `miui.focus.*` pada notifikasi yang sama. Frame Nempel dan `PulauGambar.kt` dibuat `npm run nempel`. APK mendekati batas 20 MB, jadi kartunya memakai huruf sistem dan gerak naik-turun dibuat dengan menggeser gambar.
 - Dikte diserahkan ke papan ketik HP.
 - Perintah garis miring memakai nama yang sama dengan CLI dan membuka layar yang sudah ada. `/review`, `/explain`, `/fix`, dan `/init` dikirim sebagai pesan biasa. Tulisan seperti `/etc/hosts` tidak dianggap perintah.
+- Gambar dari keyboard dibaca dari alamat `content://`-nya, lalu dari isi yang ikut diserahkan: Flutter mencabut izin alamat itu begitu isinya diteruskan. Di emulator dicoba dengan papan ketik kecil di `ci/papan`, yang tidak ikut ke APK.
 - Gambar yang dikirim dibuat ulang jadi JPEG paling besar 2048 piksel: lokasi dan data kameranya tidak ikut. Diunggah sebelum pesannya, dan menunggu di kotak keluar saat sinyal putus.
 - Kunci app (mati dari awal) memakai kunci layar HP dan mengunci lagi setelah 30 detik ditinggalkan. Kalau kunci layar HP dihapus, kunci app ikut mati, supaya app tidak terkunci selamanya.
 - Undo dan simpan ke git selalu menampilkan berkasnya dulu. Kalau berkasnya berubah sebelum disetujui, server menolak dan daftarnya diambil lagi. Menyimpan ke git tidak pernah mendorong ke luar.

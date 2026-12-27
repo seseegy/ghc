@@ -6,6 +6,13 @@ Keadaan terakhir sebelum draf ini ditulis: `griphub` 0.5.1 dan app Android 0.3.0
 
 ## Draf 1 — Kecepatan jawaban (tok/s) di CLI dan APK
 
+**Sudah dikerjakan** di `griphub` 0.5.3 dan app 0.3.1. Yang tadinya belum diputuskan:
+
+- Ringkasan giliran punya kolom baru `written` (`tokens`, `ms`) dari fase menulis di chat utama. Subagent dan jawaban tanpa teks tidak ikut.
+- Angkanya tersimpan bersama ringkasan di riwayat chat, jadi tetap sama saat chat dibuka lagi.
+- Rata-rata per model belum dicatat di ledger.
+- Tidak ditampilkan kalau tidak bisa dipercaya: jawaban tiba sekaligus, dihentikan sebelum token dihitung, atau token berpikirnya tersembunyi.
+
 ### Keadaan sekarang
 
 | Tempat | Yang tampil di bawah jawaban |
@@ -65,6 +72,12 @@ Bila layarnya sempit, baris APK melipat jadi dua: `12 dtk · 1.580 tok/s` di ata
 - Lebar sempit: baris APK melipat dua tanpa memotong nama model.
 
 ## Draf 2 — Tempel gambar dari keyboard di APK
+
+**Sudah dikerjakan** di app 0.3.1. Yang tadinya belum diputuskan:
+
+- Cukup lewat keyboard dan 📎. Tekan lama → **Tempel** tetap hanya untuk teks.
+- GIF diterima dan dikirim sebagai gambar diam.
+- Izin membaca uri dicabut Flutter begitu isinya diserahkan, jadi bytes yang ikut diserahkan dipakai kalau uri-nya sudah tidak bisa dibaca.
 
 ### Keadaan sekarang
 

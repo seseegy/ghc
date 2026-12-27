@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.5.3": {
+		id: ["Di bawah jawaban sekarang ada kecepatan model menulis (tok/s), dihitung dari token keluaran selama ia menulis saja. App GripHub Code 0.3.1 menampilkannya juga."],
+		en: ["Below each answer you now see how fast the model wrote it (tok/s), counted from output tokens only while it was writing. The GripHub Code 0.3.1 phone app shows it too."],
+	},
 	"0.5.2": {
 		id: ["Di endpoint sendiri, model yang tidak menawarkan tingkat berpikir ditulis apa adanya (tidak berpikir), bukan belum diketahui lagi."],
 		en: ["On your own endpoint, models that do not offer thinking levels now say so (no thinking) instead of unknown."],

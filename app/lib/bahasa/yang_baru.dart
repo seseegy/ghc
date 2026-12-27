@@ -3,6 +3,17 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.3.1',
+    id: [
+      '**Tempel gambar dari keyboard**: Papan klip, stiker, dan GIF langsung menjadi lampiran. GIF dikirim sebagai gambar diam.',
+      '**Kecepatan jawaban** (tok/s) dan lamanya tampil di bawah setiap jawaban. Kecepatannya perlu griphub 0.5.3 di server.',
+    ],
+    en: [
+      '**Paste images from the keyboard**: clipboard images, stickers, and GIFs become attachments. GIFs are sent as still images.',
+      '**Answer speed** (tok/s) and duration show below every answer. The speed needs griphub 0.5.3 on the server.',
+    ],
+  ),
+  (
     versi: '0.3.0',
     id: [
       '**Hyper Island** di Xiaomi, Redmi, dan POCO dengan HyperOS: Nempel di sekitar kamera depan mengikuti kerjaan agent.',

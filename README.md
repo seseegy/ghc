@@ -4,8 +4,8 @@ Agent coding untuk [GripHub Router](https://griphubrouter.web.id), di terminal d
 
 | Versi sekarang | |
 |---|---|
-| `griphub` (terminal dan server) | 0.5.2, untuk Linux, macOS, dan Windows lewat WSL |
-| App Android | 0.3.0, untuk Android 7.0 ke atas, arm64 |
+| `griphub` (terminal dan server) | 0.5.3, untuk Linux, macOS, dan Windows lewat WSL |
+| App Android | 0.3.1, untuk Android 7.0 ke atas, arm64 |
 
 <p>
   <img src="app/test/emas/01-beranda.png" width="190" alt="Beranda app: chat yang menunggu, sedang jalan, dan selesai">
