@@ -25,7 +25,7 @@ export interface PhoneOptions extends HandoffOptions {
 }
 
 /** Tidak memblokir proses: klon dan push bisa lama, dan tanda memuatnya harus tetap bergerak. */
-const command = (program: string, cwd: string, args: string[]): Promise<{ ok: boolean; out: string; err: string }> =>
+export const command = (program: string, cwd: string, args: string[]): Promise<{ ok: boolean; out: string; err: string }> =>
 	new Promise((done) =>
 		execFile(program, args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }, (e, out, err) =>
 			done({ ok: !e, out: out.trim(), err: err.trim() || (e ? e.message : "") }),
@@ -51,7 +51,7 @@ async function repoUrl(o: PhoneOptions, file: string): Promise<string | null> {
 }
 
 /** Salinan repo sinkron di mesin ini, disamakan dengan GitHub. Tidak pernah menyimpan apa pun milik ghc. */
-async function syncClone(url: string, dir: string): Promise<{ ok: true; branch: string } | { ok: false; why: string }> {
+export async function syncClone(url: string, dir: string): Promise<{ ok: true; branch: string } | { ok: false; why: string }> {
 	if (!existsSync(join(dir, ".git"))) {
 		rmSync(dir, { recursive: true, force: true });
 		mkdirSync(dir, { recursive: true, mode: 0o700 });

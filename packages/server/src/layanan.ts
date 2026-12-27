@@ -3,7 +3,7 @@
  * kotak masuk, giliran, batas harian). Mesin agent tidak pernah dimuat di sini, jadi chat yang mati tidak membawa yang lain.
  */
 
-import { type ChildProcess, fork } from "node:child_process";
+import { type ChildProcess, fork, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, type Server as NetServer } from "node:net";
@@ -42,6 +42,8 @@ export interface Aturan extends Waktu {
 	/** Jarak pemeriksaan proses, chat yang diam, dan berkas di disk. */
 	watch: number;
 	scan: number;
+	/** Seberapa sering jadwal cadangan harian dilihat. */
+	backup: number;
 	/** Menunggu proses chat menutup diri saat layanan berhenti. */
 	stop: number;
 	/** Yang boleh menunggu terkirim ke satu HP, dalam byte. */
@@ -50,7 +52,7 @@ export interface Aturan extends Waktu {
 	code: number;
 	confirm: number;
 }
-export const ATURAN: Aturan = { hello: TIMES.hello, ping: TIMES.ping, silent: TIMES.silent, stuck: 60_000, watch: 5_000, scan: 15_000, stop: 18_000, outgoing: LIMITS.outgoing, code: 10 * 60_000, confirm: 3 * 60_000 };
+export const ATURAN: Aturan = { hello: TIMES.hello, ping: TIMES.ping, silent: TIMES.silent, stuck: 60_000, watch: 5_000, scan: 15_000, backup: 300_000, stop: 18_000, outgoing: LIMITS.outgoing, code: 10 * 60_000, confirm: 3 * 60_000 };
 
 export interface LayananOptions {
 	services: Services;
@@ -237,6 +239,7 @@ export class Layanan {
 			if (this.turns.size) void this.refreshToday();
 		});
 		every(3_600_000, () => this.prune());
+		every(this.rules.backup, () => void this.backup().catch((e) => this.fail("backup", e)));
 		this.prune();
 		this.log("start", { versi: this.o.version, pid: process.pid });
 	}
@@ -275,6 +278,30 @@ export class Layanan {
 				process.umask(mask);
 			}
 		});
+	}
+
+	private backing = false;
+
+	/** Cadangan harian ke GitHub, di proses sendiri: menyaring dan mengunci chat yang besar tidak boleh menahan HP. */
+	private async backup(): Promise<void> {
+		if (this.backing || this.stopping) return;
+		const { backupDue } = await import("../../cli/src/backup/github.ts");
+		if (!backupDue(this.s.paths.dir)) return;
+		this.backing = true;
+		const { file, execArgv, env } = this.o.program;
+		const child = spawn(process.execPath, [...execArgv, file, "backup", "--github", "--scheduled"], { cwd: this.s.paths.dir, stdio: "ignore", env });
+		const late = setTimeout(() => child.kill("SIGKILL"), 30 * 60_000);
+		late.unref();
+		let over = false;
+		const end = (result: string) => {
+			if (over) return;
+			over = true;
+			clearTimeout(late);
+			this.backing = false;
+			this.log("backup", { result });
+		};
+		child.on("error", () => end("spawn"));
+		child.on("exit", (code, signal) => end(code === 0 ? "ok" : `exit ${signal ?? code}`));
 	}
 
 	/** Keadaan yang ditinggalkan layanan sebelumnya: giliran yang terpotong ditandai, tidak ada yang diulang. */

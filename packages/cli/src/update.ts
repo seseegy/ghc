@@ -1,6 +1,7 @@
 /** Pemeriksaan versi baru dan `griphub update`. Tidak pernah memasang sendiri tanpa diminta. */
 
 import { spawnSync } from "node:child_process";
+import { bytes } from "./format.ts";
 import { type Lang, TEXT } from "./text.ts";
 import { waiting } from "./wait.ts";
 
@@ -53,6 +54,15 @@ export async function runInstaller(lang: Lang, version: string): Promise<number>
 	if (latest && newer(version, latest)) {
 		console.log(TEXT[lang].loading.ahead(version, latest, `curl -fsSL ${INSTALL_URL} | sh`));
 		return 0;
+	}
+	// Bila versi baru merusak simpanan, `griphub restore --last` mengembalikannya. Gagal menyimpan tidak menahan pembaruan.
+	const { BACKUP_TEXT } = await import("./backup/text.ts");
+	try {
+		const { snapshot } = await import("./backup/snapshot.ts");
+		const made = await waiting(BACKUP_TEXT[lang].writing, lang, () => snapshot(version, lang));
+		if (made) console.log(BACKUP_TEXT[lang].snapshot.made(bytes(made.size)));
+	} catch (e) {
+		console.error(BACKUP_TEXT[lang].snapshot.failed((e as Error).message));
 	}
 	return spawnSync("sh", ["-s"], { input: script, stdio: ["pipe", "inherit", "inherit"] }).status ?? 1;
 }
