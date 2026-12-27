@@ -66,6 +66,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
   Server get s => widget.server;
 
   final _kolom = GlobalKey<KolomTulisState>();
+  AppLifecycleListener? _tungguDepan;
 
   @override
   void initState() {
@@ -114,6 +115,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
     s
       ..removeListener(_perluFolder)
       ..removeListener(_tawarkan);
+    _tungguDepan?.dispose();
     _tulis.dispose();
     _fokus.dispose();
     super.dispose();
@@ -171,6 +173,17 @@ class _LayarBerandaState extends State<LayarBeranda> {
     if (a.pintasan.value case final p? when p == 'baru' || p == 'lampir') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || a.pintasan.value != p) return;
+        // Ditekan di layar utama: permintaannya tiba sebelum app kembali ke depan, dan keyboard yang diminta saat itu
+        // diabaikan Android. Dikerjakan begitu app-nya benar-benar di depan.
+        final di = WidgetsBinding.instance.lifecycleState;
+        if (di != null && di != AppLifecycleState.resumed) {
+          _tungguDepan ??= AppLifecycleListener(onResume: () {
+            _tungguDepan?.dispose();
+            _tungguDepan = null;
+            if (mounted) setState(() {});
+          });
+          return;
+        }
         a.pintasan.value = null;
         if (p == 'baru') return _fokus.requestFocus();
         if (_kolom.currentState case final k?) unawaited(k.pilihLampiran(k.context));

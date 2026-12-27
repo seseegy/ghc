@@ -515,8 +515,12 @@ di_layar_utama("Tidak ada yang bekerja", "Nothing at work")
 foto("widget")
 di_layar_utama(f"{PROYEK} ·")
 ketuk(tampil("Tulis pesan", "Write a message", persis=True))
-time.sleep(3)
-if "mInputShown=true" not in adb("shell", "dumpsys", "input_method") or not any(PROYEK in t for t, _ in layar()):
+for _ in range(12):
+    time.sleep(1)
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method") and any(PROYEK in t for t, _ in layar()):
+        break
+else:
+    foto("tulis-cepat-gagal")
     sys.exit(f"Tulis cepat tidak membuka kolom tulis: {[t for t, _ in layar()]}")
 print("HASIL| tiga widget dipasang dari dalam app, dan Tulis cepat membuka kolom tulis proyeknya")
 

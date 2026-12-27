@@ -504,6 +504,27 @@ void main() {
     await bongkar(t);
   });
 
+  testWidgets('ditekan selagi app di belakang: keyboard baru diminta setelah app di depan', (t) async {
+    final p = Panggung(setelan: {'papan:tawar': 'ya'})..pesan(beranda);
+    p.hub.jawab = (m) => jawabBiasa(p, m);
+    await t.runAsync(siapkanHuruf);
+    await t.pumpWidget(AppGriphub(p.app));
+    await maju(t);
+    for (final s in const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+    }
+    p.app.pintasan.value = 'folder:${p.server.id}|/home/kamu/toko-kopi';
+    await maju(t);
+    expect((p.app.pintasan.value, t.testTextInput.isVisible), ('baru', false));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await maju(t);
+    expect((p.app.pintasan.value, t.testTextInput.isVisible), (null, true));
+    p.app.pengabar.lepas();
+    p.app.papan.lepas();
+    await bongkar(t);
+    await t.pump(const Duration(minutes: 20));
+  });
+
   testWidgets('Pengaturan punya baris Widget', (t) async {
     final p = Panggung()..pesan(beranda);
     p.hub.jawab = (m) => jawabBiasa(p, m);
