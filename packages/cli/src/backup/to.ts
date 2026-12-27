@@ -37,7 +37,8 @@ interface Tunnel {
 
 /** Satu sambungan untuk semua langkah, supaya kata sandi paling banyak diminta sekali. */
 function openTunnel(target: { user: string; host: string; port: number | null }): Tunnel {
-	const dir = mkdtempSync(join(tmpdir(), "ghc-"));
+	// Alamat soket paling panjang 103 huruf di macOS, dan ssh menambah 17 huruf sementara di belakangnya.
+	const dir = mkdtempSync(join(tmpdir().length > 70 ? "/tmp" : tmpdir(), "ghc-"));
 	const base = ["-o", "ControlMaster=auto", "-o", `ControlPath=${join(dir, "c")}`, "-o", "ControlPersist=120", "-o", "ConnectTimeout=20", ...(target.port ? ["-p", String(target.port)] : []), "-l", target.user];
 	const program = process.env.GRIPHUB_SSH || "ssh";
 	return {
