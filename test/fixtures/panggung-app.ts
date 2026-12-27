@@ -24,7 +24,8 @@ const say = (m: unknown) => void process.stdout.write(`${JSON.stringify(m)}\n`);
 let scripts: { when: string; steps: MockReply[]; /** Langkah maju di tiap permintaan, bukan di tiap hasil tool. */ each?: boolean; n?: number }[] = [];
 const reply = (body: unknown): MockReply => {
 	const { user, rounds } = conversation(body);
-	const hit = scripts.find((s) => user.includes(s.when));
+	// Papan ketik emulator kadang membesarkan huruf pertamanya.
+	const hit = scripts.find((s) => user.toLowerCase().includes(s.when.toLowerCase()));
 	if (hit?.each) return hit.steps[Math.min((hit.n = (hit.n ?? -1) + 1), hit.steps.length - 1)]!;
 	return hit ? hit.steps[Math.min(rounds, hit.steps.length - 1)]! : { text: `Jawaban untuk ${user.slice(0, 200)}` };
 };
