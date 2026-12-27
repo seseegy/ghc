@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /**
  * Widget di layar utama HP (Draf 6).
- * - Warna mengikuti token app (terang/gelap) dari `res/values*/warna.xml`.
+ * - Warna mengikuti token app (terang/gelap) dari `res/values/warna.xml` dan `res/values-night/warna.xml`.
  * - Status berupa titik berwarna (`tanya`, `tautan`, `berhasil`, `gagal`), bukan karakter teks polos.
  * - Mode rahasia (kunci app menyala) menghilangkan judul chat dan proyek.
  * - Bila data lebih tua dari 5 menit, tampil keterangan "diperbarui X mnt lalu".

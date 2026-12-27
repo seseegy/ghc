@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /**
  * Widget tambahan (Draf 6, Widget 2–9).
- * Semuanya memakai token warna `res/values*/warna.xml` (+ Material You `values-v31`),
+ * Semuanya memakai token warna `res/values/warna.xml` dan `res/values-night/warna.xml` (+ Material You `values-v31`),
  * menghormati mode rahasia (`Jembatan.rahasia`), dan menampilkan kesegaran bila basi > 5 menit.
  */
 object WidgetUmum {
