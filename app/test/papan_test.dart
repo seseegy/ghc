@@ -519,6 +519,11 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await maju(t);
     expect((p.app.pintasan.value, t.testTextInput.isVisible), (null, true));
+    // Keyboard ditutup dengan tombol kembali: kolomnya masih terpilih, tetapi tekanan berikutnya tetap harus membukanya.
+    t.testTextInput.hide();
+    p.app.pintasan.value = 'folder:${p.server.id}|/home/kamu/pakar';
+    await maju(t);
+    expect((p.app.pintasan.value, t.testTextInput.isVisible), (null, true));
     p.app.pengabar.lepas();
     p.app.papan.lepas();
     await bongkar(t);

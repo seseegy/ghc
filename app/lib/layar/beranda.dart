@@ -2,6 +2,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../aplikasi.dart';
@@ -185,7 +186,13 @@ class _LayarBerandaState extends State<LayarBeranda> {
           return;
         }
         a.pintasan.value = null;
-        if (p == 'baru') return _fokus.requestFocus();
+        if (p == 'baru') {
+          _fokus.requestFocus();
+          // Kolom yang masih terpilih sejak keyboardnya ditutup tidak membukanya lagi sendiri.
+          WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show')));
+          WidgetsBinding.instance.scheduleFrame();
+          return;
+        }
         if (_kolom.currentState case final k?) unawaited(k.pilihLampiran(k.context));
       });
     }
