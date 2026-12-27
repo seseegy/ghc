@@ -465,6 +465,21 @@ var least = (...v) => {
   return known.length ? Math.min(...known) : void 0;
 };
 var without = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== void 0));
+function extras(m) {
+  const c = isObject(m?.capabilities) ? m.capabilities : {};
+  const top = isObject(m?.top_provider) ? m.top_provider : {};
+  const kiro = isObject(m?.kiro) ? m.kiro : {};
+  const inputs = Array.isArray(m?.architecture?.input_modalities) ? m.architecture.input_modalities.map((x) => String(x).toLowerCase()) : [];
+  const efforts = Array.isArray(kiro.effort_levels) ? kiro.effort_levels.map((x) => String(x).toLowerCase()) : [];
+  return {
+    c,
+    top,
+    vision: bool(c.vision) ?? bool(m?.supports_vision) ?? (inputs.length ? inputs.includes("image") : void 0),
+    pdf: bool(c.pdf) ?? (inputs.length ? inputs.includes("file") || inputs.includes("pdf") : void 0),
+    reasoning: typeof c.reasoning === "boolean" ? c.reasoning : bool(m?.supports_reasoning) ?? (efforts.length ? true : void 0),
+    canDisableThinking: bool(c.thinkingCanDisable) ?? (efforts.length ? efforts.includes("none") : void 0)
+  };
+}
 function parseModels(body) {
   const items = Array.isArray(body?.data) ? body.data : [];
   const out3 = [];
@@ -473,22 +488,30 @@ function parseModels(body) {
     if (!id) continue;
     const kind = typeof m.kind === "string" ? m.kind.toLowerCase() : void 0;
     if (kind === "video" || kind === "embedding" || kind === "audio") continue;
-    const c = isObject(m.capabilities) ? m.capabilities : {};
+    const x = extras(m);
     out3.push(
       without({
         id,
         name: typeof m.display_name === "string" && m.display_name || typeof m.name === "string" && m.name || id,
         endpoint: endpointFor(id, kind),
-        vision: bool(c.vision),
-        pdf: bool(c.pdf),
-        tools: bool(c.tools),
-        search: bool(c.search),
-        reasoning: c.reasoning === true,
-        reasoningUnknown: typeof c.reasoning === "boolean" ? void 0 : true,
-        thinkingFormat: typeof c.thinkingFormat === "string" ? c.thinkingFormat : void 0,
-        canDisableThinking: bool(c.thinkingCanDisable),
-        contextWindow: least(posInt(m.context_window) ?? posInt(c.contextWindow), posInt(m.max_input_tokens), posInt(m.max_prompt_tokens)),
-        maxOutput: posInt(m.max_output_tokens) ?? posInt(c.maxOutput)
+        vision: x.vision,
+        pdf: x.pdf,
+        tools: bool(x.c.tools),
+        search: bool(x.c.search),
+        reasoning: x.reasoning === true,
+        reasoningUnknown: x.reasoning === void 0 ? true : void 0,
+        thinkingFormat: typeof x.c.thinkingFormat === "string" ? x.c.thinkingFormat : void 0,
+        canDisableThinking: x.canDisableThinking,
+        contextWindow: least(
+          posInt(m.context_window),
+          posInt(x.c.contextWindow),
+          posInt(m.context_length),
+          posInt(m.max_context_length),
+          posInt(x.top.context_length),
+          posInt(m.max_input_tokens),
+          posInt(m.max_prompt_tokens)
+        ),
+        maxOutput: posInt(m.max_output_tokens) ?? posInt(m.max_completion_tokens) ?? posInt(x.top.max_completion_tokens) ?? posInt(x.c.maxOutput)
       })
     );
   }

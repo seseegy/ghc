@@ -3,6 +3,14 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.5.1": {
+		id: [
+			"Info model di endpoint sendiri sekarang terbaca: jendela konteks, batas jawaban, kemampuan gambar, dan tingkat berpikir diambil dari /v1/models penyedianya, baik bentuk OpenRouter maupun blok capabilities.",
+		],
+		en: [
+			"Model info on your own endpoint is now read: context window, output limit, image support and thinking levels come from the provider's /v1/models, both OpenRouter-style fields and a capabilities block.",
+		],
+	},
 	"0.5.0": {
 		id: [
 			"Bisa memakai API OpenAI-compatible sendiri (OpenRouter, LiteLLM, vLLM, Ollama, …): atur di /settings, atau isi GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY.",

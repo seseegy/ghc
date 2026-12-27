@@ -2,7 +2,7 @@
 
 Isi chat, termasuk kode yang dibaca agent, dikirim ke GripHub Router dan penyedia modelnya. Tanpa itu, model tidak bisa bekerja. GripHub Code sendiri tidak punya server lain dan tidak melacak pemakaian. Bila kamu memasang [endpoint khusus](#yang-dikirim-ke-router), isi chat dikirim ke alamat itu, bukan ke GripHub Router.
 
-Halaman ini menjelaskan yang dilakukan program di repo ini, per 27 Desember 2026 (`griphub` 0.5.0 dan app 0.3.0). Penyimpanan di router dan penyedia model diatur pihak masing-masing; lihat [yang belum bisa dipastikan](#yang-belum-bisa-dipastikan).
+Halaman ini menjelaskan yang dilakukan program di repo ini, per 27 Desember 2026 (`griphub` 0.5.1 dan app 0.3.0). Penyimpanan di router dan penyedia model diatur pihak masing-masing; lihat [yang belum bisa dipastikan](#yang-belum-bisa-dipastikan).
 
 > **In short:** your chat, including the code the agent reads, is sent to GripHub Router and its model providers. If you set your own endpoint, it goes there instead. GripHub Code has no other server and no usage tracking. Chats, settings and memory stay in `~/.griphub-code` on your device. What the router and the providers keep is listed below as an open question.
 

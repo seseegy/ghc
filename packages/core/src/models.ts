@@ -64,6 +64,27 @@ const least = (...v: (number | undefined)[]) => {
 };
 const without = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
+/**
+ * Kemampuan dari endpoint OpenAI-compatible: `capabilities` (GripHub) atau bentuk OpenRouter yang dipakai gateway
+ * lain — `architecture.input_modalities`, `supports_vision`, `top_provider`, `kiro.effort_levels`. Yang tidak disebut
+ * tetap `undefined`.
+ */
+function extras(m: any) {
+	const c: any = isObject(m?.capabilities) ? m.capabilities : {};
+	const top: any = isObject(m?.top_provider) ? m.top_provider : {};
+	const kiro: any = isObject(m?.kiro) ? m.kiro : {};
+	const inputs: string[] = Array.isArray(m?.architecture?.input_modalities) ? m.architecture.input_modalities.map((x: unknown) => String(x).toLowerCase()) : [];
+	const efforts: string[] = Array.isArray(kiro.effort_levels) ? kiro.effort_levels.map((x: unknown) => String(x).toLowerCase()) : [];
+	return {
+		c,
+		top,
+		vision: bool(c.vision) ?? bool(m?.supports_vision) ?? (inputs.length ? inputs.includes("image") : undefined),
+		pdf: bool(c.pdf) ?? (inputs.length ? inputs.includes("file") || inputs.includes("pdf") : undefined),
+		reasoning: typeof c.reasoning === "boolean" ? c.reasoning : (bool(m?.supports_reasoning) ?? (efforts.length ? true : undefined)),
+		canDisableThinking: bool(c.thinkingCanDisable) ?? (efforts.length ? efforts.includes("none") : undefined),
+	};
+}
+
 export function parseModels(body: any): ModelInfo[] {
 	const items: any[] = Array.isArray(body?.data) ? body.data : [];
 	const out: ModelInfo[] = [];
@@ -72,22 +93,30 @@ export function parseModels(body: any): ModelInfo[] {
 		if (!id) continue;
 		const kind = typeof m.kind === "string" ? m.kind.toLowerCase() : undefined;
 		if (kind === "video" || kind === "embedding" || kind === "audio") continue;
-		const c: any = isObject(m.capabilities) ? m.capabilities : {};
+		const x = extras(m);
 		out.push(
 			without<ModelInfo>({
 				id,
 				name: (typeof m.display_name === "string" && m.display_name) || (typeof m.name === "string" && m.name) || id,
 				endpoint: endpointFor(id, kind),
-				vision: bool(c.vision),
-				pdf: bool(c.pdf),
-				tools: bool(c.tools),
-				search: bool(c.search),
-				reasoning: c.reasoning === true,
-				reasoningUnknown: typeof c.reasoning === "boolean" ? undefined : true,
-				thinkingFormat: typeof c.thinkingFormat === "string" ? c.thinkingFormat : undefined,
-				canDisableThinking: bool(c.thinkingCanDisable),
-				contextWindow: least(posInt(m.context_window) ?? posInt(c.contextWindow), posInt(m.max_input_tokens), posInt(m.max_prompt_tokens)),
-				maxOutput: posInt(m.max_output_tokens) ?? posInt(c.maxOutput),
+				vision: x.vision,
+				pdf: x.pdf,
+				tools: bool(x.c.tools),
+				search: bool(x.c.search),
+				reasoning: x.reasoning === true,
+				reasoningUnknown: x.reasoning === undefined ? true : undefined,
+				thinkingFormat: typeof x.c.thinkingFormat === "string" ? x.c.thinkingFormat : undefined,
+				canDisableThinking: x.canDisableThinking,
+				contextWindow: least(
+					posInt(m.context_window),
+					posInt(x.c.contextWindow),
+					posInt(m.context_length),
+					posInt(m.max_context_length),
+					posInt(x.top.context_length),
+					posInt(m.max_input_tokens),
+					posInt(m.max_prompt_tokens),
+				),
+				maxOutput: posInt(m.max_output_tokens) ?? posInt(m.max_completion_tokens) ?? posInt(x.top.max_completion_tokens) ?? posInt(x.c.maxOutput),
 			} as ModelInfo),
 		);
 	}

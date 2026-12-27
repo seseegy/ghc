@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
@@ -89,7 +89,7 @@ test("tautan diikuti sebelum .. dihitung, dan nama berkas berspasi tidak menyeli
 		assert.equal(decide("echo x > a/x"), "allow");
 		assert.equal(decide("cd a/.. && touch x"), "ask");
 	} finally {
-		rmSync(join(ctx.project, "a"));
+		unlinkSync(join(ctx.project, "a"));
 	}
 	assert.equal(decide("git ls-files | xargs rg -l foo"), "allow");
 	writeFileSync(join(ctx.project, "x --pre=.sh"), "");

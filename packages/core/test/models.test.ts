@@ -50,6 +50,43 @@ test("jendela konteks adalah yang benar-benar bisa dikirim", () => {
 	assert.equal(m?.vision, undefined, "tidak disebut tetap tidak diketahui");
 });
 
+test("bentuk OpenRouter: konteks, keluaran, dan effort dari gateway lain ikut terbaca", () => {
+	const [m] = parseModels({
+		data: [
+			{
+				id: "claude-sonnet-5.6",
+				object: "model",
+				description: "Claude Sonnet 5.6 model with 1M context window",
+				context_length: 1_000_000,
+				max_context_length: 1_000_000,
+				max_completion_tokens: 32_000,
+				top_provider: { context_length: 1_000_000, max_completion_tokens: 32_000 },
+				kiro: { rate_multiplier: 1.3, effort_levels: ["low", "medium", "high", "xhigh", "max"], default_effort: "medium" },
+			},
+		],
+	});
+	assert.equal(m?.id, "claude-sonnet-5.6");
+	assert.equal(m?.contextWindow, 1_000_000);
+	assert.equal(m?.maxOutput, 32_000);
+	assert.equal(m?.reasoning, true, "ada effort berarti model berpikir");
+	assert.equal(m?.reasoningUnknown, undefined);
+	assert.equal(m?.canDisableThinking, false, "tanpa none, Mati tidak ditawarkan");
+	assert.equal(m?.vision, undefined, "gateway itu tidak menyebut gambar");
+});
+
+test("modalitas masukan OpenRouter menentukan gambar dan PDF", () => {
+	const [gambar, teks, gpt] = parseModels({
+		data: [
+			{ id: "a", architecture: { input_modalities: ["text", "image", "file"] } },
+			{ id: "b", architecture: { input_modalities: ["text"] } },
+			{ id: "c", max_completion_tokens: 8_000, kiro: { effort_levels: ["none", "low", "high"] } },
+		],
+	});
+	assert.deepEqual([gambar?.vision, gambar?.pdf], [true, true]);
+	assert.deepEqual([teks?.vision, teks?.pdf], [false, false]);
+	assert.equal(gpt?.canDisableThinking, true, "none berarti boleh mati");
+});
+
 test("model yang selalu berpikir tidak menawarkan Mati", () => {
 	assert.ok(!thinkingLevels(entry("claude-opus-5.6")).includes("off"));
 	assert.ok(thinkingLevels(entry("claude-opus-5")).includes("off"));
