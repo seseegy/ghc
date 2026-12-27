@@ -4,7 +4,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.5.0 dengan `griphub` 0.6.1 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.6.0 dengan `griphub` 0.7.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
 
@@ -35,6 +35,8 @@ Beranda menampilkan chat menurut keadaannya: **Menunggu kamu**, **Sedang jalan**
 Untuk mulai, pilih folder proyek, tulis yang perlu dikerjakan, lalu kirim. Folder, model, dan mode izinnya tampil di bawah kolom tulis dan bisa diketuk untuk diganti.
 
 Di dalam chat, setiap langkah agent terlihat satu per satu. Ketuk satu langkah untuk membuka isinya. **Hentikan** menghentikan agent; berkas yang sudah diubah tetap ada.
+
+**Aktivitas** adalah kotak per hari selama setahun: makin banyak giliran, makin hijau. Tingkat warnanya dibandingkan dengan harimu yang lain, bukan batas tetap. Ketuk kartunya untuk memilih ukuran lain (**Hasil**: berkas diubah dan commit, atau **Kredit**) dan proyek, lalu ketuk satu kotak untuk melihat rincian dan chat hari itu. Yang dihitung hanya chat di server ini, dan harinya berganti pukul 00.00 WIB. Perlu `griphub` 0.7.0 di server.
 
 Nempel, tokoh kecil di atas kolom tulis, berubah bentuk menurut yang dikerjakan: awan saat berpikir, kaca pembesar saat mencari, kertas saat membaca, pensil saat menulis, dan gir saat menjalankan perintah. Kutubnya oranye saat agent menunggu jawabanmu.
 
@@ -126,6 +128,7 @@ Ganti `nyala` dengan `mati` untuk mencabutnya; berlaku saat itu juga. Sebelum me
 |---|---|
 | Tema, Bahasa | Mengikuti HP, atau dipilih sendiri |
 | Kurangi gerak | Perpindahan menjadi pudar singkat, dan Nempel diam |
+| Kartu aktivitas di beranda | Bisa dimatikan. Grafiknya tetap ada di `/stats` |
 | Detail langkah | Ringkas, Sedang (bawaan), atau Lengkap |
 | Notifikasi | Izin, selesai, dan gagal; hanya saat perlu kamu; atau mati |
 | Pasang widget | Chat yang bekerja dan yang menunggumu, di layar utama HP |

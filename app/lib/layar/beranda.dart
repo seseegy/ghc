@@ -25,6 +25,7 @@ import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
+import 'aktivitas.dart';
 import 'bantuan.dart';
 import '../sambungan/penghubung.dart';
 import 'cari.dart';
@@ -297,6 +298,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
       Perintah('resume', alias: const ['lanjut'], (_) => ke(LayarCari(server: s))),
       Perintah('balance', alias: const ['saldo'], (_) => ke(LayarKredit(server: s))),
       Perintah('limit', alias: const ['batas'], (_) => ke(LayarKredit(server: s))),
+      if (s.bisa.contains('activity')) Perintah('stats', alias: const ['aktivitas'], (_) => ke(LayarAktivitas(server: s))),
       Perintah('settings', alias: const ['setelan'], (_) => ke(LayarPengaturan(server: s))),
       Perintah('help', alias: const ['bantuan'], (_) => ke(const LayarBantuan())),
     ];
@@ -345,6 +347,8 @@ class _LayarBerandaState extends State<LayarBeranda> {
       if (antre.isNotEmpty || baru.isNotEmpty) () => _Bagian(t.antre, awal: menunggu.isEmpty && jalan.isEmpty),
       for (final p in baru) () => _barisBaru(p),
       for (final b in antre) () => BarisDaftar(butir: Butir.diam, judul: b.judul, sub: _sub(b), onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
+      // Di bawah yang sedang bekerja atau menunggu, supaya yang perlu dijawab tetap paling atas.
+      if (!memilih && s.bisa.contains('activity') && a.baca(kunciKartuAktivitas) != 'mati') () => BarisRel(tepi: EdgeInsets.zero, child: KartuAktivitas(s)),
       if (semat.isNotEmpty) () => _Bagian(t.disematkan, awal: menunggu.isEmpty && jalan.isEmpty && antre.isEmpty && baru.isEmpty),
       for (final b in semat) () => _barisSelesai(b),
       for (final (i, b) in selesai.indexed) ...[

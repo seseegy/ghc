@@ -22,6 +22,9 @@ const DARK = { accent: "#9E8CFC", accent2: "#7B93FF", name: "#5CC8D7", ok: "#3DD
 const LIGHT = { accent: "#6E56CF", accent2: "#3E63DD", name: "#0E7490", ok: "#18794E", warn: "#C2410C", bad: "#CE2C31", dim: "#5F5F67", surface: "#F5F5F7", border: "#B4B4BC" };
 /** Di 256 warna, biru dan ungu dibulatkan ke warna yang hampir sama, jadi birunya dipilih sendiri. */
 const BLUE_256 = { dark: 75, light: 26 };
+/** Di 256 warna, campuran yang berdekatan bisa jatuh ke warna yang sama, jadi keempatnya dipilih sendiri. */
+const HEAT_256 = { dark: [23, 29, 36, 78], light: [151, 108, 65, 29] };
+const HEAT_MIX = [0.3, 0.55, 0.8, 1];
 /** Palet 16 warna milik terminal; latar permukaan tidak dicat karena tidak ada warna yang pasti terbaca. */
 const BASIC_DARK: Record<Role, number> = { accent: 95, accent2: 94, name: 96, ok: 32, warn: 33, bad: 91, dim: 90 };
 const BASIC_LIGHT: Record<Role, number> = { accent: 35, accent2: 34, name: 36, ok: 32, warn: 33, bad: 31, dim: 90 };
@@ -94,6 +97,8 @@ export interface Style extends Record<Role, Paint> {
 	appearance: "dark" | "light";
 	border: Paint;
 	surface: Paint;
+	/** Empat hijau untuk kotak aktivitas, dari yang paling pudar. Di 16 warna semuanya sama; bedakan dengan karakternya. */
+	heat: Paint[];
 	bold: Paint;
 	italic: Paint;
 	underline: Paint;
@@ -133,6 +138,12 @@ export function makeStyle(o: StyleOptions): Style {
 		dim: fg(p.dim, basic.dim),
 		border: fg(p.border, basic.dim),
 		surface: depth <= 16 ? none : wrap(depth === 24 ? `48;2;${rgb(p.surface).join(";")}` : `48;5;${o.appearance === "light" ? 255 : 234}`, "49"),
+		heat: HEAT_MIX.map((n, i) => {
+			if (depth <= 16) return fg(p.ok, basic.ok);
+			if (depth === 256) return wrap(`38;5;${HEAT_256[o.appearance][i]}`, "39");
+			const [from, to] = [rgb(p.border), rgb(p.ok)];
+			return wrap(`38;2;${from.map((v, k) => Math.round(v + (to[k]! - v) * n)).join(";")}`, "39");
+		}),
 		bold: attr("1", "22"),
 		italic: attr("3", "23"),
 		underline: attr("4", "24"),

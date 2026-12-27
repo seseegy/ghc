@@ -98,6 +98,8 @@ final dariHp = Jenis('t', {
   'models': {'id': _nomor},
   'modes': {'id': _nomor},
   'account': {'id': _nomor},
+  'activity': {'id': _nomor, 'folder': boleh(_path)},
+  'activity.day': {'id': _nomor, 'day': teks(10, 10), 'folder': boleh(_path)},
   'blob.put': {'id': _nomor, 'sha': _hex64, 'size': bulat(1, Batas.gambar), 'i': bulat(0, 1000), 'n': bulat(1, 1000), 'data': teks((512 * 1024 / 3).ceil() * 4)},
   'devices': {'id': _nomor},
   'device.remove': {'id': _nomor, 'device': id()},

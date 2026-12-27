@@ -13,11 +13,12 @@ GripHub Code (perintah `griphub`) adalah agent coding yang memakai GripHub Route
 | `--model <id>`, `--thinking <tingkat>`, `--trust` | Untuk sekali buka: model (`auto` = Pintar), tingkat berpikir, percayai folder |
 | `griphub login`, `griphub logout` | Simpan atau hapus kunci. Kunci juga dibaca dari `GRIPHUB_API_KEY` |
 | `griphub key rotate` | Ganti kunci. Kunci lama mati di semua perangkat |
-| `griphub balance`, `griphub models` | Saldo dan daftar model. `models` juga menyebut kemampuannya. `--json` untuk skrip |
+| `griphub balance`, `griphub models` | Saldo, dan daftar model beserta kemampuannya. `--json` untuk skrip |
 | `griphub mcp list`, `add`, `remove` | Server MCP. Contoh: `griphub mcp add dokumen -- npx -y nama-paket`, atau `--url https://…` |
 | `griphub skill list`, `add`, `update`, `remove` | Skill GitHub: `griphub skill add pemilik/repo/folder` |
 | `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak |
 | `griphub doctor`, `griphub update` | Pemeriksaan, dan memasang versi terbaru |
+| `griphub stats` | Aktivitas per hari selama setahun. `--by hasil`, `--project .`, `--day <tanggal>`, `--json` |
 | `griphub backup`, `griphub restore` | Cadangkan dan pulihkan chat, ingatan, dan setelan, juga ke GitHub atau mesin lain (`--help`) |
 
 ## Di dalam chat
@@ -29,7 +30,7 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 | `/model`, `/thinking` | Model dan tingkat berpikir. `Tab` di pemilih model mengganti urutan: rekomendasi, termurah, tercepat, terpopuler. `←` menyaring yang bisa membaca gambar. |
 | `/prompt` | Instruksimu sendiri untuk chat ini, seperti peran atau gaya. `/prompt <teks>` memasang, `/prompt hapus` menghapus; dari terminal `--prompt "<teks>"`. |
 | `/mode`, `/plan` | Kapan agent bertanya; mode rencana membaca dulu dan mengubah setelah disetujui |
-| `/balance`, `/topup`, `/cost`, `/limit` | Saldo, isi saldo, rincian biaya, batas kredit per chat atau harian |
+| `/balance`, `/topup`, `/cost`, `/limit`, `/stats` | Saldo, isi saldo, rincian biaya, batas kredit, grafik aktivitas |
 | `/diff`, `/undo`, `/redo`, `/commit` | Tinjau, kembalikan, batalkan undo, dan simpan perubahan ke git |
 | `/test` | Jalankan tes proyek. `/test <berkas>` meminta agent menulis tes |
 | `/review`, `/explain`, `/fix` | Permintaan siap pakai untuk meninjau, menjelaskan, dan memperbaiki |
@@ -66,7 +67,7 @@ Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRI
 - Mode: Rencana (membaca saja), Tanya semua, Yang berisiko (bawaan), Bypass semua.
 - "Selalu" menyimpan aturan untuk perintah itu di proyek ini. Lihat dan hapus di `/mode`.
 - Berkas rahasia seperti `.env` dan `~/.ssh` ditanyakan dulu. Bila isi berkas tampak memuat kunci, kamu ditanya sebelum dikirim ke model.
-- Sandbox mengurung perintah agent di Linux (butuh `bubblewrap`) dan macOS. `/doctor` menyebut nyala atau tidak. Perintah yang terhalang bisa dijalankan di luar sandbox setelah kamu izinkan.
+- Sandbox mengurung perintah agent di Linux (butuh `bubblewrap`) dan macOS. `/doctor` menyebut nyala atau tidak. Perintah yang terhalang bisa dijalankan di luarnya setelah kamu izinkan.
 - Folder yang membawa setelan, skill, atau server MCP ditanyakan sekali, dan ditanyakan lagi bila isinya berubah.
 
 ## Verifikasi, subagent, dan pekerjaan latar
@@ -74,7 +75,7 @@ Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRI
 - Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, pnpm, yarn, bun, Dart, Flutter, Gradle, Maven, Cargo, Go, pytest, .NET, PHP, Ruby, Elixir, Deno, Swift, Makefile), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
 - Tes yang dilemahkan agent (dihapus, dilewati, atau pemeriksaannya berkurang) disebutkan.
 - Subagent mengerjakan tugas kecil di percakapan sendiri, paling banyak 3 bersamaan. Batas waktunya 30 menit dan 10 kredit, bisa diubah di `/settings`.
-- Pekerjaan latar untuk perintah panjang: paling banyak 3 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 5 kali berturut-turut tanpa pesanmu. Berhenti saat chat ditutup.
+- Pekerjaan latar untuk perintah panjang: paling banyak 3 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 5 kali beruntun tanpa pesanmu. Berhenti saat chat ditutup.
 
 ## Ingatan dan aturan proyek
 
@@ -102,8 +103,8 @@ Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. 
 
 | Perintah | Guna |
 |---|---|
-| `griphub server` | Memasang dan menyalakan layanan. Tanpa root, dijaga systemd/crontab; langkah admin ditampilkan |
-| `griphub server status`, `log` | Versi, memori, chat yang terbuka, HP yang tersambung, galat terakhir. Lognya tidak memuat isi chat |
+| `griphub server` | Memasang dan menyalakan layanan, tanpa root |
+| `griphub server status`, `log` | Versi, memori, chat terbuka, HP tersambung, galat terakhir. Lognya tanpa isi chat |
 | `griphub server atur [giliran\|chat\|diam] <angka>` | Giliran yang boleh bekerja bersamaan, chat yang boleh terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. Bawaannya menurut memori server. `atur perintah nyala` mengizinkan `!` dari HP, `atur bypass nyala` mode Bypass |
 | `griphub server berhenti` | Mematikan layanan sampai `griphub server` dijalankan lagi, juga setelah restart |
 | `griphub server cek` | Memeriksa apakah layanan bisa jalan di sini |
@@ -114,7 +115,7 @@ Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. 
 
 Satu chat hanya ditulis satu tempat pada satu saat. Selama HP sedang bekerja di sebuah chat, terminal tidak bisa membukanya; begitu diam, terminal bisa, dan HP hanya bisa membaca sampai chat itu ditutup di terminal. Giliran yang terpotong karena server mati ditandai terputus dan tidak diulang sendiri: tekan Lanjutkan.
 
-`griphub update` memasang versi baru di samping yang lama. Layanan memeriksanya dulu, menunggu semua chat diam, baru berganti. Kalau pemeriksaannya gagal, layanan tetap memakai versi lama dan HP diberi tahu.
+`griphub update` memasang versi baru di samping yang lama. Layanan memeriksanya dulu, menunggu semua chat diam, baru berganti. Kalau gagal, layanan tetap memakai versi lama dan HP diberi tahu.
 
 ## Data
 

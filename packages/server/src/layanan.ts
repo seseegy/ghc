@@ -9,7 +9,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFile
 import { createServer, type Server as NetServer } from "node:net";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
-import { AUTO_MODEL, atomicWrite, isObject, listFiles, RouterFailure, saveSettings, searchPaths, thinkingLevels, updateStore, wibDay } from "@griphub-code/core";
+import { Aktivitas, AUTO_MODEL, atomicWrite, firstDay, isObject, levels, listFiles, MEASURES, RouterFailure, saveSettings, searchPaths, thinkingLevels, summarize, updateStore, valueOf, wibDay } from "@griphub-code/core";
 import { BadShape, type ChatRow, type Code, type FromPhone, HP_VERSION, HpError, LIMITS, MIN_APP, olderThan, type Phone, type PhoneKind, readPhone, SERVER_CAN, type Server, TIMES } from "@griphub-code/link/hp";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
 import { allModels, healthWord, modelFacts, orderModels, price, waitOf } from "../../cli/src/info.ts";
@@ -139,6 +139,7 @@ export class Layanan {
 	private limits: Batas;
 	private server: NetServer | null = null;
 	readonly devices: DaftarPerangkat;
+	private readonly activity: Aktivitas;
 	readonly index: Indeks;
 	private readonly pairing: Pairing;
 	private readonly update: Pembaruan;
@@ -204,6 +205,8 @@ export class Layanan {
 			for (const id of ids) this.touch(id);
 		};
 		this.index.onError = (e) => this.fail("index", e);
+		this.activity = new Aktivitas({ sessions: o.paths.sessions, store: o.services.paths.activity });
+		this.activity.onError = (e) => this.fail("activity", e);
 	}
 
 	// --- menyala dan berhenti -------------------------------------------------------------------------------------------
@@ -1019,6 +1022,10 @@ export class Layanan {
 					const a = this.s.account.snapshot().account;
 					return { ...now, login: this.s.key() !== undefined, ...(a && { tier: a.tier ?? null, batches: a.batches.filter((b) => b.remaining > 0).slice(0, 10).map((b) => ({ left: b.remaining, expires: b.expiresAt ?? null })) }) };
 				});
+			case "activity":
+				return void this.after(s, m.id, () => this.active(m));
+			case "activity.day":
+				return void this.after(s, m.id, () => this.activeDay(s, m));
 			case "blob.put":
 				return this.blob(s, m);
 			case "devices":
@@ -1353,6 +1360,30 @@ export class Layanan {
 	// --- folder, model, gambar ------------------------------------------------------------------------------------------
 
 	/** Nama folder saja, tidak pernah isi berkas. */
+	/** Grafik aktivitas. Tingkat warnanya dihitung di sini, jadi app dan terminal selalu sama. */
+	private async active(m: Phone<"activity">): Promise<unknown> {
+		await this.activity.refresh();
+		const custom = this.s.isCustom();
+		const today = wibDay(Date.now());
+		const from = firstDay(today);
+		const days = this.activity.days({ folder: m.folder, from, to: today });
+		const by = MEASURES.filter((x) => x !== "credits" || !custom);
+		const rank = by.map((x) => levels(days.map((d) => valueOf(d, x))));
+		return {
+			today, from, by,
+			days: days.map((d, i) => ({ d: d.day, turns: d.turns, chats: d.chats.length, files: d.files, commits: d.commits, ...(!custom && { credits: d.credits }), ms: Math.round(d.ms), ...(d.model && { model: d.model }), l: rank.map((r) => r[i]) })),
+			sum: Object.fromEntries(by.map((x) => [x, summarize(days, x, today)])),
+			folders: this.activity.folders(from).slice(0, 50),
+		};
+	}
+
+	/** Chat yang gilirannya selesai di hari itu. Yang sudah dihapus tidak ada lagi di riwayat, jadi tidak pernah muncul. */
+	private async activeDay(s: Sambungan, m: Phone<"activity.day">): Promise<unknown> {
+		await this.activity.refresh();
+		const chats = this.activity.days({ folder: m.folder, from: m.day, to: m.day })[0]?.chats ?? [];
+		return { rows: chats.flatMap((id) => this.index.get(id) ?? []).sort((a, b) => b.at - a.at).slice(0, 200).map((r) => this.row(r, s)) };
+	}
+
 	private folders(m: Phone<"folders">): unknown {
 		const recent = [...this.index.folders()].sort((a, b) => b[1] - a[1]).map(([path]) => path).filter((p) => existsSync(p)).slice(0, 30);
 		const at = m.path ?? homedir();

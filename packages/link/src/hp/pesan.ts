@@ -105,6 +105,9 @@ export const fromPhone = kinds("t", {
 	/** Mode yang boleh dipilih dari HP di server ini. */
 	modes: { id: rid },
 	account: { id: rid },
+	/** Aktivitas per hari setahun terakhir, atau chat di satu hari. `folder`: hanya proyek itu. */
+	activity: { id: rid, folder: opt(path) },
+	"activity.day": { id: rid, day: str(10, 10), folder: opt(path) },
 	"blob.put": { id: rid, sha: hex64, size: int(1, LIMITS.image), i: int(0, 1_000), n: int(1, 1_000), data: str(Math.ceil(LIMITS.blobChunk / 3) * 4) },
 	devices: { id: rid },
 	"device.remove": { id: rid, device: id() },

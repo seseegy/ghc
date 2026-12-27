@@ -19,7 +19,7 @@ import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
-const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.5.0');
+const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.6.0');
 const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.

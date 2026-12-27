@@ -4,7 +4,7 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.5.0 with `griphub` 0.6.1 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.6.0 with `griphub` 0.7.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
 **Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
 
@@ -35,6 +35,8 @@ The home screen shows chats by their state: **Waiting for you**, **Running**, **
 To start, choose a project folder, write what needs to be done, and send it. The folder, the model, and the permission mode are shown below the text field and can be tapped to change them.
 
 Inside a chat, every step the agent takes is shown one by one. Tap a step to open it. **Stop** stops the agent; files that were already changed stay changed.
+
+**Activity** is one square per day for a year: the more turns, the greener. The color levels compare with your own other days, not with a fixed limit. Tap the card to choose another measure (**Output**: files changed and commits, or **Credits**) and a project, then tap a square to see that day’s details and chats. Only chats on this server are counted, and the day changes at 00.00 Jakarta time (WIB). Needs `griphub` 0.7.0 on the server.
 
 Nempel, the small character above the text field, changes shape with the work: a cloud while thinking, a magnifying glass while searching, paper while reading, a pencil while writing, and a gear while running commands. Its poles turn orange while the agent waits for your answer.
 
@@ -126,6 +128,7 @@ Replace `nyala` with `mati` to take it back; it applies right away. Before turni
 |---|---|
 | Theme, Language | Follow the phone, or choose yourself |
 | Reduce motion | Transitions become a short fade, and Nempel stays still |
+| Activity card on the home screen | Can be turned off. The graph stays available with `/stats` |
 | Step detail | Brief, Medium (the default), or Full |
 | Notifications | Permission, done, and failed; only when you are needed; or off |
 | Add the widget | Chats that are working and waiting for you, on the phone’s home screen |

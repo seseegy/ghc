@@ -305,6 +305,7 @@ class Teks {
         'plan' => _('baca dulu, ubah setelah rencananya disetujui', 'read first, change after you approve the plan'),
         'balance' => _('saldo dan masa berlakunya', 'balance and when it expires'),
         'limit' => _('batas kredit harian', 'daily credit limit'),
+        'stats' => _('grafik aktivitas harian', 'daily activity graph'),
         'undo' => _('kembalikan berkas dan chat ke sebelum pesan terakhir', 'put files and chat back to before your last message'),
         'redo' => _('batalkan undo terakhir', 'reverse the last undo'),
         'diff' => _('tinjau perubahan di chat ini', 'review the changes in this chat'),
@@ -341,6 +342,54 @@ class Teks {
       ? _('Jalankan pemeriksaan proyek ini (tes, tipe, dan lint yang tersedia), lalu perbaiki yang gagal mulai dari sebab utamanya. Jangan melemahkan tesnya.', "Run this project's checks (the tests, types and lint it has), then fix what fails, starting from the root cause. Do not weaken the tests.")
       : _('Perbaiki ini: $x\n\nUlangi dulu masalahnya, cari sebab utamanya, lalu perbaiki dengan perubahan sekecil mungkin dan buktikan dengan tes.', 'Fix this: $x\n\nReproduce the problem first, find the root cause, then fix it with the smallest change that works and prove it with a test.');
   String mintaInit(String x) => _('Tulis AGENTS.md di akar proyek ini, atau perbarui kalau sudah ada, berisi yang perlu diketahui agent di setiap chat: untuk apa proyeknya, letak bagian pentingnya, perintah untuk memasang, menjalankan, dan menguji, serta kebiasaan kode yang benar-benar terlihat di repo. Baca dulu README, berkas konfigurasi, dan beberapa berkas kodenya. Tulis hanya yang kamu temukan, jangan menebak. Paling banyak 60 baris, karena isinya dibayar di setiap permintaan. Pertahankan aturan yang sudah ditulis pengguna.${x.isEmpty ? '' : ' Perhatikan juga: $x'}', 'Write AGENTS.md at the root of this project, or update it if it exists, with what an agent needs in every chat: what the project is for, where the important parts are, the commands to install, run and test it, and the code conventions that are really visible in the repo. Read the README, the configuration files and some of the code first. Write only what you found, do not guess. At most 60 lines, because it is paid for in every request. Keep the rules the user already wrote.${x.isEmpty ? '' : ' Also consider: $x'}');
+
+  // --- aktivitas ---
+  String get aktivitas => _('Aktivitas', 'Activity');
+  String get mingguIni => _('minggu ini', 'this week');
+  String get sedikit => _('Sedikit', 'Less');
+  String get banyak => _('Banyak', 'More');
+  String get aktivitasKosong => _('Kotak terisi setiap hari kamu bekerja dengan agent.', 'A square fills in every day you work with the agent.');
+  String get ketukKotak => _('Ketuk satu kotak untuk melihat rincian harinya.', 'Tap a square to see the details of that day.');
+  String get hariSepi => _('Tidak ada aktivitas di hari itu.', 'No activity on that day.');
+  String get proyek => _('Proyek', 'Project');
+  String get semuaProyek => _('Semua proyek', 'All projects');
+  String get palingSering => _('Paling sering', 'Most used');
+  String get agentBekerja => _('agent bekerja', 'of agent work');
+  String get kartuAktivitas => _('Kartu aktivitas di beranda', 'Activity card on the home screen');
+  String get kartuAktivitasIsi => _('Grafiknya tetap ada di /stats', 'The graph stays available with /stats');
+  String ukuranAktif(String u) => switch (u) { 'output' => _('Hasil', 'Output'), 'credits' => _('Kredit', 'Credits'), _ => _('Giliran', 'Turns') };
+  String dalamSetahun(String u) => switch (u) { 'output' => _('hasil dalam setahun', 'results in a year'), 'credits' => _('kredit dalam setahun', 'credits in a year'), _ => _('giliran dalam setahun', 'turns in a year') };
+  String nilaiAktif(num n, String u) => angka(n, u == 'credits' ? 1 : 0);
+  String nGiliran(int n) => _('$n giliran', '$n ${n == 1 ? 'turn' : 'turns'}');
+  String nChat(int n) => _('$n chat', '$n ${n == 1 ? 'chat' : 'chats'}');
+  String nCommit(int n) => _('$n commit', '$n ${n == 1 ? 'commit' : 'commits'}');
+  String berkasDiubah(int n) => _('$n berkas diubah', '$n ${n == 1 ? 'file' : 'files'} changed');
+  String lihatChat(int n) => _('Lihat $n chat hari itu', n == 1 ? 'See the chat from that day' : 'See the $n chats from that day');
+  static const _hariPanjang = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+  static const _hariPanjangEn = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  static const _bulanPanjang = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  static const _bulanPanjangEn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  List<String> get hariPendek => id ? const ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] : const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  String bulanPendek(int n) => (id ? _bulan : _month)[n - 1];
+
+  /// [h]: `2026-12-26`.
+  String tanggalPanjang(String h) {
+    final d = DateTime.parse('${h}T00:00:00Z');
+    return '${(id ? _hariPanjang : _hariPanjangEn)[d.weekday - 1]}, ${d.day} ${(id ? _bulanPanjang : _bulanPanjangEn)[d.month - 1]} ${d.year}';
+  }
+
+  String palingSibuk(String h, num n, String u) {
+    final d = DateTime.parse('${h}T00:00:00Z');
+    return '${_('paling sibuk', 'busiest')} ${hariPendek[d.weekday - 1]} ${d.day} ${bulanPendek(d.month)} (${nilaiAktif(n, u)})';
+  }
+
+  String aHari(String h, num n, String u) {
+    final d = DateTime.parse('${h}T00:00:00Z');
+    final isi = switch (u) { 'output' => _('${nilaiAktif(n, u)} hasil', '${nilaiAktif(n, u)} ${n == 1 ? 'result' : 'results'}'), 'credits' => '${nilaiAktif(n, u)} $kredit', _ => nGiliran(n.round()) };
+    return '${d.day} ${(id ? _bulanPanjang : _bulanPanjangEn)[d.month - 1]}, $isi';
+  }
+
+  String aMingguIni(num n, num beda, String u) => '$mingguIni ${nilaiAktif(n, u)}${beda == 0 ? '' : ', ${beda > 0 ? _('naik', 'up') : _('turun', 'down')} ${nilaiAktif(beda.abs(), u)}'}';
 
   // --- bantuan ---
   String get bantuan => _('Bantuan', 'Help');

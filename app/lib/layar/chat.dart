@@ -29,6 +29,7 @@ import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
 import 'bantuan.dart';
+import 'aktivitas.dart';
 import 'alat_chat.dart';
 import 'berkas.dart';
 import 'cari.dart';
@@ -331,6 +332,7 @@ class _LayarChatState extends State<LayarChat> {
       Perintah('resume', alias: const ['lanjut'], (_) => ke(LayarCari(server: s))),
       Perintah('balance', alias: const ['saldo'], (_) => ke(LayarKredit(server: s))),
       Perintah('limit', alias: const ['batas'], (_) => ke(LayarKredit(server: s))),
+      if (s.bisa.contains('activity')) Perintah('stats', alias: const ['aktivitas'], (_) => ke(LayarAktivitas(server: s))),
       Perintah('reload', alias: const ['muatulang'], sebab: chat == null ? kerja : putus, (_) => unawaited(r.muatUlang().then((ya) {
             if (ya) s.saatKabar?.call(s.teks.dimuatUlang);
           }))),

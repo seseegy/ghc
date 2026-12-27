@@ -481,6 +481,15 @@ for kata in (("Tersambung, menjawab", "Connected, answers", "Tersambung, tetapi 
 foto("periksa")
 print("HASIL| panduan terbaca di APK, dan pemeriksaan masalah menjawab dari HP dan server")
 
+# Grafik aktivitas: angkanya dihitung server dari riwayat chat yang sungguhan.
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")
+time.sleep(3)
+tulis("/stats")
+ketuk(tampil("Kirim", "Send"))
+tampil("dalam setahun", "in a year", detik=40)
+foto("aktivitas")
+print("HASIL| grafik aktivitas tampil dari riwayat di server")
+
 timpa(BERIKUTNYA)
 tampil("Beres dikerjakan", "kerja di belakang", bukan=SAMBUNG)
 print("HASIL| ditimpa versi", versi(), "dan chatnya masih ada, tanpa pairing")

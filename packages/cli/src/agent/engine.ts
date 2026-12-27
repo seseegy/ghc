@@ -1611,7 +1611,10 @@ export class Engine {
 	}
 
 	async commit(repo: RepoState, paths: string[], message: string, signal: AbortSignal): Promise<CommitResult> {
-		return commitFiles(repo, paths, message, { env: this.shellEnv(), signal });
+		const r = await commitFiles(repo, paths, message, { env: this.shellEnv(), signal });
+		// Commit di luar giliran tidak terlihat di pesan mana pun; dicatat untuk grafik aktivitas.
+		if (r.ok) this.session.sessionManager.appendCustomEntry(ENTRY.commit, { v: 1, ...(r.id && { id: r.id }), files: paths.length });
+		return r;
 	}
 
 	// --- permintaan sampingan ------------------------------------------------------------------------------------------

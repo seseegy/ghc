@@ -1,5 +1,9 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.6.0**
+
+- **Aktivitas** di beranda: satu kotak per hari selama setahun, makin banyak giliran makin hijau. Ketuk untuk memilih hasil atau kredit, satu proyek saja, dan rincian beserta chat di satu hari. Kartunya bisa dimatikan di Pengaturan. Perlu `griphub` 0.7.0 di server.
+
 **Yang baru di 0.5.0**
 
 - **Bantuan** di Pengaturan: panduan lengkap dalam bahasa Indonesia dan Inggris, bisa dicari dan dibaca tanpa internet, beserta arti ikon, warna, gestur, mode, dan perintah.

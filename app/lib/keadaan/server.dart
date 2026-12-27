@@ -14,6 +14,7 @@ import '../data/simpanan.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../sambungan/penghubung.dart';
+import 'aktivitas.dart';
 import 'chat.dart';
 import 'gambar.dart';
 
@@ -69,6 +70,9 @@ class Server extends ChangeNotifier {
   bool chatLagi = false;
   String? _chatBerikut;
   Akun? akun;
+
+  /// Grafik semua proyek yang terakhir diterima; disimpan supaya beranda langsung utuh saat app dibuka.
+  Aktivitas? aktivitas;
   String versi = '';
 
   /// Yang dikuasai server ini. Diingat antarsambungan, supaya layarnya tidak berubah-ubah saat app baru dibuka.
@@ -96,7 +100,8 @@ class Server extends ChangeNotifier {
   Future<void> mulai() async {
     final s = simpanan;
     if (s != null) {
-      final (c, k, b) = await (s.chat(), s.keluar(), s.satu('bisa')).wait;
+      final (c, k, b, g) = await (s.chat(), s.keluar(), s.satu('bisa'), s.satu('aktivitas:isi')).wait;
+      aktivitas ??= Aktivitas.baca(g);
       if (bisa.isEmpty && b != null) bisa = b.split(' ').toSet();
       for (final b in c) {
         baris.putIfAbsent(b.chat, () => b);
@@ -323,6 +328,26 @@ class Server extends ChangeNotifier {
     return d;
   }
 
+  /// Aktivitas setahun, dari semua proyek atau satu [folder].
+  Future<Aktivitas> mintaAktivitas([String? folder]) async {
+    final a = Aktivitas(await minta('activity', {'folder': ?folder}) as Isi);
+    if (folder == null) {
+      aktivitas = a;
+      simpanan?.simpanSetelan('aktivitas:isi', jsonEncode(a.mentah));
+      notifyListeners();
+    }
+    return a;
+  }
+
+  /// Untuk kartu di beranda: gagal berarti yang lama tetap tampil.
+  Future<void> ambilAktivitas() async {
+    if (!bisa.contains('activity')) return;
+    try {
+      await mintaAktivitas();
+    } on GalatServer catch (_) {
+    } on Terputus catch (_) {}
+  }
+
   /// Chat yang cocok dengan [cari], dari server. Tidak masuk ke beranda.
   Future<({List<BarisChat> baris, String? berikut})> cariChat({String cari = '', String? folder, bool arsip = false, String? sesudah}) async {
     final d = await minta('chats.list', {if (cari.isNotEmpty) 'q': cari, 'folder': ?folder, if (arsip) 'archived': true, 'after': ?sesudah}) as Isi;
@@ -467,17 +492,21 @@ class Server extends ChangeNotifier {
   Future<void> kosongkanSalinan() async {
     final s = simpanan;
     if (s == null) return;
-    await (s.kosongkan(), gambar.kosongkan()).wait;
+    // Ruang yang tidak dipakai dilepas dulu, supaya entri yang menyusul tidak tersimpan sebagai salinan yang bolong.
+    final dipakai = <String, RuangChat>{};
     for (final MapEntry(key: id, value: r) in ruang.entries.toList()) {
-      final dipakai = r.dilihat || r.foto.isNotEmpty || r.ditolak != null || r.tulisan.text.isNotEmpty || r.milikku.isNotEmpty;
       if (r.chat == null) continue;
-      if (dipakai) {
-        for (final e in r.k.entri) {
-          s.simpanEntri(id, e.e, jsonEncode(e.j));
-        }
+      if (r.dilihat || r.foto.isNotEmpty || r.ditolak != null || r.tulisan.text.isNotEmpty || r.milikku.isNotEmpty) {
+        dipakai[id] = r;
       } else {
         ruang.remove(id);
         r.dispose();
+      }
+    }
+    await (s.kosongkan(), gambar.kosongkan()).wait;
+    for (final MapEntry(key: id, value: r) in dipakai.entries) {
+      for (final e in r.k.entri) {
+        s.simpanEntri(id, e.e, jsonEncode(e.j));
       }
     }
   }

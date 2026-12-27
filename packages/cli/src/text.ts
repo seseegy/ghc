@@ -25,6 +25,7 @@ const id = {
   griphub key rotate          ganti kunci; kunci lama mati di semua perangkat
   griphub balance [--json]    saldo dan pemakaian
   griphub models [--json]     daftar model
+  griphub stats [--json]      grafik aktivitas harian (griphub stats --help)
   griphub doctor              pemeriksaan
   griphub update              pasang versi terbaru
   griphub backup, restore     cadangkan dan pulihkan chat, ingatan, dan setelan (griphub backup --help)
@@ -367,7 +368,7 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		stop: "Berhenti di sini",
 	},
 	panel: {
-		title: { help: "Bantuan", balance: "Saldo", topup: "Isi saldo", cost: "Biaya", doctor: "Pemeriksaan", context: "Isi konteks", skills: "Skill" },
+		title: { help: "Bantuan", balance: "Saldo", topup: "Isi saldo", cost: "Biaya", stats: "Aktivitas", doctor: "Pemeriksaan", context: "Isi konteks", skills: "Skill" },
 		scroll: "geser",
 		close: "Esc tutup",
 		closeHelp: "? atau Esc tutup",
@@ -685,6 +686,7 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		balance: "saldo, tier, dan masa berlaku",
 		topup: "isi saldo",
 		cost: "rincian biaya chat ini dan hari ini",
+		stats: "grafik aktivitas harian: /stats hasil, /stats .",
 		limit: "batas kredit chat ini atau harian",
 		prompt: "instruksimu untuk agent, hanya di chat ini",
 		undo: "kembalikan berkas dan chat",
@@ -778,6 +780,7 @@ const en: Text = {
   griphub key rotate          replace the key; the old key stops working everywhere
   griphub balance [--json]    balance and usage
   griphub models [--json]     list models
+  griphub stats [--json]      daily activity graph (griphub stats --help)
   griphub doctor              checks
   griphub update              install the latest version
   griphub backup, restore     back up and restore chats, memory, and settings (griphub backup --help)
@@ -1115,7 +1118,7 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		stop: "Stop here",
 	},
 	panel: {
-		title: { help: "Help", balance: "Balance", topup: "Add credits", cost: "Cost", doctor: "Checkup", context: "Context", skills: "Skills" },
+		title: { help: "Help", balance: "Balance", topup: "Add credits", cost: "Cost", stats: "Activity", doctor: "Checkup", context: "Context", skills: "Skills" },
 		scroll: "scroll",
 		close: "Esc to close",
 		closeHelp: "? or Esc to close",
@@ -1422,6 +1425,7 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		balance: "balance, tier, and expiry",
 		topup: "add credits",
 		cost: "cost of this chat and today",
+		stats: "daily activity graph: /stats output, /stats .",
 		limit: "credit limit for this chat or per day",
 		prompt: "your instructions for the agent, in this chat only",
 		undo: "restore files and chat",

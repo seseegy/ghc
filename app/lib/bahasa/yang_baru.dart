@@ -3,6 +3,17 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.6.0',
+    id: [
+      '**Aktivitas** di beranda: satu kotak per hari selama setahun, makin banyak giliran makin hijau. Perlu griphub 0.7.0 di server.',
+      'Ketuk kartunya untuk melihat hasil atau kredit, satu proyek saja, dan rincian beserta chat di hari yang kamu pilih. Kartunya bisa dimatikan di Pengaturan.',
+    ],
+    en: [
+      '**Activity** on the home screen: one square per day for a year, greener with more turns. Needs griphub 0.7.0 on the server.',
+      'Tap the card for output or credits, a single project, and the details and chats of the day you choose. The card can be turned off in Settings.',
+    ],
+  ),
+  (
     versi: '0.5.0',
     id: [
       '**Bantuan** di Pengaturan: panduan lengkap yang bisa dicari dan dibaca tanpa internet, dan arti setiap ikon, warna, gestur, dan perintah.',

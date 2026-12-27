@@ -47,6 +47,7 @@ export function dataPaths(dir = dataDir()) {
 		cache: join(dir, "cache"),
 		account: join(dir, "cache", "account.json"),
 		models: join(dir, "cache", "models.json"),
+		activity: join(dir, "cache", "aktivitas.json"),
 		checkpoints: join(dir, "checkpoints"),
 		memory: join(dir, "memory"),
 		logs: join(dir, "logs"),

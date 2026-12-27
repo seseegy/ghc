@@ -269,6 +269,15 @@ Panduan lengkapnya sudah ditulis di `docs/app.md` (menyambungkan, memulai kerjaa
 
 Kotak per hari selama setahun, seperti grafik kontribusi GitHub: makin banyak aktivitas, makin hijau.
 
+**Sudah dikerjakan** di `griphub` 0.7.0 dan app 0.6.0. Yang tadinya belum diputuskan:
+
+- Kartu di beranda tampil bawaan, di bawah yang menunggu dan yang sedang jalan, dan bisa dimatikan di Pengaturan.
+- Aktivitas dihitung per mesin. Laptop dan VPS tidak digabung.
+- Hasil adalah berkas diubah ditambah commit untuk warna kotaknya; di rincian hari keduanya disebut terpisah.
+- "Minggu ini" dibandingkan dengan jumlah hari yang sama minggu lalu, supaya hari Senin tidak selalu terlihat turun.
+- Giliran masuk ke hari saat ia selesai. Chat yang dihapus ikut hilang dari grafik.
+- Commit dihitung sejak 0.7.0, karena sebelumnya tidak tercatat di riwayat.
+
 ### Keadaan sekarang
 
 Belum ada. Yang mirip hanya `account.daily` (`packages/core/src/account.ts:72`): kredit per hari WIB, disimpan 60 hari (`DAYS_KEPT`), dan hanya untuk GripHub Router. Endpoint khusus tidak tercatat di sana.

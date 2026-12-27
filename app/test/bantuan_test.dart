@@ -152,7 +152,7 @@ void main() {
   });
 
   testWidgets('daftar perintah di Bantuan sama dengan yang ada di chat', (t) async {
-    final p = Panggung();
+    final p = Panggung()..sapa(['activity']);
     await pasang(t, p, chat(p, selesai()));
     final semua = t.widget<SaranPerintah>(find.byType(SaranPerintah)).semua();
     expect([for (final x in semua) x.nama], unorderedEquals(perintahApp));

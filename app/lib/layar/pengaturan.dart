@@ -25,6 +25,7 @@ import '../protokol/pesan.dart';
 import '../protokol/tautan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'aktivitas.dart';
 import 'bantuan.dart';
 import 'dok_sambungan.dart';
 import 'qr.dart';
@@ -275,6 +276,8 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                       a.tulis('rincian', x);
                     }),
                 ]))),
+            if (s.bisa.contains('activity'))
+              BarisMenu(ikon: Ikon.kotak, judul: t.kartuAktivitas, sub: t.kartuAktivitasIsi, onTap: () => a.tulis(kunciKartuAktivitas, a.baca(kunciKartuAktivitas) == 'mati' ? null : 'mati'), kanan: ExcludeSemantics(child: Saklar(nyala: a.baca(kunciKartuAktivitas) != 'mati', onUbah: (x) => a.tulis(kunciKartuAktivitas, x ? null : 'mati')))),
             BarisMenu(
               ikon: a.pengabar.tingkat == 'mati' ? Ikon.loncengMati : Ikon.lonceng,
               judul: t.notifikasi,

@@ -1,5 +1,6 @@
 export * from "./policy/index.ts";
 export * from "./account.ts";
+export * from "./aktivitas.ts";
 export * from "./client.ts";
 export * from "./credentials.ts";
 export * from "./errors.ts";

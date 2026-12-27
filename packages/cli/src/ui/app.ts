@@ -1264,7 +1264,8 @@ export class App {
 	/** Perintah `/` dan tombolnya memakai jalan yang sama. */
 	command(name: string, args: string): true {
 		const c = findCommand(name)!;
-		const same = c.panel && this.panel?.name === c.name;
+		// `/stats hasil` saat grafiknya terbuka mengganti isinya, bukan menutupnya.
+		const same = c.panel && this.panel?.name === c.name && !args;
 		this.closePanel();
 		if (same) return true;
 		// Dinilai saat diketik, bukan setelah menunggu: pesan yang diketik sesudah `/new` tidak boleh membatalkannya.
