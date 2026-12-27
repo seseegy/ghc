@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.5.2": {
+		id: ["Di endpoint sendiri, model yang tidak menawarkan tingkat berpikir ditulis apa adanya (tidak berpikir), bukan belum diketahui lagi."],
+		en: ["On your own endpoint, models that do not offer thinking levels now say so (no thinking) instead of unknown."],
+	},
 	"0.5.1": {
 		id: [
 			"Info model di endpoint sendiri sekarang terbaca: jendela konteks, batas jawaban, kemampuan gambar, dan tingkat berpikir diambil dari /v1/models penyedianya, baik bentuk OpenRouter maupun blok capabilities.",

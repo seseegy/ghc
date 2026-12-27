@@ -4,7 +4,7 @@ Agent coding untuk [GripHub Router](https://griphubrouter.web.id), di terminal d
 
 | Versi sekarang | |
 |---|---|
-| `griphub` (terminal dan server) | 0.5.1, untuk Linux, macOS, dan Windows lewat WSL |
+| `griphub` (terminal dan server) | 0.5.2, untuk Linux, macOS, dan Windows lewat WSL |
 | App Android | 0.3.0, untuk Android 7.0 ke atas, arm64 |
 
 <p>
