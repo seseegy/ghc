@@ -74,7 +74,14 @@ export class Bench {
 		const walk = (dir: string) => {
 			for (const e of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
 				if (e.isDirectory()) walk(join(dir, e.name));
-				else if (e.isFile()) out.set(join(dir, e.name), readFileSync(join(dir, e.name), "utf8"));
+				else if (e.isFile()) {
+					try {
+						out.set(join(dir, e.name), readFileSync(join(dir, e.name), "utf8"));
+					} catch (x) {
+						// Berkas sementara git milik titik simpan bisa sudah dihapus git di antara didaftar dan dibaca.
+						if ((x as NodeJS.ErrnoException).code !== "ENOENT") throw x;
+					}
+				}
 			}
 		};
 		walk(this.root);
