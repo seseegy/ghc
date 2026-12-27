@@ -63,6 +63,7 @@ export class Siaran {
 	private text = "";
 	private rawText = "";
 	private sentText = "";
+	private nextActive = false;
 	private thought = "";
 	private testing: { command: string; tail: string } | null = null;
 	/** Entri yang terlihat di cabang aktif, berurutan. */
@@ -370,6 +371,7 @@ export class Siaran {
 			// Tulisan yang tadi mengalir kini ada di entrinya. Kalau entrinya kosong, tidak ada yang menggantikannya.
 			if (!id!.length && (this.text || this.thought)) this.send(null, { t: "delta", k: "text", set: "" });
 			this.text = this.rawText = this.sentText = this.thought = "";
+			this.nextActive = false;
 			this.setText = null;
 		}
 		if (e.type === "model_change" || e.type === "thinking_level_change") this.settings();
@@ -382,6 +384,7 @@ export class Siaran {
 			case "message_start":
 				if ((ev.message as any).role === "assistant") {
 					this.text = this.rawText = this.sentText = this.thought = "";
+					this.nextActive = false;
 					this.setText = null;
 				}
 				return;
@@ -493,7 +496,17 @@ export class Siaran {
 		if (!more) return;
 		if (k === "text") {
 			this.rawText += more;
-			this.syncText(safeStreamPrefix(this.rawText));
+			if (!this.nextActive && !more.includes("<")) {
+				this.text += more;
+				this.sentText += more;
+				if (this.setText !== null) this.setText += more;
+				else this.addText += more;
+				this.soon();
+				return;
+			}
+			const safe = safeStreamPrefix(this.rawText);
+			this.nextActive = safe !== this.rawText;
+			this.syncText(safe);
 			return;
 		}
 		this.thought += more;

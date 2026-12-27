@@ -147,14 +147,24 @@ export function stripNextBlock(raw: string, opts: { unclosed?: boolean } = {}): 
  */
 export function safeStreamPrefix(raw: string): string {
 	if (!raw) return "";
+	const lower = raw.toLowerCase();
+	const openTag = "<next>";
+	const hasOpen = lower.lastIndexOf(openTag) !== -1;
+	if (!hasOpen) {
+		for (let len = openTag.length - 1; len >= 1; len--) {
+			if (lower.endsWith(openTag.slice(0, len))) {
+				const ranges = codeRanges(raw);
+				const pos = raw.length - len;
+				return insideCode(pos, ranges) ? raw : raw.slice(0, pos);
+			}
+		}
+		return raw;
+	}
 	const ranges = codeRanges(raw);
 	const found = findTrailingNext(raw, ranges, { allowUnclosed: true });
 	if (found) {
 		return raw.slice(0, trimWsBefore(raw, found.start));
 	}
-	// Cek potongan awal tag `<next>` di paling ujung teks di luar kode.
-	const lower = raw.toLowerCase();
-	const openTag = "<next>";
 	for (let len = openTag.length - 1; len >= 1; len--) {
 		const part = openTag.slice(0, len);
 		if (lower.endsWith(part)) {
