@@ -50,8 +50,10 @@ export interface Aturan extends Waktu {
 	/** Umur kode pairing, dan lama empat kata menunggu dijawab. */
 	code: number;
 	confirm: number;
+	/** Jarak pemeriksaan pesan terjadwal yang jatuh tempo. */
+	schedule: number;
 }
-export const ATURAN: Aturan = { hello: TIMES.hello, ping: TIMES.ping, silent: TIMES.silent, stuck: 60_000, watch: 5_000, scan: 15_000, stop: 18_000, outgoing: LIMITS.outgoing, code: 10 * 60_000, confirm: 3 * 60_000 };
+export const ATURAN: Aturan = { hello: TIMES.hello, ping: TIMES.ping, silent: TIMES.silent, stuck: 60_000, watch: 5_000, scan: 15_000, stop: 18_000, outgoing: LIMITS.outgoing, code: 10 * 60_000, confirm: 3 * 60_000, schedule: 30_000 };
 
 export interface LayananOptions {
 	services: Services;
@@ -237,7 +239,7 @@ export class Layanan {
 		every(60_000, () => {
 			if (this.turns.size) void this.refreshToday();
 		});
-		every(30_000, () => this.runScheduled());
+		every(this.rules.schedule, () => this.runScheduled());
 		every(3_600_000, () => this.prune());
 		this.prune();
 		this.log("start", { versi: this.o.version, pid: process.pid });
@@ -686,6 +688,11 @@ export class Layanan {
 				this.raised = { day: wibDay(Date.now()), limit: m.limit };
 				this.spread({ t: "daily", limit: m.limit }, c);
 				return this.account();
+			case "schedule.done": {
+				const item = new JadwalStore().markRun(m.id, m.ok, m.error);
+				this.log("schedule.done", { id: m.id, ok: m.ok, ...(item?.pausedReason && { paused: item.pausedReason }) });
+				return;
+			}
 		}
 	}
 
@@ -1006,11 +1013,16 @@ export class Layanan {
 				return s.reply(m.id, { items: new JadwalStore().list(m.chat) });
 			case "schedule.add": {
 				try {
+					let folder = m.folder;
+					if (!folder) {
+						if (!m.chat) throw new Error("chat or folder is required");
+						folder = this.find(m.chat).folder;
+					}
 					const item = new JadwalStore().add({
 						name: m.name ?? "",
 						message: m.message,
 						chat: m.chat ?? null,
-						folder: m.folder,
+						folder,
 						kind: m.kind,
 						...(m.runAt !== undefined && { runAt: m.runAt }),
 						...(m.hour !== undefined && { hour: m.hour }),
@@ -1033,7 +1045,13 @@ export class Layanan {
 				return s.reply(m.id, { item });
 			}
 			case "schedule.resume": {
-				const item = new JadwalStore().resume(m.schedule);
+				let item;
+				try {
+					item = new JadwalStore().resume(m.schedule);
+				} catch (e) {
+					const msg = (e as Error).message;
+					throw new Galat("bad_message", () => msg);
+				}
 				if (!item) throw new Galat("closed", (l) => (l === "id" ? "Jadwal tidak ditemukan." : "Schedule not found."));
 				return s.reply(m.id, { item });
 			}
@@ -1330,40 +1348,48 @@ export class Layanan {
 					continue;
 				}
 				const ref = `sch_${j.id}_${Date.now()}`;
-				const mode = j.mode === "read_only" ? "plan" : j.mode;
+				const mode: "ask_risky" | "ask_all" | "plan" | "bypass" = j.mode === "read_only" ? "plan" : j.mode;
+				const schedule = {
+					id: j.id,
+					mode,
+					maxCredits: j.maxCredits,
+					...(j.maxTurns !== undefined && j.maxTurns > 0 && { maxTurns: j.maxTurns }),
+				};
 				if (j.chat) {
 					const c = this.find(j.chat);
 					this.needsBody(c);
 					const how = c.live?.running ? "queue" : "steer";
-					const item: Masuk = { ref, text: j.message, how, lang: "id" };
+					const item: Masuk = { ref, text: j.message, how, lang: "id", schedule };
+					store.markPending(j.id);
 					c.inbox.add(item);
 					this.refs.set(ref, c.id);
 					this.save(c);
-					if (j.maxCredits > 0) this.ask(c, { t: "limit", n: ++this.n, credits: j.maxCredits }, { s: null, re: 0 });
-					if (!c.proc) c.outbox.push({ t: "prompt", item });
 					if (c.proc) this.give(c, { t: "prompt", item });
-					else this.ensure(c);
+					else {
+						c.outbox.push({ t: "prompt", item });
+						this.ensure(c);
+					}
 				} else {
 					const folder = realpathSync(j.folder);
 					if (!statSync(folder).isDirectory()) throw new Error("folder not found");
+					this.checkFolder(folder, null, undefined);
 					if (j.branch) {
 						const inside = spawnSync("git", ["-C", folder, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8", timeout: 5_000 });
-						if (inside.status === 0 && inside.stdout.trim() === "true") {
-							const dirty = spawnSync("git", ["-C", folder, "status", "--porcelain"], { encoding: "utf8", timeout: 5_000 });
-							if (dirty.status === 0 && !dirty.stdout.trim()) {
-								const slug = (j.name || j.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || j.id;
-								const branchName = `jadwal/${slug}-${wibDay(Date.now())}`;
-								const exists = spawnSync("git", ["-C", folder, "show-ref", "--verify", "--quiet", `refs/heads/${branchName}`], { timeout: 5_000 });
-								const sw = spawnSync("git", ["-C", folder, "checkout", ...(exists.status === 0 ? [branchName] : ["-b", branchName])], { encoding: "utf8", timeout: 5_000 });
-								if (sw.status !== 0) this.log("schedule.branch", { id: j.id, ok: false });
-							} else {
-								this.log("schedule.branch", { id: j.id, skipped: "dirty" });
-							}
+						if (inside.status !== 0 || inside.stdout.trim() !== "true") {
+							throw new Error("schedule branch requested, but folder is not a git repository");
 						}
+						const dirty = spawnSync("git", ["-C", folder, "status", "--porcelain"], { encoding: "utf8", timeout: 5_000 });
+						if (dirty.status !== 0) throw new Error("failed to check git status for schedule branch");
+						if (dirty.stdout.trim()) throw new Error("working tree is dirty; cannot switch to schedule branch");
+						const slug = (j.name || j.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || j.id;
+						const branchName = `jadwal/${slug}-${wibDay(Date.now())}`;
+						const exists = spawnSync("git", ["-C", folder, "show-ref", "--verify", "--quiet", `refs/heads/${branchName}`], { timeout: 5_000 });
+						const sw = spawnSync("git", ["-C", folder, "checkout", ...(exists.status === 0 ? [branchName] : ["-b", branchName])], { encoding: "utf8", timeout: 5_000 });
+						if (sw.status !== 0) throw new Error(`failed to checkout schedule branch ${branchName}: ${(sw.stderr || sw.stdout || "").trim()}`);
 					}
 					const c = this.chat(chatId(), folder);
-					c.pick = { mode };
-					const item: Masuk = { ref, text: j.message, how: "steer", lang: "id" };
+					const item: Masuk = { ref, text: j.message, how: "steer", lang: "id", schedule };
+					store.markPending(j.id);
 					c.inbox.add(item);
 					this.refs.set(ref, c.id);
 					this.save(c);
@@ -1371,10 +1397,8 @@ export class Layanan {
 					this.touch(c.id);
 					c.outbox.push({ t: "prompt", item });
 					this.ensure(c);
-					if (j.maxCredits > 0) this.ask(c, { t: "limit", n: ++this.n, credits: j.maxCredits }, { s: null, re: 0 });
 				}
-				store.markRun(j.id, true);
-				this.log("schedule", { id: j.id, ok: true });
+				this.log("schedule.queued", { id: j.id });
 			} catch (e) {
 				const msg = (e as Error).message;
 				store.markRun(j.id, false, msg);

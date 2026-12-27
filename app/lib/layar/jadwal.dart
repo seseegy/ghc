@@ -167,10 +167,12 @@ class _LayarJadwalState extends State<LayarJadwal> {
                         const SizedBox(width: 8),
                         Expanded(child: Text(j['name'] as String? ?? (j['message'] as String? ?? ''), maxLines: 1, overflow: TextOverflow.ellipsis, style: Huruf.isi.copyWith(color: w.teks, fontWeight: FontWeight.w600))),
                         ExcludeSemantics(
-                          child: Saklar(
-                            nyala: j['paused'] != true,
-                            onUbah: (nyala) => unawaited(_aksi(nyala ? 'schedule.resume' : 'schedule.pause', j['id']! as String)),
-                          ),
+                          child: j['done'] == true
+                              ? Text(t.id ? 'Selesai' : 'Done', style: Huruf.kecil.w(w.berhasil))
+                              : Saklar(
+                                  nyala: j['paused'] != true,
+                                  onUbah: (nyala) => unawaited(_aksi(nyala ? 'schedule.resume' : 'schedule.pause', j['id']! as String)),
+                                ),
                         ),
                       ],
                     ),
@@ -178,7 +180,12 @@ class _LayarJadwalState extends State<LayarJadwal> {
                     Text(
                       [
                         j['kind'] as String? ?? 'once',
-                        if (j['paused'] == true) (j['pausedReason'] == 'failures' ? (t.id ? 'jeda (gagal 3×)' : 'paused (3 fails)') : (t.id ? 'jeda' : 'paused')) else _formatWaktu(j['nextRunAt'] as int?),
+                        if (j['done'] == true)
+                          (t.id ? 'selesai' : 'done')
+                        else if (j['paused'] == true)
+                          (j['pausedReason'] == 'failures' ? (t.id ? 'jeda (gagal 3×)' : 'paused (3 fails)') : (t.id ? 'jeda' : 'paused'))
+                        else
+                          _formatWaktu(j['nextRunAt'] as int?),
                         '${j['maxCredits'] ?? 0} ${t.id ? 'kr' : 'cr'}',
                         j['mode'] as String? ?? 'ask_risky',
                       ].join(' · '),

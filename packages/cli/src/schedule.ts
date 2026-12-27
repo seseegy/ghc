@@ -58,7 +58,11 @@ export async function scheduleCommand(argv: string[], lang: Lang): Promise<numbe
 			return 0;
 		}
 		for (const x of items) {
-			const state = x.paused ? (lang === "id" ? `jeda${x.pausedReason === "failures" ? " (gagal 3×)" : ""}` : `paused${x.pausedReason === "failures" ? " (3 fails)" : ""}`) : formatWib(x.nextRunAt);
+			const state = x.done
+				? (lang === "id" ? "selesai" : "done")
+				: x.paused
+					? (lang === "id" ? `jeda${x.pausedReason === "failures" ? " (gagal 3×)" : ""}` : `paused${x.pausedReason === "failures" ? " (3 fails)" : ""}`)
+					: formatWib(x.nextRunAt);
 			console.log(`${x.id}  ${x.name}  [${x.kind} · ${x.maxCredits} kr · ${x.mode}]  ${state}`);
 		}
 		return 0;
@@ -128,7 +132,13 @@ export async function scheduleCommand(argv: string[], lang: Lang): Promise<numbe
 		return 0;
 	}
 	if (action === "resume") {
-		const r = store.resume(id);
+		let r;
+		try {
+			r = store.resume(id);
+		} catch (e) {
+			console.error(lang === "id" ? `Tidak bisa dilanjutkan: ${(e as Error).message}` : `Cannot resume: ${(e as Error).message}`);
+			return 1;
+		}
 		if (!r) {
 			console.error(lang === "id" ? `Jadwal tidak ditemukan: ${id}` : `Schedule not found: ${id}`);
 			return 1;

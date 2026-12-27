@@ -114,7 +114,7 @@ export const fromPhone = kinds("t", {
 		name: opt(str(80)),
 		message: str(LIMITS.text, 1),
 		chat: opt(chat),
-		folder: path,
+		folder: opt(path),
 		kind: one("once", "daily", "weekdays", "weekly"),
 		runAt: opt(int()),
 		hour: opt(int(0, 23)),

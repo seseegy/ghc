@@ -45,6 +45,7 @@ export interface BackupResult {
 	manifest: BackupManifest;
 	size: number;
 	secrets: BackupSecretHit[];
+	unscanned: string[];
 }
 
 export interface BackupOptions {
@@ -76,13 +77,15 @@ export interface RestoreOptions {
 }
 
 export class BackupError extends Error {
-	readonly code: "bad_archive" | "newer_format" | "needs_passphrase" | "bad_passphrase" | "sha_mismatch" | "secrets_found" | "empty_keys" | "unsafe_path" | "no_snapshot";
+	readonly code: "bad_archive" | "newer_format" | "needs_passphrase" | "bad_passphrase" | "sha_mismatch" | "secrets_found" | "empty_keys" | "unsafe_path" | "no_snapshot" | "unscanned_files";
 	readonly secrets?: BackupSecretHit[];
-	constructor(code: BackupError["code"], message: string, secrets?: BackupSecretHit[]) {
+	readonly unscanned?: string[];
+	constructor(code: BackupError["code"], message: string, secrets?: BackupSecretHit[], unscanned?: string[]) {
 		super(message);
 		this.name = "BackupError";
 		this.code = code;
 		if (secrets) this.secrets = secrets;
+		if (unscanned) this.unscanned = unscanned;
 	}
 }
 
@@ -268,7 +271,53 @@ export const defaultBackupName = (now = new Date()): string => {
 	return `griphub-backup-${wib}.tgz`;
 };
 
-const isTextLike = (rel: string, buf: Buffer): boolean => /\.(?:json|jsonl|md|txt)$/i.test(rel) && buf.length <= 8 * 1024 * 1024 && !buf.includes(0);
+const isTextExtension = (rel: string): boolean => /\.(?:json|jsonl|md|txt)$/i.test(rel);
+const LARGE_TEXT_BYTES = 8 * 1024 * 1024;
+
+function scanAndMaskBuffer(
+	data: Buffer,
+	rel: string,
+	mask: boolean,
+	secretLabel: (kind: SecretKind) => string,
+): { data: Buffer; hit: BackupSecretHit | null } {
+	if (data.length <= LARGE_TEXT_BYTES && !rel.toLowerCase().endsWith(".jsonl")) {
+		const text = data.toString("utf8");
+		const hits = findSecrets(text);
+		if (hits.length === 0) return { data, hit: null };
+		const kinds = [...new Set(hits.map((h) => h.kind))];
+		const out = mask ? Buffer.from(maskSecrets(text, secretLabel, hits).text, "utf8") : data;
+		return { data: out, hit: { path: rel, kinds, count: hits.length } };
+	}
+
+	// Pindai per baris agar berkas sesi besar (> 8 MB) tetap aman dan tidak melampaui batas panjang string.
+	const kindSet = new Set<SecretKind>();
+	let count = 0;
+	let changed = false;
+	const parts: Buffer[] = [];
+	let start = 0;
+	while (start < data.length) {
+		const nl = data.indexOf(0x0a, start);
+		const end = nl === -1 ? data.length : nl + 1;
+		const lineBuf = data.subarray(start, end);
+		const line = lineBuf.toString("utf8");
+		const hits = findSecrets(line);
+		if (hits.length > 0) {
+			for (const h of hits) kindSet.add(h.kind);
+			count += hits.length;
+			if (mask) {
+				parts.push(Buffer.from(maskSecrets(line, secretLabel, hits).text, "utf8"));
+				changed = true;
+			} else {
+				parts.push(lineBuf);
+			}
+		} else if (mask) {
+			parts.push(lineBuf);
+		}
+		start = end;
+	}
+	if (count === 0) return { data, hit: null };
+	return { data: changed ? Buffer.concat(parts) : data, hit: { path: rel, kinds: [...kindSet], count } };
+}
 
 // --- backup -----------------------------------------------------------------------------------------------------------
 
@@ -283,23 +332,26 @@ export function createBackup(o: BackupOptions): BackupResult {
 	const entries: TarEntry[] = [];
 	const files: BackupFileEntry[] = [];
 	const secrets: BackupSecretHit[] = [];
+	const unscanned: string[] = [];
+	const label = o.secretLabel ?? ((k: SecretKind) => `redacted:${k}`);
 
 	for (const rel of paths) {
-		let data = readFileSync(join(dir, rel));
-		if (!isKeyFile(rel) && isTextLike(rel, data)) {
-			const text = data.toString("utf8");
-			const hits = findSecrets(text);
-			if (hits.length > 0) {
-				const kinds = [...new Set(hits.map((h) => h.kind))];
-				secrets.push({ path: rel, kinds, count: hits.length });
-				if (o.maskSecrets) {
-					const masked = maskSecrets(text, o.secretLabel ?? ((k) => `redacted:${k}`), hits);
-					data = Buffer.from(masked.text, "utf8");
-				}
+		let data: Buffer = readFileSync(join(dir, rel));
+		if (!isKeyFile(rel)) {
+			if (isTextExtension(rel) && !data.includes(0)) {
+				const scanned = scanAndMaskBuffer(data, rel, o.maskSecrets === true, label);
+				data = scanned.data;
+				if (scanned.hit) secrets.push(scanned.hit);
+			} else {
+				unscanned.push(rel);
 			}
 		}
 		entries.push({ name: rel, data });
 		files.push({ path: rel, size: data.length, sha256: sha256(data) });
+	}
+
+	if (o.maskSecrets && unscanned.length > 0) {
+		throw new BackupError("unscanned_files", `cannot mask secrets because files could not be scanned: ${unscanned.join(", ")}`, undefined, unscanned);
 	}
 
 	const manifest: BackupManifest = {
@@ -317,7 +369,7 @@ export function createBackup(o: BackupOptions): BackupResult {
 	const payload = encrypt ? encryptBytes(gz, o.passphrase!) : gz;
 	const out = resolve(o.out ?? defaultBackupName(o.now));
 	atomicWrite(out, payload, 0o600);
-	return { file: out, manifest, size: payload.length, secrets };
+	return { file: out, manifest, size: payload.length, secrets, unscanned };
 }
 
 // --- snapshot otomatis sebelum update ---------------------------------------------------------------------------------

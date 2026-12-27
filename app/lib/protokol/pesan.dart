@@ -105,7 +105,7 @@ final dariHp = Jenis('t', {
     'name': boleh(teks(80)),
     'message': teks(Batas.teks, 1),
     'chat': boleh(_chat),
-    'folder': _path,
+    'folder': boleh(_path),
     'kind': salahSatu(['once', 'daily', 'weekdays', 'weekly']),
     'runAt': boleh(bulat()),
     'hour': boleh(bulat(0, 23)),

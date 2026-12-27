@@ -38,6 +38,10 @@ export interface ScheduleItem {
 	branch?: boolean;
 	paused: boolean;
 	pausedReason?: "user" | "failures";
+	/** Khusus jadwal `once`: benar bila sudah selesai berjalan berhasil dan tidak boleh di-resume lagi. */
+	done?: boolean;
+	/** Waktu mulai menunggu hasil eksekusi dari proses chat; mencegah jalan dobel (juga setelah restart). */
+	runningSince?: number;
 	failures: number;
 	lastRunAt?: number;
 	lastError?: string;
@@ -55,10 +59,10 @@ export function jadwalFile(dir = dataDir()): string {
 
 /** Menghitung waktu jalan berikutnya dalam epoch ms berdasarkan WIB (UTC+7). */
 export function computeNextRun(
-	s: Pick<ScheduleItem, "kind" | "runAt" | "hour" | "minute" | "weekday" | "paused">,
+	s: Pick<ScheduleItem, "kind" | "runAt" | "hour" | "minute" | "weekday" | "paused" | "done">,
 	now = Date.now(),
 ): number | null {
-	if (s.paused) return null;
+	if (s.paused || s.done) return null;
 	if (s.kind === "once") {
 		if (!s.runAt || !Number.isFinite(s.runAt)) return null;
 		return s.runAt;
@@ -118,7 +122,7 @@ export class JadwalStore {
 		return this.items.find((x) => x.id === id);
 	}
 
-	add(input: Omit<ScheduleItem, "id" | "paused" | "pausedReason" | "failures" | "nextRunAt" | "createdAt">, now = Date.now()): ScheduleItem {
+	add(input: Omit<ScheduleItem, "id" | "paused" | "pausedReason" | "done" | "runningSince" | "failures" | "nextRunAt" | "createdAt">, now = Date.now()): ScheduleItem {
 		if (!input.message.trim()) throw new Error("message is required");
 		if (input.maxCredits <= 0 && !(input.maxTurns && input.maxTurns > 0)) {
 			throw new Error("maxCredits (or maxTurns) is required for scheduled messages");
@@ -154,8 +158,12 @@ export class JadwalStore {
 	resume(id: string, now = Date.now()): ScheduleItem | null {
 		const item = this.get(id);
 		if (!item) return null;
+		if (item.kind === "once" && item.done) {
+			throw new Error("already_done: completed one-time schedule cannot be resumed");
+		}
 		item.paused = false;
 		delete item.pausedReason;
+		delete item.runningSince;
 		item.failures = 0;
 		item.nextRunAt = computeNextRun(item, now);
 		this.save();
@@ -172,8 +180,18 @@ export class JadwalStore {
 		return false;
 	}
 
+	/** Menandai jadwal sedang menunggu hasil eksekusi agar tidak dijalankan dobel. */
+	markPending(id: string, now = Date.now()): ScheduleItem | null {
+		const item = this.get(id);
+		if (!item) return null;
+		item.runningSince = now;
+		this.save();
+		return item;
+	}
+
 	/**
 	 * Mengambil jadwal yang sudah waktunya berjalan.
+	 * - Yang masih menunggu hasil (`runningSince`) dilewati agar tidak dobel.
 	 * - `once`: dijalankan tepat sekali walau terlambat (server sempat mati).
 	 * - rutin yang terlambat > 5 menit: dilewati ke jadwal berikutnya tanpa dijalankan berulang.
 	 */
@@ -182,7 +200,7 @@ export class JadwalStore {
 		const skipped: ScheduleItem[] = [];
 		let dirty = false;
 		for (const item of this.items) {
-			if (item.paused || item.nextRunAt === null || item.nextRunAt > now) continue;
+			if (item.paused || item.done || item.runningSince !== undefined || item.nextRunAt === null || item.nextRunAt > now) continue;
 			if (item.kind === "once") {
 				run.push(item);
 			} else if (now - item.nextRunAt > 5 * 60_000) {
@@ -201,6 +219,7 @@ export class JadwalStore {
 	markRun(id: string, ok: boolean, error?: string, now = Date.now()): ScheduleItem | null {
 		const item = this.get(id);
 		if (!item) return null;
+		delete item.runningSince;
 		item.lastRunAt = now;
 		if (ok) {
 			item.failures = 0;
@@ -217,8 +236,14 @@ export class JadwalStore {
 			}
 		}
 		if (item.kind === "once") {
-			item.paused = true;
-			delete item.pausedReason;
+			if (ok) {
+				item.done = true;
+				item.paused = false;
+				delete item.pausedReason;
+			} else {
+				item.paused = true;
+				item.pausedReason = "failures";
+			}
 			item.nextRunAt = null;
 		} else {
 			item.nextRunAt = computeNextRun(item, now);

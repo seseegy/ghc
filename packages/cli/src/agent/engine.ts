@@ -440,7 +440,12 @@ export class Engine {
 	private readonly warned = new Set<string>();
 	/** Alasan berhenti yang menentukan kode keluar mode skrip. */
 	stopped: "turns" | "limit" | "loop" | "budget" | null = null;
+	private turnMaxTurns: number | undefined;
 	readonly denied: Verdict[] = [];
+
+	setTurnMaxTurns(maxTurns: number | undefined): void {
+		this.turnMaxTurns = maxTurns && maxTurns > 0 ? maxTurns : undefined;
+	}
 
 	constructor(o: EngineOptions) {
 		this.o = o;
@@ -1830,7 +1835,8 @@ export class Engine {
 		if (run && main) {
 			const other = run.switched.get(model.id);
 			if (other) model = this.runtime.getPhysicalModel(PROVIDER, other) ?? model;
-			if (this.o.maxTurns && run.turns >= this.o.maxTurns) {
+			const maxTurns = this.turnMaxTurns ?? this.o.maxTurns;
+			if (maxTurns && run.turns >= maxTurns) {
 				this.stopped = "turns";
 				throw new Halt({ kind: "aborted", recovery: "stop", code: "max_turns", message: "max turns" });
 			}

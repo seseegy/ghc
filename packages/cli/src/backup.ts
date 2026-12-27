@@ -86,6 +86,13 @@ export async function backupCommand(argv: string[], lang: Lang, version: string)
 					: `Warning: found ${res.secrets.length} file(s) that appear to contain secrets. Use --mask-secrets to redact or --encrypt to encrypt.`,
 			);
 		}
+		if (res.unscanned.length && !json) {
+			console.error(
+				lang === "id"
+					? `Perhatian: ${res.unscanned.length} berkas tidak bisa dipindai rahasia: ${res.unscanned.join(", ")}`
+					: `Warning: ${res.unscanned.length} file(s) could not be scanned for secrets: ${res.unscanned.join(", ")}`,
+			);
+		}
 
 		if (to) {
 			// Kirim cadangan lewat SSH lalu jalankan restore di server tujuan.
@@ -117,7 +124,7 @@ export async function backupCommand(argv: string[], lang: Lang, version: string)
 		}
 
 		if (json) {
-			console.log(JSON.stringify({ file: to || github ? null : res.file, size: res.size, files: res.manifest.files.length, encrypted: res.manifest.encrypted, withKeys: res.manifest.withKeys, secrets: res.secrets, ...(to && { to }), ...(github && { github }) }));
+			console.log(JSON.stringify({ file: to || github ? null : res.file, size: res.size, files: res.manifest.files.length, encrypted: res.manifest.encrypted, withKeys: res.manifest.withKeys, secrets: res.secrets, unscanned: res.unscanned, ...(to && { to }), ...(github && { github }) }));
 		} else {
 			console.log(
 				lang === "id"

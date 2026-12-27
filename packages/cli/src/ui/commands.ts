@@ -150,7 +150,13 @@ export const COMMANDS: Command[] = [
 				const items = new JadwalStore().list();
 				if (!items.length) return app.note(app.lang === "id" ? "Belum ada jadwal. Contoh: /schedule add --message \"cek tes\" --every daily --time 07:00 --max-credits 5" : "No scheduled messages. Example: /schedule add --message \"run tests\" --every daily --time 07:00 --max-credits 5", "ok");
 				const lines = items.map((x) => {
-					const st = x.paused ? (app.lang === "id" ? "jeda" : "paused") : x.nextRunAt ? new Date(x.nextRunAt).toLocaleString(app.lang === "id" ? "id-ID" : "en-US", { timeZone: "Asia/Jakarta", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + " WIB" : "-";
+					const st = x.done
+						? (app.lang === "id" ? "selesai" : "done")
+						: x.paused
+							? (app.lang === "id" ? "jeda" : "paused")
+							: x.nextRunAt
+								? new Date(x.nextRunAt).toLocaleString(app.lang === "id" ? "id-ID" : "en-US", { timeZone: "Asia/Jakarta", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + " WIB"
+								: "-";
 					return `${x.id} · ${x.name} [${x.kind} · ${x.maxCredits} kr] · ${st}`;
 				});
 				return app.showPanel("schedule", (_w, s) => [s.bold(app.t.panel.title.schedule), ...lines]);

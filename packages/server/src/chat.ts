@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { AUTO_MODEL, changeFact, cleanFact, floorOf, MAX_FACT, type MemoryScope, memoryFiles, plainText, readFacts, repoState, RouterFailure, saveTestApproval, type Settings, type UndoPlan } from "@griphub-code/core";
+import { AUTO_MODEL, changeFact, cleanFact, floorOf, MAX_FACT, type MemoryScope, memoryFiles, type Mode, plainText, readFacts, repoState, RouterFailure, saveTestApproval, type Settings, type UndoPlan } from "@griphub-code/core";
 import { type ChatSettings, HpError, type Phone, THINKING } from "@griphub-code/link/hp";
 import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, outOfCredits, outputDir, pastAgents, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
@@ -97,6 +97,8 @@ export class Obrolan {
 	private offering: AbortController | null = null;
 	private planShown = false;
 	private budgetScope: "session" | "daily" | null = null;
+	/** Giliran terjadwal yang sedang aktif beserta mode/batas semula yang harus dikembalikan. */
+	private activeSchedule: { id: string; ref: string; oldMode: Mode; oldLimit: number; oldPickMode?: Pilihan["mode"]; oldPickLimit?: number } | null = null;
 
 	private undoing: Rencana | null = null;
 	private count = 0;
@@ -453,9 +455,32 @@ export class Obrolan {
 		this.report();
 	}
 
+	private restoreSchedule(engine: Engine | null, ok: boolean, error?: string): void {
+		const a = this.activeSchedule;
+		if (!a) return;
+		this.activeSchedule = null;
+		if (engine) {
+			engine.setTurnMaxTurns(undefined);
+			if (engine.mode !== a.oldMode) engine.setMode(a.oldMode);
+			if (engine.budget.limit("session") !== a.oldLimit) engine.budget.setLimit("session", a.oldLimit);
+		}
+		if (a.oldPickMode !== undefined) this.pick.mode = a.oldPickMode;
+		else delete this.pick.mode;
+		if (a.oldPickLimit !== undefined) this.pick.limit = a.oldPickLimit;
+		else delete this.pick.limit;
+		this.siaran.settings();
+		this.send({ t: "schedule.done", id: a.id, ok, ...(error && { error }) });
+	}
+
 	private turned(e: Extract<EngineEvent, { type: "turn" }>): void {
 		const { summary: u } = e;
 		const engine = this.engine!;
+		const wasScheduled = this.activeSchedule !== null;
+		if (wasScheduled) {
+			const ok = !u.error && !u.aborted;
+			const err = u.error ? hpErrorText(u.error, u.models.at(-1) ?? engine.currentModel(), this.o.lang) : u.aborted ? "aborted" : undefined;
+			this.restoreSchedule(engine, ok, err);
+		}
 		// Yang masih mengantre setelah gilirannya gagal atau dihentikan tidak akan dibaca siapa pun.
 		for (const m of engine.takeWaiting()) for (const f of m.from ?? []) this.giveBack(this.handed.get(f.ref) ?? { ref: f.ref, text: m.text, how: m.how });
 		if (!u.unsent) this.handed.clear();
@@ -467,7 +492,7 @@ export class Obrolan {
 		// Sejak ada pesan pertama, model dan tingkat berpikirnya tersimpan di berkas chat sendiri.
 		if (existsSync(this.file ?? "")) this.pick = rest;
 		this.send({ t: "changed" });
-		const planned = !u.error && !u.aborted && engine.mode === "plan" && !this.planShown && looksLikePlan(engine.session.getLastAssistantText() ?? "");
+		const planned = !wasScheduled && !u.error && !u.aborted && engine.mode === "plan" && !this.planShown && looksLikePlan(engine.session.getLastAssistantText() ?? "");
 		this.planShown = this.planShown && engine.mode === "plan";
 		setImmediate(() => {
 			this.rest();
@@ -506,9 +531,13 @@ export class Obrolan {
 
 	// --- pesan ----------------------------------------------------------------------------------------------------------
 
-	private giveBack(m: Masuk): void {
+	private giveBack(m: Masuk, err?: string): void {
 		this.handed.delete(m.ref);
 		if (this.quitting) return this.send({ t: "keep", item: m });
+		if (m.schedule) {
+			if (this.activeSchedule?.ref === m.ref) this.restoreSchedule(this.engine, false, err ?? "returned");
+			else this.send({ t: "schedule.done", id: m.schedule.id, ok: false, error: err ?? "returned" });
+		}
 		this.known.delete(m.ref);
 		this.send({ t: "stage", ref: m.ref, stage: "returned", ...(m.text && { text: m.text }) });
 	}
@@ -548,6 +577,8 @@ export class Obrolan {
 		try {
 			while (this.waiting.length && !this.held && !this.quitting) {
 				const item = this.waiting[0]!;
+				// Pesan terjadwal tidak boleh mengubah izin atau batas giliran yang sedang berjalan.
+				if ((item.schedule || this.activeSchedule) && this.busy) break;
 				const first = !this.busy;
 				if (first) {
 					this.siaran.begin();
@@ -560,7 +591,7 @@ export class Obrolan {
 				} catch (e) {
 					if (this.waiting[0] === item) {
 						this.waiting.shift();
-						this.giveBack(item);
+						this.giveBack(item, (e as Error)?.message);
 						if (!cut.signal.aborted) this.excuse(e);
 					}
 				} finally {
@@ -570,11 +601,32 @@ export class Obrolan {
 				if (!ready || this.waiting[0] !== item || this.quitting) continue;
 				this.waiting.shift();
 				this.handed.set(item.ref, item);
+				if (item.schedule) {
+					const sch = item.schedule;
+					const oldMode = ready.engine.mode;
+					const oldLimit = ready.engine.budget.limit("session");
+					this.activeSchedule = {
+						id: sch.id,
+						ref: item.ref,
+						oldMode,
+						oldLimit,
+						...(this.pick.mode !== undefined && { oldPickMode: this.pick.mode }),
+						...(this.pick.limit !== undefined && { oldPickLimit: this.pick.limit }),
+					};
+					ready.engine.setMode(sch.mode);
+					if (sch.maxCredits > 0) {
+						const turnCeiling = ready.engine.budget.used("session") + sch.maxCredits;
+						const effective = oldLimit > 0 ? Math.min(oldLimit, turnCeiling) : turnCeiling;
+						ready.engine.budget.setLimit("session", effective);
+					}
+					ready.engine.setTurnMaxTurns(sch.maxTurns);
+					this.siaran.settings();
+				}
 				ready.engine.hold(true);
 				if (!ready.engine.busy) this.planShown = false;
 				void ready.engine.send(ready.text, ready.images, item.how, item.text, [{ ref: item.ref, ...(item.device && { device: item.device }) }]).catch((e) => {
 					this.s.log("send", e);
-					if (this.handed.has(item.ref)) this.giveBack(item);
+					if (this.handed.has(item.ref)) this.giveBack(item, (e as Error)?.message);
 				});
 				this.siaran.sendQueue();
 				this.report();

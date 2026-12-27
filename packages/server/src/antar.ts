@@ -9,6 +9,14 @@ import type { Lang } from "../../cli/src/text.ts";
 import type { Isi } from "./siaran.ts";
 import type { By } from "./tanya.ts";
 
+/** Aturan izin dan batas anggaran khusus satu giliran terjadwal. */
+export interface JadwalAturan {
+	id: string;
+	mode: Exclude<Mode, "script">;
+	maxCredits: number;
+	maxTurns?: number;
+}
+
 /** Satu pesan pengguna yang sudah tersimpan di kotak masuk. */
 export interface Masuk {
 	ref: string;
@@ -20,6 +28,8 @@ export interface Masuk {
 	lang?: Lang;
 	/** Tombol Lanjutkan: tidak membawa tulisan. */
 	resume?: true;
+	/** Aturan untuk giliran terjadwal; hanya berlaku selama giliran ini saja. */
+	schedule?: JadwalAturan;
 }
 
 /** Pilihan milik chat, tetap ada setelah prosesnya ditutup. */
@@ -116,6 +126,8 @@ export type DariChat =
 	/** Isi berkas chat berubah: judul, waktu, dan ujungnya perlu dibaca lagi. */
 	| { t: "changed" }
 	/** Chat baru dari cabang chat ini. */
-	| { t: "made"; path: string };
+	| { t: "made"; path: string }
+	/** Hasil satu giliran terjadwal setelah selesai, gagal, atau dikembalikan. */
+	| { t: "schedule.done"; id: string; ok: boolean; error?: string };
 
 export type Kirim = (m: DariChat) => void;
