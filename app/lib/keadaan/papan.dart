@@ -67,7 +67,9 @@ Map<String, Object?> isiPapan(Aplikasi app, {required DateTime kini, List<PapanT
     // Yang tampil keadaan terakhir yang benar-benar diketahui, dengan waktunya.
     final terakhir = int.tryParse(app.baca('papan:pada') ?? '') ?? [0, for (final s in semua) for (final b in s.baris.values) b.waktu].reduce((a, b) => a > b ? a : b);
     dasar['pada'] = terakhir;
-    if (terakhir > 0 && semua.any((s) => s.putusTampak && s.fase != FaseSambung.mati)) dasar['putus'] = terakhir;
+    // Setelah app ditinggalkan dan tidak ada yang bekerja, sambungannya memang dilepas. Itu bukan server yang hilang.
+    final dijaga = app.diDepan || app.pengabar.menjaga;
+    if (dijaga && terakhir > 0 && semua.any((s) => s.putusTampak && s.fase != FaseSambung.mati)) dasar['putus'] = terakhir;
   }
   // Selama masih ada server lain yang tersambung, chat di server yang putus tidak dihitung bekerja.
   bool hidup(Server s) => sambung.isEmpty || s.tersambung;

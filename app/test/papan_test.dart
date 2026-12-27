@@ -74,6 +74,30 @@ void main() {
       expect(x.containsKey('putus'), isFalse, reason: 'diputus sendiri di latar belakang bukan server yang hilang');
     });
 
+    testWidgets('server hilang ditulis putus hanya selama sambungannya dibutuhkan', (t) async {
+      for (final (bekerja, putus) in [(true, true), (false, false)]) {
+        final p = Panggung()..pesan(beranda);
+        if (!bekerja) p.pesan([{'t': 'chats', 'more': false, 'rows': [baris(chatA, 'Tambah ekspor CSV', 'pakar', 'done', 'Beres', jam(20, 40))]}]);
+        p.app.pengabar.pasang(p.server);
+        await t.pump(const Duration(milliseconds: 10));
+        for (final s in const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+          t.binding.handleAppLifecycleStateChanged(s);
+          p.app.didChangeAppLifecycleState(s);
+        }
+        p.hub.fase(FaseSambung.jeda);
+        await t.pump(const Duration(seconds: 2));
+        expect(isi(p).containsKey('putus'), putus, reason: 'bekerja: $bekerja');
+        for (final s in const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+          t.binding.handleAppLifecycleStateChanged(s);
+          p.app.didChangeAppLifecycleState(s);
+        }
+        expect(isi(p).containsKey('putus'), isTrue, reason: 'app di depan');
+        p.app.pengabar.lepas();
+        p.app.papan.lepas();
+        await t.pump(const Duration(minutes: 20));
+      }
+    });
+
     test('izin: yang paling lama menunggu, isinya, dan Tolak yang aman', () {
       final p = Panggung()..pesan(beranda);
       expect((isi(p)['izin']! as Map)['tolak'], isNull, reason: 'kartunya belum diambil, jadi belum bisa ditolak');
