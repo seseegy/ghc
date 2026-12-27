@@ -10,6 +10,7 @@ import { backupDue } from "../packages/cli/src/backup/github.ts";
 import { sessionFolder } from "../packages/link/src/session.ts";
 import { ensureKey, linkPaths, pairLine } from "../packages/link/src/ssh.ts";
 import { BIN } from "./fixtures/griphub.ts";
+import "./fixtures/keychain.ts";
 import { Rumah } from "./fixtures/layanan.ts";
 import { canRunSshd, Sshd } from "./fixtures/sshd.ts";
 

@@ -17,6 +17,7 @@ import { KEEP, snapshot, snapshots } from "../packages/cli/src/backup/snapshot.t
 import { parseTarget } from "../packages/cli/src/backup/to.ts";
 import { findSecrets, memoryFiles } from "../packages/core/src/index.ts";
 import { parseSession, sessionFolder } from "../packages/link/src/session.ts";
+import { KEPT, openKeychain } from "./fixtures/keychain.ts";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const PASS = "kuda baterai staples benar";
@@ -280,6 +281,21 @@ suite("backup dan restore", () => {
 		const other = await m.run(["restore", file!, "--dry-run"], [PASS]);
 		assert.match(other.out, /credentials\.json: kuncinya berbeda/);
 		assert.ok(!other.out.includes(OWN));
+	});
+
+	test("kunci di keychain sistem ikut dengan --with-keys, dan kembali ke keychain", async (t) => {
+		const m = mesin(t);
+		m.chat(m.folder("x"), ["satu", "dua"]);
+		m.put("credentials.json", { version: 1, store: "keychain" });
+		t.after(openKeychain());
+		writeFileSync(KEPT, `${OWN}\n`);
+		assert.equal((await m.run(["backup", "--with-keys"], [PASS, PASS])).code, 0);
+		rmSync(KEPT);
+		rmSync(m.root, { recursive: true });
+		const [file] = m.backups();
+		assert.equal((await m.run(["restore", file!], [PASS, "y"])).code, 0);
+		assert.equal(readFileSync(KEPT, "utf8").trim(), OWN);
+		assert.deepEqual(JSON.parse(m.files()["credentials.json"]!), { version: 1, store: "keychain" });
 	});
 
 	test("passphrase salah, berkas terpotong, isi yang diubah, dan format baru ditolak tanpa menulis apa pun", async (t) => {
