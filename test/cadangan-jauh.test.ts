@@ -22,11 +22,17 @@ const SKIP = existsSync(join(BIN, "..", "..", "dist", "griphub.js")) ? false : "
 class Mesin {
 	readonly home: string;
 	readonly env: NodeJS.ProcessEnv;
+	/** Yang dihentikan sebelum foldernya dihapus. */
+	readonly first: (() => unknown)[] = [];
 
 	constructor(t: TestContext, name: string, extra: NodeJS.ProcessEnv = {}) {
 		this.home = realpathSync(mkdtempSync(join(tmpdir(), `ghc-${name}-`)));
-		t.after(() => rmSync(this.home, { recursive: true, force: true, maxRetries: 5 }));
-		this.env = { PATH: process.env.PATH, HOME: this.home, LANG: "id_ID.UTF-8", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(this.home, ".gitconfig"), ...extra };
+		t.after(async () => {
+			for (const stop of this.first) await stop();
+			rmSync(this.home, { recursive: true, force: true, maxRetries: 5 });
+		});
+		mkdirSync(join(this.home, "tmp"));
+		this.env = { PATH: process.env.PATH, HOME: this.home, TMPDIR: join(this.home, "tmp"), LANG: "id_ID.UTF-8", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(this.home, ".gitconfig"), ...extra };
 		writeFileSync(join(this.home, ".gitconfig"), "");
 	}
 
@@ -221,7 +227,7 @@ suite("cadangan keluar mesin", { concurrency: 3, skip: SKIP }, () => {
 		m.put(".griphub-code/credentials.json", JSON.stringify({ version: 1, key: KEY }));
 		const s = new Sshd(join(m.home, "server"));
 		await s.start();
-		t.after(() => s.stop());
+		m.first.push(() => s.stop());
 		const key = linkPaths(join(m.home, "kunci"));
 		s.paste(pairLine(ensureKey(key, "uji"), s.etc));
 		const known = m.put("known_hosts", `[127.0.0.1]:${s.port} ${s.hostKey}\n`);
@@ -254,6 +260,7 @@ suite("cadangan keluar mesin", { concurrency: 3, skip: SKIP }, () => {
 		assert.equal(send("--with-keys").code, 0);
 		assert.equal(JSON.parse(readFileSync(join(data, "credentials.json"), "utf8")).key, KEY);
 		for (const at of [data, m.root]) assert.deepEqual(readdirSync(join(at, "backup")).filter((f) => f.startsWith(".")), []);
+		assert.deepEqual(readdirSync(join(m.home, "tmp")).filter((f) => f.startsWith("ghc-")), [], "sambungan dan folder sementaranya sudah ditutup saat perintahnya selesai");
 		const said = readFileSync(join(m.home, "argumen"), "utf8");
 		assert.ok(!said.includes(KEY) && !/[\w-]{43}/.test(said.replaceAll(m.home, "")), said);
 		assert.match(readFileSync(join(m.root, "settings.json"), "utf8"), /dark/, "mesin asal tidak berubah");

@@ -32,7 +32,7 @@ const remote = (script: string) => `sh -c ${quote(`PATH="$HOME/.local/bin:$PATH"
 
 interface Tunnel {
 	run(script: string, o?: { feed?: (to: NodeJS.WritableStream) => Promise<void>; show?: boolean }): Promise<{ code: number | null; out: string }>;
-	close(): void;
+	close(): Promise<void>;
 }
 
 /** Satu sambungan untuk semua langkah, supaya kata sandi paling banyak diminta sekali. */
@@ -58,10 +58,14 @@ function openTunnel(target: { user: string; host: string; port: number | null })
 			}
 			return { code: await ended, out };
 		},
-		close: () => {
-			const end = spawn(program, [...base, "-O", "exit", "--", target.host], { stdio: "ignore" });
-			end.on("error", () => {});
-			end.on("close", () => rmSync(dir, { recursive: true, force: true }));
+		// Ditunggu, karena program ini langsung keluar sesudahnya dan folder sementaranya akan tertinggal.
+		close: async () => {
+			const end = spawn(program, [...base, "-O", "exit", "--", target.host], { stdio: "ignore", timeout: 5_000 });
+			await new Promise<void>((done) => {
+				end.on("error", () => done());
+				end.on("close", () => done());
+			});
+			rmSync(dir, { recursive: true, force: true });
 		},
 	};
 }
@@ -145,7 +149,7 @@ export async function sendBackup(c: Run, to: string, what: What): Promise<number
 			return 0;
 		});
 	} finally {
-		ssh.close();
+		await ssh.close();
 	}
 }
 
