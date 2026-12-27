@@ -86,7 +86,9 @@ class _LayarBerandaState extends State<LayarBeranda> {
     try {
       final d = await s.minta('activity', {'by': 'turns'}) as Isi;
       if (!mounted) return;
-      setState(() => _aktivitas = LaporanAktivitas.dari(d));
+      final laporan = LaporanAktivitas.dari(d);
+      setState(() => _aktivitas = laporan);
+      Lingkup.baca(context).kirimWidgetAktivitas(laporan);
     } catch (_) {
       // Server lama mungkin belum mendukung `activity`.
     }

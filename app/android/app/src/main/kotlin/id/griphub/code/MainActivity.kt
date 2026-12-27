@@ -19,6 +19,7 @@ class MainActivity : FlutterFragmentActivity() {
         Jembatan.layar = this
         tutupiDaftarApp(Jembatan.rahasia)
         mintaLayarHalus()
+        Pengingat.jadwalkanHarian(applicationContext)
         terimaTautan(intent)
     }
 

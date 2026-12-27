@@ -56,7 +56,6 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
     if (widget.awal == null) unawaited(_ambil());
     unawaited(_ukur());
     unawaited(_cekPulau());
-    unawaited(_cekIkonSuasana());
     _kabar = s.kabarPairing.stream.listen((x) => unawaited(_ambil()));
   }
 
@@ -175,14 +174,6 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
     unawaited(bukaPilihan(context, judul: s.kenal.nama, isi: (_) => [FaktaSambungan(server: s, jawab: jawab, kini: kini)]));
   }
 
-  bool _ikonSuasana = false;
-
-  Future<void> _cekIkonSuasana() async {
-    final a = Lingkup.baca(context);
-    final aktif = await a.hp.ikonSuasanaAktif().catchError((Object _) => false);
-    if (mounted && aktif != _ikonSuasana) setState(() => _ikonSuasana = aktif);
-  }
-
   Future<void> _simpanCadangan() async {
     final a = Lingkup.baca(context), t = context.t;
     final payload = <String, Object?>{
@@ -213,52 +204,6 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
     if (ok) a.beriTahu(t.id ? 'Cadangan setelan disimpan (tanpa kunci).' : 'Settings backup saved (no keys).');
   }
 
-  void _aturIkonSuasana() {
-    final a = Lingkup.baca(context), t = context.t, w = context.w;
-    final suasana = <(String, String, String)>[
-      ('semangat', t.id ? 'Semangat' : 'Energetic', t.id ? 'Hari ini sudah ngoding' : 'Active today'),
-      ('lesu', t.id ? 'Lesu' : 'Tired', t.id ? 'Kemarin masih aktif' : 'Active yesterday'),
-      ('ngantuk', t.id ? 'Ngantuk' : 'Sleepy', t.id ? '2–6 hari tanpa giliran' : '2–6 days idle'),
-      ('pingsan', t.id ? 'Pingsan' : 'Fainted', t.id ? '7+ hari tanpa giliran' : '7+ days idle'),
-    ];
-    unawaited(bukaPilihan(context, judul: t.id ? 'Ikon ikut suasana' : 'Mood-based app icon', isi: (tutup) => [
-          Text(t.id ? 'Mati secara bawaan. Ikon berubah paling banyak 1×/hari saat app masuk latar belakang. Uji dulu di peluncur HP (terutama HyperOS).' : 'Off by default. Changes at most once per day in the background. Test on your launcher first (especially HyperOS).', style: Huruf.kecil.w(w.redup)),
-          jarakDok,
-          BarisMenu(
-            ikon: Ikon.bintang,
-            judul: t.id ? 'Aktifkan ikon ikut suasana' : 'Enable mood-based icon',
-            onTap: () async {
-              tutup();
-              final baru = !_ikonSuasana;
-              await a.hp.ikonSuasanaAtur(baru).catchError((Object _) {});
-              if (mounted) setState(() => _ikonSuasana = baru);
-            },
-            kanan: ExcludeSemantics(
-              child: Saklar(
-                nyala: _ikonSuasana,
-                onUbah: (x) async {
-                  tutup();
-                  await a.hp.ikonSuasanaAtur(x).catchError((Object _) {});
-                  if (mounted) setState(() => _ikonSuasana = x);
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          for (final (_, label, desc) in suasana)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  Container(width: 10, height: 10, decoration: BoxDecoration(color: w.tautan, shape: BoxShape.circle)),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text('$label — $desc', style: Huruf.kecil.w(w.teks))),
-                ],
-              ),
-            ),
-        ]));
-  }
-
   void _aturPengingat() {
     final a = Lingkup.baca(context), t = context.t, w = context.w;
     final kategori = <(String, String, String)>[
@@ -274,10 +219,15 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             Builder(builder: (context) {
               final nyala = a.baca('pengingat:$id') != 'mati';
               Future<void> ganti(bool v) async {
+                tutup();
                 a.tulis('pengingat:$id', v ? null : 'mati');
                 await a.hp.pengingatAtur(id, v).catchError((Object _) {});
+                if (v) {
+                  a.pengabar.boleh = await a.hp.kabarMinta().catchError((Object _) => false);
+                  if (!a.pengabar.boleh) unawaited(a.hp.kabarSetelan().catchError((Object _) {}));
+                  unawaited(a.hp.jadwalkanPengingat().catchError((Object _) {}));
+                }
                 if (mounted) setState(() {});
-                tutup();
               }
               return BarisMenu(
                 ikon: nyala ? Ikon.lonceng : Ikon.loncengMati,
@@ -356,7 +306,6 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             BarisMenu(ikon: Ikon.lonceng, judul: t.id ? 'Notifikasi pengingat' : 'Reminder notifications', sub: t.id ? 'Kerja, jeda sehat, keamanan, rekap mingguan' : 'Work, breaks, security, weekly recap', kanan: panah, onTap: _aturPengingat),
             if (a.pengabar.pulauHp != 'tidak')
               BarisMenu(ikon: Ikon.hp, judul: t.pulauNama, sub: a.pengabar.pulauHp == 'dilarang' ? t.kabarDilarang : (a.pengabar.pulauNyala ? t.pulauNyala : t.kabarNama('mati')), warnaSub: a.pengabar.pulauHp == 'dilarang' ? w.tanya : null, kanan: panah, onTap: _aturPulau),
-            BarisMenu(ikon: Ikon.bintang, judul: t.id ? 'Ikon ikut suasana' : 'Mood-based app icon', sub: _ikonSuasana ? (t.id ? 'Aktif' : 'Enabled') : (t.id ? 'Mati (bawaan)' : 'Off (default)'), kanan: panah, onTap: _aturIkonSuasana),
             BarisMenu(ikon: Ikon.hp, judul: t.pasangWidget, sub: t.pasangWidgetIsi, kanan: panah, onTap: () async {
               final ya = await a.hp.pasangPapan().catchError((Object _) => false);
               if (!ya) a.beriTahu(a.teks.widgetTakBisa);

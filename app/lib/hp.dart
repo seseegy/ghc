@@ -124,6 +124,11 @@ abstract class Hp {
   /// Notifikasi pengingat lokal (Draft 10).
   Future<void> pengingat(Map<String, Object?> isi);
   Future<void> pengingatAtur(String jenis, bool nyala);
+  Future<void> jadwalkanPengingat();
+
+  /// Data tambahan untuk widget Aktivitas dan Kredit.
+  Future<void> widgetAktivitas(Map<String, Object?> isi);
+  Future<void> widgetKredit(Map<String, Object?> isi);
 }
 
 class HpAndroid implements Hp {
@@ -241,6 +246,12 @@ class HpAndroid implements Hp {
   Future<void> pengingat(Map<String, Object?> isi) => _k.invokeMethod('pengingat', isi);
   @override
   Future<void> pengingatAtur(String jenis, bool nyala) => _k.invokeMethod('pengingatAtur', {'jenis': jenis, 'nyala': nyala});
+  @override
+  Future<void> jadwalkanPengingat() => _k.invokeMethod('jadwalkanPengingat');
+  @override
+  Future<void> widgetAktivitas(Map<String, Object?> isi) => _k.invokeMethod('widgetAktivitas', isi);
+  @override
+  Future<void> widgetKredit(Map<String, Object?> isi) => _k.invokeMethod('widgetKredit', isi);
 
   @override
   Future<bool?> kunciLayar(String alasan) async {

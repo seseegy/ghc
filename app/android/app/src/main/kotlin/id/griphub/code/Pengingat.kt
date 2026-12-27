@@ -191,8 +191,11 @@ class PenerimaPengingat : BroadcastReceiver() {
 
 class AlarmPengingat : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
-        // Pengingat harian hanya menyegarkan saluran dan mengecek suasana bila aktif.
         Pengingat.siapkanSaluran(ctx)
+        if (i.action == Intent.ACTION_BOOT_COMPLETED) {
+            Pengingat.jadwalkanHarian(ctx)
+            return
+        }
         val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Jakarta"))
         if (cal.get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY) {
             Pengingat.tampil(

@@ -11,11 +11,13 @@ import 'bahasa/teks.dart';
 import 'data/simpanan.dart';
 import 'hp.dart';
 import 'keadaan/papan.dart';
+import 'keadaan/pengingat.dart';
 import 'keadaan/rilis.dart';
 import 'keadaan/chat.dart';
 import 'keadaan/pengabar.dart';
 import 'keadaan/server.dart';
-import 'protokol/pesan.dart' show Batas;
+import 'layar/aktivitas.dart' show LaporanAktivitas;
+import 'protokol/pesan.dart' show Batas, namaTerakhir;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
@@ -178,9 +180,66 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     tulis('kunci', jadi ? 'ya' : null);
     _rahasiakan(jadi);
     papan.berubah();
+    if (server case final s?) kirimWidgetKredit(s);
   }
 
   void _rahasiakan(bool ya) => unawaited(hp.rahasiakan(ya).catchError((Object _) {}));
+
+  String? _kreditLama;
+
+  /// Mengirim ringkasan saldo/pemakaian hari ini ke widget Kredit (dikosongkan saat terkunci atau saldo tidak diketahui).
+  void kirimWidgetKredit(Server s) {
+    final a = s.akun;
+    final data = (kunciApp || a?.saldo == null)
+        ? <String, Object?>{'rahasia': kunciApp, 'saldo': null}
+        : <String, Object?>{
+            'rahasia': false,
+            'saldo': teks.angka(a!.saldo!, 1),
+            'hariIni': teks.angka(a.hariIni),
+            if (a.batas > 0) 'batas': teks.angka(a.batas),
+          };
+    final sig = '$data';
+    if (sig == _kreditLama) return;
+    _kreditLama = sig;
+    unawaited(hp.widgetKredit(data).catchError((Object _) {}));
+  }
+
+  /// Mengirim kisi aktivitas 20 minggu (140 sel berakhir di hari laporan) ke widget Aktivitas.
+  void kirimWidgetAktivitas(LaporanAktivitas laporan) {
+    if (laporan.today.isEmpty) return;
+    final akhir = DateTime.tryParse('${laporan.today}T00:00:00Z');
+    if (akhir == null) return;
+    final peta = {for (final d in laporan.days) d.tanggal: d.tingkat};
+    final levels = <int>[];
+    for (var i = 139; i >= 0; i--) {
+      final dt = akhir.subtract(Duration(days: i));
+      final key = '${dt.year}-${'${dt.month}'.padLeft(2, '0')}-${'${dt.day}'.padLeft(2, '0')}';
+      levels.add(peta[key] ?? 0);
+    }
+    unawaited(hp.widgetAktivitas({'levels': levels, 'thisWeek': laporan.thisWeek.round()}).catchError((Object _) {}));
+  }
+
+  /// Mengevaluasi notifikasi pengingat lokal sesuai sakelar kategori, jam tenang (Android), dan mode rahasia.
+  Future<void> periksaPengingat({DateTime? kini, String? versiBaruLabel}) async {
+    final now = kini ?? DateTime.now();
+    final aktif = [for (final s in servers) for (final b in s.baris.values) if (!b.arsip) b]..sort((a, b) => b.waktu.compareTo(a.waktu));
+    final terakhir = aktif.firstOrNull;
+    final hariKosong = terakhir == null ? null : now.difference(DateTime.fromMillisecondsSinceEpoch(terakhir.waktu)).inDays;
+    final vBaru = versiBaruLabel ?? rilis.tersedia?.versi;
+    final usulan = evaluasiPengingat(
+      kini: now,
+      id: teks.id,
+      hariKosong: hariKosong,
+      judulTerakhir: terakhir?.judul,
+      proyekTerakhir: terakhir == null ? null : namaTerakhir(terakhir.folder),
+      versiBaruAda: vBaru != null,
+      versiBaruLabel: vBaru,
+    );
+    for (final u in usulan) {
+      if (baca('pengingat:${u.saluran}') == 'mati') continue;
+      await hp.pengingat(u.kePeta(rahasia: kunciApp)).catchError((Object _) {});
+    }
+  }
 
   // --- server ---
 
@@ -202,7 +261,8 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
       tulis('versi', versiApp);
     }
     papan.tulis();
-    unawaited(rilis.kalauPerlu());
+    unawaited(hp.jadwalkanPengingat().catchError((Object _) {}));
+    unawaited(rilis.kalauPerlu().then((_) => periksaPengingat()));
     // Sisa gambar dari pesan yang batal ditulis sebelum app ditutup.
     unawaited(hp.bersihkanGambar([for (final s in servers) for (final p in s.keluar) for (final f in p.foto) f.sha]).catchError((Object _) {}));
     unawaited(simpanan?.batasi());
@@ -249,6 +309,9 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     await baru.mulai();
     pengabar.pasang(baru);
     baru.addListener(papan.berubah);
+    baru.addListener(() {
+      if (identical(baru, server)) kirimWidgetKredit(baru);
+    });
     papan.berubah();
     _jaringan ??= hp.jaringan.listen((j) {
       final ganti = j.ada && _idJaringan != null && j.id != _idJaringan;
@@ -396,7 +459,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         _keBelakang = null;
         pengabar.keDepan();
         _kunciKalauLama();
-        unawaited(rilis.kalauPerlu());
+        unawaited(rilis.kalauPerlu().then((_) => periksaPengingat()));
         for (final s in servers) {
           _diBelakang ? s.hub.mulai() : s.hub.bangun();
         }

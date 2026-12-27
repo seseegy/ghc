@@ -110,6 +110,10 @@ class HpTiruan implements Hp {
   Future<void> papan(Map<String, Object?> isi) async => papanKini = isi;
   bool _ikonSuasana = false;
   final pengingatDiatur = <String, bool>{};
+  final pengingatTerkirim = <Map<String, Object?>>[];
+  int pengingatDijadwalkan = 0;
+  Map<String, Object?>? widgetAktivitasData;
+  Map<String, Object?>? widgetKreditData;
   @override
   Future<bool> ikonSuasanaAktif() async => _ikonSuasana;
   @override
@@ -117,9 +121,15 @@ class HpTiruan implements Hp {
   @override
   Future<String> ikonSuasanaCek(int hariDiam) async => hariDiam >= 7 ? 'pingsan' : hariDiam >= 2 ? 'ngantuk' : hariDiam >= 1 ? 'lesu' : 'semangat';
   @override
-  Future<void> pengingat(Map<String, Object?> isi) async {}
+  Future<void> pengingat(Map<String, Object?> isi) async => pengingatTerkirim.add(isi);
   @override
   Future<void> pengingatAtur(String jenis, bool nyala) async => pengingatDiatur[jenis] = nyala;
+  @override
+  Future<void> jadwalkanPengingat() async => pengingatDijadwalkan++;
+  @override
+  Future<void> widgetAktivitas(Map<String, Object?> isi) async => widgetAktivitasData = isi;
+  @override
+  Future<void> widgetKredit(Map<String, Object?> isi) async => widgetKreditData = isi;
   @override
   Future<List<String>> kabarAktif() async => kabarTampil.keys.toList();
   @override

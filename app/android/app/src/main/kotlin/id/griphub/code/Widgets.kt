@@ -97,25 +97,63 @@ object WidgetUmum {
         return bmp
     }
 
+    /** Menyimpan data widget aktivitas 20 minggu lalu menyegarkan widgetnya. */
+    fun simpanAktivitas(ctx: Context, x: Map<*, *>) {
+        val raw = x["levels"] as? List<*>
+        val arr = JSONArray()
+        if (raw != null) {
+            for (v in raw) arr.put((v as? Number)?.toInt() ?: 0)
+        }
+        simpan(ctx, "aktivitas", JSONObject().apply {
+            put("levels", arr)
+            put("thisWeek", (x["thisWeek"] as? Number)?.toInt() ?: 0)
+        })
+        segarkanKelas(ctx, WidgetAktivitas::class.java)
+    }
+
+    /** Menyimpan ringkasan kredit untuk widget (kosongkan saldo saat kunci app menyala atau saldo tidak diketahui). */
+    fun simpanKredit(ctx: Context, x: Map<*, *>) {
+        val isi = JSONObject()
+        val rahasia = Jembatan.rahasia || x["rahasia"] == true
+        val saldo = x["saldo"]
+        if (!rahasia && saldo != null) {
+            isi.put("saldo", "$saldo")
+            isi.put("hariIni", "${x["hariIni"] ?: "0"}")
+            val batas = x["batas"]
+            if (batas != null) isi.put("batas", "$batas")
+        }
+        simpan(ctx, "kredit", isi)
+        segarkanKelas(ctx, WidgetKredit::class.java)
+    }
+
+    private fun segarkanKelas(ctx: Context, cls: Class<*>) {
+        val m = AppWidgetManager.getInstance(ctx) ?: return
+        val ids = m.getAppWidgetIds(ComponentName(ctx, cls))
+        if (ids.isEmpty()) return
+        val intent = Intent(ctx, cls).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+        ctx.sendBroadcast(intent)
+    }
+
     /** Memperbarui semua widget tambahan setelah data papan berubah. */
     fun segarkanSemua(ctx: Context, x: Map<*, *>) {
         val data = JSONObject(x)
         val papan = data.optJSONArray("baris") ?: JSONArray()
-        var menunggu = 0
-        var jalan = 0
+        var hitungMenunggu = 0
+        var hitungJalan = 0
         for (i in 0 until papan.length()) {
             when (papan.optJSONObject(i)?.optString("state")) {
-                "waiting" -> menunggu++
-                "running", "queued" -> jalan++
+                "waiting" -> hitungMenunggu++
+                "running", "queued" -> hitungJalan++
             }
         }
+        val menunggu = if (data.has("menunggu")) data.optInt("menunggu", 0) else hitungMenunggu
+        val jalan = if (data.has("jalan")) data.optInt("jalan", 0) else hitungJalan
         simpan(ctx, "ringkas", JSONObject().apply {
             put("menunggu", menunggu)
             put("jalan", jalan)
             put("judul", data.optString("judul"))
             put("ket", data.optString("ket"))
         })
-        val m = AppWidgetManager.getInstance(ctx) ?: return
         for (cls in listOf(
             WidgetIzin::class.java,
             WidgetTulis::class.java,
@@ -126,10 +164,7 @@ object WidgetUmum {
             WidgetServer::class.java,
             WidgetProyek::class.java,
         )) {
-            val ids = m.getAppWidgetIds(ComponentName(ctx, cls))
-            if (ids.isEmpty()) continue
-            val intent = Intent(ctx, cls).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-            ctx.sendBroadcast(intent)
+            segarkanKelas(ctx, cls)
         }
     }
 }
@@ -194,7 +229,11 @@ class WidgetAktivitas : AppWidgetProvider() {
 class WidgetKredit : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
         val d = WidgetUmum.baca(ctx, "kredit")
-        val isi = if (d.has("saldo")) "Saldo ${d.optString("saldo")} · Hari ini ${d.optString("hariIni", "0")}" else "Buka app untuk memuat saldo"
+        val isi = when {
+            Jembatan.rahasia -> "Buka app untuk melihat saldo"
+            d.has("saldo") -> "Saldo ${d.optString("saldo")} · Hari ini ${d.optString("hariIni", "0")}"
+            else -> "Buka app untuk memuat saldo"
+        }
         m.updateAppWidget(ids, WidgetUmum.ringkas(ctx, "Kredit & batas", isi, d.optLong("at", 0L)))
     }
 }

@@ -156,6 +156,9 @@ object Jembatan {
                 "pulauCoba" -> langsung { Pulau.coba(ctx, m.arguments as List<*>); null }
                 "pengingat" -> langsung { Pengingat.tampil(ctx, m.arguments as Map<*, *>) }
                 "pengingatAtur" -> langsung { Pengingat.aturJenis(ctx, m.argument<String>("jenis")!!, m.argument<Boolean>("nyala") == true); null }
+                "jadwalkanPengingat" -> langsung { Pengingat.jadwalkanHarian(ctx); null }
+                "widgetAktivitas" -> langsung { WidgetUmum.simpanAktivitas(ctx, m.arguments as Map<*, *>); null }
+                "widgetKredit" -> langsung { WidgetUmum.simpanKredit(ctx, m.arguments as Map<*, *>); null }
                 "ikonSuasanaAktif" -> langsung { IkonSuasana.aktif(ctx) }
                 "ikonSuasanaAtur" -> langsung { IkonSuasana.aturAktif(ctx, m.arguments == true); null }
                 "ikonSuasanaCek" -> langsung { IkonSuasana.periksaSaatLatar(ctx, (m.arguments as Number).toInt()) }

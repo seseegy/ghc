@@ -75,6 +75,7 @@ class _LayarKreditState extends State<LayarKredit> {
     String? galat;
     try {
       _isi = await s.ambilKredit();
+      if (mounted) Lingkup.baca(context).kirimWidgetKredit(s);
     } on GalatServer catch (e) {
       galat = e.teks;
     } on Terputus {

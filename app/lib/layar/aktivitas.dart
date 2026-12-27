@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../aplikasi.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/tekan.dart';
 import '../bahasa/teks.dart';
@@ -225,11 +226,13 @@ class _LayarAktivitasState extends State<LayarAktivitas> {
     try {
       final raw = await widget.server.minta('activity', {'by': by}) as Isi;
       if (!mounted) return;
+      final laporan = LaporanAktivitas.dari(raw);
       setState(() {
-        _laporan = LaporanAktivitas.dari(raw);
+        _laporan = laporan;
         _pilih = null;
         _memuat = false;
       });
+      if (by == 'turns') Lingkup.baca(context).kirimWidgetAktivitas(laporan);
     } catch (_) {
       if (!mounted) return;
       setState(() => _memuat = false);
