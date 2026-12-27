@@ -15,12 +15,14 @@ import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
 import '../hp.dart';
+import '../keadaan/bantuan.dart' show Topik;
 import '../protokol/tautan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
 import '../sambungan/pairing.dart';
 import '../sambungan/server.dart';
+import 'bantuan.dart';
 import 'dok_sambungan.dart';
 import 'rute.dart';
 
@@ -57,7 +59,7 @@ class LayarHai extends StatelessWidget {
     final t = context.t, w = context.w;
     return Kerangka(
       nempel: false,
-      kepala: const SizedBox(),
+      kepala: const Align(alignment: Alignment.centerRight, child: Padding(padding: EdgeInsets.fromLTRB(0, 6, 10, 6), child: TombolBantuan(Topik.menyambungkan))),
       isi: _Tengah(sikap: SikapNempel.tenang, judul: 'GripHub Code', isi: t.haiIsi),
       dok: IsiDok(
         'hai',
@@ -125,7 +127,7 @@ class _Halaman extends StatelessWidget {
   final IsiDok? dok;
   @override
   Widget build(BuildContext context) => Kerangka(
-        kepala: const Align(alignment: Alignment.centerLeft, child: Kepala(judul: '')),
+        kepala: const Kepala(judul: '', kanan: TombolBantuan(Topik.menyambungkan)),
         isi: Align(
           alignment: Alignment.topCenter,
           child: SingleChildScrollView(

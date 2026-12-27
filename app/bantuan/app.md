@@ -1,0 +1,156 @@
+# Panduan app Android
+
+[English](app.en.md)
+
+App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
+
+Panduan ini untuk app 0.5.0 dengan `griphub` 0.6.1 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+
+**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
+
+## Menyambungkan
+
+Yang diperlukan: HP dengan Android 7.0 ke atas dan prosesor arm64, serta server Linux yang bisa dijangkau lewat SSH.
+
+1. **Di HP:** pasang `griphub-code.apk` dari [Releases](https://github.com/seseegy/ghc/releases).
+2. **Di server:** [pasang `griphub`](../README.md#pasang), lalu jalankan:
+   ```bash
+   griphub login
+   griphub server
+   griphub hp
+   ```
+3. **Di app:** ketuk **Sambungkan server**, lalu pindai kode QR-nya. Kalau server dibuka dari HP yang sama, salin tautannya dan ketuk **Tempel kodenya saja**.
+4. **Samakan empat kata** di HP dan di server. Kalau semuanya sama, ketuk **Sama, sambungkan**, lalu tekan `Y` di server.
+
+Kodenya berlaku 10 menit dan hanya untuk satu HP. Satu server menerima sampai 10 HP.
+
+- **Alamatnya salah?** Bawaannya IP publik server. Untuk domain, Tailscale, atau port lain: `griphub hp --alamat vps.contoh.id:2222`.
+- **HP kedua:** bisa ditambahkan dari **Pengaturan > Tambah perangkat**, tanpa membuka server.
+- **Server kedua:** ketuk nama server di beranda, lalu **Tambah server**. Semua server tersambung bersamaan.
+
+## Memulai kerjaan
+
+Beranda menampilkan chat menurut keadaannya: **Menunggu kamu**, **Sedang jalan**, **Antre**, **Disematkan**, dan **Selesai**.
+
+Untuk mulai, pilih folder proyek, tulis yang perlu dikerjakan, lalu kirim. Folder, model, dan mode izinnya tampil di bawah kolom tulis dan bisa diketuk untuk diganti.
+
+Di dalam chat, setiap langkah agent terlihat satu per satu. Ketuk satu langkah untuk membuka isinya. **Hentikan** menghentikan agent; berkas yang sudah diubah tetap ada.
+
+Nempel, tokoh kecil di atas kolom tulis, berubah bentuk menurut yang dikerjakan: awan saat berpikir, kaca pembesar saat mencari, kertas saat membaca, pensil saat menulis, dan gir saat menjalankan perintah. Kutubnya oranye saat agent menunggu jawabanmu.
+
+## Menulis pesan
+
+| Yang ditulis atau diketuk | Gunanya |
+|---|---|
+| Pesan selagi agent bekerja | Mengarahkan pekerjaan yang sedang jalan. Ketuk **Arahkan sekarang** untuk menggantinya menjadi antre sampai giliran selesai |
+| Ikon klip | Mengirim gambar dari galeri, kamera, atau papan klip, dan berkas sampai 10 MB. Paling banyak 8 per pesan |
+| Papan klip, stiker, atau GIF di keyboard | Melampirkan gambarnya ke pesan. GIF dikirim sebagai gambar diam |
+| Tombol Bagikan di app lain | Mengirim teks, gambar, atau berkas ke GripHub Code |
+| `@` | Saran berkas dari proyek |
+| `/` | Perintah, dengan nama yang sama seperti di terminal |
+| `!perintah` | Menjalankan perintahmu sendiri di server, setelah [dinyalakan](#yang-harus-dinyalakan-di-server). `!!perintah` tanpa dibaca agent |
+
+Foto dibuat ulang di HP sebelum dikirim, jadi lokasi dan data kameranya tidak ikut.
+
+Yang hanya ada di terminal: `/topup`, `/history`, `/doctor`, `/report`, `/dismiss`, `/login`, dan `/logout`.
+
+**Tekan lama** pesan atau jawaban untuk menyalin, memilih sebagian teks (lalu mengutipnya ke pesan), atau membuat chat baru dari titik itu (**Fork dari sini**).
+
+## Menjawab izin
+
+Saat agent perlu izin, kartunya menampilkan perintah utuh, dampaknya, alasan agent, dan apakah undo bisa mengembalikannya.
+
+- **Bisa dikembalikan:** cukup diketuk.
+- **Tidak bisa dikembalikan:** tombolnya harus ditahan, supaya tidak tersentuh tanpa sengaja.
+- **Tolak dan beri arahan:** agent mencoba cara lain sesuai tulisanmu.
+
+Kapan agent bertanya diatur di **Kapan agent harus bertanya?**: Yang berisiko (bawaan), Tanya semua, Rencana, atau Bypass.
+
+## Meninjau, undo, dan git
+
+- **Tinjau perubahan** membuka perubahan per berkas. Tahan satu baris untuk memberi arahan tentang baris itu, atau urungkan satu berkas saja.
+- **Urungkan sampai sini** ada di menu tekan lama pesanmu. Daftar berkasnya tampil dulu, lalu pilih berkas, chat, atau keduanya. `/redo` membatalkannya.
+- **Simpan ke git** menampilkan berkas yang berubah. Pilih berkasnya, tulis judul atau ketuk **Tuliskan judul**, lalu simpan. Berkas yang mungkin berisi rahasia ditandai. App tidak pernah melakukan `git push`.
+
+Paket yang sudah dipasang, folder build, database, commit, dan yang sudah dikirim keluar tidak ikut kembali saat undo.
+
+## Mengurus chat
+
+Tekan lama chat di beranda, atau buka menu **⋯** di dalam chat, untuk mengganti nama, menyematkan, membisukan, mengarsipkan, fork, dan menghapus. Beberapa chat bisa dipilih sekaligus dari beranda.
+
+- **Cari** menemukan chat menurut judul atau folder. Chat yang diarsipkan ada di sana, di bagian **Arsip**.
+- **Info chat** menampilkan isi konteks, kredit per model, batas chat, instruksi khusus, ingatan, skill, dan server MCP. Mengekspor chat ke Markdown juga dari sana.
+- **Menghapus chat berlaku di mana-mana**, termasuk di server dan terminal. Berkas proyek tidak berubah.
+- **Satu chat, satu tempat.** Chat yang sedang dibuka di terminal hanya bisa dibaca di HP. Tutup di terminal untuk melanjutkannya di sini.
+
+## Biaya dan model
+
+- Ketuk saldo di beranda untuk melihat sisa kredit, tanggal hangusnya, dan batas harian.
+- Batas satu chat ada di **Info chat**. Bawaannya 50 kredit. Menaikkan atau mematikan batas perlu kunci layar HP.
+- Di bawah setiap jawaban ada lama giliran, kecepatan model menulis (`tok/s`), kredit, dan modelnya. `tok/s` dihitung dari token keluaran selama model menulis saja, tanpa menunggu, tool, dan berpikir yang disebut terpisah oleh penyedianya. Kalau tidak terukur, misalnya jawabannya tiba sekaligus atau dihentikan, angkanya tidak ditampilkan. Perlu `griphub` 0.5.3 di server.
+- Layar model bisa diurutkan menurut yang termurah, tercepat, terpopuler, atau konteks terbesar, dan model bisa dijadikan favorit. **Pintar** memilih yang termurah yang sanggup.
+
+Mengisi saldo dilakukan di portal GripHub atau dengan `/topup` di terminal.
+
+## Notifikasi dan sinyal putus
+
+Notifikasi datang lewat sambungan ke servermu sendiri, tanpa Google. App memberi tahu saat agent menunggu izin, selesai, atau gagal. Izin yang cukup diketuk bisa dijawab dari notifikasi, setelah HP dibuka kuncinya.
+
+Selama ada chat yang bekerja, Android menampilkan satu notifikasi tetap, tanda bahwa sambungannya dijaga. Penjagaan berhenti setelah 10 menit menunggu jawabanmu, atau 15 menit server tidak terjangkau. Kalau tidak ada yang bekerja, sambungan diputus 60 detik setelah app ditinggalkan.
+
+**Sinyal putus?** Agent tetap bekerja, chat yang sudah dibuka tetap bisa dibaca, dan pesanmu menunggu di HP lalu terkirim sekali saat tersambung lagi.
+
+### Hyper Island (Xiaomi, Redmi, POCO)
+
+Di HyperOS, kerjaan agent juga tampil di sekitar kamera depan. Nempel berubah bentuk mengikuti yang sedang dikerjakan, dan kartunya terbuka bila disentuh lama.
+
+- Perintah bisa diizinkan dari island hanya bila terlihat utuh di kartunya. Yang panjang hanya bisa ditolak atau dibuka. Selagi HP terkunci, menyetujui ditolak.
+- Dengan kunci app, island tidak menyebut isi chat dan tidak bisa menjawab.
+- Coba lewat Pengaturan, Hyper Island, Coba sekarang. Di sana juga bisa dimatikan.
+- HyperOS membatasi notifikasi fokus untuk app tertentu. Kalau island tidak muncul, notifikasinya tetap datang seperti biasa; cek izin notifikasi fokus di setelan HP.
+
+## Yang harus dinyalakan di server
+
+Dua hal ini mati dari awal, dan HP tidak bisa menyalakannya sendiri:
+
+| Di terminal server | Yang diizinkan |
+|---|---|
+| `griphub server atur perintah nyala` | `!perintah` dari HP. Berjalan sebagai akunmu, tanpa sandbox; setiap perintah tetap harus kamu tahan untuk menyetujuinya |
+| `griphub server atur bypass nyala` | Mode Bypass: agent tidak bertanya sama sekali. Dipilih per chat, dengan peringatan dan kunci layar HP |
+
+Ganti `nyala` dengan `mati` untuk mencabutnya; berlaku saat itu juga. Sebelum menyalakannya, aktifkan **Kunci app**, karena siapa pun yang memegang HP-mu dalam keadaan terbuka bisa memakainya. Rinciannya di [batas keamanan](keamanan.md#layanan-dan-hp).
+
+## Pengaturan
+
+| Pengaturan | Isi |
+|---|---|
+| Tema, Bahasa | Mengikuti HP, atau dipilih sendiri |
+| Kurangi gerak | Perpindahan menjadi pudar singkat, dan Nempel diam |
+| Detail langkah | Ringkas, Sedang (bawaan), atau Lengkap |
+| Notifikasi | Izin, selesai, dan gagal; hanya saat perlu kamu; atau mati |
+| Pasang widget | Chat yang bekerja dan yang menunggumu, di layar utama HP |
+| Kunci app | Minta sidik jari atau PIN HP saat dibuka. Notifikasi juga tidak menyebut isi chat |
+| Ruang simpan | Mengosongkan salinan chat di HP. Chatnya tetap ada di server |
+| Cadangan app | Menyimpan setelan dan draf di HP ke berkas, dan memulihkannya. [Yang ikut dan tidak](cadangan.md#app-android) |
+| Bantuan | Panduan ini, arti ikon dan gestur, pemeriksaan masalah, dan bertanya ke agent soal app |
+| Yang baru | Catatan versi, dan pemeriksaan versi baru: sehari sekali ke GitHub, bisa dimatikan. App tidak memasang apa pun sendiri |
+
+## Kalau ada masalah
+
+Mulai dari **Pengaturan > Bantuan > Periksa masalah**. App memeriksa sambungan, versi `griphub`, layanan di server, izin notifikasi, dan baterai satu per satu, lalu menyebut yang perlu diperbaiki. Hasilnya bisa disalin sebagai laporan, tanpa alamat server, kunci, atau isi chat.
+
+| Yang tampil | Yang bisa dilakukan |
+|---|---|
+| Server tidak bisa dihubungi | Periksa alamat dan port SSH-nya, juga firewall server. Ulangi dengan `griphub hp --alamat …` |
+| Kode ini sudah tidak berlaku | Jalankan `griphub hp` lagi. Kode berlaku 10 menit |
+| Empat katanya beda | Jangan lanjut. Tekan `T` di server, lalu buat kode baru |
+| griphub di server tidak jalan | `griphub server`, lalu `griphub server log` kalau masih gagal |
+| griphub di server perlu diperbarui | `griphub update` di server. App tetap bisa dipakai, tetapi sebagian fitur menunggu |
+| Akun GripHub perlu masuk lagi | `griphub login` di server, lalu kirim pesannya lagi |
+| Identitas server berubah | Lanjutkan hanya kalau kamu sendiri yang baru memasang ulang server itu |
+| Terputus di tengah giliran | Berkas yang sudah diubah tetap ada, dan tidak ada yang diulang sendiri. Ketuk **Lanjutkan** |
+| APK tidak bisa dipasang di atas yang lama | APK dari sebelum 24 Desember 2026 memakai kunci lain. Hapus dulu yang lama, lalu sambungkan lagi |
+
+**HP hilang:** jalankan `griphub perangkat` di server untuk melihat daftarnya, lalu `griphub perangkat cabut <nama>`. Sambungannya putus saat itu juga. Kalau app-nya memakai beberapa server, cabut di setiap server.
+
+Kesalahan app disimpan di **Pengaturan > Catatan galat** dan tidak dikirim ke mana pun. Baca dulu isinya sebelum kamu salin ke [Issue](https://github.com/seseegy/ghc/issues).

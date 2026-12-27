@@ -9,6 +9,7 @@ import '../aplikasi.dart';
 import '../bagian/isi_dok.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
+import '../keadaan/bantuan.dart' show Topik;
 import '../keadaan/server.dart';
 import '../protokol/kode.dart';
 import '../rupa/ikon.dart';
@@ -20,7 +21,7 @@ const perintahBypass = 'griphub server atur bypass nyala';
 /// [chatBaru]: untuk pekerjaan yang belum dikirim, bukan chat yang sedang terbuka.
 Future<void> pilihMode(BuildContext context, Server s, {required String kini, required void Function(String) pilih, bool chatBaru = false}) {
   final t = context.t;
-  return bukaPilihan(context, judul: t.modeJudul, isi: (tutup) => [
+  return bukaPilihan(context, judul: t.modeJudul, bantuan: Topik.izin, isi: (tutup) => [
         for (final m in const ['ask_risky', 'ask_all', 'plan'])
           BarisMenu(ikon: m == 'plan' ? Ikon.papanKlip : Ikon.perisai, judul: t.mode(m), sub: t.modeIsi(m), terpilih: kini == m, onTap: () {
             tutup();
@@ -84,7 +85,7 @@ class _BarisBypassState extends State<_BarisBypass> {
 
 Future<void> _caranya(BuildContext context) {
   final t = context.t;
-  return bukaPilihan(context, judul: t.bypassCaraJudul, isi: (tutup) => [
+  return bukaPilihan(context, judul: t.bypassCaraJudul, bantuan: Topik.server, isi: (tutup) => [
         Text(t.bypassCara, style: Huruf.isi.w(context.w.redup)),
         jarakDok,
         const KotakPerintah(perintahBypass),

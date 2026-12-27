@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.6.1": {
+		id: ["Agent sekarang bisa menjawab soal app Android dari panduannya sendiri. Di app 0.5.0: Pengaturan > Bantuan > Tanya soal app."],
+		en: ["The agent can now answer questions about the Android app from its own guide. In app 0.5.0: Settings > Help > Ask about the app."],
+	},
 	"0.6.0": {
 		id: [
 			"griphub backup menyimpan chat, ingatan, dan setelan ke satu berkas, ke repo GitHub privat, atau langsung ke mesin lain lewat SSH. griphub restore menggabungkannya tanpa menimpa yang sudah ada.",

@@ -19,7 +19,7 @@ import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
-const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.4.0');
+const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.5.0');
 const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.
@@ -365,6 +365,13 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   void titipkan(String teksPesan, String folder) {
     titipan = teksPesan;
     tulis('baru:folder', folder);
+    notifyListeners();
+  }
+
+  /// Membuka kolom tulis beranda dengan awal pertanyaan; pengguna yang melanjutkan dan mengirimnya.
+  void tanyakan(String awal) {
+    titipan = awal;
+    pintasan.value = 'baru';
     notifyListeners();
   }
 

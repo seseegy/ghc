@@ -3,6 +3,21 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.5.0',
+    id: [
+      '**Bantuan** di Pengaturan: panduan lengkap yang bisa dicari dan dibaca tanpa internet, dan arti setiap ikon, warna, gestur, dan perintah.',
+      '**Tombol “?”** di kartu izin, mode, model, tinjau, dan sambungan langsung membuka bagian panduannya.',
+      '**Periksa masalah**: sambungan, versi griphub, layanan, izin notifikasi, dan baterai diperiksa satu per satu. Hasilnya bisa disalin.',
+      '**Tanya soal app**: agent menjawab dari panduan. Perlu griphub 0.6.1 di server.',
+    ],
+    en: [
+      '**Help** in Settings: the full guide, searchable and readable without internet, and what every icon, color, gesture, and command means.',
+      '**The “?” button** on permission cards, modes, models, reviews, and connections opens the matching part of the guide.',
+      '**Check for problems**: the connection, griphub version, service, notification permission, and battery are checked one by one. The result can be copied.',
+      '**Ask about the app**: the agent answers from the guide. Needs griphub 0.6.1 on the server.',
+    ],
+  ),
+  (
     versi: '0.4.0',
     id: ['**Cadangan app** di Pengaturan: simpan setelan dan draf di HP ini ke berkas, dan pulihkan di HP baru.'],
     en: ['**App backup** in Settings: save the settings and drafts on this phone to a file, and restore them on a new one.'],

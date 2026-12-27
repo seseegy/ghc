@@ -323,6 +323,7 @@ class Teks {
         'rename' => _('beri nama chat ini', 'name this chat'),
         'reload' => _('ambil ulang isi chat dari server', 'fetch this chat from the server again'),
         'settings' => _('pengaturan', 'settings'),
+        'help' => _('panduan, arti ikon, dan periksa masalah', 'guide, what icons mean, and a problem check'),
         'context' => _('isi konteks dan yang paling besar', 'what fills the context and what is largest'),
         'cost' => _('kredit chat ini per model', "this chat's credits per model"),
         'memory' => _('yang diingat antar chat; /memory lalu tulis untuk menambah', 'what is remembered between chats; type after /memory to add'),
@@ -340,6 +341,100 @@ class Teks {
       ? _('Jalankan pemeriksaan proyek ini (tes, tipe, dan lint yang tersedia), lalu perbaiki yang gagal mulai dari sebab utamanya. Jangan melemahkan tesnya.', "Run this project's checks (the tests, types and lint it has), then fix what fails, starting from the root cause. Do not weaken the tests.")
       : _('Perbaiki ini: $x\n\nUlangi dulu masalahnya, cari sebab utamanya, lalu perbaiki dengan perubahan sekecil mungkin dan buktikan dengan tes.', 'Fix this: $x\n\nReproduce the problem first, find the root cause, then fix it with the smallest change that works and prove it with a test.');
   String mintaInit(String x) => _('Tulis AGENTS.md di akar proyek ini, atau perbarui kalau sudah ada, berisi yang perlu diketahui agent di setiap chat: untuk apa proyeknya, letak bagian pentingnya, perintah untuk memasang, menjalankan, dan menguji, serta kebiasaan kode yang benar-benar terlihat di repo. Baca dulu README, berkas konfigurasi, dan beberapa berkas kodenya. Tulis hanya yang kamu temukan, jangan menebak. Paling banyak 60 baris, karena isinya dibayar di setiap permintaan. Pertahankan aturan yang sudah ditulis pengguna.${x.isEmpty ? '' : ' Perhatikan juga: $x'}', 'Write AGENTS.md at the root of this project, or update it if it exists, with what an agent needs in every chat: what the project is for, where the important parts are, the commands to install, run and test it, and the code conventions that are really visible in the repo. Read the README, the configuration files and some of the code first. Write only what you found, do not guess. At most 60 lines, because it is paid for in every request. Keep the rules the user already wrote.${x.isEmpty ? '' : ' Also consider: $x'}');
+
+  // --- bantuan ---
+  String get bantuan => _('Bantuan', 'Help');
+  String get bantuanSub => _('Panduan, arti ikon, dan periksa masalah', 'Guide, what icons mean, and a problem check');
+  String get bantuanCari => _('Cari di panduan', 'Search the guide');
+  String get bantuanKosong => _('Tidak ada di panduan. Coba kata lain.', 'Not in the guide. Try another word.');
+  String get panduan => _('Panduan', 'Guide');
+  String get tanyaApp => _('Tanya soal app', 'Ask about the app');
+  String get tanyaAppIsi => _('Agent menjawab dari panduan, di chat baru', 'The agent answers from the guide, in a new chat');
+  String get tanyaAppAwal => _('Soal app GripHub Code di HP: ', 'About the GripHub Code app on my phone: ');
+  String get gestur => _('Gestur, ikon, dan perintah', 'Gestures, icons, and commands');
+  String get gesturSub => _('Arti yang tampil di layar', 'What you see on the screen');
+  String get gesturJari => _('Dengan jari', 'With your finger');
+  List<(String, String)> get gesturDaftar => id
+      ? const [
+          ('Tekan lama pesan atau jawaban', 'Menyalin, memilih teks, mengutip, fork, atau mengurungkan sampai di sana'),
+          ('Tekan lama chat di beranda', 'Mengganti nama, menyematkan, mengarsipkan, menghapus, atau memilih beberapa'),
+          ('Tarik daftar ke bawah', 'Mengambil daftar terbaru dari server, di beranda, pencarian, dan kredit'),
+          ('Geser panel ke bawah', 'Menutup menu. Pertanyaan agent hanya terlipat dan tetap menunggu'),
+          ('Tahan tombolnya', 'Menyetujui yang tidak bisa dikembalikan, supaya tidak tertekan tanpa sengaja'),
+          ('Tahan satu baris perubahan', 'Memberi arahan tentang baris itu. Geser ke samping untuk berkas lain'),
+        ]
+      : const [
+          ('Long-press a message or an answer', 'Copy, select text, quote, fork, or undo to that point'),
+          ('Long-press a chat on the home screen', 'Rename, pin, archive, delete, or select several'),
+          ('Pull a list down', 'Fetch the latest from the server, on the home screen, in search, and in credits'),
+          ('Slide a panel down', 'Closes a menu. A question from the agent only folds and keeps waiting'),
+          ('Hold the button', 'Approve something that cannot be undone, so it is never pressed by accident'),
+          ('Hold a changed line', 'Give directions about that line. Swipe sideways for another file'),
+        ];
+  String get gesturTanda => _('Tanda di samping langkah', 'Marks beside a step');
+  String butirArti(String x) => switch (x) {
+        'jalan' => _('Sedang dikerjakan', 'In progress'),
+        'selesai' => _('Selesai', 'Done'),
+        'izin' => _('Menunggu jawabanmu', 'Waiting for your answer'),
+        'gagal' => _('Gagal atau ditolak', 'Failed or refused'),
+        'subagent' => _('Dikerjakan subagent', 'Done by a subagent'),
+        'latar' => _('Berjalan di latar', 'Running in the background'),
+        _ => '',
+      };
+  String get gesturIkon => _('Ikon', 'Icons');
+  String ikonArti(String x) => switch (x) {
+        'klip' => _('Lampirkan gambar atau berkas', 'Attach a picture or a file'),
+        'panahAtas' => _('Kirim', 'Send'),
+        'bintang' => _('Model dan tingkat berpikir', 'Model and thinking level'),
+        'perisai' => _('Kapan agent harus bertanya', 'When the agent has to ask'),
+        'folder' => _('Folder proyek', 'Project folder'),
+        'cari' => _('Cari chat', 'Search chats'),
+        'sematkan' => _('Chat disematkan di atas', 'The chat is pinned to the top'),
+        'loncengMati' => _('Chat dibisukan', 'The chat is muted'),
+        'titikTiga' => _('Menu lain', 'More'),
+        'bungkus' => _('Patahkan baris panjang di kode', 'Wrap long lines in code'),
+        'salin' => _('Salin', 'Copy'),
+        'sidikJari' => _('Perlu sidik jari atau PIN HP', 'Needs your fingerprint or phone PIN'),
+        _ => '',
+      };
+  String get gesturWarna => _('Warna', 'Colors');
+  String get warnaTanya => _('Menunggu kamu, atau perlu perhatian', 'Waiting for you, or needs attention');
+  String get warnaBerhasil => _('Selesai, tersambung, atau baris yang ditambah', 'Done, connected, or an added line');
+  String get warnaGagal => _('Gagal, menghapus, Bypass, atau baris yang dibuang', 'Failed, deleting, Bypass, or a removed line');
+  String get warnaTautan => _('Bisa ditekan, atau yang sedang dipilih', 'Can be tapped, or is selected');
+  String get gesturPerintah => _('Perintah di kolom tulis', 'Commands in the text field');
+  String get periksaMasalah => _('Periksa masalah', 'Check for problems');
+  String get periksaMasalahIsi => _('Sambungan, versi, layanan, notifikasi, dan baterai', 'Connection, version, service, notifications, and battery');
+  String cekNama(String x) => switch (x) {
+        'sambungan' => _('Sambungan ke server', 'Connection to the server'),
+        'versi' => _('Versi griphub di server', 'griphub version on the server'),
+        'layanan' => _('Layanan di server', 'Service on the server'),
+        'kabar' => _('Izin notifikasi', 'Notification permission'),
+        'baterai' => _('Baterai', 'Battery'),
+        _ => x,
+      };
+  String get cekKetuk => _('Ketuk untuk memeriksa', 'Tap to check');
+  String get cekMemeriksa => _('Memeriksa…', 'Checking…');
+  String get cekSemua => _('Periksa semua', 'Check all');
+  String get cekSalin => _('Salin laporan', 'Copy report');
+  String get cekTersalin => _('Laporan tersalin, tanpa alamat, kunci, atau isi chat', 'Report copied, without addresses, keys, or chat contents');
+  String get cekBukaSetelan => _('Buka setelan', 'Open settings');
+  String get cekGagal => _('Tidak bisa diperiksa di HP ini', 'Cannot be checked on this phone');
+  String get cekTanpaServer => _('Belum ada server yang disambungkan', 'No server is connected yet');
+  String cekTersambung(int ms) => ms > 1500 ? _('Tersambung, tetapi lambat: $ms milidetik', 'Connected, but slow: $ms milliseconds') : _('Tersambung, menjawab dalam $ms milidetik', 'Connected, answers in $ms milliseconds');
+  String get cekTakMenjawab => _('Tersambung, tetapi server tidak menjawab', 'Connected, but the server does not answer');
+  String get cekSampai => _('HP sampai ke server', 'The phone reaches the server');
+  String get cekTanpaInternet => _('HP ini tidak punya internet', 'This phone has no internet');
+  String get cekTakSampai => _('Server tidak bisa dihubungi. Periksa server, port SSH, dan firewall-nya. Kalau alamatnya berubah, buat kode baru di server.', 'The server cannot be reached. Check the server, its SSH port, and its firewall. If its address changed, make a new code on the server.');
+  String get cekBelumSambung => _('Bisa diperiksa setelah tersambung', 'Can be checked once connected');
+  String cekVersiLama(String ada, String perlu) => _('griphub $ada. App ini paling cocok dengan $perlu atau lebih baru.', 'griphub $ada. This app works best with $perlu or later.');
+  String cekLayanan(int n) => _('Berjalan · $n chat bekerja', 'Running · $n ${n == 1 ? 'chat' : 'chats'} working');
+  String get cekKabarMati => _('Dimatikan di Pengaturan app ini', 'Turned off in this app’s Settings');
+  String get cekBateraiBebas => _('Tidak dibatasi', 'Not restricted');
+  String get cekBateraiBiasa => _('Diatur Android. Kalau notifikasi sering terlambat, izinkan pemakaian baterai tanpa batas.', 'Managed by Android. If notifications are often late, allow unrestricted battery use.');
+  String get cekBateraiDibatasi => _('Dibatasi, jadi sambungannya diputus saat app di belakang', 'Restricted, so the connection is cut while the app is in the background');
+  String get cekLaporan => _('GripHub Code: hasil pemeriksaan', 'GripHub Code: check results');
+  String get cekFase => _('Keadaan sambungan', 'Connection state');
 
   // --- kunci app, simpanan, dan sambungan ---
   String get kunciApp => _('Kunci app', 'App lock');

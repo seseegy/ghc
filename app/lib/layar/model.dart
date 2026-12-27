@@ -13,12 +13,14 @@ import '../bagian/salin.dart';
 import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
+import '../keadaan/bantuan.dart' show Topik;
 import '../keadaan/chat.dart';
 import '../keadaan/server.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'bantuan.dart';
 import 'dok_sambungan.dart';
 import 'kredit.dart';
 import 'rute.dart';
@@ -200,7 +202,7 @@ class _LayarModelState extends State<LayarModel> {
     ];
     return Kerangka(
       nempel: false,
-      kepala: Kepala(judul: t.modelBerpikir, sub: r == null ? t.untukBaru : t.untukChat, kanan: _Sisa(widget.server)),
+      kepala: Kepala(judul: t.modelBerpikir, sub: r == null ? t.untukBaru : t.untukChat, kanan: Row(mainAxisSize: MainAxisSize.min, children: [_Sisa(widget.server), const TombolBantuan(Topik.model)])),
       isi: ListView.builder(
         padding: const EdgeInsets.only(bottom: Kerangka.balik + 16),
         itemCount: isi.length + 1,

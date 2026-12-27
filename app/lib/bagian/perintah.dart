@@ -27,6 +27,12 @@ const perintahTerminal = {
   'topup', 'isi', 'isisaldo', 'history', 'riwayat', 'doctor', 'periksa', 'report', 'lapor', 'bug', 'dismiss', 'tutup', 'login', 'masuk', 'logout', 'quit', 'keluar', 'exit',
 };
 
+/// Yang bisa dipakai di dalam chat, menurut urutan sarannya. Ditampilkan juga di Bantuan.
+const perintahApp = [
+  'model', 'thinking', 'mode', 'plan', 'undo', 'redo', 'diff', 'commit', 'review', 'explain', 'fix', 'init', 'copy', 'compact', 'agents', 'fork', 'rename', 'delete', 'new', 'resume', //
+  'balance', 'limit', 'reload', 'context', 'cost', 'memory', 'prompt', 'skills', 'mcp', 'test', 'pin', 'export', 'settings', 'help',
+];
+
 /// Hanya berarti di dalam sebuah chat.
 const perintahChat = {
   'cost', 'biaya', 'prompt', 'instruksi', 'test', 'tes', 'mcp', 'context', 'konteks', 'memory', 'ingatan', 'skills', 'skill', 'pin', 'sematkan', 'export', 'ekspor', 'undo', 'urungkan', 'redo', 'diff', 'perubahan', //

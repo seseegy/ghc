@@ -307,7 +307,9 @@ export interface QueuedMessage {
 }
 
 /** Panduan yang ikut terpasang di sebelah programnya, atau di folder docs saat dijalankan dari repo. */
-const GUIDE = ["./panduan.md", "../../../../docs/panduan.md"].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p)) ?? null;
+const guide = (name: string) => [`./${name}`, `../../../../docs/${name}`].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p)) ?? null;
+const GUIDE = guide("panduan.md");
+const APP_GUIDE = guide("app.md");
 
 /** Galat dari mesin sendiri, dengan kode yang tetap. */
 export class EngineError extends Error {
@@ -725,7 +727,7 @@ export class Engine {
 			noThemes: true,
 			noSkills: true,
 			additionalSkillPaths: [join(this.s.paths.agent, "skills"), join(homedir(), ".agents", "skills"), ...(this.o.skillDirs ?? [])].filter((d) => existsSync(d)),
-			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true, allowed: this.allowedAlways(), guide: GUIDE }),
+			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true, allowed: this.allowedAlways(), guide: GUIDE, appGuide: APP_GUIDE }),
 			appendSystemPrompt: [this.inPrompt, projectsNote(await this.nearby())].filter(Boolean),
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.extension(api) } as any],
 		});

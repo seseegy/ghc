@@ -464,6 +464,23 @@ print("HASIL| pintasan ikon dan widget jalan")
 adb("shell", "am", "start", "-n", f"{ID}/.MainActivity")
 time.sleep(2)
 
+# Bantuan: panduannya terbaca dari dalam APK, dan pemeriksaannya bertanya ke Android dan server yang sungguhan.
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")
+time.sleep(3)
+tulis("/bantuan")
+ketuk(tampil("Kirim", "Send"))
+ketuk(tampil("Menjawab izin", "Answering permissions"))
+tampil("cukup diketuk", "a tap is enough")
+foto("bantuan")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+ketuk(tampil("Periksa masalah", "Check for problems"))
+ketuk(tampil("Periksa semua", "Check all"))
+for kata in (("Tersambung, menjawab", "Connected, answers", "Tersambung, tetapi lambat", "Connected, but slow"), ("Berjalan ·", "Running ·"), ("Diatur Android", "Managed by Android", "Tidak dibatasi", "Not restricted")):
+    tampil(*kata, detik=40)
+foto("periksa")
+print("HASIL| panduan terbaca di APK, dan pemeriksaan masalah menjawab dari HP dan server")
+
 timpa(BERIKUTNYA)
 tampil("Beres dikerjakan", "kerja di belakang", bukan=SAMBUNG)
 print("HASIL| ditimpa versi", versi(), "dan chatnya masih ada, tanpa pairing")

@@ -197,6 +197,14 @@ Belum ada backup. Yang ada hanya `/export` (satu chat ke Markdown atau HTML) dan
 
 ## Draf 4 — Pusat bantuan di APK
 
+**Sudah dikerjakan** di app 0.5.0 dan `griphub` 0.6.1, keenam idenya. Yang tadinya belum diputuskan:
+
+- Panduan Inggris ditulis sekarang, di [app.en.md](app.en.md). Tes menjaga bagian, daftar, tabel, dan perintahnya sama dengan yang Indonesia.
+- Tanpa gambar contoh, jadi panduannya hanya menambah beberapa KB. Ikon dan tanda di daftarnya digambar langsung oleh app.
+- Panduannya hanya yang dibundel: selalu cocok dengan versi app, dan terbaca tanpa sambungan.
+- **Tanya soal app** tidak mengirim panduan dari HP. Agent membacanya dari paket `griphub` di server, jadi pesannya tetap pendek.
+- Asetnya disalin `npm run build` dan ikut disimpan di repo, seperti `cek-biaya.mjs`, supaya app bisa dibangun tanpa Node.
+
 ### Keadaan sekarang
 
 APK belum punya pusat bantuan. Yang ada hanya **Yang baru** (`app/lib/layar/versi.dart`, dibuka dari Pengaturan dan kartu di beranda), isinya catatan perubahan per versi.

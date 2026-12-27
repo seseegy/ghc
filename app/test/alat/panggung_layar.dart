@@ -85,7 +85,16 @@ class HpTiruan implements Hp {
   final kabarTampil = <String, Map<String, Object?>>{};
   final kabarSemua = <Map<String, Object?>>[];
   final penjaga = <(bool, String, String)>[];
+  void Function(String url)? saatBuka;
+  @override
+  Future<void> bukaAlamat(String url) async => saatBuka?.call(url);
   bool izinKabar = true;
+  String baterai = 'bebas';
+  int setelanDibuka = 0;
+  @override
+  Future<({String android, String baterai})> keadaanHp() async => (android: '15', baterai: baterai);
+  @override
+  Future<void> setelanApp() async => setelanDibuka++;
   int dimintaKabar = 0;
   final aksi = StreamController<Map<String, String?>>.broadcast();
   @override

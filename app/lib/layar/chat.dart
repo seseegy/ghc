@@ -28,6 +28,7 @@ import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
+import 'bantuan.dart';
 import 'alat_chat.dart';
 import 'berkas.dart';
 import 'cari.dart';
@@ -356,6 +357,7 @@ class _LayarChatState extends State<LayarChat> {
       }),
       Perintah('export', alias: const ['ekspor'], sebab: isi('export', t.ekspor), (_) => unawaited(eksporChat(context, r))),
       Perintah('settings', alias: const ['setelan'], (_) => ke(LayarPengaturan(server: s))),
+      Perintah('help', alias: const ['bantuan'], (_) => ke(const LayarBantuan())),
     ];
   }
 

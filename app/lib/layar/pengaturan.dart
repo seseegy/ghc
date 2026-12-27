@@ -25,6 +25,7 @@ import '../protokol/pesan.dart';
 import '../protokol/tautan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'bantuan.dart';
 import 'dok_sambungan.dart';
 import 'qr.dart';
 import 'rute.dart';
@@ -292,6 +293,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             if (_besar != null) BarisMenu(ikon: Ikon.arsip, judul: t.ruangSimpan, sub: t.ruangSimpanSub(t.ukuran(_besar!)), kanan: panah, onTap: _kosongkan),
             BarisMenu(ikon: Ikon.unduh, judul: t.cadangan, sub: t.cadanganSub, kanan: panah, onTap: _cadangan),
             if (a.laporan.isNotEmpty) BarisMenu(ikon: Ikon.ringkas, judul: t.catatanGalat, sub: t.catatanGalatSub(a.laporan.length), kanan: panah, onTap: () => unawaited(buka(context, const LayarLaporan()))),
+            BarisMenu(ikon: Ikon.bantuan, judul: t.bantuan, sub: t.bantuanSub, kanan: panah, onTap: () => unawaited(buka(context, const LayarBantuan()))),
             BarisMenu(ikon: Ikon.bintang, judul: t.yangBaru, sub: a.rilis.tersedia == null ? t.versiApp(versiApp) : t.versiTersedia(a.rilis.tersedia!.versi), warnaSub: a.rilis.tersedia == null ? null : w.tautan, kanan: panah, onTap: () => unawaited(buka(context, const LayarVersi()))),
             BarisMenu(ikon: Ikon.papanKlip, judul: t.lisensi, kanan: panah, onTap: () => unawaited(buka(context, const LayarLisensi()))),
           ],

@@ -1,0 +1,156 @@
+# Android app guide
+
+[Bahasa Indonesia](app.md)
+
+The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
+
+This guide is for app 0.5.0 with `griphub` 0.6.1 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+
+**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
+
+## Connecting
+
+You need a phone with Android 7.0 or later and an arm64 processor, and a Linux server you can reach over SSH.
+
+1. **On the phone:** install `griphub-code.apk` from [Releases](https://github.com/seseegy/ghc/releases).
+2. **On the server:** [install `griphub`](../README.md#pasang), then run:
+   ```bash
+   griphub login
+   griphub server
+   griphub hp
+   ```
+3. **In the app:** tap **Connect a server**, then scan the QR code. If the server is open on this same phone, copy the link and tap **Paste the code instead**.
+4. **Compare the four words** on the phone and on the server. If they all match, tap **They match, connect**, then press `Y` on the server.
+
+A code works for 10 minutes and for one phone only. One server accepts up to 10 phones.
+
+- **Wrong address?** The default is the public IP of the server. For a domain, Tailscale, or another port: `griphub hp --alamat vps.contoh.id:2222`.
+- **A second phone:** add it from **Settings > Add a device**, without opening the server.
+- **A second server:** tap the server name on the home screen, then **Add a server**. All servers stay connected at the same time.
+
+## Starting work
+
+The home screen shows chats by their state: **Waiting for you**, **Running**, **Queued**, **Pinned**, and **Done**.
+
+To start, choose a project folder, write what needs to be done, and send it. The folder, the model, and the permission mode are shown below the text field and can be tapped to change them.
+
+Inside a chat, every step the agent takes is shown one by one. Tap a step to open it. **Stop** stops the agent; files that were already changed stay changed.
+
+Nempel, the small character above the text field, changes shape with the work: a cloud while thinking, a magnifying glass while searching, paper while reading, a pencil while writing, and a gear while running commands. Its poles turn orange while the agent waits for your answer.
+
+## Writing messages
+
+| What you write or tap | What it does |
+|---|---|
+| A message while the agent works | Steers the work in progress. Tap **Steer now** to queue it until the turn is over instead |
+| The paperclip | Sends pictures from the gallery, the camera, or the clipboard, and files up to 10 MB. At most 8 per message |
+| Clipboard, stickers, or GIFs on the keyboard | Attaches the picture to the message. A GIF is sent as a still image |
+| The Share button in another app | Sends text, pictures, or files to GripHub Code |
+| `@` | Suggests files from the project |
+| `/` | Commands, with the same names as in the terminal |
+| `!command` | Runs your own command on the server, once it is [turned on](#what-to-turn-on-at-the-server). `!!command` keeps it from the agent |
+
+Photos are made again on the phone before they are sent, so their location and camera data stay behind.
+
+Only in the terminal: `/topup`, `/history`, `/doctor`, `/report`, `/dismiss`, `/login`, and `/logout`.
+
+**Long-press** a message or an answer to copy it, select part of the text (and quote it in a message), or start a new chat from that point (**Fork from here**).
+
+## Answering permissions
+
+When the agent needs permission, the card shows the whole command, its effect, the agent’s reason, and whether undo can bring things back.
+
+- **Can be undone:** a tap is enough.
+- **Cannot be undone:** the button has to be held, so it is not pressed by accident.
+- **Deny and give direction:** the agent tries another way, following what you write.
+
+When the agent asks is set in **When should the agent ask?**: Risky only (the default), Ask for all, Plan, or Bypass.
+
+## Reviewing, undo, and git
+
+- **Review changes** opens the changes file by file. Hold a line to give directions about that line, or undo just one file.
+- **Undo to here** is in the long-press menu of your message. The list of files is shown first; then choose files, chat, or both. `/redo` reverses it.
+- **Commit to git** shows the files that changed. Choose the files, write a title or tap **Write a title**, then save. Files that may hold secrets are marked. The app never runs `git push`.
+
+Installed packages, build folders, databases, commits, and anything already sent out do not come back with undo.
+
+## Managing chats
+
+Long-press a chat on the home screen, or open the **⋯** menu inside a chat, to rename, pin, mute, archive, fork, or delete it. Several chats can be selected at once from the home screen.
+
+- **Search** finds chats by title or folder. Archived chats are there too, under **Archive**.
+- **Chat info** shows what fills the context, credits per model, the chat limit, custom instructions, memory, skills, and MCP servers. Exporting a chat to Markdown is there too.
+- **Deleting a chat applies everywhere**, including the server and the terminal. Project files do not change.
+- **One chat, one place.** A chat that is open in the terminal can only be read on the phone. Close it in the terminal to continue it here.
+
+## Cost and models
+
+- Tap the balance on the home screen to see the credits left, when they expire, and the daily limit.
+- The limit of one chat is in **Chat info**. The default is 50 credits. Raising it or turning it off needs the phone’s screen lock.
+- Below every answer are the length of the turn, how fast the model wrote (`tok/s`), the credits, and the model. `tok/s` counts output tokens only while the model is writing, without waiting, tools, or thinking that the provider reports separately. When it cannot be measured, for example because the answer arrived all at once or was stopped, it is not shown. It needs `griphub` 0.5.3 on the server.
+- The model screen can be sorted by cheapest, fastest, most popular, or largest context, and models can be marked as favorites. **Smart** picks the cheapest one that can do the job.
+
+Top up in the GripHub portal, or with `/topup` in the terminal.
+
+## Notifications and lost signal
+
+Notifications come over the connection to your own server, without Google. The app tells you when the agent waits for permission, is done, or has failed. A permission that only needs a tap can be answered from the notification, once the phone is unlocked.
+
+While a chat is working, Android shows one permanent notification, a sign that the connection is being kept. That ends after 10 minutes of waiting for your answer, or 15 minutes without reaching the server. When nothing is working, the connection closes 60 seconds after you leave the app.
+
+**Signal lost?** The agent keeps working, chats you opened can still be read, and your message waits on the phone and is sent once when the connection is back.
+
+### Hyper Island (Xiaomi, Redmi, POCO)
+
+On HyperOS, the agent’s work also shows around the front camera. Nempel changes shape with the work, and the card opens when you touch and hold it.
+
+- A command can be allowed from the island only when all of it is visible on the card. A long one can only be refused or opened. While the phone is locked, allowing is refused.
+- With the app lock on, the island does not mention what the chat is about and cannot answer.
+- Try it in Settings, Hyper Island, Try it now. It can be turned off there too.
+- HyperOS limits focus notifications to certain apps. If the island does not show, notifications still arrive as usual; check the focus notification permission in the phone’s settings.
+
+## What to turn on at the server
+
+Two things are off from the start, and the phone cannot turn them on by itself:
+
+| In the server’s terminal | What it allows |
+|---|---|
+| `griphub server atur perintah nyala` | `!command` from the phone. It runs as your account, without the sandbox; you still hold a button to approve every command |
+| `griphub server atur bypass nyala` | Bypass mode: the agent does not ask at all. Chosen per chat, with a warning and the phone’s screen lock |
+
+Replace `nyala` with `mati` to take it back; it applies right away. Before turning them on, turn on the **App lock**, because anyone holding your unlocked phone could use them. The details are in [security limits](keamanan.md#layanan-dan-hp).
+
+## Settings
+
+| Setting | What it holds |
+|---|---|
+| Theme, Language | Follow the phone, or choose yourself |
+| Reduce motion | Transitions become a short fade, and Nempel stays still |
+| Step detail | Brief, Medium (the default), or Full |
+| Notifications | Permission, done, and failed; only when you are needed; or off |
+| Add the widget | Chats that are working and waiting for you, on the phone’s home screen |
+| App lock | Asks for your fingerprint or phone PIN on open. Notifications also leave out what the chat is about |
+| Storage | Clears the copies of chats on the phone. The chats stay on the server |
+| App backup | Saves the settings and drafts on this phone to a file, and restores them. [What is included](cadangan.md#app-android) |
+| Help | This guide, what icons and gestures mean, a problem check, and asking the agent about the app |
+| What’s new | Version notes, and the check for a new version: once a day at GitHub, and it can be turned off. The app never installs anything by itself |
+
+## When something is wrong
+
+Start with **Settings > Help > Check for problems**. The app checks the connection, the `griphub` version, the service on the server, the notification permission, and the battery one by one, then says what needs fixing. The result can be copied as a report, without server addresses, keys, or chat contents.
+
+| What you see | What you can do |
+|---|---|
+| The server cannot be reached | Check its address and SSH port, and the server’s firewall. Try again with `griphub hp --alamat …` |
+| This code is no longer valid | Run `griphub hp` again. A code works for 10 minutes |
+| The four words differ | Do not go on. Press `T` on the server, then make a new code |
+| griphub is not running on the server | `griphub server`, then `griphub server log` if it still fails |
+| griphub on the server needs an update | `griphub update` on the server. The app still works, but some features wait for it |
+| The GripHub account has to sign in again | `griphub login` on the server, then send the message again |
+| The server’s identity changed | Go on only if you yourself just reinstalled that server |
+| Cut off in the middle of a turn | Files that were changed stay changed, and nothing is repeated by itself. Tap **Continue** |
+| The APK cannot be installed over the old one | An APK from before 24 December 2026 uses another key. Remove the old one first, then connect again |
+
+**Lost phone:** run `griphub perangkat` on the server to see the list, then `griphub perangkat cabut <name>`. Its connection ends right away. If the app used several servers, remove it on each of them.
+
+Errors in the app are kept in **Settings > Error notes** and are not sent anywhere. Read them before you copy them into an [Issue](https://github.com/seseegy/ghc/issues).

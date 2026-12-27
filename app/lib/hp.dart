@@ -83,6 +83,12 @@ abstract class Hp {
   /// Menyimpan ke tempat yang dipilih pengguna. False kalau batal.
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi);
 
+  /// Versi Android, dan `bebas`, `biasa`, atau `dibatasi` untuk pemakaian baterai di belakang.
+  Future<({String android, String baterai})> keadaanHp();
+
+  /// Halaman app ini di setelan Android, tempat baterainya diatur.
+  Future<void> setelanApp();
+
   /// Apakah Android mengizinkan notifikasi app ini.
   Future<bool> kabarBoleh();
 
@@ -189,6 +195,14 @@ class HpAndroid implements Hp {
   Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) => _k.invokeMethod('bagikanBerkas', {'nama': nama, 'mime': mime, 'isi': isi});
   @override
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async => await _k.invokeMethod<bool>('simpanBerkas', {'nama': nama, 'mime': mime, 'isi': isi}) ?? false;
+  @override
+  Future<({String android, String baterai})> keadaanHp() async {
+    final m = (await _k.invokeMapMethod<String, String>('keadaanHp'))!;
+    return (android: m['android']!, baterai: m['baterai']!);
+  }
+
+  @override
+  Future<void> setelanApp() => _k.invokeMethod('setelanApp');
   @override
   Future<bool> kabarBoleh() async => await _k.invokeMethod<bool>('kabarBoleh') ?? false;
   @override

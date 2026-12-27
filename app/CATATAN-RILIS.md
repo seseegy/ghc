@@ -1,5 +1,12 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.5.0**
+
+- **Bantuan** di Pengaturan: panduan lengkap dalam bahasa Indonesia dan Inggris, bisa dicari dan dibaca tanpa internet, beserta arti ikon, warna, gestur, mode, dan perintah.
+- **Tombol "?"** di kartu izin, mode, model, tinjau, dan sambungan langsung membuka bagian panduannya.
+- **Periksa masalah**: sambungan, versi `griphub`, layanan di server, izin notifikasi, dan baterai diperiksa satu per satu. Laporannya bisa disalin, tanpa alamat, kunci, atau isi chat.
+- **Tanya soal app**: agent menjawab dari panduan. Perlu `griphub` 0.6.1 di server.
+
 **Yang baru di 0.4.0**
 
 - **Cadangan app** di Pengaturan: simpan setelan tampilan dan draf di HP ini ke satu berkas, dan pulihkan di HP baru. Chat ada di server; cadangkan di sana dengan `griphub backup` (0.6.0).

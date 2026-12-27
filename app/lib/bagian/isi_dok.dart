@@ -6,7 +6,9 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../bahasa/teks.dart';
+import '../keadaan/bantuan.dart' show Topik;
 import '../keadaan/uraian.dart';
+import '../layar/bantuan.dart' show TombolBantuan;
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
@@ -65,11 +67,14 @@ class TombolHenti extends StatelessWidget {
 
 /// Judul besar, satu kalimat penyebab, dan langkah berikutnya.
 class DokBerhenti extends StatelessWidget {
-  const DokBerhenti({super.key, required this.judul, this.isi, this.perintah, this.tombol = const [], this.tambahan});
+  const DokBerhenti({super.key, required this.judul, this.isi, this.perintah, this.tombol = const [], this.tambahan, this.bantuan});
   final String judul;
   final String? isi, perintah;
   final List<Widget> tombol;
   final Widget? tambahan;
+
+  /// Tombol kecil di kanan judul.
+  final Widget? bantuan;
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +88,7 @@ class DokBerhenti extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(liveRegion: true, header: true, child: Text(judul, style: Huruf.judul.w(w.teks))),
+                Row(children: [Expanded(child: Semantics(liveRegion: true, header: true, child: Text(judul, style: Huruf.judul.w(w.teks)))), ?bantuan]),
                 if (isi != null && isi!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(isi!, style: Huruf.isi.w(w.redup))),
                 if (perintah != null) Padding(padding: const EdgeInsets.only(top: 12), child: KotakPerintah(perintah!)),
                 if (tambahan != null) Padding(padding: const EdgeInsets.only(top: 12), child: tambahan),
@@ -315,6 +320,7 @@ class _KartuTanyaState extends State<KartuTanya> {
                   Row(
                     children: [
                       Expanded(child: Semantics(liveRegion: true, header: true, child: Text(c?.catatan!.judul ?? _k.judul, style: Huruf.judul.w(w.teks)))),
+                      if (c == null && const {'permission', 'shell'}.contains(widget.tanya.jenis)) const TombolBantuan(Topik.izin),
                       if (c == null && widget.onLipat != null) TombolIkon(Ikon.bawah, label: context.t.lipatKartu, ukuran: 20, onTap: widget.onLipat),
                     ],
                   ),

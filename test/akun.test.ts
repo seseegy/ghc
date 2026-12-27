@@ -161,6 +161,13 @@ describe("setelah pembaruan", () => {
 			const r = await b.run(["-p", "cara membatasi kredit?"], { GRIPHUB_TEST_PACE: "0.02" });
 			assert.equal(r.code, 0, r.stderr);
 			assert.match(conversation(b.mock.calls.at(-1)!.body).results[0]!, /# Panduan GripHub Code/);
+			// Panduan app Android dibaca dengan cara yang sama saat pertanyaannya soal app di HP.
+			const app = /Android app on the phone, read (\S+app\.md) instead/.exec(system)?.[1];
+			assert.ok(app && existsSync(app), system.slice(-900));
+			b.mock.opts.reply = scripted([[/./, [{ tool: call("read", { path: app }) }, { text: "Di Pengaturan." }]]]);
+			const p = await b.run(["-p", "cara mengunci app di HP?"], { GRIPHUB_TEST_PACE: "0.02" });
+			assert.equal(p.code, 0, p.stderr);
+			assert.match(conversation(b.mock.calls.at(-1)!.body).results[0]!, /# Panduan app Android/);
 		} finally {
 			await b.stop();
 		}

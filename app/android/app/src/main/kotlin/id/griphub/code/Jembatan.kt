@@ -1,5 +1,6 @@
 package id.griphub.code
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -9,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.Encoder
@@ -130,6 +132,11 @@ object Jembatan {
                         }
                     }
                 }
+                "keadaanHp" -> langsung { mapOf("android" to Build.VERSION.RELEASE, "baterai" to baterai(ctx)) }
+                "setelanApp" -> langsung {
+                    ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    null
+                }
                 "kabarBoleh" -> langsung { Kabar.boleh(ctx) }
                 "kabarMinta" -> layar?.mintaKabar { jawab.success(Kabar.boleh(ctx)) } ?: jawab.success(Kabar.boleh(ctx))
                 "kabarSetelan" -> langsung { Kabar.bukaSetelan(ctx); null }
@@ -145,6 +152,13 @@ object Jembatan {
                 else -> jawab.notImplemented()
             }
         }
+    }
+
+    /** Yang dibatasi pengguna atau Android tidak boleh menjaga sambungan di belakang. */
+    private fun baterai(ctx: Context): String = when {
+        Build.VERSION.SDK_INT >= 28 && ctx.getSystemService(ActivityManager::class.java).isBackgroundRestricted -> "dibatasi"
+        ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) -> "bebas"
+        else -> "biasa"
     }
 
     private fun nama(ctx: Context): String {
