@@ -1,7 +1,7 @@
 /** `griphub schedule` dan `/schedule`, dengan layanan sungguhan. */
 
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { suite, test } from "node:test";
@@ -55,40 +55,41 @@ test("pilihan baris perintah: satu waktu, batas yang masuk akal, dan yang tidak 
 	assert.deepEqual(d, { text: "jalankan tes", when: { kind: "daily", time: "02:00" }, credits: 2.5, minutes: 30, perm: "read", allow: ["npm run lint", "make cek"], branch: true, folder: process.cwd(), answer: 15 });
 });
 
-const cli = (b: Bench, ...args: string[]) => {
-	const r = spawnSync(process.execPath, [...PRELOAD, BIN, "schedule", ...args], { cwd: b.project, env: { ...env(b), LANG: "id_ID.UTF-8" }, encoding: "utf8" });
-	return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
+/** Tanpa spawnSync: router tiruan tes di sebelahnya hidup di proses ini juga, dan ikut berhenti menjawab. */
+const cli = async (b: Bench, ...args: string[]) => {
+	const r = await b.run(["schedule", ...args], { ...env(b), LANG: "id_ID.UTF-8" });
+	return { code: r.code, out: r.stdout.trim(), err: r.stderr.trim() };
 };
 
 suite("jadwal dari terminal", { concurrency: 2 }, () => {
 	test("griphub schedule: tambah, daftar, jeda, lanjut, hapus, dan --json", async (t) => {
 		const r = await Rumah.start((c) => ({ text: conversation(c.body).user }), { rules: { schedule: 50 }, setting: { language: "id" } });
 		t.after(() => r.stop());
-		assert.match(cli(r.b).out, /Belum ada jadwal/);
-		const add = cli(r.b, "add", "jalankan tes", "--daily", "02:00", "--credits", "5", "--name", "Malam");
+		assert.match((await cli(r.b)).out, /Belum ada jadwal/);
+		const add = await cli(r.b, "add", "jalankan tes", "--daily", "02:00", "--credits", "5", "--name", "Malam");
 		assert.equal(add.out, "Dijadwalkan: Malam, setiap hari 02.00.");
 		assert.equal(add.code, 0);
-		cli(r.b, "add", "sekali", "--at", "2027-06-01 07:00");
-		const list = cli(r.b, "list").out;
+		await cli(r.b, "add", "sekali", "--at", "2027-06-01 07:00");
+		const list = (await cli(r.b, "list")).out;
 		assert.match(list, /^1 {2}Malam {2}setiap hari 02\.00, berikutnya .* 02\.00\n {3}chat baru di proyek, 5 kredit, tanya\n2 {2}sekali {2}sekali, Sel 1 Jun( 2027)? 07\.00/);
-		const rows = cli(r.b, "list", "--json").out.split("\n").map((l) => JSON.parse(l));
+		const rows = (await cli(r.b, "list", "--json")).out.split("\n").map((l) => JSON.parse(l));
 		assert.equal(rows[0].credits, 5);
 		assert.equal(rows[0].on, true);
-		assert.equal(cli(r.b, "pause", "1").out, "Dijeda: Malam.");
-		assert.match(cli(r.b, "list").out, /Malam {2}setiap hari 02\.00, dijeda/);
-		assert.match(cli(r.b, "resume", rows[0].id).out, /^Dilanjutkan: Malam, berikutnya .* 02\.00\.$/);
-		assert.equal(cli(r.b, "remove", rows[0].id).out, "Dihapus: Malam.");
-		assert.equal(cli(r.b, "remove", "9").code, 2);
-		const no = cli(r.b, "add", "x", "--daily", "02:00", "--bypass");
+		assert.equal((await cli(r.b, "pause", "1")).out, "Dijeda: Malam.");
+		assert.match((await cli(r.b, "list")).out, /Malam {2}setiap hari 02\.00, dijeda/);
+		assert.match((await cli(r.b, "resume", rows[0].id)).out, /^Dilanjutkan: Malam, berikutnya .* 02\.00\.$/);
+		assert.equal((await cli(r.b, "remove", rows[0].id)).out, "Dihapus: Malam.");
+		assert.equal((await cli(r.b, "remove", "9")).code, 2);
+		const no = await cli(r.b, "add", "x", "--daily", "02:00", "--bypass");
 		assert.equal(no.code, 1);
 		assert.match(no.err, /Bypass/);
-		assert.equal(cli(r.b, "add", "x", "--at", "2020-01-01 00:00").code, 1);
+		assert.equal((await cli(r.b, "add", "x", "--at", "2020-01-01 00:00")).code, 1);
 		// Layanan mati: daftarnya masih terbaca, tetapi tidak ada yang bisa diubah.
 		await r.down();
-		const off = cli(r.b, "list");
+		const off = await cli(r.b, "list");
 		assert.match(off.out, /sekali/);
 		assert.match(off.err, /Layanan server tidak jalan/);
-		assert.match(cli(r.b, "add", "x", "--daily", "02:00").err, /Layanan server belum jalan/);
+		assert.match((await cli(r.b, "add", "x", "--daily", "02:00")).err, /Layanan server belum jalan/);
 	});
 
 	test("/schedule: memilih waktu dan batas di kartu, diurus dari daftar, dan hasilnya terbaca di terminal", async () => {
