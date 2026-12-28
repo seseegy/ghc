@@ -67,6 +67,9 @@ class PengaturIngat {
     _berhenti = true;
     _tunda?.cancel();
     _detak?.cancel();
+    for (final x in _ambil.values) {
+      x.cancel();
+    }
     kartu.dispose();
   }
 
@@ -74,10 +77,15 @@ class PengaturIngat {
   void berubah() {
     for (final s in app.servers) {
       if (s.tersambung) app.catat(_kunciPutus(s), null);
-      // Giliran yang baru selesai mengubah hampir semua bahannya.
-      final jalan = s.yangJalan, lama = _jalan[s] ?? 0;
-      _jalan[s] = jalan;
-      if (jalan < lama && s.tersambung) Timer(const Duration(seconds: 3), () => _berhenti ? null : unawaited(s.ambilIngat()));
+      // Giliran yang baru selesai mengubah hampir semua bahannya, juga yang tadi menunggu jawaban atau selesai terlalu cepat
+      // untuk sempat terlihat bekerja.
+      final diam = {for (final b in s.baris.values) if (!const {'waiting', 'running', 'queued'}.contains(b.keadaan)) b.chat: (b.waktu, b.ujung)}, lama = _diam[s];
+      _diam[s] = diam;
+      if (lama == null || !s.tersambung || diam.entries.every((x) => lama[x.key] == x.value)) continue;
+      _ambil[s] ??= Timer(const Duration(seconds: 3), () {
+        _ambil.remove(s);
+        unawaited(s.ambilIngat());
+      });
     }
     _tunda ??= Timer(const Duration(seconds: 2), () {
       _tunda = null;
@@ -85,7 +93,9 @@ class PengaturIngat {
     });
   }
 
-  final _jalan = <Server, int>{};
+  /// Chat yang sedang tidak bekerja, dan kapan terakhir berubah.
+  final _diam = <Server, Map<String, (int, String?)>>{};
+  final _ambil = <Server, Timer>{};
   static String _kunciPutus(Server s) => 'ingat:putus:${s.id}';
 
   /// Server ini tidak menjawab padahal ada yang ditunggu darinya. HP yang sedang tanpa jaringan bukan salah servernya.

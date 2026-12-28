@@ -272,6 +272,25 @@ void main() {
       await tutupApp(t);
     });
 
+    testWidgets('yang dibuat agent dititipkan selagi app masih terbuka, juga kalau gilirannya tidak sempat terlihat bekerja', (t) async {
+      final n = kini();
+      await siap(t, belakang: false, rows: [satu('waiting', n)]);
+      await tunggu(t, 4000);
+      expect(p.hp.ingatSiap, isEmpty);
+      final lama = p.hub.terkirim.where((m) => m['t'] == 'reminders').length;
+      dari = fakta(items: [buatan(n + jaman, chat: chatA, by: 'agent')]);
+      // Izinnya baru disetujui, dan agent langsung selesai.
+      p.pesan([{'t': 'chats', 'rows': [satu('done', n + 1)], 'more': false}]);
+      await tunggu(t, 6000);
+      expect(p.hp.ingatSiap.single['pada'], n + jaman);
+      expect(p.hub.terkirim.where((m) => m['t'] == 'reminders').length, lama + 1);
+      // Tanpa giliran baru, server tidak ditanya lagi.
+      p.pesan([{'t': 'chats', 'rows': [satu('done', n + 1)], 'more': false}]);
+      await tunggu(t, 6000);
+      expect(p.hub.terkirim.where((m) => m['t'] == 'reminders').length, lama + 1);
+      await tutupApp(t);
+    });
+
     testWidgets('selagi app dipakai tidak ada notifikasi', (t) async {
       final n = kini();
       await siap(t, belakang: false, f: fakta(disk: {'free': 1, 'total': 100}), rows: [satu('waiting', n - 2 * jaman)]);
