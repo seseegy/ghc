@@ -1,5 +1,6 @@
 /** Semua teks yang dibaca pengguna, dalam bahasa Indonesia dan Inggris. Kuncinya sama di kedua bahasa (dijaga tipe). */
 
+import type { NextRule } from "./agent/next.ts";
 import type { SortBy } from "./info.ts";
 import type { Decision, ErrorKind, Mode, Reason, Rejection, RouteReason, Scope, Thinking } from "@griphub-code/core";
 
@@ -14,6 +15,16 @@ export function systemLang(env: NodeJS.ProcessEnv = process.env): Lang {
 
 const id = {
 	remind: { name: "Pengingat", ask: "Agent mau membuat pengingat", when: (t: string) => `Muncul di HP-mu ${t} WIB`, yes: "Buat pengingat", no: "Jangan" },
+	/** Saran pesan berikutnya dari keadaan. Yang kedua mengisi kolom tulis. */
+	next: {
+		fix_tests: ["Perbaiki tes yang gagal", "Perbaiki tes yang gagal"],
+		retry: ["Coba lagi", "Coba lagi"],
+		later: ["Kirim nanti setelah kuota pulih", "/schedule"],
+		continue: ["Lanjutkan", "Lanjutkan"],
+		plan: ["Kerjakan rencananya", "Kerjakan rencananya"],
+		review: ["Tinjau perubahan", "/diff"],
+		commit: ["Commit", "/commit"],
+	} as Record<NextRule, [label: string, text: string]>,
 	...id2,
 	usage: `GripHub Code: agent coding di terminal untuk GripHub Router
 
@@ -568,6 +579,7 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 			agentCredits: "Batas kredit subagent",
 			memory: "Ingatan",
 			sandbox: "Sandbox untuk perintah agent",
+			suggest: "Saran lanjutan",
 		},
 		baseUrlBody: "Alamat API OpenAI-compatible, misalnya https://api.example.com/v1. Kosongkan untuk kembali ke GripHub Router.\nEndpoint khusus memakai kunci sendiri (griphub login, atau GRIPHUB_CUSTOM_API_KEY) dan tidak menampilkan saldo kredit GripHub.",
 		baseUrlBad: {
@@ -589,7 +601,9 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 			verify: { true: "Nyala", false: "Mati" },
 			memory: { true: "Nyala", false: "Mati" },
 			sandbox: { true: "Nyala", false: "Mati" },
+			suggest: { session: "Model sesi", cheapest: "Termurah yang sanggup", other: "Model tertentu", off: "Mati" },
 		},
+		suggestNote: { session: "ditulis di akhir jawaban, tanpa permintaan tambahan", cheapest: "satu permintaan kecil setiap giliran", other: "satu permintaan setiap giliran", off: "hanya dari keadaan: tes, commit, dan yang terputus" },
 		count: (n: number) => (n ? `${n} model` : "tidak ada"),
 		rounds: (n: number) => (n ? `${n} putaran` : "hanya melaporkan"),
 		blocked: "tidak dipilih otomatis",
@@ -668,7 +682,7 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		requests: "permintaan",
 		floored: "kena minimum",
 		included: "Termasuk:",
-		purpose: { compact: "ringkasan", commit: "pesan commit", search: "cari web", vision: "baca gambar", agent: "subagent" },
+		purpose: { compact: "ringkasan", commit: "pesan commit", search: "cari web", vision: "baca gambar", agent: "subagent", suggest: "saran" },
 		tokens: "token",
 		noPrice: "Harga endpoint khusus tidak diketahui. Tagihannya ada di penyedianya.",
 		credits: "kredit",
@@ -796,6 +810,15 @@ type Loose<T> = T extends (...a: infer A) => infer R ? (...a: A) => Loose<R> : T
 
 const en: Text = {
 	remind: { name: "Reminder", ask: "The agent wants to set a reminder", when: (t) => `Shows on your phone ${t} WIB`, yes: "Set the reminder", no: "No" },
+	next: {
+		fix_tests: ["Fix the failing tests", "Fix the failing tests"],
+		retry: ["Try again", "Try again"],
+		later: ["Send later when the quota is back", "/schedule"],
+		continue: ["Continue", "Continue"],
+		plan: ["Carry out the plan", "Carry out the plan"],
+		review: ["Review the changes", "/diff"],
+		commit: ["Commit", "/commit"],
+	},
 	...en2,
 	usage: `GripHub Code: a coding agent in your terminal for GripHub Router
 
@@ -1334,6 +1357,7 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 			agentCredits: "Subagent credit limit",
 			memory: "Memory",
 			sandbox: "Sandbox for agent commands",
+			suggest: "Follow-up suggestions",
 		},
 		baseUrlBody: "OpenAI-compatible API base URL, e.g. https://api.example.com/v1. Leave empty to go back to GripHub Router.\nA custom endpoint has its own key (griphub login, or GRIPHUB_CUSTOM_API_KEY) and no GripHub credit balance.",
 		baseUrlBad: {
@@ -1355,7 +1379,9 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 			verify: { true: "On", false: "Off" },
 			memory: { true: "On", false: "Off" },
 			sandbox: { true: "On", false: "Off" },
+			suggest: { session: "Session model", cheapest: "Cheapest that can", other: "A specific model", off: "Off" },
 		},
+		suggestNote: { session: "written at the end of the answer, with no extra request", cheapest: "one small request every turn", other: "one request every turn", off: "only from the state: tests, commits, and work that stopped" },
 		count: (n) => (n ? `${n} ${n === 1 ? "model" : "models"}` : "none"),
 		rounds: (n) => (n ? `${n} ${n === 1 ? "round" : "rounds"}` : "only report"),
 		blocked: "never chosen automatically",
@@ -1434,7 +1460,7 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		requests: "requests",
 		floored: "at minimum",
 		included: "Included:",
-		purpose: { compact: "summaries", commit: "commit messages", search: "web search", vision: "reading images", agent: "subagents" },
+		purpose: { compact: "summaries", commit: "commit messages", search: "web search", vision: "reading images", agent: "subagents", suggest: "suggestions" },
 		noPrice: "Custom endpoint prices are not known. Billing is with that provider.",
 		tokens: "tokens",
 		credits: "credits",

@@ -51,12 +51,15 @@ String? biayaMinimum(Isi m) => RegExp(r'min ([\d.,]+)$').firstMatch(m['price'] a
 
 /// Pilihan model dan seberapa dalam berpikir. Untuk satu chat, atau untuk chat baru kalau [ruang] kosong.
 class LayarModel extends StatefulWidget {
-  const LayarModel({super.key, required this.server, this.ruang, this.awal, this.jadwal});
+  const LayarModel({super.key, required this.server, this.ruang, this.awal, this.jadwal, this.saran});
   final Server server;
   final RuangChat? ruang;
 
   /// Untuk chat baru yang dibuat satu jadwal: pilihannya tidak mengubah bawaan chat baru.
   final ValueNotifier<({String? model, String? berpikir})>? jadwal;
+
+  /// Memilih satu model untuk menulis saran: tanpa Router Pintar dan tanpa tingkat berpikir.
+  final ({String? kini, ValueChanged<String> onPilih})? saran;
 
   /// Isi yang sudah ada, untuk gambar acuan.
   final Isi? awal;
@@ -109,7 +112,10 @@ class _LayarModelState extends State<LayarModel> {
     final a = Lingkup.baca(context), r = widget.ruang, t = context.t;
     void jadi() {
       if (id != modelPintar) a.tulis('model:terakhir', {id, ..._daftar(a, 'model:terakhir')}.take(3).join('\n'));
-      if (widget.jadwal case final j?) {
+      if (widget.saran case final x?) {
+        x.onPilih(id);
+        Navigator.of(context).pop();
+      } else if (widget.jadwal case final j?) {
         j.value = (model: id, berpikir: j.value.berpikir);
       } else if (r == null) {
         a.tulis('baru:model', id);
@@ -173,12 +179,12 @@ class _LayarModelState extends State<LayarModel> {
   Widget _bangun(BuildContext context) {
     final t = context.t, w = context.w, d = _isi, a = Lingkup.of(context), r = widget.ruang;
     final set = r?.k.setelan, j = widget.jadwal?.value;
-    final pilih = r == null ? (j?.model ?? a.baca('baru:model') ?? d?['chosen'] as String? ?? modelPintar) : (set?.model ?? modelPintar);
+    final pilih = widget.saran != null ? widget.saran!.kini : r == null ? (j?.model ?? a.baca('baru:model') ?? d?['chosen'] as String? ?? modelPintar) : (set?.model ?? modelPintar);
     final dalam = r == null ? (j?.berpikir ?? a.baca('baru:berpikir') ?? d?['thinking'] as String? ?? 'medium') : (set?.berpikir ?? 'medium');
     final semua = (d?['models'] as List? ?? const []).cast<Isi>().toList();
     final kini = semua.where((m) => m['id'] == pilih).firstOrNull;
     final tingkat = (kini?['thinking'] as List?)?.cast<String>().toList() ?? tingkatBerpikir;
-    final auto = d?['auto'] as Isi?;
+    final auto = widget.saran != null ? null : d?['auto'] as Isi?;
 
     final kata = _cari.text.trim().toLowerCase().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
     final cocok = [
@@ -194,7 +200,7 @@ class _LayarModelState extends State<LayarModel> {
         return b != 0 ? b : urut[x]! - urut[y]!;
       });
     }
-    final suka = _daftar(a, 'model:favorit'), terakhir = {if (kini != null) pilih, ..._daftar(a, 'model:terakhir')};
+    final suka = _daftar(a, 'model:favorit'), terakhir = {if (kini != null) pilih!, ..._daftar(a, 'model:terakhir')};
     // Setiap model muncul sekali. Yang mati selalu paling bawah, juga kalau favorit.
     final bagian = <(String, List<Isi>)>[('', []), (t.favorit, []), (t.modelTerakhir, []), (t.semuaModel, []), (t.sedangMati, [])];
     for (final m in cocok) {
@@ -207,7 +213,7 @@ class _LayarModelState extends State<LayarModel> {
     ];
     return Kerangka(
       nempel: false,
-      kepala: Kepala(judul: t.modelBerpikir, sub: widget.jadwal != null ? t.jadwalNama : r == null ? t.untukBaru : t.untukChat, kanan: Row(mainAxisSize: MainAxisSize.min, children: [_Sisa(widget.server), const TombolBantuan(Topik.model)])),
+      kepala: Kepala(judul: widget.saran != null ? t.saranDari('other') : t.modelBerpikir, sub: widget.saran != null ? t.saranNama : widget.jadwal != null ? t.jadwalNama : r == null ? t.untukBaru : t.untukChat, kanan: Row(mainAxisSize: MainAxisSize.min, children: [_Sisa(widget.server), const TombolBantuan(Topik.model)])),
       isi: ListView.builder(
         padding: const EdgeInsets.only(bottom: Kerangka.balik + 16),
         itemCount: isi.length + 1,
@@ -261,7 +267,7 @@ class _LayarModelState extends State<LayarModel> {
           );
         },
       ),
-      dok: IsiDok(
+      dok: widget.saran != null ? null : IsiDok(
         'berpikir',
         Column(
           mainAxisSize: MainAxisSize.min,

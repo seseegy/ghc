@@ -66,9 +66,9 @@ describe("bagian layar lain", { concurrency: 4 }, () => {
 			await u.say("/settings");
 			const top = await u.see(/╭─ Setelan/);
 			assert.match(top, /› 1 {2}Bahasa +Indonesia/);
-			assert.match(top, /1 dari 21/);
-			for (let i = 0; i < 20; i++) u.key("down");
-			assert.match(await u.see("21 dari 21"), /╭─ Setelan[\s\S]*› +Sandbox untuk perintah agent/);
+			assert.match(top, /1 dari 22/);
+			for (let i = 0; i < 21; i++) u.key("down");
+			assert.match(await u.see("22 dari 22"), /╭─ Setelan[\s\S]*› +Sandbox untuk perintah agent/);
 			u.key("esc");
 			await u.gone("Setelan");
 			u.key("ctrlL");

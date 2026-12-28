@@ -110,6 +110,7 @@ final dariHp = Jenis('t', {
   'reminders': {'id': _nomor},
   'reminder.save': {'id': _nomor, 'remind': boleh(id()), 'text': teks(2000, 1), 'chat': boleh(_chat), 'when': _waktu},
   'reminder.remove': {'id': _nomor, 'remind': id()},
+  'suggest': {'id': _nomor, 'to': boleh(teks(120, 1))},
   'account': {'id': _nomor},
   'activity': {'id': _nomor, 'folder': boleh(_path)},
   'activity.day': {'id': _nomor, 'day': teks(10, 10), 'folder': boleh(_path)},
@@ -232,6 +233,7 @@ final _keadaan = <String, Object>{
   'retry': boleh(benda({'until': bulat(), 'attempt': bulat(), 'of': bulat(), 'why': teks(1000)})),
   'place': boleh(bulat(1)),
   'cut': boleh(benda({'at': bulat(), 'why': salahSatu(['restart', 'crash'])})),
+  'next': boleh(daftar(benda({'label': teks(200, 1), 'text': teks(200, 1), 'ai': boleh(yaTidak)}), 3)),
 };
 final _antre = benda({'ref': _ref, 'text': teks(_besar), 'how': salahSatu(['steer', 'queue']), 'device': boleh(teks(80)), 'images': boleh(bulat())});
 final _setelan = benda({'model': teks(200), 'thinking': salahSatu(tingkatBerpikir), 'mode': teks(20), 'context': boleh(kosong(angka(0, 1)))});
@@ -466,6 +468,8 @@ extension type const Pilihan(Isi j) implements Object {
       };
 }
 
+typedef Saran = ({String label, String teks, bool model});
+
 extension type const Hidup(Isi j) implements Object {
   String get fase => j['phase']! as String;
   (int, int)? get langkah => switch (j['step']) { [final int a, final int b] => (a, b), _ => null };
@@ -479,6 +483,8 @@ extension type const Hidup(Isi j) implements Object {
         _ => null,
       };
   int? get tempat => j['place'] as int?;
+  /// Saran pesan berikutnya; [model] berarti ditulis model, bukan dari keadaan chatnya.
+  List<Saran> get saran => [for (final x in _benda(j['next'])) (label: x['label']! as String, teks: x['text']! as String, model: x['ai'] == true)];
   ({int waktu, String sebab})? get putus => switch (j['cut']) { final Map m => (waktu: m['at'] as int, sebab: m['why'] as String), _ => null };
 }
 

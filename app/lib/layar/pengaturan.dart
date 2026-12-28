@@ -28,6 +28,7 @@ import 'aktivitas.dart';
 import 'bantuan.dart';
 import 'dok_sambungan.dart';
 import 'jadwal.dart';
+import 'model.dart';
 import 'qr.dart';
 import 'rute.dart';
 import 'servers.dart';
@@ -57,6 +58,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
     super.initState();
     if (widget.awal == null) unawaited(_ambil());
     unawaited(_ukur());
+    if (s.tersambung) unawaited(_bacaSaran());
     unawaited(_cekPulau());
     _kabar = s.kabarPairing.stream.listen((x) => unawaited(_ambil()));
   }
@@ -102,6 +104,30 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
               await _ambil();
             }),
           ),
+        ]));
+  }
+
+  /// Siapa yang menulis saran lanjutan. Disimpan di server, jadi sama untuk semua perangkat dan terminal.
+  String? _saran;
+  bool get _saranSendiri => !const {null, 'session', 'cheapest', 'off'}.contains(_saran);
+
+  Future<void> _bacaSaran([String? ke]) async {
+    if (!s.bisa.contains('suggest')) return;
+    final d = ke == null ? await s.minta('suggest').then<Object?>((x) => x, onError: (Object _) => null) : await s.coba('suggest', {'to': ke});
+    if (d case {'now': final String x} when mounted) setState(() => _saran = x);
+  }
+
+  void _aturSaran() {
+    final t = context.t;
+    unawaited(bukaPilihan(context, judul: t.saranNama, isi: (tutup) => [
+          Text(t.saranTentang, style: Huruf.kecil.w(context.w.redup)),
+          jarakDok,
+          for (final x in const ['session', 'cheapest', 'other', 'off'])
+            BarisMenu(judul: x == 'other' && _saranSendiri ? '${t.saranDari(x)}: $_saran' : t.saranDari(x), sub: t.saranBiaya(x), terpilih: x == 'other' ? _saranSendiri : _saran == x, onTap: () {
+              tutup();
+              if (x != 'other') return unawaited(_bacaSaran(x));
+              unawaited(buka(context, LayarModel(server: s, saran: (kini: _saranSendiri ? _saran : null, onPilih: (id) => unawaited(_bacaSaran(id))))));
+            }),
         ]));
   }
 
@@ -261,6 +287,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                 ]))),
             if (s.bisa.contains('activity'))
               BarisMenu(ikon: Ikon.kotak, judul: t.kartuAktivitas, sub: t.kartuAktivitasIsi, onTap: () => a.tulis(kunciKartuAktivitas, a.baca(kunciKartuAktivitas) == 'mati' ? null : 'mati'), nyala: a.baca(kunciKartuAktivitas) != 'mati', kanan: ExcludeSemantics(child: Saklar(nyala: a.baca(kunciKartuAktivitas) != 'mati', onUbah: (x) => a.tulis(kunciKartuAktivitas, x ? null : 'mati')))),
+            if (s.bisa.contains('suggest')) BarisMenu(ikon: Ikon.bintang, judul: t.saranNama, sub: _saran == null ? null : (_saranSendiri ? _saran : t.saranDari(_saran!)), kanan: panah, onTap: s.tersambung ? _aturSaran : null),
             if (s.bisa.contains('schedule')) BarisMenu(ikon: Ikon.jam, judul: t.jadwalNama, sub: t.jadwalSub, kanan: panah, onTap: () => unawaited(buka(context, LayarJadwal(server: s)))),
             BarisMenu(
               ikon: a.pengabar.tingkat == 'mati' ? Ikon.loncengMati : Ikon.lonceng,

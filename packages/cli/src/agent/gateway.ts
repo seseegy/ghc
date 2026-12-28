@@ -9,12 +9,13 @@
 import type { Api, AssistantMessage, AssistantMessageEvent, AssistantMessageEventStream, Context, Model } from "@earendil-works/pi-ai";
 import { type AccountService, classifyError, classifyThrown, type Estimate, type Ledger, parseRateHeaders, redactKeys, retryDelay, type RouterError, tokensOf, type Usage } from "@griphub-code/core";
 import { PROVIDER } from "./models.ts";
+import { cutNext, NEXT_SECTION, NextCut } from "./next.ts";
 
 type Options = any;
 export type StreamSimple = (model: Model<Api>, context: Context, options?: Options) => AssistantMessageEventStream;
 
 /** Siapa yang mengirim permintaan. `main` adalah chat; selain itu biayanya dicatat terpisah. */
-export type Purpose = "main" | "compact" | "commit" | "search" | "vision" | "agent";
+export type Purpose = "main" | "compact" | "commit" | "search" | "vision" | "agent" | "suggest";
 export interface Tag {
 	kind: Purpose;
 	/** Id subagent. */
@@ -66,6 +67,8 @@ export interface GatewayHost {
 	/** Model cadangan, atau null bila tidak ada atau sudah pernah pindah di prompt ini. */
 	fallback: (failed: Model<Api>, error: RouterError, sent: number, context: Context, tag: Tag) => Model<Api> | null;
 	spent: (s: Spent) => void;
+	/** Blok saran dari jawaban akhir chat utama, sudah dipotong dari teksnya. */
+	next?: (block: string) => void;
 	event: (e: GatewayEvent) => void;
 	/** Teks galat untuk pengguna, yang juga disimpan di riwayat. */
 	explain: (e: RouterError, model: string, tag: Tag) => string;
@@ -314,6 +317,7 @@ export class Gateway {
 			try {
 				const hold = this.holdUntil - Date.now();
 				if (hold > 0) {
+					if (tag.kind === "suggest") throw new Halt({ kind: "rate_limit", recovery: "stop", message: "rate limited" });
 					this.host.event({ type: "retry", error: { kind: "rate_limit", recovery: "wait", message: "rate limited" }, model: model.id, attempt, of: 3, until: Date.now() + hold });
 					waited = true;
 					await sleep(hold * (this.host.pace ?? 1), signal);
@@ -331,6 +335,7 @@ export class Gateway {
 				}
 				const place = new Places();
 				const pen = new Pen(performance.now());
+				const cuts = tag.kind === "main" && asksNext(context) ? new Cuts() : null;
 				const attemptOptions = { ...options, maxRetries: 0, onProviderStreamEvent: (e: unknown) => place.fix(e), fetch: this.fetcher(failure), apiKey: "griphub", headers: { ...options?.headers } };
 				let failed: AssistantMessage | null = null;
 				for await (const e of inner(model, context, attemptOptions) as AsyncIterable<AssistantMessageEvent>) {
@@ -343,12 +348,15 @@ export class Gateway {
 						release();
 						const written = loop ? pen.written(e.message) : null;
 						this.host.spent({ tag, model: model.id, sent, usage, estimate, started: at, at: Date.now(), ...(loop && { message: e.message.timestamp }), ...(written && { written }) });
+						const block = cuts?.finish(e.message);
+						if (block && e.message.stopReason === "stop") this.host.next?.(block);
 						out.push(e);
 						out.end();
 						return;
 					}
 					if (e.type === "error") {
 						failed = e.error;
+						if (failed) cuts?.finish(failed, true);
 						break;
 					}
 					if (e.type === "start") {
@@ -358,7 +366,8 @@ export class Gateway {
 						started = true;
 					}
 					pen.see(e);
-					out.push(e);
+					if (cuts) for (const x of cuts.pass(e)) out.push(x);
+					else out.push(e);
 				}
 				if (!failed) throw new Error("the stream ended without a result");
 				if (signal?.aborted || failed.stopReason === "aborted") {
@@ -367,7 +376,8 @@ export class Gateway {
 					return this.fail(out, model, { kind: "aborted", recovery: "stop", message: "aborted" }, tag, signal, started ? { ...failed } : undefined);
 				}
 				const info = failure.info ?? streamFailure(failed.errorMessage ?? "");
-				const delay = info.recovery === "switch_model" ? null : retryDelay(info, attempt);
+				// Saran tidak layak ditunggu: gagal sekali berarti tidak ada.
+				const delay = info.recovery === "switch_model" || tag.kind === "suggest" ? null : retryDelay(info, attempt);
 				// Yang sudah sempat dijawab sebelum putus mungkin tetap ditagih, walaupun permintaannya lalu diulang.
 				const answered = (failed.content?.length ?? 0) > 0;
 				const lost = () => answered && this.host.spent({ tag, model: model.id, sent, usage: null, estimate: null, started: at, at: Date.now() });
@@ -381,7 +391,7 @@ export class Gateway {
 					continue;
 				}
 				// Jaringan putus akan gagal di model mana pun; galat lain mungkin hanya milik model ini.
-				const other = (tag.kind !== "main" && moved) ? null : info.recovery === "switch_model" || info.kind === "server" || info.kind === "not_found" ? this.host.fallback(model, info, sent, context, tag) : null;
+				const other = (tag.kind !== "main" && moved) || tag.kind === "suggest" ? null : info.recovery === "switch_model" || info.kind === "server" || info.kind === "not_found" ? this.host.fallback(model, info, sent, context, tag) : null;
 				if (other) {
 					lost();
 					this.host.event({ type: "switch", error: info, from: model.id, to: other.id });
@@ -397,6 +407,62 @@ export class Gateway {
 				release();
 			}
 		}
+	}
+}
+
+/** Permintaan ini menyuruh modelnya menulis saran. Bagian prompt ditulis sebagai perubahan, jadi yang terakhir yang berlaku. */
+function asksNext(context: Context): boolean {
+	const said = context.messages.findLast((m) => m.role === "system" && m.sections && NEXT_SECTION in m.sections) as { sections?: Record<string, string | null> } | undefined;
+	return Boolean(said?.sections?.[NEXT_SECTION]);
+}
+
+/** Memotong blok saran dari satu jawaban, untuk setiap bagian teksnya. Pesan milik pi sendiri tidak diubah selagi mengalir. */
+class Cuts {
+	private readonly parts = new Map<number, { cut: NextCut; shown: string }>();
+
+	private part(i: number): { cut: NextCut; shown: string } {
+		const known = this.parts.get(i);
+		if (known) return known;
+		const p = { cut: new NextCut(), shown: "" };
+		this.parts.set(i, p);
+		return p;
+	}
+
+	private clean<T extends AssistantMessage>(m: T): T {
+		return { ...m, content: m.content.map((c, i) => (c.type === "text" && this.parts.has(i) ? { ...c, text: this.parts.get(i)!.shown } : c)) };
+	}
+
+	pass(e: AssistantMessageEvent): AssistantMessageEvent[] {
+		if (!("partial" in e)) return [e];
+		if (e.type === "text_start") this.part(e.contentIndex);
+		if (e.type === "text_delta") {
+			const p = this.part(e.contentIndex);
+			const delta = p.cut.push(e.delta);
+			p.shown += delta;
+			return delta ? [{ ...e, delta, partial: this.clean(e.partial) }] : [];
+		}
+		if (e.type === "text_end") {
+			const p = this.part(e.contentIndex);
+			const { text } = cutNext(e.content);
+			// Yang tadinya ditahan ternyata bagian dari jawaban.
+			const rest = text.startsWith(p.shown) ? text.slice(p.shown.length) : "";
+			p.shown = text;
+			const partial = this.clean(e.partial);
+			return [...(rest ? [{ type: "text_delta", contentIndex: e.contentIndex, delta: rest, partial } as AssistantMessageEvent] : []), { ...e, content: text, partial }];
+		}
+		return [{ ...e, partial: this.clean(e.partial) }];
+	}
+
+	/** Pesan jadinya, yang akan disimpan. Mengembalikan isi blok terakhirnya. */
+	finish(m: AssistantMessage, broken = false): string | null {
+		let block: string | null = null;
+		m.content = m.content.map((c) => {
+			if (c.type !== "text") return c;
+			const r = cutNext(c.text, broken);
+			block = r.block ?? block;
+			return r.text === c.text ? c : { ...c, text: r.text };
+		});
+		return block;
 	}
 }
 

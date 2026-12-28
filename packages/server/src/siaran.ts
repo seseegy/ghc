@@ -3,6 +3,7 @@
  * lama 50 milidetik supaya tidak menjadi satu pesan per kata, dan selalu dikirim sebelum pesan lain sesudahnya.
  */
 
+import { type Next, offerOf } from "../../cli/src/agent/next.ts";
 import { AUTO_MODEL, plainText } from "@griphub-code/core";
 import { type AgentLine, type ChatSettings, type FromServer, type JobLine, type Live, type Phase, type Queued, TIMES } from "@griphub-code/link/hp";
 import type { EngineEvent, QueuedMessage } from "../../cli/src/agent/engine.ts";
@@ -150,8 +151,12 @@ export class Siaran {
 			...(this.retry && { retry: { until: this.retry.until, attempt: this.retry.attempt, of: this.retry.of, why: TEXT[lang].why[this.retry.kind] } }),
 			...(this.place !== null && { place: this.place }),
 			...(this.cut && { cut: this.cut }),
+			...(this.phase === "idle" && this.next.length && { next: this.next.map((n) => offerOf(n, TEXT[lang])) }),
 		};
 	}
+
+	/** Saran pesan berikutnya, hanya selama chatnya diam. */
+	private next: Next[] = [];
 
 	/** Mengirim keadaan bila berubah. */
 	state(): void {
@@ -174,6 +179,7 @@ export class Siaran {
 		if (phase !== "retrying") this.retry = null;
 		if (phase !== "queued") this.place = null;
 		if (phase !== "cut") this.cut = null;
+		if (phase !== "idle") this.next = [];
 		if (phase === "idle" || phase === "cut") {
 			this.since = null;
 			this.open.clear();
@@ -314,6 +320,9 @@ export class Siaran {
 				if (!e.summary.error && !e.summary.aborted) this.steps = [];
 				this.setPhase("idle");
 				return this.settings();
+			case "next":
+				this.next = e.items;
+				return this.state();
 			case "settled":
 				if (this.phase !== "idle") return;
 				this.credits = e.summary.credits;

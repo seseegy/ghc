@@ -46,7 +46,7 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 | `/mcp` | Keadaan server MCP dan tool-nya |
 | `/history`, `/settings`, `/doctor`, `/report`, `/dismiss`, `/login`, `/logout`, `/help`, `/quit` | Pesan lama, setelan, pemeriksaan, laporan masalah, tutup pengumuman, ganti atau hapus kunci, bantuan, keluar |
 
-Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail (setelah selesai, langkah dilipat), `Ctrl+T` lihat subagent yang bekerja, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah, `PgUp`/`PgDn` menggulir.
+Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sampai giliran selesai, atau mengisi saran samar di kolom kosong, `Esc` hentikan, `Esc Esc` undo, `Shift+Tab` ganti mode izin, `Ctrl+O` buka detail (setelah selesai, langkah dilipat), `Ctrl+T` lihat subagent yang bekerja, `Ctrl+J` baris baru, `Ctrl+G` tulis di editor, `Ctrl+V` tempel gambar, `Ctrl+L` pilih model, `Ctrl+R` cari pesan lama, `Ctrl+P` pesan sebelumnya, `?` bantuan. Panah, `PgUp`/`PgDn` menggulir.
 
 ## Endpoint khusus (OpenAI-compatible)
 

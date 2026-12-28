@@ -106,6 +106,21 @@ class Teks {
 
   // --- dok ---
   String get dokArahkan => _('Arahkan selagi jalan…', 'Steer while it runs…');
+  String get saranNama => _('Saran lanjutan', 'Follow-up suggestions');
+  String saranIsi(String x) => _('Isi kolom tulis dengan: $x', 'Fill the message box with: $x');
+  String get saranTentang => _('Setelah agent selesai, beberapa pesan berikutnya ditawarkan di atas kolom tulis. Tidak ada yang terkirim sendiri. Berlaku juga di terminal.', 'When the agent finishes, a few next messages are offered above the message box. Nothing is sent on its own. This also applies in the terminal.');
+  String saranDari(String x) => switch (x) {
+        'session' => _('Model sesi', 'Session model'),
+        'cheapest' => _('Termurah yang sanggup', 'Cheapest that can'),
+        'other' => _('Model tertentu', 'A specific model'),
+        _ => _('Mati', 'Off'),
+      };
+  String saranBiaya(String x) => switch (x) {
+        'session' => _('Ditulis di akhir jawaban, tanpa permintaan tambahan', 'Written at the end of the answer, with no extra request'),
+        'cheapest' => _('Satu permintaan kecil setiap giliran', 'One small request every turn'),
+        'other' => _('Satu permintaan setiap giliran', 'One request every turn'),
+        _ => _('Hanya dari keadaan: tes, commit, dan yang terputus', 'Only from the state: tests, commits, and work that stopped'),
+      };
   String get dokLanjut => _('Lanjut apa lagi?', 'What next?');
   String get dokNanti => _('Tulis dulu, dikirim nanti…', 'Write now, sent later…');
   String get dokTambah => _('Tambah pesan…', 'Add a message…');
@@ -1401,7 +1416,7 @@ class Teks {
       };
   String namaIngatIsi(JenisIngat j) => switch (j) {
         JenisIngat.izin => _('sekali, setelah 30 menit tidak dijawab', 'once, after 30 minutes without an answer'),
-        JenisIngat.buatan => _('tepat di waktu yang kamu pilih', 'at the time you chose'),
+        JenisIngat.buatan => _('di waktu yang kamu pilih, bisa telat beberapa menit', 'at the time you chose, possibly a few minutes late'),
         JenisIngat.jadwal => _('10 menit sebelumnya, kalau batasnya dua kali bawaan atau jalan tanpa bertanya', '10 minutes ahead, when its limit is twice the default or it runs without asking'),
         JenisIngat.kunci => _('sehari setelah kamu menempel kunci atau kata sandi di chat', 'a day after you paste a key or password in a chat'),
         JenisIngat.server => _('disk hampir penuh, sering mati, atau tidak menjawab lebih dari sejam', 'disk almost full, stopping often, or not answering for over an hour'),

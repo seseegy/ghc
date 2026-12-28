@@ -728,6 +728,25 @@ time.sleep(1)
 adb("shell", "input", "keyevent", "4")
 time.sleep(1)
 
+# Saran lanjutan: bloknya ditulis model, dipotong server, dan cipnya hanya mengisi kolom tulis.
+minta("scripts", list=[{"when": "beri saran", "steps": [{"text": "Jawabannya sudah jadi.\n\n<next>\nTulis tesnya sekarang\n</next>"}]}])
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")
+time.sleep(3)
+tulis("beri saran")
+ketuk(tampil("Kirim", "Send"))
+tampil("Jawabannya sudah jadi")
+kotak = tampil("Isi kolom tulis dengan: Tulis tesnya sekarang", "Fill the message box with: Tulis tesnya sekarang")
+if any("<next>" in t for t, _ in layar()):
+    sys.exit("Tanda sarannya tampil di jawaban")
+foto("saran-lanjutan")
+n = minta("calls")["n"]
+ketuk(kotak)
+tampil("Tulis tesnya sekarang", persis=True)
+time.sleep(3)
+if minta("calls")["n"] != n or any("Isi kolom" in t or "Fill the message" in t for t, _ in layar()):
+    sys.exit("Saran yang diketuk terkirim sendiri, atau cipnya masih ada")
+print("HASIL| saran lanjutan mengisi kolom tulis tanpa mengirim, dan tandanya tidak pernah tampil")
+
 # Kamera: app kamera milik Android menulis fotonya lewat penyedia berkas app ini.
 # Pintasan chat baru membawa ke kolom tulis dari layar mana pun.
 adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")

@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
-	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, freeBook, ROUTER_ORIGIN, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
+	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, freeBook, ROUTER_ORIGIN, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, repoState, type ReviewItem,
 	type FolderRisk, folderRisk, isLight, type Level, isSecretLine, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling, type PriceBook,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, VALID, type Verdict, nextOf, type When, wibWeekday,
 } from "@griphub-code/core";
@@ -20,6 +20,7 @@ import { reasons, ruleText } from "../policy-check.ts";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
 import { chosenInstructions, ENTRY, userText } from "./entries.ts";
+import { type Next, NEXT_NOTE, NEXT_PROMPT, NEXT_SECTION, type NextRule, orderNext, parseNext } from "./next.ts";
 import { atOnce, Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag, type Written } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
@@ -180,6 +181,8 @@ export type EngineEvent =
 	| { type: "tests"; state: "done"; outcome: TestOutcome; more: boolean }
 	| { type: "settled"; at: number; summary: TurnSummary }
 	| { type: "turn"; at: number; summary: TurnSummary }
+	/** Saran pesan berikutnya, yang terpenting di depan. Kosong berarti yang lama tidak berlaku lagi. */
+	| { type: "next"; items: Next[] }
 	| { type: "notice"; code: "overcounted"; model: string; sent: number; billed: number }
 	| { type: "notice"; code: "no_checkpoint"; why: string }
 	| { type: "notice"; code: "compaction_stopped" }
@@ -401,6 +404,10 @@ export class Engine {
 		tests: TestOutcome | null;
 		route: TurnSummary["route"];
 		testing: AbortController | null;
+		/** Saran yang ditulis modelnya sendiri di jawaban terakhir. */
+		next: string[];
+		/** Rencana yang disetujui di giliran ini. */
+		planned: boolean;
 		/** Pesan pengguna yang datang saat model sedang tidak menjawab. */
 		interject: Waiting[];
 		/** Dimulai pekerjaan latar, bukan pesan pengguna. */
@@ -604,6 +611,9 @@ export class Engine {
 			owner: (id) => (id === undefined ? { kind: "compact" } : this.owners.get(id) ?? { kind: "main" }),
 			fallback: (m, e, sent, context, tag) => this.fallback(m, e, sent, context.messages.some((x: any) => Array.isArray(x.content) && x.content.some((c: any) => c.type === "image")), tag),
 			spent: (s) => this.spent(s),
+			next: (block) => {
+				if (this.run) this.run.next = parseNext(block);
+			},
 			event: (event) => this.host.event({ type: "gateway", event }),
 			explain: (e, model, tag) => {
 				const text = this.host.errorText(e, model);
@@ -787,6 +797,7 @@ export class Engine {
 		this.web.reset();
 		this.eyes = null;
 		this.host.event({ type: "steps", steps: this.lastSteps() });
+		this.clearNext();
 		this.host.event({ type: "opened" });
 	}
 
@@ -1065,6 +1076,7 @@ export class Engine {
 		pi.on("before_agent_start", (event) => {
 			const own = this.instructions;
 			if (own) event.systemPromptOptions.sections[INSTRUCTIONS] = sessionInstructions(own);
+			if (!this.o.script && this.settings.suggest === "session") event.systemPromptOptions.sections[NEXT_SECTION] = NEXT_NOTE;
 			const content = this.planNote;
 			if (!content) return undefined;
 			// Mode rencana diingatkan di setiap pesan; catatan "selesai" cukup sekali.
@@ -1559,6 +1571,7 @@ export class Engine {
 		await this.session.navigateTree(entry, { summarize: false });
 		sm.appendCustomEntry(ENTRY.undone, undone);
 		this.host.event({ type: "steps", steps: [] });
+		this.clearNext();
 		this.host.event({ type: "opened" });
 		return text;
 	}
@@ -1609,6 +1622,7 @@ export class Engine {
 		}
 		if (u.leaf) await this.session.navigateTree(u.leaf, { summarize: false });
 		this.host.event({ type: "steps", steps: this.lastSteps() });
+		this.clearNext();
 		this.host.event({ type: "opened" });
 	}
 
@@ -1653,6 +1667,7 @@ export class Engine {
 	async commit(repo: RepoState, paths: string[], message: string, signal: AbortSignal): Promise<CommitResult> {
 		const r = await commitFiles(repo, paths, message, { env: this.shellEnv(), signal });
 		// Commit di luar giliran tidak terlihat di pesan mana pun; dicatat untuk grafik aktivitas.
+		if (r.ok) this.clearNext();
 		if (r.ok) this.session.sessionManager.appendCustomEntry(ENTRY.commit, { v: 1, ...(r.id && { id: r.id }), files: paths.length });
 		return r;
 	}
@@ -1866,7 +1881,7 @@ export class Engine {
 			if (this.agents.room(tag.id, next, sent > model.contextWindow * 0.7) === "stop") throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: "limit_agent", message: "the credit limit for this task is reached" });
 		}
 		const meter = run ? this.meter : null;
-		if (run && !meter) await this.brake(run, signal);
+		if (run && !meter && tag.kind !== "suggest") await this.brake(run, signal);
 		for (;;) {
 			const next = this.ledger.credits(this.priceBook(), model.id, sent) ?? 0;
 			// Jatah jadwal tidak ditanyakan: tidak ada yang menunggui, jadi kerjanya berhenti dan kabarnya dikirim.
@@ -1878,6 +1893,8 @@ export class Engine {
 			}
 			const check = this.budget.check(next + this.inflight);
 			if (check.state === "ok") break;
+			// Saran bukan alasan untuk bertanya soal batas.
+			if (tag.kind === "suggest") throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: `limit_${check.scope}`, message: this.host.limitText(check) });
 			if (meter && check.state === "warn") {
 				this.budget.accept(check.scope);
 				continue;
@@ -2111,7 +2128,8 @@ export class Engine {
 
 	private async drive(label: string, images: number, auto: boolean, first: (session: AgentSession) => Promise<unknown>): Promise<void> {
 		this.guard = new RunGuard(this.o.maxToolCalls);
-		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, asks: 0, tests: null, route: null, testing: null, interject: [], auto, meter: this.meter };
+		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, asks: 0, tests: null, route: null, testing: null, next: [], planned: false, interject: [], auto, meter: this.meter };
+		this.clearNext();
 		this.meter?.start();
 		// Sebab berhenti hanya milik giliran itu; tanpa ini tes tidak pernah jalan lagi setelah satu kali dihentikan.
 		if (!this.o.script) this.stopped = null;
@@ -2369,6 +2387,7 @@ export class Engine {
 		this.run = null;
 		this.saveResult(session, run.at, summary);
 		this.host.event({ type: "turn", at: run.at, summary });
+		const next = this.suggestNext(run, session, summary).catch((e) => this.s.log("suggest", e));
 		if (summary.error && outOfCredits(summary.error)) void this.outOfCredits().catch((e) => this.s.log("empty", e));
 		// Datang tepat saat giliran ini ditutup.
 		const rest = run.interject.splice(0);
@@ -2379,10 +2398,81 @@ export class Engine {
 		if (late.some((m) => m.from?.length)) for (const m of late) void this.send(m.text, m.images, m.how, m.text, m.from).catch((e) => this.s.log("send", e));
 		else if (late.length) void this.send(late.map((m) => m.text).join("\n\n"), late.flatMap((m) => m.images)).catch((e) => this.s.log("send", e));
 		await this.ledger.save().catch(() => {});
+		// Biayanya ikut dicocokkan bersama giliran ini.
+		if (this.settings.suggest !== "session") await next;
 		if (run.requests.length) await this.settle(session).catch((e) => this.s.log("settle", e));
 		const settled = { ...this.summary(run, aborted), ms: summary.ms, unsent: summary.unsent };
 		if (settled.credits !== summary.credits || settled.settled !== summary.settled) this.saveResult(session, run.at, settled);
 		this.host.event({ type: "settled", at: run.at, summary: settled });
+	}
+
+	// --- saran pesan berikutnya -----------------------------------------------------------------------------------------
+
+	private nexting: AbortController | null = null;
+	private nextShown = false;
+
+	/** Giliran baru atau chat lain: saran yang tadi tidak berlaku lagi, juga yang masih ditunggu. */
+	private clearNext(): void {
+		this.nexting?.abort();
+		this.nexting = null;
+		if (this.nextShown) this.host.event({ type: "next", items: [] });
+		this.nextShown = false;
+	}
+
+	private async suggestNext(run: NonNullable<Engine["run"]>, session: AgentSession, sum: TurnSummary): Promise<void> {
+		// Pesan yang dikembalikan sudah ada di kolom tulis, dan jadwal tidak ditunggui siapa pun.
+		if (this.o.script || sum.unsent || run.meter) return;
+		this.clearNext();
+		const quit = (this.nexting = new AbortController());
+		const show = (items: Next[]) => {
+			if (quit.signal.aborted || this.run || session !== this._session) return;
+			this.nextShown = items.length > 0;
+			this.host.event({ type: "next", items });
+		};
+		const rules: NextRule[] = [];
+		const quota = sum.error && (sum.error.kind === "rate_limit" || outOfCredits(sum.error));
+		if (sum.tests && (sum.tests.status === "failed" || sum.tests.status === "timeout")) rules.push("fix_tests");
+		if (sum.error) rules.push("retry", ...(quota ? ["later" as const] : []));
+		else if (sum.aborted) rules.push("continue");
+		else if (run.planned && !sum.changed) rules.push("plan");
+		if (await this.uncommitted()) rules.push("review", "commit");
+		const fine = !sum.error && !sum.aborted;
+		const { suggest } = this.settings;
+		if (suggest === "session" || suggest === "off" || !fine) return show(orderNext(rules, fine && suggest === "session" ? run.next : []));
+		// Yang dari keadaan tampil dulu; kolom tulis tidak menunggu jawaban model.
+		show(orderNext(rules, []));
+		if (quit.signal.aborted || !this.s.key()) return;
+		const text = await this.askNext(session, sum, suggest, quit.signal).catch((e) => (quit.signal.aborted || this.s.log("suggest", e), ""));
+		const model = parseNext(text);
+		if (model.length) show(orderNext(rules, model));
+	}
+
+	/** Hanya pesan terakhir pengguna, jawaban akhirnya, dan ringkasan keadaan; bukan seluruh chat. */
+	private async askNext(session: AgentSession, sum: TurnSummary, model: string, signal: AbortSignal): Promise<string> {
+		const said = this.prompts().at(-1)?.text ?? "";
+		const final: any = session.messages.findLast((m: any) => m.role === "assistant");
+		const answer = (final?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+		const hide = (x: string, max: number) => maskSecrets(shorten(x, max), () => "secret").text;
+		const text = [
+			`The user's last message:\n${hide(said, 2_000)}`,
+			`The agent's final answer:\n${hide(answer, 4_000)}`,
+			`State: tests ${sum.tests?.status ?? "not run"}; files ${sum.changed ? "changed in this turn" : "not changed in this turn"}; mode ${this._mode}.`,
+		].join("\n\n");
+		return (await this.side({ purpose: "suggest", system: NEXT_PROMPT, text, signal, ...(model !== "cheapest" && { model }) })).text;
+	}
+
+	/** Ada perubahan agent di chat ini yang belum di-commit. */
+	private async uncommitted(): Promise<boolean> {
+		if (!this.turns().length) return false;
+		try {
+			const repo = await repoState(this.project);
+			if (!repo || repo.busy || !repo.changes.length) return false;
+			const mine = new Set((await this.review()).map((i) => repo.prefix + i.path));
+			return repo.changes.some((c) => mine.has(c.path));
+		} catch (e) {
+			this.s.log("suggest", e);
+			return false;
+		}
 	}
 
 	/** Memutus pertanyaan saldo habis, yang muncul saat tidak ada giliran berjalan. */
@@ -2417,6 +2507,7 @@ export class Engine {
 		const a = await this.ask<PlanAnswer>(() => this.host.plan(plan, signal), signal, () => ({ action: "exit" }));
 		if (a.action === "run") {
 			this.leavePlan();
+			if (this.run) this.run.planned = true;
 			this.planNote = null;
 			return "The user approved the plan. Plan mode is off: carry it out now, step by step, and keep the todo list current.";
 		}

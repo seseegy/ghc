@@ -4,7 +4,7 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.10.0 with `griphub` 0.10.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.11.0 with `griphub` 0.11.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
 **Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Scheduled messages](#scheduled-messages) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
 
@@ -44,6 +44,7 @@ Nempel, the small character above the text field, changes shape with the work: a
 
 | What you write or tap | What it does |
 |---|---|
+| The chips above the message box | [Follow-up suggestions](#follow-up-suggestions) once the agent finishes. Tapping one only fills the box |
 | A message while the agent works | Steers the work in progress. Tap **Steer now** to queue it until the turn is over instead |
 | The paperclip | Sends pictures from the gallery, the camera, or the clipboard, and files up to 10 MB. At most 8 per message |
 | Clipboard, stickers, or GIFs on the keyboard | Attaches the picture to the message. A GIF is sent as a still image |
@@ -57,6 +58,15 @@ Photos are made again on the phone before they are sent, so their location and c
 Only in the terminal: `/topup`, `/history`, `/doctor`, `/report`, `/dismiss`, `/login`, and `/logout`.
 
 **Long-press** a message or an answer to copy it, select part of the text (and quote it in a message), or start a new chat from that point (**Fork from here**).
+
+### Follow-up suggestions
+
+Once the agent finishes, up to three next messages are offered as chips above the message box, such as "Fix the failing tests" or "Push to main". Those marked ✦ were written by a model; the rest come from the state of the chat, such as failing tests, changes not committed, or a turn that was stopped. Needs `griphub` 0.11.0 on the server.
+
+- **Never sent on their own.** Tapping one fills the message box, and you can change it first.
+- **They go away** as soon as you start typing, or when a new turn starts. They are not kept in the chat history or in exports.
+- **Who writes them:** **Settings > Follow-up suggestions**. By default the session model writes them at the end of its answer, with no extra request. Other choices: the cheapest model that can, or one specific model, each with one request every turn, or off. This applies to every device and terminal on this server.
+- **In the terminal:** the suggestion shows dimly in the empty box. `Tab` or `→` fills it in, and `Tab` again moves on to the next one.
 
 ## Answering permissions
 
@@ -212,6 +222,7 @@ Replace `nyala` with `mati` to take it back; it applies right away. Before turni
 | Reduce motion | Transitions become a short fade, and Nempel stays still |
 | Activity card on the home screen | Can be turned off. The graph stays available with `/stats` |
 | Step detail | Brief, Medium (the default), or Full |
+| Follow-up suggestions | Who writes the [next-message suggestions](#follow-up-suggestions), or off |
 | Schedules | All [scheduled messages](#scheduled-messages) on this server |
 | Notifications | News from chats, kinds of [reminders](#reminders), and quiet hours |
 | Widgets | Adds the [nine widgets](#widgets) to the phone’s home screen, and sets their color |

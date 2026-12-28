@@ -125,6 +125,8 @@ export const fromPhone = kinds("t", {
 	/** Tanpa `remind`: pengingat baru. `chat`: yang dibuka bila ditekan. */
 	"reminder.save": { id: rid, remind: opt(id()), text: str(2_000, 1), chat: opt(chat), when },
 	"reminder.remove": { id: rid, remind: id() },
+	/** Siapa yang menulis saran pesan berikutnya: `session`, `cheapest`, `off`, atau id model. Tanpa `to`: hanya bacaannya. */
+	suggest: { id: rid, to: opt(str(120, 1)) },
 	account: { id: rid },
 	/** Aktivitas per hari setahun terakhir, atau chat di satu hari. `folder`: hanya proyek itu. */
 	activity: { id: rid, folder: opt(path) },
@@ -239,6 +241,8 @@ const state = {
 	place: opt(int(1)),
 	/** Giliran terputus: kapan, dan apakah layanan atau proses chatnya yang mati. */
 	cut: opt(obj({ at: int(), why: one("restart", "crash") })),
+	/** Saran pesan berikutnya. `text` mengisi kolom tulis; `ai`: ditulis model. */
+	next: opt(list(obj({ label: str(200, 1), text: str(200, 1), ai: opt(bool) }), 3)),
 };
 export const live = obj(state);
 export type Live = Of<typeof live>;

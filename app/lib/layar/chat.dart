@@ -17,6 +17,7 @@ import '../bagian/perintah.dart';
 import '../bagian/rel.dart';
 import '../bagian/salin.dart';
 import '../bagian/saran_berkas.dart';
+import '../bagian/saran_lanjutan.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/chat.dart';
@@ -588,6 +589,7 @@ class _LayarChatState extends State<LayarChat> {
           if (set?.mode == 'bypass') KalauMuat(Padding(padding: const EdgeInsets.only(bottom: 12), child: KepalaBypass(onTanya: s.tersambung && !k.terminal ? () => unawaited(r.atur(mode: 'ask_risky')) : null))),
           if (r.chat case final c?) SaranBerkas(key: ValueKey(c), tulis: r.tulisan, server: s, chat: c),
           SaranPerintah(tulis: r.tulisan, semua: _perintah, fokus: r.fokus, kabar: (x) => s.saatKabar?.call(x), shell: r.chat == null ? null : s.bisa.contains('shell')),
+          SaranLanjutan(r),
           KolomTulis(
             isi: r.tulisan,
             fokus: r.fokus,

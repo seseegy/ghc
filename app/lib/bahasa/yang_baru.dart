@@ -3,6 +3,17 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.11.0',
+    id: [
+      '**Saran lanjutan**: setelah agent selesai, paling banyak tiga pesan berikutnya ditawarkan di atas kolom tulis. Mengetuknya hanya mengisi kolom. Perlu griphub 0.11.0 di server.',
+      'Ditulis model sesi tanpa permintaan tambahan. Ganti modelnya atau matikan di Pengaturan > Saran lanjutan.',
+    ],
+    en: [
+      '**Follow-up suggestions**: when the agent finishes, up to three next messages are offered above the message box. Tapping one only fills the box. Needs griphub 0.11.0 on the server.',
+      'The session model writes them with no extra request. Change the model or turn them off in Settings > Follow-up suggestions.',
+    ],
+  ),
+  (
     versi: '0.10.0',
     id: [
       '**Pengingat**: izin yang lama menunggu, jadwal besar, kunci yang perlu diganti, dan masalah server. Yang lain, seperti kuota pulih, jeda sehat, dan rekap Senin, dinyalakan di Pengaturan > Notifikasi. Perlu griphub 0.10.0 di server.',

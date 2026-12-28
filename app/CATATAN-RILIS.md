@@ -1,5 +1,11 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.11.0**
+
+- **Saran lanjutan**: setelah agent selesai, paling banyak tiga pesan berikutnya ditawarkan di atas kolom tulis, dari keadaan chat (tes gagal, perubahan yang belum di-commit, giliran yang dihentikan) dan dari model. Mengetuknya hanya mengisi kolom; tidak ada yang terkirim sendiri. Perlu `griphub` 0.11.0 di server.
+- Ditulis model sesi di akhir jawabannya, tanpa permintaan tambahan. Bisa diganti ke model lain atau dimatikan di Pengaturan > Saran lanjutan.
+- Tidak masuk riwayat, ekspor, notifikasi, atau widget, dan yang memuat rahasia dibuang.
+
 **Yang baru di 0.10.0**
 
 - **Pengingat** yang selalu tentang satu hal yang bisa dikerjakan: izin yang 30 menit belum dijawab, jadwal besar yang akan mulai, kunci yang kamu tempel di chat, dan masalah server menyala dari awal. Kuota pulih, kredit menipis, perubahan yang belum di-commit, kerjaan terakhir, backup, versi baru, jeda sehat, dan rekap Senin bisa dinyalakan di Pengaturan > Notifikasi. Perlu `griphub` 0.10.0 di server.

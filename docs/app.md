@@ -4,7 +4,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.10.0 dengan `griphub` 0.10.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.11.0 dengan `griphub` 0.11.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Pesan terjadwal](#pesan-terjadwal) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
 
@@ -44,6 +44,7 @@ Nempel, tokoh kecil di atas kolom tulis, berubah bentuk menurut yang dikerjakan:
 
 | Yang ditulis atau diketuk | Gunanya |
 |---|---|
+| Cip di atas kolom tulis | [Saran lanjutan](#saran-lanjutan) setelah agent selesai. Mengetuknya hanya mengisi kolom |
 | Pesan selagi agent bekerja | Mengarahkan pekerjaan yang sedang jalan. Ketuk **Arahkan sekarang** untuk menggantinya menjadi antre sampai giliran selesai |
 | Ikon klip | Mengirim gambar dari galeri, kamera, atau papan klip, dan berkas sampai 10 MB. Paling banyak 8 per pesan |
 | Papan klip, stiker, atau GIF di keyboard | Melampirkan gambarnya ke pesan. GIF dikirim sebagai gambar diam |
@@ -57,6 +58,15 @@ Foto dibuat ulang di HP sebelum dikirim, jadi lokasi dan data kameranya tidak ik
 Yang hanya ada di terminal: `/topup`, `/history`, `/doctor`, `/report`, `/dismiss`, `/login`, dan `/logout`.
 
 **Tekan lama** pesan atau jawaban untuk menyalin, memilih sebagian teks (lalu mengutipnya ke pesan), atau membuat chat baru dari titik itu (**Fork dari sini**).
+
+### Saran lanjutan
+
+Setelah agent selesai, paling banyak tiga pesan berikutnya ditawarkan sebagai cip di atas kolom tulis, misalnya "Perbaiki tes yang gagal" atau "Push ke main". Yang bertanda ✦ ditulis model; selebihnya dari keadaan chat, seperti tes yang gagal, perubahan yang belum di-commit, atau giliran yang dihentikan. Perlu `griphub` 0.11.0 di server.
+
+- **Tidak pernah terkirim sendiri.** Mengetuknya mengisi kolom tulis, dan kamu bisa mengubahnya dulu.
+- **Hilang** begitu kamu mulai mengetik, atau saat giliran baru dimulai. Tidak masuk riwayat chat maupun ekspor.
+- **Siapa yang menulisnya:** **Pengaturan > Saran lanjutan**. Bawaannya model sesi, yang menulisnya di akhir jawaban tanpa permintaan tambahan. Pilihan lain: model termurah yang sanggup atau satu model tertentu, masing-masing satu permintaan setiap giliran, atau mati. Berlaku untuk semua perangkat dan terminal di server ini.
+- **Di terminal:** sarannya tampil samar di kolom kosong. `Tab` atau `→` mengisinya, dan `Tab` lagi berganti ke saran berikutnya.
 
 ## Menjawab izin
 
@@ -212,6 +222,7 @@ Ganti `nyala` dengan `mati` untuk mencabutnya; berlaku saat itu juga. Sebelum me
 | Kurangi gerak | Perpindahan menjadi pudar singkat, dan Nempel diam |
 | Kartu aktivitas di beranda | Bisa dimatikan. Grafiknya tetap ada di `/stats` |
 | Detail langkah | Ringkas, Sedang (bawaan), atau Lengkap |
+| Saran lanjutan | Siapa yang menulis [saran pesan berikutnya](#saran-lanjutan), atau mati |
 | Jadwal | Semua [pesan terjadwal](#pesan-terjadwal) di server ini |
 | Notifikasi | Kabar dari chat, jenis [pengingat](#pengingat), dan jam tenang |
 | Widget | Memasang [sembilan widget](#widget) di layar utama HP, dan memilih warnanya |

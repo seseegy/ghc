@@ -364,6 +364,7 @@ class RuangChat extends ChangeNotifier {
         server.saatKabar?.call(m['text']! as String);
     }
     if (k.terapkan(m) != Berubah.tulisan) _riwayat = _lain = true;
+    if (k.hidup.saran.isEmpty) _saranLewat = false;
   }
 
   void _ditutup(DitutupLain d) {
@@ -568,7 +569,14 @@ class RuangChat extends ChangeNotifier {
     beri();
   }
 
+  /// Sudah menulis yang lain sejak saran ini datang. Berlaku sampai giliran berikutnya.
+  bool _saranLewat = false;
+
+  /// Saran pesan berikutnya yang masih layak ditawarkan.
+  List<Saran> get saran => _saranLewat || k.bekerja || k.tanya != null || server.putusTampak ? const [] : k.hidup.saran;
+
   void _catatDraf() {
+    if (tulisan.text.isNotEmpty && !k.hidup.saran.any((x) => x.teks == tulisan.text)) _saranLewat = true;
     _draf?.cancel();
     _draf = Timer(const Duration(seconds: 1), _simpanDraf);
   }

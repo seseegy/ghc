@@ -51,6 +51,11 @@ export interface Settings {
 	memory: boolean;
 	/** Kurung perintah agent bila perangkatnya mendukung. */
 	sandbox: boolean;
+	/**
+	 * Siapa yang menulis saran pesan berikutnya: `session` = model yang baru menjawab, tanpa permintaan tambahan; `cheapest` =
+	 * satu permintaan ke model termurah yang sanggup; `off` = hanya saran dari keadaan; selain itu id model.
+	 */
+	suggest: string;
 }
 
 export const DEFAULTS: Settings = {
@@ -76,6 +81,7 @@ export const DEFAULTS: Settings = {
 	agentCredits: 10,
 	memory: true,
 	sandbox: true,
+	suggest: "session",
 };
 
 const oneOf =
@@ -108,6 +114,7 @@ export const VALID: { [K in keyof Settings]: (v: unknown) => boolean } = {
 	agentCredits: amount,
 	memory: (v) => typeof v === "boolean",
 	sandbox: (v) => typeof v === "boolean",
+	suggest: modelId,
 	testCommand: (v) => typeof v === "string" && v.length <= 500 && !/[\x00-\x1f\x7f]/.test(v),
 };
 

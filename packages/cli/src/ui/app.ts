@@ -10,6 +10,7 @@
  * Susunannya: riwayat → langkah → baris kerja → antrean → panel info → kolom tulis atau satu kartu → status.
  */
 
+import { offerOf } from "../agent/next.ts";
 import { readHandoffs } from "@griphub-code/link";
 import { LINK_TEXT } from "../link/text.ts";
 import { spawnSync } from "node:child_process";
@@ -822,6 +823,9 @@ export class App {
 				break;
 			case "thought":
 				this.thinking.get(e.message)?.add(e.message, { ms: e.ms, ...(e.atMost && { atMost: true as const }) });
+				break;
+			case "next":
+				this.editor.offer(e.items.map((n) => offerOf(n, this.t)));
 				break;
 			case "opened":
 				this.rebuild();

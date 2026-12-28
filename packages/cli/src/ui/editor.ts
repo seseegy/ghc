@@ -2,6 +2,7 @@
 
 import { type AutocompleteItem, type AutocompleteProvider, CURSOR_MARKER, Editor, matchesKey, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { listFiles, searchPaths } from "@griphub-code/core";
+import type { Offer } from "../agent/next.ts";
 import type { Text } from "../text.ts";
 import { frame } from "./card.ts";
 import type { Style } from "./style.ts";
@@ -115,8 +116,45 @@ export class PromptEditor extends Editor {
 
 	override handleInput(data: string): void {
 		if (this.intercept?.(data)) return;
+		if (this.takeOffer(data)) return;
 		if (matchesKey(data, "enter")) this.catchUp();
 		super.handleInput(data);
+		// Mengetik apa saja berarti sarannya tidak dipakai.
+		if (this.offers.length && !this.empty && this.getText() !== this.offers[this.at]?.text) this.offer([]);
+	}
+
+	private offers: Offer[] = [];
+	private at = 0;
+
+	/** Saran untuk kolom yang kosong. Hanya mengisi; yang mengirim tetap Enter pada tulisan yang sudah ada. */
+	offer(items: Offer[]): void {
+		this.offers = items;
+		this.at = 0;
+	}
+
+	/** `Tab` atau `→` di kolom kosong mengisi saran yang tampil; `Tab` lagi sebelum mengetik menggantinya dengan yang berikutnya. */
+	private takeOffer(data: string): boolean {
+		if (!this.offers.length || this.isShowingAutocomplete()) return false;
+		const tab = matchesKey(data, "tab");
+		if (this.empty && (tab || matchesKey(data, "right"))) this.setText(this.offers[this.at]!.text);
+		else if (tab && this.offers.length > 1 && this.getText() === this.offers[this.at]!.text) {
+			this.at = (this.at + 1) % this.offers.length;
+			this.setText(this.offers[this.at]!.text);
+		} else return false;
+		return true;
+	}
+
+	private ghost(width: number, s: Style): string {
+		const o = this.offers[this.at];
+		if (!o) return s.dim(truncateToWidth(this.env.placeholder(), width, s.sym.more));
+		const hint = `Tab${this.offers.length > 1 ? ` ${this.at + 1}/${this.offers.length}` : ""}`;
+		const mark = o.ai ? `${s.accent(s.sym.auto)} ` : "";
+		const room = width - visibleWidth(mark);
+		const text = o.text === o.label ? o.label : `${o.label} ${s.sym.dot} ${o.text}`;
+		// Di layar yang sangat sempit isinya lebih berguna daripada petunjuknya.
+		if (room < hint.length + 12) return mark + s.dim(truncateToWidth(text, room, s.sym.more));
+		const shown = truncateToWidth(text, room - hint.length - 2, s.sym.more);
+		return mark + s.dim(shown + " ".repeat(room - visibleWidth(shown) - hint.length) + hint);
 	}
 
 	private commandsFor: ((before: string) => AutocompleteItem[]) | undefined;
@@ -177,7 +215,7 @@ export class PromptEditor extends Editor {
 		const end = raw.findIndex((l, i) => i > 0 && l.startsWith("\x00"));
 		const text = raw.slice(1, end).map((l) => this.label(l));
 		const menu = raw.slice(end + 1);
-		if (this.empty) text[0] = `${this.focused ? CURSOR_MARKER : ""}${s.dim(truncateToWidth(this.env.placeholder(), inner, s.sym.more))}`;
+		if (this.empty) text[0] = `${this.focused ? CURSOR_MARKER : ""}${this.ghost(inner, s)}`;
 		const lines = text.map((l, i) => `${i ? "  " : `${s[this.env.tone()](s.sym.prompt)} `}${l}`);
 		const above = Number(raw[0]!.slice(1));
 		const below = Number(raw[end]!.slice(1));

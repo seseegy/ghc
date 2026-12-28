@@ -9,7 +9,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFile
 import { createServer, type Server as NetServer } from "node:net";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
-import { Aktivitas, AUTO_MODEL, atomicWrite, firstDay, isObject, levels, listFiles, MEASURES, nextOf, RouterFailure, saveSettings, searchPaths, thinkingLevels, summarize, updateStore, valueOf, wibDay } from "@griphub-code/core";
+import { Aktivitas, AUTO_MODEL, atomicWrite, firstDay, isObject, levels, listFiles, MEASURES, nextOf, RouterFailure, saveSettings, searchPaths, thinkingLevels, summarize, updateStore, VALID, valueOf, wibDay } from "@griphub-code/core";
 import { BadShape, type ChatRow, type Code, type FromPhone, HP_VERSION, HpError, LIMITS, MIN_APP, olderThan, type Phone, type PhoneKind, readPhone, SERVER_CAN, type Server, TIMES } from "@griphub-code/link/hp";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
 import { allModels, healthWord, modelFacts, orderModels, price, waitOf } from "../../cli/src/info.ts";
@@ -1068,6 +1068,15 @@ export class Layanan {
 			}
 			case "schedule.do":
 				return s.reply(m.id, this.doSchedule(m.sched, m.do, s.lang));
+			case "suggest":
+				return void this.after(s, m.id, async () => {
+					if (m.to !== undefined) {
+						if (!VALID.suggest(m.to) || (!["session", "cheapest", "off"].includes(m.to) && !allModels(this.s).some((x) => x.id === m.to))) throw new Galat("bad_message", "bad_message");
+						this.s.settings = await saveSettings(this.s.paths.settings, { suggest: m.to });
+						this.spread({ t: "reload" });
+					}
+					return { now: this.s.settings.suggest };
+				});
 			case "reminders":
 				return void this.after(s, m.id, () => this.reminders());
 			case "reminder.save":
