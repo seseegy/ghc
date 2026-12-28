@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="id.griphub.ujiikon" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.HOME"/>
+        </intent>
+    </queries>
+    <application android:label="Uji ikon GripHub" android:icon="@mipmap/ic_launcher" android:allowBackup="false">
+        <activity android:name=".Uji" android:exported="true" android:launchMode="singleTask" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|fontScale|density"/>
+        <activity-alias android:name=".Semangat" android:targetActivity=".Uji" android:exported="true" android:enabled="true" android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Ngantuk" android:targetActivity=".Uji" android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_ngantuk">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>
