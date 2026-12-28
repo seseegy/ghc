@@ -665,11 +665,14 @@ foto("kartu-pengingat")
 ketuk(tampil("Buat pengingat", "Set the reminder"))
 tampil("Pengingatnya sudah dipasang")
 for _ in range(20):
-    if "PenerimaIngat" in adb("shell", "dumpsys", "alarm"):
+    # Android menamai alarmnya dengan aksinya, bukan dengan kelas penerimanya.
+    alarm = adb("shell", "dumpsys", "alarm")
+    if "*walarm*:siap" in alarm:
         break
     time.sleep(1)
 else:
-    sys.exit("Pengingatnya tidak dititipkan ke Android")
+    foto("pengingat-gagal")
+    sys.exit("Pengingatnya tidak dititipkan ke Android:\n" + "\n".join([b.strip() for b in alarm.splitlines() if ID in b][:40]))
 adb("shell", "input", "keyevent", "3")
 for _ in range(20):
     adb("shell", "am", "kill", ID)
