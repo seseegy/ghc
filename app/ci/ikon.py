@@ -63,14 +63,17 @@ for kali, mau in enumerate((".Ngantuk", ".Semangat", ".Ngantuk"), 1):
     adb("shell", "input", "keyevent", "3")
     tunggu(lambda: ikon() == [mau], f"ikon menjadi {mau}")
     print("HASIL|", f"penukaran {kali}: tepat satu ikon, {mau}")
-    # Android mengabari perubahannya beberapa detik kemudian. Yang kembali secepat itu tidak boleh kehilangan layarnya.
+    # Sekitar satu detik kemudian Android membersihkan yang memakai ikon lama, dan app yang dibuka lagi secepat itu ikut
+    # tertutup. Setelahnya app harus bisa dibuka dan tetap terbuka.
+    time.sleep(6)
+    print("HASIL|", "masih di daftar app terakhir:", "ya" if ID in adb("shell", "dumpsys", "activity", "recents") else "tidak", "| ditutup di belakang:", "ya" if "DITUTUP" in adb("logcat", "-d", "-s", "UJIIKON:*") else "tidak")
     adb("logcat", "-c")
     buka()
     mulai = time.time()
-    while time.time() - mulai < 20 and depan().startswith(ID):
+    while time.time() - mulai < 15:
+        if not depan().startswith(ID):
+            print(jejak())
+            sys.exit(f"App tertutup sendiri {time.time() - mulai:.1f} detik setelah dibuka lagi")
         time.sleep(0.5)
-    lama = time.time() - mulai
-    print("HASIL|", f"dibuka lagi segera setelah ditukar: {'tetap terbuka' if lama >= 20 else f'ditutup sistem setelah {lama:.1f} detik'}")
-    if lama < 20:
-        print(jejak())
+    print("HASIL|", "dibuka lagi 6 detik setelah ditukar: tetap terbuka")
 adb("uninstall", ID)

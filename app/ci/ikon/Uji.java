@@ -98,6 +98,12 @@ public class Uji extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        Log.i("UJIIKON", "DITUTUP");
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
         if (!menunggu || isChangingConfigurations()) return;
