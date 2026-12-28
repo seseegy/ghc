@@ -37,6 +37,8 @@ export interface Asked {
 	said?: string;
 	/** Dibatalkan tanpa jawaban. */
 	none?: true;
+	/** Tidak dijawab sampai waktunya habis, jadi yang disarankan dipakai. Hanya di jadwal yang memintanya. */
+	auto?: true;
 }
 
 const line = (v: unknown, max: number) => plainText(String(v ?? "")).replace(/\s+/g, " ").trim().slice(0, max);
@@ -108,18 +110,21 @@ export function asked(questions: AskQuestion[], a: AskAnswer): Asked {
 	};
 }
 
+/** Yang disarankan agent, untuk jadwal yang tidak menunggu jawaban. */
+export const suggested = (questions: AskQuestion[]): AskAnswer => ({ answers: questions.map((q) => ({ picked: q.options.flatMap((o, i) => (o.recommended ? [i] : [])).slice(0, q.multiple ? undefined : 1) })) });
+
 /** Dibaca model. */
 export function askResult(d: Asked): string {
 	if (d.none) return "The user did not answer. Go on with the safest assumption and say in your reply what you assumed, or, if nothing useful can be done without an answer, stop and say what is blocking you. Do not ask the same thing again.";
 	const list = d.asked.map((x, i) => `${i + 1}. ${x.q}`);
 	if (d.said !== undefined) return `You asked:\n${list.join("\n")}\n\nThe user answered in their own words:\n${d.said}`;
-	return `The user answered:\n${d.asked.map((x, i) => [list[i], ...x.a.map((a) => `   - ${a}`), ...(x.own ? [`   - in their own words: ${x.own}`] : []), ...(x.a.length || x.own ? [] : ["   - (skipped: decide yourself and say what you assumed)"])].join("\n")).join("\n")}`;
+	return `${d.auto ? "The user did not answer in time. This schedule says to go on with what you recommended:" : "The user answered:"}\n${d.asked.map((x, i) => [list[i], ...x.a.map((a) => `   - ${a}`), ...(x.own ? [`   - in their own words: ${x.own}`] : []), ...(x.a.length || x.own ? [] : ["   - (skipped: decide yourself and say what you assumed)"])].join("\n")).join("\n")}`;
 }
 
 export const isAsked = (v: any): v is Asked => Array.isArray(v?.asked);
 
 /** Pertanyaan dan jawabannya sebagai baris tulisan, untuk riwayat dan ekspor. */
-export function askedText(d: Asked, t: { name: string; none: string; skipped: string }): string {
+export function askedText(d: Asked, t: { name: string; none: string; skipped: string; auto: string }): string {
 	if (d.said !== undefined || d.none) return [t.name, ...d.asked.map((x) => x.q), `→ ${d.said ?? t.none}`].join("\n");
-	return [t.name, ...d.asked.flatMap((x) => [x.q, `→ ${[...x.a, ...(x.own ? [x.own] : [])].join(", ") || t.skipped}`])].join("\n");
+	return [t.name, ...d.asked.flatMap((x) => [x.q, `→ ${[...x.a, ...(x.own ? [x.own] : [])].join(", ") || t.skipped}`]), ...(d.auto ? [`(${t.auto})`] : [])].join("\n");
 }

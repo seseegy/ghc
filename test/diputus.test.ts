@@ -25,7 +25,7 @@ interface Kasus {
 	after?: (b: Awaited<ReturnType<typeof mesin>>) => void;
 	mcp?: boolean;
 }
-type Kind = Exclude<keyof EngineHost, "event" | "errorText" | "limitText" | "noModelText">;
+type Kind = Exclude<keyof EngineHost, "event" | "errorText" | "limitText" | "termsText" | "noModelText">;
 
 const CASES: Record<Kind, Kasus> = {
 	permission: { first: call("bash", { command: "touch jadi.txt" }), mode: "ask_all", after: (b) => assert.equal(existsSync(join(b.project, "jadi.txt")), false) },

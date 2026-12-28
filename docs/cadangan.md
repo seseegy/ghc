@@ -24,7 +24,7 @@
 | Ingatan, setelan, izin tersimpan, kepercayaan folder, server MCP | Ya |
 | Kunci API dan token MCP | Hanya dengan `--with-keys`, dan berkasnya selalu terkunci |
 | Titik simpan untuk `/undo` | Hanya dengan `--with-checkpoints`, dan berkasnya selalu terkunci: isinya salinan berkas proyek, yang bisa memuat `.env` |
-| Kunci SSH, daftar HP, skill, izin perintah dari HP dan mode Bypass, log, dan simpanan sementara | Tidak pernah |
+| Kunci SSH, daftar HP, pesan terjadwal, skill, izin perintah dari HP dan mode Bypass, log, dan simpanan sementara | Tidak pernah |
 
 Kunci milikmu sendiri yang pernah tertulis di chat selalu diganti penanda. Rahasia lain di chat dan ingatan ditanyakan: disamarkan, atau ikut di berkas yang dikunci. Pengenalannya berdasarkan bentuk, jadi bisa meleset; untuk disimpan di tempat orang lain, pakai `--encrypt`. Token di konfigurasi MCP diganti nama variabel seperti `${NAMA_TOKEN}`, dan `restore` menyebut variabel yang perlu diisi.
 

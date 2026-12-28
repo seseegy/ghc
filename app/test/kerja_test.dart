@@ -11,6 +11,7 @@ import 'package:griphub_code/data/simpanan.dart';
 import 'package:griphub_code/keadaan/beda.dart';
 import 'package:griphub_code/keadaan/chat.dart';
 import 'package:griphub_code/keadaan/gambar.dart';
+import 'package:griphub_code/keadaan/jadwal.dart';
 import 'package:griphub_code/keadaan/rilis.dart';
 import 'package:griphub_code/keadaan/server.dart';
 import 'package:griphub_code/keadaan/susunan.dart';
@@ -403,6 +404,31 @@ void main() {
     expect(git(['status', '--short']), contains('?? git-b.txt'));
     await expectLater(minta('commit', {'chat': r.chat, 'paths': ['git-a.txt'], 'message': 'lagi'}), throwsA(isA<GalatServer>().having((x) => x.kode, 'kode', Kode.rencanaLama)));
     if (baru) Directory('${p.proyek}/.git').deleteSync(recursive: true);
+  });
+
+  test('pesan terjadwal dari HP: dijalankan server di chat baru, bertanda, dan hasilnya belum dibaca', () async {
+    await sampai('kemampuan server diketahui', () => hp.s.bisa.contains('schedule'));
+    await p.naskah([('kerja malam', [{'text': 'Semua tes lulus.'}])]);
+    // Server membulatkannya ke detik.
+    final waktu = (DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3) * 1000;
+    final item = PesanTerjadwal((await minta('schedule.save', {'text': 'kerja malam', 'folder': p.proyek, 'when': WaktuJadwal.sekali(waktu).isi, 'credits': 5, 'minutes': 30, 'perm': 'ask', 'allow': <String>[], 'model': 'gpt-5.6-luna', 'thinking': 'low'}))['item']! as Isi);
+    expect((item.nama, item.chat, item.nyala, item.berikut, item.susulkan), ('kerja malam', null, true, waktu, true));
+    expect(await hp.s.ambilJadwal(), isTrue);
+    expect(hp.s.jadwal.single.id, item.id);
+    await sampai('jadwalnya selesai', () => hp.s.baris.values.any((b) => b.judul.contains('kerja malam') && b.akhir == 'ok' && b.belumDibaca));
+    await hp.s.ambilJadwal();
+    final x = hp.s.jadwal.single, b = hp.s.baris[x.terakhir!.chat]!;
+    expect((x.terakhir!.hasil, x.nyala, b.belumDibaca, b.akhir), ('ok', false, true, 'ok'));
+    final r = hp.s.buka(b.chat)..lihat();
+    await sampai('isinya sampai', () => r.k.siap && r.isi.any((y) => y.k == 'turn'));
+    expect(r.isi.firstWhere((y) => y.k == 'user').jadwal, (nama: 'kerja malam', pada: waktu));
+    expect(r.k.setelan!.model, 'gpt-5.6-luna');
+    r.tinggalkan();
+    // Yang salah ditolak dengan kalimat dari server.
+    await expectLater(minta('schedule.save', {'text': 'x', 'folder': p.proyek, 'when': WaktuJadwal.sekali(waktu).isi, 'credits': 5, 'perm': 'ask'}), throwsA(isA<GalatServer>()));
+    await minta('schedule.do', {'sched': item.id, 'do': 'remove'});
+    await hp.s.ambilJadwal();
+    expect(hp.s.jadwal, isEmpty);
   });
 
   test('chat disalin ke chat baru', () async {

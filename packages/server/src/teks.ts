@@ -2,6 +2,7 @@
 
 import type { BudgetCheck, RouterError } from "@griphub-code/core";
 import { type Code, HpError } from "@griphub-code/link/hp";
+import type { TermsLimit } from "../../cli/src/agent/terms.ts";
 import { credits } from "../../cli/src/format.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 
@@ -30,7 +31,8 @@ const id = {
 		start: (limit: string) => `Batas chat ini ${limit} kredit. Agent bertanya di 90% dan berhenti di batasnya.`,
 		startAll: (limit: string, balance: string) => `Batas chat ini ${limit} kredit dan saldomu ${balance}, jadi satu chat bisa memakai seluruh saldomu.`,
 		reached: (scope: string, used: string, limit: string) => `Batas ${scope} tercapai: terpakai ~${used} dari ${limit} kredit.`,
-		short: { limit_session: "Batas kredit chat ini tercapai.", limit_daily: "Batas kredit harian tercapai.", limit_agent: "Batas kredit subagent tercapai." } as Record<string, string>,
+		short: { limit_session: "Batas kredit chat ini tercapai.", limit_daily: "Batas kredit harian tercapai.", limit_agent: "Batas kredit subagent tercapai.", limit_schedule: "Batas jadwal ini tercapai, jadi kerjanya berhenti di sini." } as Record<string, string>,
+		schedule: (l: TermsLimit) => (l.of === "credits" ? `Batas jadwal ini tercapai: terpakai ~${credits(l.used, "id")} dari ${credits(l.limit, "id")} kredit.` : `Batas jadwal ini tercapai: sudah bekerja ${Math.round(l.limit / 60_000)} menit.`),
 	},
 	card: {
 		stop: "Hentikan",
@@ -128,6 +130,21 @@ const id = {
 		pair_proof: "Bukti dari app tidak cocok, jadi HP ini tidak disambungkan. Buat kode baru di server.",
 		pair_failed: "Server gagal menyimpan HP ini. Lihat griphub server log, lalu coba lagi.",
 		disk: "Disk di server penuh, jadi pesannya belum disimpan.",
+		no_schedule: "Jadwal itu sudah tidak ada.",
+		bad_when: "Waktunya tidak terbaca. Pilih lagi.",
+		past: "Waktu itu sudah lewat. Pilih waktu yang akan datang.",
+		far: "Jadwal paling jauh satu tahun dari sekarang.",
+		no_text: "Tulis pesannya dulu.",
+		need_limit: "Setiap jadwal harus punya batas, karena tidak ada yang menungguinya.",
+		many_schedules: (n: number) => `Sudah ada ${n} jadwal yang aktif. Hapus atau jeda salah satunya dulu.`,
+		bad_allow: (a: string) => `Izin ini terlalu luas atau tidak terbaca: ${a}. Tulis perintahnya lengkap, misalnya npm run lint.`,
+		one_target: "Pilih satu chat, atau satu folder untuk chat baru.",
+		dirty: "Folder ini punya perubahan yang belum di-commit, jadi cabang untuk jadwalnya tidak dibuat dan agent belum bekerja.",
+		schedule_paused: (name: string) => `Jadwal ${name} dijeda setelah gagal tiga kali berturut-turut. Periksa sebabnya, lalu lanjutkan jadwalnya.`,
+		schedule_chat: (name: string) => `Jadwal ${name} dijeda karena chatnya sudah dihapus.`,
+		schedule_failed: (name: string, why: string) => `Jadwal ${name} gagal. ${why}`.trim(),
+		schedule_limit: (name: string) => `Jadwal ${name} berhenti karena batasnya tercapai.`,
+		schedule_skipped: (name: string) => `Jadwal ${name} dilewati karena server mati saat waktunya tiba.`,
 		unsupported: "Belum tersedia di server ini.",
 		internal: (n: string) => `Ada yang salah di server. Nomor ${n} ada di lognya.`,
 	},
@@ -157,7 +174,8 @@ const en: typeof id = {
 		start: (limit) => `This chat's limit is ${limit} credits. The agent asks at 90% and stops at the limit.`,
 		startAll: (limit, balance) => `This chat's limit is ${limit} credits and your balance is ${balance}, so one chat can use your whole balance.`,
 		reached: (scope, used, limit) => `The ${scope} limit is reached: ~${used} of ${limit} credits used.`,
-		short: { limit_session: "This chat's credit limit is reached.", limit_daily: "The daily credit limit is reached.", limit_agent: "The subagent credit limit is reached." },
+		short: { limit_session: "This chat's credit limit is reached.", limit_daily: "The daily credit limit is reached.", limit_agent: "The subagent credit limit is reached.", limit_schedule: "This schedule reached its limit, so the work stopped here." },
+		schedule: (l) => (l.of === "credits" ? `This schedule reached its limit: ~${credits(l.used, "en")} of ${credits(l.limit, "en")} credits used.` : `This schedule reached its limit: it has worked for ${Math.round(l.limit / 60_000)} minutes.`),
 	},
 	card: {
 		stop: "Stop",
@@ -253,6 +271,21 @@ const en: typeof id = {
 		pair_proof: "The proof from the app does not match, so this phone was not connected. Make a new code on the server.",
 		pair_failed: "The server could not save this phone. See griphub server log, then try again.",
 		disk: "The disk on the server is full, so the message was not saved.",
+		no_schedule: "That schedule no longer exists.",
+		bad_when: "That time could not be read. Choose again.",
+		past: "That time has already passed. Choose a time in the future.",
+		far: "A schedule can be at most one year from now.",
+		no_text: "Write the message first.",
+		need_limit: "Every schedule needs a limit, because nobody is watching it.",
+		many_schedules: (n) => `There are already ${n} active schedules. Remove or pause one first.`,
+		bad_allow: (a) => `This permission is too broad or cannot be read: ${a}. Write the whole command, for example npm run lint.`,
+		one_target: "Choose one chat, or one folder for a new chat.",
+		dirty: "This folder has uncommitted changes, so the branch for this schedule was not made and the agent did not start.",
+		schedule_paused: (name) => `The schedule ${name} was paused after failing three times in a row. Check why, then resume it.`,
+		schedule_chat: (name) => `The schedule ${name} was paused because its chat was deleted.`,
+		schedule_failed: (name, why) => `The schedule ${name} failed. ${why}`.trim(),
+		schedule_limit: (name) => `The schedule ${name} stopped because it reached its limit.`,
+		schedule_skipped: (name) => `The schedule ${name} was skipped because the server was off at that time.`,
 		unsupported: "Not available on this server yet.",
 		internal: (n) => `Something went wrong on the server. Number ${n} is in its log.`,
 	},

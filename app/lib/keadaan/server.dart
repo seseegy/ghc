@@ -17,6 +17,7 @@ import '../sambungan/penghubung.dart';
 import 'aktivitas.dart';
 import 'chat.dart';
 import 'gambar.dart';
+import 'jadwal.dart';
 
 /// Sambungan putus sebelum jawabannya tiba.
 class Terputus implements Exception {
@@ -73,6 +74,8 @@ class Server extends ChangeNotifier {
 
   /// Grafik semua proyek yang terakhir diterima; disimpan supaya beranda langsung utuh saat app dibuka.
   Aktivitas? aktivitas;
+  /// Semua pesan terjadwal di server ini, untuk mengetahui kapan hasilnya perlu dikabarkan.
+  List<PesanTerjadwal> jadwal = const [];
   String versi = '';
 
   /// Yang dikuasai server ini. Diingat antarsambungan, supaya layarnya tidak berubah-ubah saat app baru dibuka.
@@ -243,6 +246,7 @@ class Server extends ChangeNotifier {
         bisa = (m['can']! as List).cast<String>().toSet();
         simpanan?.simpanSetelan('bisa', bisa.join(' '));
         Berjalan.selisih = (m['now']! as int) - DateTime.now().millisecondsSinceEpoch;
+        if (bisa.contains('schedule')) unawaited(ambilJadwal());
         final nama = m['nama']! as String;
         if (nama != _kenal.nama) {
           _kenal = _kenal.ganti(nama: nama);
@@ -350,6 +354,18 @@ class Server extends ChangeNotifier {
       await mintaAktivitas();
     } on GalatServer catch (_) {
     } on Terputus catch (_) {}
+  }
+
+  /// Gagal berarti yang lama tetap dipakai.
+  Future<bool> ambilJadwal() async {
+    if (!bisa.contains('schedule')) return true;
+    try {
+      jadwal = DaftarJadwal(await minta('schedules') as Isi).isi;
+      notifyListeners();
+      return true;
+    } on GalatServer catch (_) {
+    } on Terputus catch (_) {}
+    return false;
   }
 
   /// Chat yang cocok dengan [cari], dari server. Tidak masuk ke beranda.

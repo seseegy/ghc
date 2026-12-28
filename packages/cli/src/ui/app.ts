@@ -35,6 +35,7 @@ import { mcpFiles, type Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
 import { drafted, drafting } from "../titles.ts";
+import { atText } from "../schedule.ts";
 import { AskBlock, Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, toolTitle, TurnBlock, UserBlock, type View } from "./blocks.ts";
 import { Ask, Card, type CardSpec } from "./card.ts";
 import { COMMANDS, findCommand } from "./commands.ts";
@@ -632,6 +633,7 @@ export class App {
 		const entries = this.engine.session.sessionManager.getBranch() as any[];
 		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction" || (e.type === "custom_message" && e.customType === "griphub.job") || (e.type === "custom" && e.customType === ENTRY.tests));
 		const thoughts = new Map<number, ThoughtTime>(entries.filter((e) => e.type === "custom" && e.customType === ENTRY.thought).map((e) => [e.data.message, e.data]));
+		const jobs = new Map<string, number>(entries.flatMap((e) => (e.type === "custom" && e.customType === ENTRY.prompt && Number.isFinite(e.data?.job?.at) ? [[e.data.entry, e.data.job.at] as const] : [])));
 		const from = Math.max(0, messages.length - 300);
 		if (from) this.note(this.t.ui.earlier(from));
 		for (const e of messages.slice(from)) {
@@ -648,7 +650,7 @@ export class App {
 				continue;
 			}
 			const m = e.message;
-			if (m.role === "user") this.add(new UserBlock(this.view, userText(m), imagesNote(this.t, m)));
+			if (m.role === "user") this.add(new UserBlock(this.view, userText(m), [imagesNote(this.t, m), jobs.has(e.id) ? this.t.chat.scheduledAt(atText(jobs.get(e.id)!, this.lang)) : ""].filter(Boolean).join(" · ")));
 			else if (m.role === "assistant") {
 				for (const c of m.content) {
 					if (c.type === "text" && c.text.trim()) this.add(new TextBlock(this.view)).set(c.text);

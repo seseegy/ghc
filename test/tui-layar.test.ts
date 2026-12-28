@@ -174,8 +174,7 @@ describe("panel info", { concurrency: 4 }, () => {
 			await u.see("╭─ Bantuan");
 			swipe(u, "down", 5);
 			await u.see(/Bantuan ─+ 6-/);
-			u.key("pageDown");
-			u.key("pageDown");
+			for (let i = 0; i < 3; i++) u.key("pageDown");
 			await u.see("!!perintah");
 			u.type("apa ini?");
 			await u.see("› apa ini?");

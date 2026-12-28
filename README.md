@@ -4,8 +4,8 @@ Agent coding untuk [GripHub Router](https://griphubrouter.web.id), di terminal d
 
 | Versi sekarang | |
 |---|---|
-| `griphub` (terminal dan server) | 0.8.0, untuk Linux, macOS, dan Windows lewat WSL |
-| App Android | 0.8.0, untuk Android 7.0 ke atas, arm64 |
+| `griphub` (terminal dan server) | 0.9.0, untuk Linux, macOS, dan Windows lewat WSL |
+| App Android | 0.9.0, untuk Android 7.0 ke atas, arm64 |
 
 <p>
   <img src="app/test/emas/01-beranda.png" width="190" alt="Beranda app: chat yang menunggu, sedang jalan, dan selesai">
@@ -63,6 +63,7 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 | `/plan` | Baca dulu, ubah setelah rencananya disetujui |
 | `/undo` atau `Esc Esc`, `/redo` | Kembalikan berkas, chat, atau keduanya; batalkan undo |
 | `/diff`, `/commit` | Tinjau perubahan agent, simpan ke git |
+| `/schedule` | Mengirim pesan nanti atau secara rutin, dengan batas kreditnya sendiri. Di luar chat: `griphub schedule` |
 | `/limit 5` | Batas kredit chat ini: bertanya di 90%, berhenti di batasnya. `/limit 0` untuk tanpa batas |
 | `/test`, `/review`, `/explain`, `/fix` | Jalankan tes, dan permintaan siap pakai |
 | `/agents` | Subagent dan pekerjaan latar |

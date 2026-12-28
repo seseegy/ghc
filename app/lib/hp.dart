@@ -115,6 +115,12 @@ abstract class Hp {
   /// Layanan di depan Android, supaya sambungannya tidak diputus selama app di belakang.
   Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true, Map<String, Object?>? pulau});
 
+  /// Kapan paling cepat app dibangunkan untuk menanyakan hasil pesan terjadwal. Null membatalkannya.
+  Future<void> periksaJadwal(int? pada);
+
+  /// Yang dibangunkan itu sudah selesai, jadi Android boleh menidurkannya lagi.
+  Future<void> periksaUsai();
+
   /// `tidak` (HP ini tidak punya), `dilarang`, atau `boleh`.
   Future<String> pulau();
 
@@ -248,6 +254,10 @@ class HpAndroid implements Hp {
   Future<List<String>> kabarAktif() async => await _k.invokeListMethod<String>('kabarAktif') ?? const [];
   @override
   Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true, Map<String, Object?>? pulau}) => _k.invokeMethod('jagaKerja', {'nyala': nyala, 'judul': judul, 'isi': isi, 'bangun': bangun, 'pulau': pulau});
+  @override
+  Future<void> periksaJadwal(int? pada) => _k.invokeMethod('periksaJadwal', pada);
+  @override
+  Future<void> periksaUsai() => _k.invokeMethod('periksaUsai');
   @override
   Future<String> pulau() async => await _k.invokeMethod<String>('pulau') ?? 'tidak';
   @override

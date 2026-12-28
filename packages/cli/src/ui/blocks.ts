@@ -296,7 +296,7 @@ export class AskBlock extends Block {
 		return [
 			`${s.warn("?")} ${t.name}`,
 			...this.d.asked.flatMap((x) => [...row("", s.dim(visible(x.q))), ...(whole ? [] : x.a.length || x.own ? [...x.a, ...(x.own ? [x.own] : [])].flatMap((a) => reply(a)) : reply(t.skipped, false))]),
-			...(this.d.said !== undefined ? reply(this.d.said) : this.d.none ? reply(t.none, false) : []),
+			...(this.d.said !== undefined ? reply(this.d.said) : this.d.none ? reply(t.none, false) : this.d.auto ? row("", s.dim(t.auto)) : []),
 		].map((l) => p + l);
 	}
 }
@@ -726,7 +726,7 @@ export class TurnBlock extends Block {
 		const dot = s.dim(` ${s.sym.dot} `);
 		// Pekerjaan yang tidak diuji tidak boleh terlihat sama dengan yang lulus.
 		const tested = !u.tests || u.error || u.aborted ? "" : u.tests.status === "failed" || u.tests.status === "timeout" ? s.bad(this.v.t().tests.stillFailing) : u.tests.status === "passed" ? "" : s.dim(this.v.t().tests.untested);
-		const left = `${state}${dot}${s.accent2((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${u.written ? dot + s.dim(t.speed(speed(u.written, lang))) : ""}${tested ? dot + tested : ""}`;
+		const left = `${state}${dot}${s.accent2((u.ms < 10_000 ? seconds : duration)(u.ms, lang))}${u.written ? dot + s.dim(t.speed(speed(u.written, lang))) : ""}${tested ? dot + tested : ""}${u.scheduled ? dot + s.dim(t.scheduled) : ""}`;
 		const facts = [model, u.tokens ? s.dim(t.tokens(tokens(u.tokens, lang))) : "", !this.v.custom() && (u.requests || u.credits) ? cost : ""].filter(Boolean);
 		const one = `${left}${facts.length ? `   ${facts.join(dot)}` : ""}`;
 		const lines = visibleWidth(one) + p.length <= width ? [one] : [left, ...wrapFacts(facts, dot, width - p.length)];

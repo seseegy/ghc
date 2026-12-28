@@ -4,9 +4,9 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.8.0 dengan `griphub` 0.8.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.9.0 dengan `griphub` 0.9.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
-**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Widget](#widget) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
+**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Pesan terjadwal](#pesan-terjadwal) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Widget](#widget) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
 
 ## Menyambungkan
 
@@ -79,6 +79,28 @@ Kalau arah kerjanya belum jelas, agent bertanya dengan pilihan, lalu melanjutkan
 
 Pertanyaannya menunggu sampai kamu jawab, dari HP mana pun, dan jawabannya tercatat di chat. Perlu `griphub` 0.8.0 di server.
 
+## Pesan terjadwal
+
+Tahan tombol kirim untuk membuka **Kirim nanti**: 1 jam lagi, nanti malam, besok pagi, atau setelah batas harian pulih. **Waktu lain atau rutin** untuk memilih tanggal dan jam, atau mengulangnya setiap hari, hari kerja, atau setiap minggu. Semua waktunya WIB.
+
+Dari dalam chat, pesannya dikirim ke chat itu. Dari beranda, pesannya memulai chat baru di folder yang dipilih, setiap kali. Server yang menjalankannya, jadi HP boleh mati. Pesannya bertanda **Dikirim terjadwal** di chat.
+
+| Pilihan | Isinya |
+|---|---|
+| Batas kredit sekali jalan | Wajib, bawaannya 10. Agent berhenti begitu tercapai. Di endpoint sendiri: lama kerja, bawaannya 30 menit |
+| Izin | **Tanya** (bawaan), **Hanya baca dan tes**, atau **Bypass** untuk jadwal ini saja. Mode chatnya tidak ikut. Perintah tertentu bisa diizinkan dari awal |
+| Cabang sendiri | Hasilnya di cabang `jadwal/nama-tanggal`. Tidak ada yang di-commit otomatis |
+| Kalau agent bertanya | Menunggu jawabanmu, atau memakai yang disarankan setelah beberapa menit |
+| Kalau server mati saat waktunya tiba | Yang sekali dijalankan begitu server hidup, yang rutin dilewati. Bisa diubah |
+
+- **Butuh izin:** kerjanya berhenti di titik itu dan menunggu jawabanmu, tanpa batas waktu.
+- **Chat yang sedang jalan tidak disela.** Pesannya menunggu giliran itu selesai. Chat yang terbuka di terminal ditunggu sampai ditutup.
+- **Gagal tiga kali berturut-turut:** jadwalnya dijeda, dan app memberi tahu.
+- **Daftarnya** di **Info chat > Jadwal** untuk satu chat, dan **Pengaturan > Jadwal** untuk semuanya. Sakelarnya menjeda, dan ketukan membuka pengaturan serta hasil terakhirnya.
+- **Hasilnya dikabarkan** walau app sudah ditutup. Android bisa menundanya sampai HP dipakai lagi. HP yang membatasi app di belakang bisa menahannya; periksa di **Bantuan > Periksa masalah**.
+
+Lampiran belum bisa dijadwalkan. Perlu `griphub` 0.9.0 di server.
+
 ## Meninjau, undo, dan git
 
 - **Tinjau perubahan** membuka perubahan per berkas. Tahan satu baris untuk memberi arahan tentang baris itu, atau urungkan satu berkas saja.
@@ -92,7 +114,7 @@ Paket yang sudah dipasang, folder build, database, commit, dan yang sudah dikiri
 Tekan lama chat di beranda, atau buka menu **⋯** di dalam chat, untuk mengganti nama, menyematkan, membisukan, mengarsipkan, fork, dan menghapus. Beberapa chat bisa dipilih sekaligus dari beranda.
 
 - **Cari** menemukan chat menurut judul atau folder. Chat yang diarsipkan ada di sana, di bagian **Arsip**.
-- **Info chat** menampilkan isi konteks, kredit per model, batas chat, instruksi khusus, ingatan, skill, dan server MCP. Mengekspor chat ke Markdown juga dari sana.
+- **Info chat** menampilkan isi konteks, kredit per model, batas chat, [jadwal](#pesan-terjadwal), instruksi khusus, ingatan, skill, dan server MCP. Mengekspor chat ke Markdown juga dari sana.
 - **Menghapus chat berlaku di mana-mana**, termasuk di server dan terminal. Berkas proyek tidak berubah.
 - **Satu chat, satu tempat.** Chat yang sedang dibuka di terminal hanya bisa dibaca di HP. Tutup di terminal untuk melanjutkannya di sini.
 
@@ -109,7 +131,7 @@ Mengisi saldo dilakukan di portal GripHub atau dengan `/topup` di terminal.
 
 Notifikasi datang lewat sambungan ke servermu sendiri, tanpa Google. App memberi tahu saat agent menunggu izin, selesai, atau gagal. Izin yang cukup diketuk bisa dijawab dari notifikasi, setelah HP dibuka kuncinya.
 
-Selama ada chat yang bekerja, Android menampilkan satu notifikasi tetap, tanda bahwa sambungannya dijaga. Penjagaan berhenti setelah 10 menit menunggu jawabanmu, atau 15 menit server tidak terjangkau. Kalau tidak ada yang bekerja, sambungan diputus 60 detik setelah app ditinggalkan.
+Selama ada chat yang bekerja, Android menampilkan satu notifikasi tetap, tanda bahwa sambungannya dijaga. Penjagaan berhenti setelah 10 menit menunggu jawabanmu, atau 15 menit server tidak terjangkau. Kalau tidak ada yang bekerja, sambungan diputus 60 detik setelah app ditinggalkan. Kalau ada [pesan terjadwal](#pesan-terjadwal), Android membangunkan app sebentar setelah waktunya tiba.
 
 **Sinyal putus?** Agent tetap bekerja, chat yang sudah dibuka tetap bisa dibaca, dan pesanmu menunggu di HP lalu terkirim sekali saat tersambung lagi.
 
@@ -162,6 +184,7 @@ Ganti `nyala` dengan `mati` untuk mencabutnya; berlaku saat itu juga. Sebelum me
 | Kurangi gerak | Perpindahan menjadi pudar singkat, dan Nempel diam |
 | Kartu aktivitas di beranda | Bisa dimatikan. Grafiknya tetap ada di `/stats` |
 | Detail langkah | Ringkas, Sedang (bawaan), atau Lengkap |
+| Jadwal | Semua [pesan terjadwal](#pesan-terjadwal) di server ini |
 | Notifikasi | Izin, selesai, dan gagal; hanya saat perlu kamu; atau mati |
 | Widget | Memasang [sembilan widget](#widget) di layar utama HP, dan memilih warnanya |
 | Kunci app | Minta sidik jari atau PIN HP saat dibuka. Notifikasi juga tidak menyebut isi chat |

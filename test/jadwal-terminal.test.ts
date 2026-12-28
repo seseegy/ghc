@@ -1,0 +1,159 @@
+/** `griphub schedule` dan `/schedule`, dengan layanan sungguhan. */
+
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { suite, test } from "node:test";
+import { atText, readArgs, readAt, readDraftArgs, readIn, readTime, readWeekly, SCHEDULE, whenText } from "../packages/cli/src/schedule.ts";
+import { BIN, type Bench } from "./fixtures/griphub.ts";
+import { Rumah, wait } from "./fixtures/layanan.ts";
+import { conversation } from "./fixtures/scenario.ts";
+import { env, PRELOAD } from "./fixtures/proses-chat.ts";
+import { Tui } from "./fixtures/tui.ts";
+
+const wib = (s: string) => Date.parse(`${s}:00+07:00`);
+
+test("waktu yang diketik: jam, tanggal, jarak, dan hari, dalam dua bahasa", () => {
+	const now = wib("2026-12-28T23:30");
+	assert.equal(readTime("7:05"), "07:05");
+	assert.equal(readTime("07.05"), "07:05");
+	assert.equal(readTime("24:00"), null);
+	assert.equal(readAt("23:45", now), wib("2026-12-28T23:45"));
+	assert.equal(readAt("07:00", now), wib("2026-12-29T07:00"));
+	assert.equal(readAt("2027-01-01 00:00", now), wib("2027-01-01T00:00"));
+	assert.equal(readAt("2026-02-30 07:00", now), null);
+	assert.equal(readAt("besok", now), null);
+	assert.equal(readIn("2h", now), now + 7_200_000);
+	assert.equal(readIn("30 menit", now), now + 1_800_000);
+	assert.equal(readIn("0m", now), null);
+	assert.deepEqual(readWeekly("Senin 07.00"), { day: 1, time: "07:00" });
+	assert.deepEqual(readWeekly("sunday 7:00"), { day: 0, time: "07:00" });
+	assert.equal(readWeekly("hari 07:00"), null);
+	assert.equal(atText(wib("2026-12-28T23:45"), "id", now), "hari ini 23.45");
+	assert.equal(atText(wib("2026-12-29T00:05"), "id", now), "besok 00.05");
+	assert.equal(atText(wib("2027-01-01T02:00"), "id", now), "Jum 1 Jan 2027 02.00");
+	assert.equal(atText(wib("2027-01-01T02:00"), "en", now), "Fri 1 Jan 2027 02:00");
+	assert.equal(whenText({ kind: "weekly", day: 1, time: "07:00" }, "id"), "setiap Senin 07.00");
+});
+
+test("pilihan baris perintah: satu waktu, batas yang masuk akal, dan yang tidak dikenal ditolak", () => {
+	const read = (...a: string[]) => {
+		const x = readArgs(a);
+		return x.bad ?? readDraftArgs(x, "id", process.cwd(), wib("2026-12-28T12:00"), { credits: 10, minutes: 30 });
+	};
+	const t = SCHEDULE.id;
+	assert.equal(read("pesan"), t.noWhen);
+	assert.equal(read("pesan", "--daily", "02:00", "--in", "1h"), t.noWhen);
+	assert.equal(read("--daily", "02:00"), t.noText);
+	assert.equal(read("pesan", "--daily", "25:00"), t.badWhen("25:00"));
+	assert.equal(read("pesan", "--daily", "02:00", "--credits", "0"), t.badNumber("--credits"));
+	assert.equal(read("pesan", "--daily", "02:00", "--credits", "banyak"), t.badNumber("--credits"));
+	assert.equal(read("pesan", "--daily", "02:00", "--chat", "x", "--folder", "."), t.twoTargets);
+	assert.equal(read("pesan", "--dayli", "02:00"), "--dayli");
+	const d = read("jalankan tes", "--daily=02:00", "--read", "--allow", "npm run lint", "--allow=make cek", "--branch", "--suggest-after", "15", "--credits", "2,5");
+	assert.deepEqual(d, { text: "jalankan tes", when: { kind: "daily", time: "02:00" }, credits: 2.5, minutes: 30, perm: "read", allow: ["npm run lint", "make cek"], branch: true, folder: process.cwd(), answer: 15 });
+});
+
+const cli = (b: Bench, ...args: string[]) => {
+	const r = spawnSync(process.execPath, [...PRELOAD, BIN, "schedule", ...args], { cwd: b.project, env: { ...env(b), LANG: "id_ID.UTF-8" }, encoding: "utf8" });
+	return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
+};
+
+suite("jadwal dari terminal", { concurrency: 2 }, () => {
+	test("griphub schedule: tambah, daftar, jeda, lanjut, hapus, dan --json", async (t) => {
+		const r = await Rumah.start((c) => ({ text: conversation(c.body).user }), { rules: { schedule: 50 }, setting: { language: "id" } });
+		t.after(() => r.stop());
+		assert.match(cli(r.b).out, /Belum ada jadwal/);
+		const add = cli(r.b, "add", "jalankan tes", "--daily", "02:00", "--credits", "5", "--name", "Malam");
+		assert.equal(add.out, "Dijadwalkan: Malam, setiap hari 02.00.");
+		assert.equal(add.code, 0);
+		cli(r.b, "add", "sekali", "--at", "2027-06-01 07:00");
+		const list = cli(r.b, "list").out;
+		assert.match(list, /^1 {2}Malam {2}setiap hari 02\.00, berikutnya .* 02\.00\n {3}chat baru di proyek, 5 kredit, tanya\n2 {2}sekali {2}sekali, Sel 1 Jun( 2027)? 07\.00/);
+		const rows = cli(r.b, "list", "--json").out.split("\n").map((l) => JSON.parse(l));
+		assert.equal(rows[0].credits, 5);
+		assert.equal(rows[0].on, true);
+		assert.equal(cli(r.b, "pause", "1").out, "Dijeda: Malam.");
+		assert.match(cli(r.b, "list").out, /Malam {2}setiap hari 02\.00, dijeda/);
+		assert.match(cli(r.b, "resume", rows[0].id).out, /^Dilanjutkan: Malam, berikutnya .* 02\.00\.$/);
+		assert.equal(cli(r.b, "remove", rows[0].id).out, "Dihapus: Malam.");
+		assert.equal(cli(r.b, "remove", "9").code, 2);
+		const no = cli(r.b, "add", "x", "--daily", "02:00", "--bypass");
+		assert.equal(no.code, 1);
+		assert.match(no.err, /Bypass/);
+		assert.equal(cli(r.b, "add", "x", "--at", "2020-01-01 00:00").code, 1);
+		// Layanan mati: daftarnya masih terbaca, tetapi tidak ada yang bisa diubah.
+		await r.down();
+		const off = cli(r.b, "list");
+		assert.match(off.out, /sekali/);
+		assert.match(off.err, /Layanan server tidak jalan/);
+		assert.match(cli(r.b, "add", "x", "--daily", "02:00").err, /Layanan server belum jalan/);
+	});
+
+	test("/schedule: memilih waktu dan batas di kartu, diurus dari daftar, dan hasilnya terbaca di terminal", async () => {
+		const u = await Tui.start({ reply: (c) => ({ text: `Beres: ${conversation(c.body).user}` }) }, { columns: 100 });
+		const serve = () => spawn(process.execPath, [...PRELOAD, BIN, "server", "jalan"], { cwd: u.bench.root, env: { ...env(u.bench), MOCK_KEEP: "1", GRIPHUB_TEST_RULES: JSON.stringify({ schedule: 50, scan: 300 }) }, stdio: "ignore" });
+		let service = serve();
+		try {
+			await u.see("saldo 100");
+			for (let i = 0; i < 600 && !existsSync(join(u.bench.data, "server", "berjalan.json")); i++) await wait(25);
+			await u.say("/schedule jalankan semua tes");
+			await u.see("Kapan dikirim?");
+			u.type("1");
+			await u.see(/Jadwalkan[\s\S]*Batas +10 kredit[\s\S]*Izin +tanya/);
+			// Batas diubah di tempat.
+			u.type("4");
+			await u.see("Batas kredit sekali jalan");
+			u.key("backspace", "backspace");
+			u.type("3");
+			u.key("enter");
+			await u.see(/Batas +3 kredit/);
+			u.type("1");
+			await u.see(/Dijadwalkan: jalankan semua tes, sekali, (?:hari ini|besok) \d\d\.\d\d\./);
+			const file = join(u.bench.data, "server", "jadwal.json");
+			const s = JSON.parse(readFileSync(file, "utf8")).data[0];
+			assert.equal(s.credits, 3);
+			assert.equal(s.chat, null);
+			assert.equal(s.perm, "ask");
+			await u.say("/jadwal");
+			await u.see(/Jadwal baru[\s\S]*jalankan semua tes/);
+			u.type("2");
+			await u.see(/1\.? *Jeda/);
+			u.type("1");
+			await u.see("Dijeda: jalankan semua tes.");
+			await u.see(/jalankan semua tes[\s\S]*dijeda/);
+			u.key("esc");
+			const down = new Promise((r) => service.once("exit", r));
+			service.kill();
+			await down;
+			const at = Date.now() - 2_000;
+			writeFileSync(file, JSON.stringify({ version: 1, data: [{ ...s, when: { kind: "once", at }, next: at, on: true }] }));
+			service = serve();
+			const last = () => JSON.parse(readFileSync(file, "utf8")).data[0].last;
+			for (let i = 0; i < 800 && last()?.over !== "ok"; i++) await wait(25);
+			assert.equal(last().over, "ok", JSON.stringify(last()));
+			service.kill();
+			const again = u.again({ open: "last", columns: 100 });
+			try {
+				await again.see(/jalankan semua tes\s*\n\s*Dikirim terjadwal · hari ini \d\d\.\d\d[\s\S]*Beres: jalankan semua tes/);
+			} finally {
+				await again.kill();
+			}
+		} finally {
+			service.kill();
+			await u.stop();
+		}
+	});
+
+	test("tanpa layanan, /schedule menjelaskan apa yang harus dinyalakan", async () => {
+		const u = await Tui.start({}, { columns: 100 });
+		try {
+			await u.see("saldo 100");
+			await u.say("/schedule nanti saja");
+			await u.see("Layanan server belum jalan");
+		} finally {
+			await u.stop();
+		}
+	});
+});

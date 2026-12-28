@@ -732,6 +732,15 @@ Memakai sistem kartu yang sudah ada, dengan jenis baru `ask` di `QUESTIONS`, jad
 
 ## Draf 9 — Pesan terjadwal ke agent
 
+**Sudah dikerjakan** di `griphub` 0.9.0 dan app 0.9.0. Yang tadinya belum diputuskan:
+
+- Jadwal hanya dibuat pengguna, bukan agent.
+- Hanya jalan dengan layanan server. `griphub schedule list` tetap bisa dibaca saat layanannya mati.
+- Batas bawaan 10 kredit sekali jalan, atau 30 menit kerja di endpoint sendiri. Tercapainya batas dihitung sebagai gagal.
+- Lewat dari 5 menit dianggap terlewat: yang sekali dijalankan begitu server hidup, yang rutin dilewati.
+- Yang butuh izin menunggu tanpa batas waktu.
+- Selagi app tertutup, Android membangunkannya sebentar setelah jadwalnya tiba. HP yang tidur bisa menundanya.
+
 ### Keadaan sekarang
 
 Belum ada. Yang sudah ada dan bisa dipakai: layanan server yang selalu hidup (`griphub server jalan`, dijaga systemd atau `@reboot` di crontab, `packages/server/src/unit.ts`), dan antrean pesan (`/queue`).

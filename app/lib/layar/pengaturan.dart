@@ -28,6 +28,7 @@ import '../rupa/rupa.dart';
 import 'aktivitas.dart';
 import 'bantuan.dart';
 import 'dok_sambungan.dart';
+import 'jadwal.dart';
 import 'qr.dart';
 import 'rute.dart';
 import 'servers.dart';
@@ -279,6 +280,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                 ]))),
             if (s.bisa.contains('activity'))
               BarisMenu(ikon: Ikon.kotak, judul: t.kartuAktivitas, sub: t.kartuAktivitasIsi, onTap: () => a.tulis(kunciKartuAktivitas, a.baca(kunciKartuAktivitas) == 'mati' ? null : 'mati'), kanan: ExcludeSemantics(child: Saklar(nyala: a.baca(kunciKartuAktivitas) != 'mati', onUbah: (x) => a.tulis(kunciKartuAktivitas, x ? null : 'mati')))),
+            if (s.bisa.contains('schedule')) BarisMenu(ikon: Ikon.jam, judul: t.jadwalNama, sub: t.jadwalSub, kanan: panah, onTap: () => unawaited(buka(context, LayarJadwal(server: s)))),
             BarisMenu(
               ikon: a.pengabar.tingkat == 'mati' ? Ikon.loncengMati : Ikon.lonceng,
               judul: t.notifikasi,

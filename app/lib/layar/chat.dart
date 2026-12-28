@@ -39,6 +39,7 @@ import 'gambar.dart';
 import 'info_chat.dart';
 import 'langkah.dart';
 import 'latar.dart';
+import 'jadwal.dart';
 import 'kredit.dart';
 import 'mode.dart';
 import 'model.dart';
@@ -354,6 +355,7 @@ class _LayarChatState extends State<LayarChat> {
       Perintah('skills', alias: const ['skill'], sebab: isi('skills', 'Skill'), (_) => ke(LayarSkill(ruang: r))),
       Perintah('mcp', sebab: isi('mcp', 'MCP'), (_) => ke(LayarMcp(ruang: r))),
       Perintah('test', alias: const ['tes'], sebab: isi('test', '/test') ?? (k.bekerja ? t.hentikanDulu : null), (_) => unawaited(_tes())),
+      Perintah('schedule', alias: const ['jadwal'], isian: true, sebab: isi('schedule', t.jadwalTerjadwal), (x) => x.isEmpty ? ke(LayarJadwal(server: s, chat: chat)) : unawaited(kirimNanti(context, s, chat: chat, folder: r.folder, teks: x, lampiran: false, jadi: () {}))),
       Perintah('pin', alias: const ['sematkan'], sebab: isi('mark', t.menandaiChat), (_) async {
         final ya = !(r.baris?.disematkan ?? false);
         if (await s.coba('chat.mark', {'chat': chat, 'pin': ya}) != null) s.saatKabar?.call(ya ? s.teks.disematkan : s.teks.lepasSemat);
@@ -597,6 +599,7 @@ class _LayarChatState extends State<LayarChat> {
                 unawaited(Lingkup.baca(context).pengabar.tawarkan());
               }
             },
+            onNanti: !s.bisa.contains('schedule') || r.chat == null ? null : () => unawaited(kirimNanti(context, s, chat: r.chat, folder: r.folder, teks: gabungTempelan(r.tulisan.text, r.tempelan), lampiran: r.foto.isNotEmpty, jadi: r.kosongkanTulisan)),
             berkas: s.bisa.contains('file'),
             tempelan: r.tempelan,
             onTempelan: r.aturTempelan,

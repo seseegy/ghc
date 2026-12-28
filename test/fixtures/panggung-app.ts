@@ -98,6 +98,17 @@ const tasks: Record<string, (m: any) => unknown> = {
 			a.on("data", (b) => done(JSON.parse(String(b).split("\n")[0]!)));
 			a.write(`${JSON.stringify({ t: "admin", do: "revoke", device: m.device })}\n`);
 		}),
+	/** `griphub schedule`: daftar, atau dengan `save` mengubah [sched]. */
+	schedules: (m) =>
+		new Promise((done) => {
+			const a = connect(r.socket);
+			a.on("error", () => {});
+			a.on("data", (b) => {
+				const v = JSON.parse(String(b).split("\n")[0]!);
+				done(v.ok ? { data: v.data } : { error: v.text });
+			});
+			a.write(`${JSON.stringify({ t: "admin", do: "schedules", lang: "id", save: m.save, sched: m.sched })}\n`);
+		}),
 	down: async (m) => void (await r.down(m.signal)),
 	up: async () => void (await r.up()),
 	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user), images: r.b.mock.calls.map((c) => JSON.stringify(c.body ?? null).split("data:image/").length - 1), pictures: pictures(r.b.mock.calls.findLast((c) => JSON.stringify(c.body ?? null).includes("data:image/"))?.body) }),

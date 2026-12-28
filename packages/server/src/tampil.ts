@@ -104,7 +104,7 @@ export class Gambar {
 			this.talked = true;
 			const images = Array.isArray(m.content) ? m.content.filter((c: any) => c.type === "image").map((c: any) => ({ mime: String(c.mimeType ?? "image/png"), size: c.size ?? Math.floor((String(c.data ?? "").length * 3) / 4) })) : [];
 			const files = sent(m.content);
-			return [{ k: "user", text: typed(m), ...(images.length && { images }), ...(files.length && { files }), ...(from && { ref: from.ref, ...(from.device && { device: from.device }) }) }];
+			return [{ k: "user", text: typed(m), ...(images.length && { images }), ...(files.length && { files }), ...(from && { ref: from.ref, ...(from.device && { device: from.device }), ...(from.job && { job: { name: cut(visible(from.job.name), 100), at: from.job.at } }) }) }];
 		}
 		if (m.role === "assistant") {
 			const out: Block[] = [];
@@ -168,7 +168,7 @@ export class Gambar {
 	private asked(d: Asked): Block {
 		const items = d.asked.map((x) => ({ q: visibleText(x.q).slice(0, 1_000), a: x.a.map((a) => visible(a).slice(0, 200)), ...(x.own && { own: visibleText(x.own) }) }));
 		const said = d.said === undefined ? {} : { said: visibleText(d.said) };
-		return { k: "note", text: cut(visibleText(askedText(d, this.t.question)), 4_000), ask: { items, ...said, ...(d.none && { none: true }) } };
+		return { k: "note", text: cut(visibleText(askedText(d, this.t.question)), 4_000), ask: { items, ...said, ...(d.none && { none: true }), ...(d.auto && { auto: true }) } };
 	}
 
 	private customMessage(e: any): Block[] {
@@ -224,7 +224,7 @@ export class Gambar {
 			k: "turn", at, ms: Math.max(0, Math.round(u.ms)), models: u.models, auto: u.auto, requests: u.requests, tokens: Math.round(u.tokens), ...(u.written && { written: u.written }), credits: Math.max(0, u.credits), agents: Math.max(0, u.agents),
 			settled: u.settled, aborted: u.aborted, changed: u.changed, ...(u.auto && u.route && { why: routeText(u.route, this.lang) }),
 			...(u.error && { error: { kind: u.error.code?.startsWith("limit_") ? "limit" : u.error.kind, text: cut(hpErrorText(u.error, u.models.at(-1) ?? "", this.lang), 2_000) } }),
-			...(u.tests && { tests: testLine(u.tests, this.lang) }),
+			...(u.tests && { tests: testLine(u.tests, this.lang) }), ...(u.scheduled && { job: cut(visible(u.scheduled), 100) }),
 		};
 	}
 }
@@ -241,7 +241,7 @@ export function origins(branch: any[]): Map<string, Origin> {
 	for (const e of branch) {
 		if (e.type !== "custom" || e.customType !== ENTRY.prompt) continue;
 		const p = e.data as PromptEntry;
-		out.set(p.entry, { ref: p.ref, ...(p.device && { device: p.device }) });
+		out.set(p.entry, { ref: p.ref, ...(p.device && { device: p.device }), ...(p.job && typeof p.job.name === "string" && Number.isFinite(p.job.at) && { job: { name: p.job.name, at: p.job.at } }) });
 	}
 	return out;
 }

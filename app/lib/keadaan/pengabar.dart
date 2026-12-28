@@ -3,8 +3,10 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
 import '../aplikasi.dart';
+import '../bagian/barang.dart' show Berjalan;
 import '../bahasa/teks.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
@@ -46,6 +48,15 @@ class Pengabar {
 
   /// Keadaan terakhir setiap chat, untuk mengenali yang baru berubah.
   final _dulu = <String, String>{};
+
+  /// Waktu entri terakhir yang sudah dikabarkan, menurut chatnya. Disimpan, karena hasil jadwal diperiksa app yang baru
+  /// saja dihidupkan Android dan tidak tahu apa yang tampil sebelumnya.
+  late final Map<String, int> _sudah = {for (final x in (app.baca('kabar:sudah') ?? '').split(' ')) if (x.split('=') case [final c, final w]) c: int.tryParse(w) ?? 0};
+
+  /// Pesan terjadwal yang belum selesai ditanyakan lagi setelah selama ini, dan server yang tidak menjawab setelah itu.
+  static const jedaJadwal = Duration(minutes: 10), jedaTakTerjawab = Duration(minutes: 30);
+  int? _periksaPada;
+  bool _takTerjawab = false;
 
   /// Notifikasi yang sedang tampil: `tanya` atau `selesai`.
   final _tampil = <String, String>{};
@@ -125,7 +136,7 @@ class Pengabar {
   }
 
   void keDepan() {
-    _belakang = false;
+    _belakang = _takTerjawab = false;
     for (final s in _semua) {
       s.istirahat = false;
     }
@@ -145,6 +156,7 @@ class Pengabar {
 
   void _atur() {
     if (_semua.isEmpty || !_belakang) return;
+    _aturPeriksa();
     // Server yang berhenti sampai diperbaiki orang tidak ditunggu.
     final hidup = [for (final s in _semua) if (!s.berhentiTotal) s];
     final kerja = [for (final s in hidup) ..._yang(s, const {'running', 'queued'})], menunggu = hidup.any((s) => _yang(s, const {'waiting'}).isNotEmpty);
@@ -258,6 +270,10 @@ class Pengabar {
   void _kirim(BarisChat b, String jenis, {required String isi, String? panjang, List<Map<String, Object?>> aksi = const [], bool diam = false, Map<String, Object?>? pulau, String? publik}) {
     final t = app.teks, tutupi = app.kunciApp;
     _tampil[b.chat] = jenis;
+    _sudah
+      ..remove(b.chat)
+      ..[b.chat] = b.waktu;
+    app.tulis('kabar:sudah', _sudah.entries.skip(max(0, _sudah.length - 40)).map((x) => '${x.key}=${x.value}').join(' '));
     publik ??= jenis == 'tanya' ? t.agentMenunggu : t.kerjaanBerhenti;
     unawaited(app.hp.kabar({
       'chat': b.chat, 'saluran': jenis == 'tanya' ? 'tanya' : 'selesai', 'judul': tutupi ? 'GripHub Code' : b.judul, 'isi': tutupi ? publik : isi, 'panjang': tutupi ? publik : panjang ?? isi, //
@@ -384,6 +400,74 @@ class Pengabar {
       _tulisanJaga = '';
       app.papan.tulis(paksa: true);
       _belakang ? _atur() : _hentikan();
+    }
+  }
+
+  // --- pesan terjadwal, selagi app tertutup ---
+
+  /// Hasilnya hanya perlu ditanyakan setelah waktunya tiba, jadi sampai saat itu app boleh mati dan tidak memakai baterai.
+  void _aturPeriksa() {
+    final kini = Berjalan.kiniServer.millisecondsSinceEpoch;
+    int? pada;
+    if (boleh && tingkat != 'mati') {
+      for (final x in [for (final s in _semua) ...s.jadwal]) {
+        // Sebentar setelah mulai: yang cepat selesai atau langsung meminta izin sudah kelihatan.
+        final n = x.terakhir?.hasil == 'running' || x.tunggu != null ? kini + jedaJadwal.inMilliseconds : (x.nyala && x.berikut != null ? x.berikut! + 60000 : null);
+        // Server yang lama tidak menjawab tidak ditanyai selamanya.
+        if (n == null || n < kini - 12 * 3600000) continue;
+        final t = max(n, kini + (_takTerjawab || n < kini ? jedaTakTerjawab.inMilliseconds : 0));
+        if (pada == null || t < pada) pada = t;
+      }
+    }
+    pada = pada == null ? null : pada - Berjalan.selisih;
+    if (pada == _periksaPada || (pada != null && _periksaPada != null && (pada - _periksaPada!).abs() < 60000)) return;
+    _periksaPada = pada;
+    unawaited(app.hp.periksaJadwal(pada).catchError((Object _) {}));
+  }
+
+  /// Dibangunkan Android setelah waktunya tiba: menyambung sebentar, mengabarkan yang baru, lalu melepas lagi.
+  Future<void> periksaJadwal() async {
+    _periksaPada = null;
+    if (app.diDepan) return app.hp.periksaUsai();
+    _belakang = true;
+    app.sambungkan();
+    var semua = true;
+    try {
+      await _segarkanIzin();
+      for (final s in List.of(_semua)) {
+        if (!await _tersambung(s)) {
+          if (s.jadwal.isNotEmpty && !s.berhentiTotal) semua = false;
+          continue;
+        }
+        // Daftar chatnya tiba sesaat setelah tersambung.
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        semua = await s.ambilJadwal() && semua;
+        if (_belakang) _kabariJadwal(s);
+      }
+    } finally {
+      _tulisanJaga = '';
+      app.papan.tulis(paksa: true);
+      if (_belakang) {
+        _takTerjawab = !semua;
+        // Yang masih jalan dijaga sampai selesai kalau Android mengizinkannya; kalau tidak, ditanyakan lagi nanti.
+        _atur();
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        if (!_jaga) app.lepasJaga(langsung: true);
+      }
+      await app.hp.periksaUsai().catchError((Object _) {});
+    }
+  }
+
+  void _kabariJadwal(Server s) {
+    if (!boleh || tingkat == 'mati') return;
+    for (final x in s.jadwal) {
+      final b = s.baris[x.terakhir?.chat];
+      if (b == null || b.bisu || _tampil.containsKey(b.chat)) continue;
+      if (b.keadaan == 'waiting') {
+        unawaited(_kabariTanya(b));
+      } else if (const {'done', 'cut'}.contains(b.keadaan) && b.belumDibaca && (_sudah[b.chat] ?? 0) < b.waktu) {
+        _kabariSelesai(b);
+      }
     }
   }
 

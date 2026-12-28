@@ -18,8 +18,10 @@ import { visible } from "../../cli/src/policy-check.ts";
 import type { Services } from "../../cli/src/services.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { CHAT_KINDS, type ChatKind, type Cut, type DariChat, type Hidup, type KeChat, type Masuk, type Pilihan } from "./antar.ts";
+import { scheduleBranch } from "./cabang.ts";
 import { type Baris, gitBranch, Indeks } from "./indeks.ts";
 import { addKey, expiry, keyLine, removeKeys } from "./kunci.ts";
+import { DEFAULT_CREDITS, DEFAULT_MINUTES, type Draft, Jadwal, readDraft, type Schedule, type Wait } from "./jadwal.ts";
 import { KotakMasuk } from "./masuk.ts";
 import { type Kabar, newId, Pairing, type Pemulai } from "./pairing.ts";
 import { DaftarPerangkat, type Perangkat } from "./perangkat.ts";
@@ -44,6 +46,8 @@ export interface Aturan extends Waktu {
 	scan: number;
 	/** Seberapa sering jadwal cadangan harian dilihat. */
 	backup: number;
+	/** Seberapa sering pesan terjadwal dilihat. */
+	schedule: number;
 	/** Menunggu proses chat menutup diri saat layanan berhenti. */
 	stop: number;
 	/** Yang boleh menunggu terkirim ke satu HP, dalam byte. */
@@ -52,7 +56,7 @@ export interface Aturan extends Waktu {
 	code: number;
 	confirm: number;
 }
-export const ATURAN: Aturan = { hello: TIMES.hello, ping: TIMES.ping, silent: TIMES.silent, stuck: 60_000, watch: 5_000, scan: 15_000, backup: 300_000, stop: 18_000, outgoing: LIMITS.outgoing, code: 10 * 60_000, confirm: 3 * 60_000 };
+export const ATURAN: Aturan = { hello: TIMES.hello, ping: TIMES.ping, silent: TIMES.silent, stuck: 60_000, watch: 5_000, scan: 15_000, backup: 300_000, schedule: 1_000, stop: 18_000, outgoing: LIMITS.outgoing, code: 10 * 60_000, confirm: 3 * 60_000 };
 
 export interface LayananOptions {
 	services: Services;
@@ -65,6 +69,8 @@ export interface LayananOptions {
 	rules?: Partial<Aturan>;
 	/** Nama server yang tampil di HP. */
 	name?: string;
+	/** Jam untuk pesan terjadwal; hanya tes yang menggantinya. */
+	clock?: () => number;
 	/** Siapa yang menyalakannya: systemd, cron, atau lepas. Kosong bila dijalankan langsung. */
 	keeper?: string;
 }
@@ -145,6 +151,9 @@ export class Layanan {
 	readonly index: Indeks;
 	private readonly pairing: Pairing;
 	private readonly update: Pembaruan;
+	readonly schedules: Jadwal;
+	/** Jadwal yang berhenti sendiri, dan perangkat yang sudah diberi tahu. */
+	private readonly toldPaused = new Map<string, Set<string>>();
 	/** Perangkat yang sudah diberi tahu tentang versi yang gagal diperiksa. */
 	private readonly told = new Set<string>();
 	private readonly marks: OpenChats;
@@ -207,6 +216,13 @@ export class Layanan {
 			for (const id of ids) this.touch(id);
 		};
 		this.index.onError = (e) => this.fail("index", e);
+		this.schedules = new Jadwal(o.paths.schedules, {
+			now: () => o.clock?.() ?? Date.now(),
+			send: (s, ref, due) => this.sendScheduled(s, ref, due),
+			sent: (ref) => this.refs.get(ref) ?? null,
+			tell: (s, what) => this.tellSchedule(s, what),
+			fail: (e) => void this.fail("schedule", e),
+		});
 		this.activity = new Aktivitas({ sessions: o.paths.sessions, store: o.services.paths.activity });
 		this.activity.onError = (e) => this.fail("activity", e);
 	}
@@ -220,7 +236,13 @@ export class Layanan {
 		await this.listen();
 		atomicWrite(this.p.running, `${JSON.stringify({ versi: this.o.version, pid: process.pid, folder: dirname(dirname(realpathSync(this.o.program.file))), soket: this.o.socket, sejak: this.started } satisfies Berjalan)}\n`);
 		this.held = this.marks.all();
-		void this.index.scan().catch((e) => this.fail("scan", e));
+		// Chat yang dituju jadwal harus sudah dikenal sebelum jadwal pertama dilihat.
+		let scanned = false;
+		void this.index.scan().catch((e) => this.fail("scan", e)).finally(() => (scanned = true));
+		// Pesan jadwal yang sudah tersimpan sebelum layanan mati tetap dijalankan, tepat sekali.
+		const unread = new Set([...this.chats.values()].flatMap((c) => c.inbox.unread().flatMap((m) => (m.job ? [m.ref] : []))));
+		this.schedules.recover((ref) => unread.has(ref));
+		for (const c of this.chats.values()) if (c.inbox.unread().some((m) => m.job)) this.ensure(c);
 		const every = (ms: number, f: () => void) => {
 			const t = setInterval(() => {
 				try {
@@ -242,6 +264,9 @@ export class Layanan {
 		});
 		every(60_000, () => {
 			if (this.turns.size) void this.refreshToday();
+		});
+		every(this.rules.schedule, () => {
+			if (scanned && !this.stopping) this.schedules.tick();
 		});
 		every(3_600_000, () => this.prune());
 		every(this.rules.backup, () => void this.backup().catch((e) => this.fail("backup", e)));
@@ -574,7 +599,15 @@ export class Layanan {
 			const now = Date.now();
 			c.deaths = [...c.deaths.filter((t) => now - t < 60_000), now];
 			// Pesan yang sudah tersimpan tetapi belum sempat dibaca juga menunggu Lanjutkan.
-			if (c.running || (!c.cut && c.inbox.unread().length && !c.outbox.some((m) => m.t === "prompt"))) c.cut = { at: now, why: "crash" };
+			// Pesan jadwal yang belum dibaca agent dicoba lagi; yang sudah, hasilnya terputus.
+			const jobs = c.inbox.unread().filter((m) => m.job);
+			for (const r of c.inbox.refs()) if (!jobs.some((m) => m.ref === r)) this.schedules.result(r, "cut");
+			if (c.deaths.length >= 3) for (const m of jobs) {
+				this.schedules.result(m.ref, "failed", { id: TEKS.id.say.crashing, en: TEKS.en.say.crashing });
+				c.inbox.stage(m.ref, "returned");
+				this.refs.delete(m.ref);
+			}
+			if (c.running || (!c.cut && c.inbox.unread().some((m) => !m.job) && !c.outbox.some((m) => m.t === "prompt"))) c.cut = { at: now, why: "crash" };
 			c.running = false;
 			this.lastError = { at: now, code: `chat:${signal ?? code}` };
 		}
@@ -583,7 +616,7 @@ export class Layanan {
 		const path = this.index.path(c.id) ?? c.file;
 		if (path) this.index.refresh(path);
 		this.touch(c.id);
-		if (c.outbox.length) this.ensure(c);
+		if (c.outbox.length || (!a.closing && c.inbox.unread().some((m) => m.job))) this.ensure(c);
 		else if (!a.closing && c.viewers.size) {
 			if (c.deaths.length < 3) this.ensure(c);
 			else {
@@ -658,7 +691,10 @@ export class Layanan {
 			}
 			case "stage":
 				c.inbox.stage(m.ref, m.stage, m.e);
-				if (m.stage === "returned") this.refs.delete(m.ref);
+				if (m.stage === "returned") {
+					this.refs.delete(m.ref);
+					this.schedules.result(m.ref, "stopped");
+				}
 				for (const s of this.conns) if (s.device) s.send({ t: "prompt.ack", chat: c.id, ref: m.ref, stage: m.stage, ...(m.e && { e: m.e }), ...(m.text && { text: m.text }) });
 				return;
 			case "keep":
@@ -706,6 +742,9 @@ export class Layanan {
 				if (id) this.touch(id);
 				return;
 			}
+			case "job":
+				this.log("schedule", { chat: c.id, over: m.over });
+				return this.schedules.result(m.ref, m.over, m.text);
 			case "spent": {
 				this.since += m.credits;
 				const at = Date.now();
@@ -1015,6 +1054,16 @@ export class Layanan {
 				return s.reply(m.id, this.folders(m));
 			case "modes":
 				return s.reply(m.id, { bypass: readBypass(this.p) });
+			case "schedules": {
+				if (m.chat !== undefined) this.find(m.chat);
+				return s.reply(m.id, this.scheduleList(m.chat, s.lang));
+			}
+			case "schedule.save": {
+				const { t: _t, id, sched, ...draft } = m;
+				return s.reply(id, { item: this.saveSchedule(draft, s.lang, sched) });
+			}
+			case "schedule.do":
+				return s.reply(m.id, this.doSchedule(m.sched, m.do, s.lang));
 			case "models":
 				return void this.after(s, m.id, () => this.models(s.lang));
 			case "account":
@@ -1079,6 +1128,7 @@ export class Layanan {
 		s.send({ t: "chats", ...this.list(s) });
 		s.send(this.accountNow());
 		this.tellFailed();
+		this.tellPaused(s);
 		for (const p of this.pairing.waiting(d.id)) s.send({ t: "pair.ask", ...p });
 		this.lookHeld();
 		void this.index.scan().catch((e) => this.fail("scan", e));
@@ -1095,6 +1145,13 @@ export class Layanan {
 				this.checkBypass();
 				this.release("");
 				s.send({ t: "admin", ok: true, data: this.limits });
+			} else if (m.do === "schedules") {
+				s.lang = m.lang === "en" ? "en" : "id";
+				try {
+					s.send({ t: "admin", ok: true, data: m.save ? this.saveSchedule(m.save, s.lang, m.sched) : m.act ? this.doSchedule(String(m.sched), m.act, s.lang) : this.scheduleList(m.chat, s.lang) });
+				} catch (e) {
+					s.send({ t: "admin", ok: false, text: this.fault(e, s.lang).text });
+				}
 			} else if (m.do === "pair") return await this.pairHere(s, m);
 			else if (m.do === "revoke") s.send({ t: "admin", ok: await this.revoke(String(m.device)) });
 			else s.send({ t: "admin", ok: false });
@@ -1280,14 +1337,7 @@ export class Layanan {
 		if (old && known && known.stage !== "returned") return this.saved(s, m.id, old.id, m.ref, known);
 		if (m.mode === "bypass" && !readBypass(this.p)) throw new Galat("not_allowed", "bypass");
 		if (!m.text.trim() && !m.images?.length && !m.files?.length) throw new Galat("bad_message", "bad_message");
-		let folder: string;
-		try {
-			if (!isAbsolute(m.folder)) throw new Error("relative");
-			folder = realpathSync(m.folder);
-			if (!statSync(folder).isDirectory()) throw new Error("not a folder");
-		} catch {
-			throw new Galat("no_folder", "no_folder");
-		}
+		const folder = this.realFolder(m.folder);
 		this.check(m.text, m.images, m.files);
 		this.checkFolder(folder, null, m.shared);
 		const c = this.chat(chatId(), folder);
@@ -1306,6 +1356,130 @@ export class Layanan {
 		this.touch(c.id);
 		c.outbox.push({ t: "prompt", item });
 		this.ensure(c);
+	}
+
+	// --- pesan terjadwal ------------------------------------------------------------------------------------------------
+
+	private scheduleRow({ base: _b, made: _m, lang: _l, last, ...s }: Schedule & { wait?: Wait }, lang: Lang) {
+		const title = s.chat === null ? undefined : this.index.get(s.chat)?.title;
+		const { ref: _r, text, ...over } = last ?? { ref: "" };
+		return { ...s, ...(title && { title: title.slice(0, 1_000) }), ...(last && { last: { ...over, ...(text && { text: text[lang] }) } }) };
+	}
+
+	private scheduleList(chat?: string, lang: Lang = this.s.lang) {
+		return { items: this.schedules.list(chat).map((x) => this.scheduleRow(x, lang)), custom: this.s.isCustom(), bypass: readBypass(this.p), credits: DEFAULT_CREDITS, minutes: DEFAULT_MINUTES };
+	}
+
+	private saveSchedule(m: Draft, lang: Lang, id?: string) {
+		if ((m.chat === undefined) === (m.folder === undefined)) throw new Galat("choice", "one_target");
+		if (m.perm === "bypass" && !readBypass(this.p)) throw new Galat("not_allowed", "bypass");
+		const old = id === undefined ? undefined : this.schedules.get(id);
+		let folder: string;
+		if (m.chat !== undefined) {
+			const c = this.find(m.chat);
+			this.needsBody(c);
+			folder = c.folder;
+		} else folder = this.realFolder(m.folder!);
+		// Yang tidak akan bisa dikirim nanti ditolak sekarang, selagi ada yang membacanya. Kunci akun boleh menyusul.
+		const key = this.s.key();
+		if (key && m.text.includes(key)) throw new Galat("not_allowed", "key");
+		if (m.text.trimStart().startsWith("!")) throw new Galat("not_allowed", "shell");
+		const s = this.schedules.put(readDraft(m, folder, this.o.clock?.() ?? Date.now(), old), lang, id);
+		this.toldPaused.delete(s.id);
+		return this.scheduleRow(s, lang);
+	}
+
+	private doSchedule(id: string, act: "pause" | "resume" | "remove", lang: Lang) {
+		this.toldPaused.delete(id);
+		if (act === "remove") {
+			this.schedules.remove(id);
+			return { removed: true };
+		}
+		return { item: this.scheduleRow(act === "pause" ? this.schedules.pause(id) : this.schedules.resume(id), lang) };
+	}
+
+	/** Waktunya tiba. Yang sedang dipakai ditunggu, bukan disela. */
+	private async sendScheduled(s: Schedule, ref: string, due: number): Promise<{ chat: string; base?: string } | { wait: Wait }> {
+		this.check(s.text, undefined);
+		let c: Chat | null = null;
+		if (s.chat !== null) {
+			c = this.find(s.chat);
+			this.needsBody(c);
+			const path = this.index.path(c.id);
+			if (path && this.marks.all().get(path) === "terminal") return { wait: "terminal" };
+		}
+		const folder = c ? c.folder : this.realFolder(s.folder);
+		const other = [...this.chats.values()].some((x) => x !== c && x.folder === folder && x.live?.running);
+		if (other) return { wait: "folder" };
+		// Cabangnya tidak boleh diganti di tengah giliran yang sedang jalan di folder itu.
+		if (s.branch && c?.live?.running) return { wait: "folder" };
+		const made = s.branch ? await scheduleBranch(folder, s.name, due, s.base) : null;
+		const perm = s.perm === "bypass" && !readBypass(this.p) ? "ask" : s.perm;
+		const item: Masuk = { ref, text: s.text, how: "queue", lang: s.lang, job: { name: s.name, at: due, credits: s.credits, minutes: s.minutes, perm, allow: s.allow, answer: s.answer } };
+		if (!c) {
+			c = this.chat(chatId(), folder);
+			c.pick = { ...(s.model && { model: s.model }), ...(s.thinking && { thinking: s.thinking }) };
+			try {
+				c.inbox.add(item);
+			} catch (e) {
+				this.chats.delete(c.id);
+				throw e;
+			}
+			this.index.begin(c.id, folder, s.text);
+		} else c.inbox.add(item);
+		// Tidak ada yang menunggui jadwal, jadi hasilnya harus tampak baru di setiap HP.
+		this.index.expect(c.id, this.devices.all().map((d) => d.id));
+		this.refs.set(ref, c.id);
+		this.save(c);
+		this.touch(c.id);
+		c.deaths = [];
+		if (c.proc) this.give(c, { t: "prompt", item });
+		else {
+			c.outbox.push({ t: "prompt", item });
+			this.ensure(c);
+		}
+		this.log("schedule", { chat: c.id, sched: s.id });
+		return { chat: c.id, ...(made && { base: made.base }) };
+	}
+
+	private tellSchedule(s: Schedule, what: "paused" | "failed" | "limit" | "skipped"): void {
+		const say = (l: Lang) => {
+			const t = TEKS[l].say;
+			if (what === "paused") return s.why === "chat" ? t.schedule_chat(s.name) : t.schedule_paused(s.name);
+			return what === "failed" ? t.schedule_failed(s.name, s.last?.text?.[l] ?? "") : what === "limit" ? t.schedule_limit(s.name) : t.schedule_skipped(s.name);
+		};
+		this.log("schedule", { sched: s.id, what });
+		const told = new Set<string>();
+		for (const c of this.conns) {
+			if (!c.device) continue;
+			told.add(c.device);
+			c.send({ t: "notice", code: `schedule_${what}`, text: say(c.lang).slice(0, 4_000) });
+		}
+		if (what === "paused") this.toldPaused.set(s.id, told);
+	}
+
+	/** Jadwal yang berhenti sendiri selagi HP ini tidak tersambung. */
+	private tellPaused(s: Sambungan): void {
+		for (const x of this.schedules.list()) {
+			if (x.why === undefined) continue;
+			const told = this.toldPaused.get(x.id) ?? new Set<string>();
+			this.toldPaused.set(x.id, told);
+			if (told.has(s.device!)) continue;
+			told.add(s.device!);
+			const t = TEKS[s.lang].say;
+			s.send({ t: "notice", code: "schedule_paused", text: x.why === "chat" ? t.schedule_chat(x.name) : t.schedule_paused(x.name) });
+		}
+	}
+
+	private realFolder(path: string): string {
+		try {
+			if (!isAbsolute(path)) throw new Error("relative");
+			const folder = realpathSync(path);
+			if (!statSync(folder).isDirectory()) throw new Error("not a folder");
+			return folder;
+		} catch {
+			throw new Galat("no_folder", "no_folder");
+		}
 	}
 
 	private setLimits(s: Sambungan, m: Phone<"limits.set">): void {
@@ -1342,6 +1516,7 @@ export class Layanan {
 		for (const r of c.inbox.refs()) this.refs.delete(r);
 		this.index.erase(id);
 		this.chats.delete(id);
+		this.schedules.orphan(id);
 		rmSync(join(this.p.chats, id), { recursive: true, force: true });
 		this.touch(id);
 		return undefined;

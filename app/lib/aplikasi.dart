@@ -19,7 +19,7 @@ import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
-const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.8.0');
+const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.9.0');
 const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.
@@ -201,6 +201,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         pintasan.value = p;
         return;
       }
+      if (x['jadwal'] != null) return pengabar.periksaJadwal();
       if (x['papan'] case final p?) return p == 'segarkan' ? pengabar.segarkanPapan() : papan.segarkanTerpasang();
       bukaChat.value = await pengabar.aksi(x) ?? bukaChat.value;
     });
@@ -432,10 +433,10 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   bool get diDepan => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   /// Tidak ada lagi yang dijaga. Sebentar berpindah app tidak perlu menyambung ulang, jadi baru diputus setelah semenit.
-  void lepasJaga() {
+  void lepasJaga({bool langsung = false}) {
     if (diDepan) return;
     _keBelakang?.cancel();
-    _keBelakang = Timer(const Duration(seconds: 60), () {
+    _keBelakang = Timer(langsung ? Duration.zero : const Duration(seconds: 60), () {
       if (pengabar.menjaga) return;
       _diBelakang = true;
       for (final s in servers) {

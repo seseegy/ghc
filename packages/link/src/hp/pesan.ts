@@ -106,6 +106,17 @@ export const fromPhone = kinds("t", {
 	models: { id: rid },
 	/** Mode yang boleh dipilih dari HP di server ini. */
 	modes: { id: rid },
+	/** Pesan terjadwal di server ini, atau hanya yang menuju `chat`. */
+	schedules: { id: rid, chat: opt(chat) },
+	/** Tanpa `sched`: jadwal baru. Tepat salah satu dari `chat` dan `folder`: yang kedua berarti chat baru setiap kali. */
+	"schedule.save": {
+		id: rid, sched: opt(id()), name: opt(str(200)), text: str(LIMITS.text, 1), chat: opt(chat), folder: opt(path),
+		when: obj({ kind: one("once", "daily", "workdays", "weekly"), at: opt(int()), time: opt(str(5, 5)), day: opt(int(0, 6)) }),
+		credits: num(0, 1_000_000), minutes: opt(num(0, 1_440)), perm: one("read", "ask", "bypass"), allow: opt(list(str(200), 50)), answer: opt(num(0, 1_440)), late: opt(one("run", "skip")), branch: opt(bool),
+		/** Untuk chat baru; tanpa ini memakai bawaan server. */
+		model: opt(str(200, 1)), thinking: opt(one(...THINKING)),
+	},
+	"schedule.do": { id: rid, sched: id(), do: one("pause", "resume", "remove") },
 	account: { id: rid },
 	/** Aktivitas per hari setahun terakhir, atau chat di satu hari. `folder`: hanya proyek itu. */
 	activity: { id: rid, folder: opt(path) },
@@ -131,8 +142,8 @@ export type Phone<K extends PhoneKind> = Extract<FromPhone, { t: K }>;
 
 const testNames = list(str(500), 200);
 export const block = kinds("k", {
-	/** `device`: id perangkat pengirimnya; namanya dari `devices`. */
-	user: { text: str(1 << 24), images: opt(list(obj({ mime: str(40), size: int() }), 100)), files: opt(list(obj({ name: str(200), size: int() }), 100)), ref: opt(ref), device: opt(str(80)) },
+	/** `device`: id perangkat pengirimnya; namanya dari `devices`. `job`: dikirim jadwal, bukan diketik. */
+	user: { text: str(1 << 24), images: opt(list(obj({ mime: str(40), size: int() }), 100)), files: opt(list(obj({ name: str(200), size: int() }), 100)), ref: opt(ref), device: opt(str(80)), job: opt(obj({ name: str(200), at: int() })) },
 	text: { md: str(1 << 24) },
 	call: { call: str(200), title: str(4_000), tool: str(200), arg: opt(str(20_000)) },
 	/** `state`: ditolak atau dihentikan, bukan gagal. `why`: arahan yang menyertai penolakannya. */
@@ -144,6 +155,8 @@ export const block = kinds("k", {
 		written: opt(obj({ tokens: int(1), ms: int(1) })),
 		/** Kenapa Router Pintar memilih model itu. */
 		why: opt(str(1_000)), changed: bool, unsent: opt(bool), error: opt(obj({ kind: str(40), text: str(4_000) })), tests: opt(str(4_000)),
+		/** Nama jadwal yang memulainya. */
+		job: opt(str(200)),
 	},
 	tests: { status: str(20), clean: bool, line: str(4_000), notes: list(str(2_000), 20), failed: testNames, tail: opt(str(16_384)) },
 	undo: { what: one("both", "files", "chat"), files: int(), label: opt(str(200)) },
@@ -153,7 +166,7 @@ export const block = kinds("k", {
 	news: { job: int(), title: str(500), state: str(20), code: nullable(int(-1_000, 1_000)), ms: int() },
 	/** Jenis yang belum dikenal app: cukup tampilkan kalimatnya. */
 	/** `ask`: pertanyaan agent beserta jawabannya; [text] memuat isi yang sama untuk app yang belum mengenalnya. */
-	note: { text: str(4_000), ask: opt(obj({ items: list(obj({ q: str(1_000), a: list(str(200), 5), own: opt(str(20_000)) }), 10), said: opt(str(20_000)), none: opt(bool) })) },
+	note: { text: str(4_000), ask: opt(obj({ items: list(obj({ q: str(1_000), a: list(str(200), 5), own: opt(str(20_000)) }), 10), said: opt(str(20_000)), none: opt(bool), auto: opt(bool) })) },
 });
 export type Block = Of<typeof block>;
 export type BlockOf<K extends Block["k"]> = Extract<Block, { k: K }>;

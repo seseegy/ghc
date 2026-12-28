@@ -34,7 +34,10 @@ class BarangTanda extends Barang {
 }
 
 class BarangPesan extends Barang {
-  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e, this.waktu});
+  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e, this.waktu, this.jadwal});
+
+  /// Dikirim jadwal, dan kapan mestinya.
+  final ({String nama, int pada})? jadwal;
 
   /// Kapan server menerimanya.
   final int? waktu;
@@ -372,7 +375,7 @@ class Susunan {
         switch (b.k) {
           case 'user':
             if (ruas.isNotEmpty) tutup(false);
-            out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, berkas: b.berkas, ref: b.ref, e: x.e, waktu: x.waktu));
+            out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, berkas: b.berkas, ref: b.ref, e: x.e, waktu: x.waktu, jadwal: b.jadwal));
           case 'text':
             teksAkhir = ruas.length;
             jawaban.add(b.md);

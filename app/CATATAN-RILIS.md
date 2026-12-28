@@ -1,5 +1,12 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.9.0**
+
+- **Pesan terjadwal**: tahan tombol kirim untuk mengirim pesan nanti, atau setiap hari, hari kerja, atau setiap minggu. Server yang menjalankannya, jadi tetap jalan walau HP mati. Perlu `griphub` 0.9.0 di server.
+- Setiap jadwal punya batas kredit dan izinnya sendiri. Bypass dinyalakan per jadwal, dengan peringatan dan kunci HP. Tiga kali gagal berturut-turut: jadwalnya dijeda.
+- Hasilnya dikabarkan walau app sudah ditutup. App dibangunkan Android sebentar setelah jadwalnya tiba, dan hanya kalau ada jadwal.
+- Izin Android baru: menyala setelah HP dinyalakan ulang, hanya untuk menanyakan hasil jadwal.
+
 **Yang baru di 0.8.0**
 
 - **Agent bertanya dengan pilihan** di tengah pekerjaan, lalu melanjutkan di giliran yang sama. Ketuk satu, centang beberapa, atau tulis sendiri; beberapa pertanyaan dijawab sekaligus dengan ringkasan sebelum dikirim. Perlu `griphub` 0.8.0 di server.

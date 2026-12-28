@@ -195,7 +195,23 @@ class GambarBarang extends StatelessWidget {
     return Semantics(
       container: true,
       label: t.aPesanmu,
-      child: Padding(padding: EdgeInsets.only(top: sebelum == null ? 12 : 16, bottom: sesudah is BarangPesan ? 0 : 12), child: baru ? PudarMasuk(geser: 40, lama: Gerak.kirim, child: isi) : isi),
+      child: Padding(
+        padding: EdgeInsets.only(top: sebelum == null ? 12 : 16, bottom: sesudah is BarangPesan ? 0 : 12),
+        child: switch ((baru ? PudarMasuk(geser: 40, lama: Gerak.kirim, child: isi) : isi, b.jadwal)) {
+          (final x, null) => x,
+          (final x, final j?) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              x,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, Letak.kanan, 0),
+                child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  GambarIkon(Ikon.jam, ukuran: 14, warna: w.redup),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(t.dikirimTerjadwal(t.jamWib(j.pada)), textAlign: TextAlign.right, style: Huruf.kecil.w(w.redup))),
+                ]),
+              ),
+            ]),
+        },
+      ),
     );
   }
 
@@ -360,6 +376,7 @@ class GambarBarang extends StatelessWidget {
           if (utuh == null) switch ([...(s['a']! as List).cast<String>(), ?s['own'] as String?].join(', ')) { '' => jawab(t.dilewati, redup: true), final a => jawab(a) },
         ],
         if (utuh != null) Padding(padding: const EdgeInsets.only(top: 6), child: jawab(utuh, redup: x['none'] == true)),
+        if (x['auto'] == true) Padding(padding: const EdgeInsets.only(top: 2), child: Text(t.dijawabOtomatis, style: Huruf.kecil.w(w.redup))),
       ],
     );
   }

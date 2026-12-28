@@ -59,6 +59,9 @@ export class Klien {
 		this.lang = o.lang ?? "id";
 	}
 
+	/** Kabar untuk seluruh server, bukan untuk satu chat. */
+	readonly notices: { code: string; text: string }[] = [];
+
 	get connected(): boolean {
 		return this.stream !== null && this.started;
 	}
@@ -159,6 +162,9 @@ export class Klien {
 				break;
 			case "chat.gone":
 				this.rows.delete(m.chat);
+				break;
+			case "notice":
+				if (m.chat === undefined) this.notices.push({ code: m.code, text: m.text });
 				break;
 			case "account":
 				this.account = m;

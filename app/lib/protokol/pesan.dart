@@ -97,6 +97,14 @@ final dariHp = Jenis('t', {
   'folders': {'id': _nomor, 'path': boleh(_path), 'q': boleh(teks(200))},
   'models': {'id': _nomor},
   'modes': {'id': _nomor},
+  'schedules': {'id': _nomor, 'chat': boleh(_chat)},
+  'schedule.save': {
+    'id': _nomor, 'sched': boleh(id()), 'name': boleh(teks(200)), 'text': teks(Batas.teks, 1), 'chat': boleh(_chat), 'folder': boleh(_path), //
+    'when': benda({'kind': salahSatu(['once', 'daily', 'workdays', 'weekly']), 'at': boleh(bulat()), 'time': boleh(teks(5, 5)), 'day': boleh(bulat(0, 6))}),
+    'credits': angka(0, 1000000), 'minutes': boleh(angka(0, 1440)), 'perm': salahSatu(['read', 'ask', 'bypass']), 'allow': boleh(daftar(teks(200), 50)), //
+    'answer': boleh(angka(0, 1440)), 'late': boleh(salahSatu(['run', 'skip'])), 'branch': boleh(yaTidak), 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)),
+  },
+  'schedule.do': {'id': _nomor, 'sched': id(), 'do': salahSatu(['pause', 'resume', 'remove'])},
   'account': {'id': _nomor},
   'activity': {'id': _nomor, 'folder': boleh(_path)},
   'activity.day': {'id': _nomor, 'day': teks(10, 10), 'folder': boleh(_path)},
@@ -121,6 +129,7 @@ final _balok = Jenis('k', {
     'files': boleh(daftar(benda({'name': teks(200), 'size': bulat()}), 100)),
     'ref': boleh(_ref),
     'device': boleh(teks(80)),
+    'job': boleh(benda({'name': teks(200), 'at': bulat()})),
   },
   'text': {'md': teks(_besar)},
   'call': {'call': teks(200), 'title': teks(4000), 'tool': teks(200), 'arg': boleh(teks(20000))},
@@ -154,6 +163,7 @@ final _balok = Jenis('k', {
     'unsent': boleh(yaTidak),
     'error': boleh(benda({'kind': teks(40), 'text': teks(4000)})),
     'tests': boleh(teks(4000)),
+    'job': boleh(teks(200)),
   },
   'tests': {'status': teks(20), 'clean': yaTidak, 'line': teks(4000), 'notes': daftar(teks(2000), 20), 'failed': daftar(teks(500), 200), 'tail': boleh(teks(16384))},
   'undo': {'what': salahSatu(['both', 'files', 'chat']), 'files': bulat(), 'label': boleh(teks(200))},
@@ -161,7 +171,7 @@ final _balok = Jenis('k', {
   'compact': {'tokens': bulat()},
   'model': {'from': boleh(teks(200)), 'to': teks(200), 'why': boleh(teks(1000))},
   'news': {'job': bulat(), 'title': teks(500), 'state': teks(20), 'code': kosong(bulat(-1000, 1000)), 'ms': bulat()},
-  'note': {'text': teks(4000), 'ask': boleh(benda({'items': daftar(benda({'q': teks(1000), 'a': daftar(teks(200), 5), 'own': boleh(teks(20000))}), 10), 'said': boleh(teks(20000)), 'none': boleh(yaTidak)}))},
+  'note': {'text': teks(4000), 'ask': boleh(benda({'items': daftar(benda({'q': teks(1000), 'a': daftar(teks(200), 5), 'own': boleh(teks(20000))}), 10), 'said': boleh(teks(20000)), 'none': boleh(yaTidak), 'auto': boleh(yaTidak)}))},
 });
 
 /// Jenis isi yang baru ada di layanan lebih baru: kalimatnya ditampilkan bila ada, bukan membuat seluruh entri ditolak.
@@ -373,6 +383,9 @@ extension type const Balok(Isi j) implements Object {
   bool get lagi => j['more'] == true;
   int? get ms => j['ms'] as int?;
   String? get ref => j['ref'] as String?;
+
+  /// Pesan ini dikirim jadwal, bukan diketik.
+  ({String nama, int pada})? get jadwal => switch (j['job']) { final Map m => (nama: m['name'] as String, pada: m['at'] as int), _ => null };
   List<int>? get beda => (j['diff'] as List?)?.cast<int>();
   List<({String nama, int ukuran})> get berkas => [for (final f in _benda(j['files'])) (nama: f['name']! as String, ukuran: f['size']! as int)];
   int get jumlahGambar => switch (j['images']) { final List l => l.length, final int n => n, _ => 0 };
@@ -396,6 +409,9 @@ extension type const Ringkasan(Isi j) implements Object {
   String? get alasan => j['why'] as String?;
   ({String jenis, String teks})? get galat => switch (j['error']) { final Map m => (jenis: m['kind'] as String, teks: m['text'] as String), _ => null };
   String? get tes => j['tests'] as String?;
+
+  /// Nama jadwal yang memulai giliran ini.
+  String? get jadwal => j['job'] as String?;
 }
 
 extension type const HasilTes(Isi j) implements Object {

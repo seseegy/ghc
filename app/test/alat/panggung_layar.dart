@@ -88,6 +88,14 @@ class HpTiruan implements Hp {
   void Function(String url)? saatBuka;
   @override
   Future<void> bukaAlamat(String url) async => saatBuka?.call(url);
+  /// Android 12 ke atas menolak menjaga sambungan yang dimulai dari belakang.
+  bool tolakJaga = false;
+  final periksa = <int?>[];
+  int usaiPeriksa = 0;
+  @override
+  Future<void> periksaJadwal(int? pada) async => periksa.add(pada);
+  @override
+  Future<void> periksaUsai() async => usaiPeriksa++;
   bool izinKabar = true;
   String baterai = 'bebas';
   int setelanDibuka = 0;
@@ -145,6 +153,7 @@ class HpTiruan implements Hp {
   Future<List<String>> kabarAktif() async => kabarTampil.keys.toList();
   @override
   Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true, Map<String, Object?>? pulau}) async {
+    if (nyala && tolakJaga) throw PlatformException(code: 'gagal', message: 'ForegroundServiceStartNotAllowedException');
     penjaga.add((nyala, judul, isi));
     pulauJaga = pulau;
   }

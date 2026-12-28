@@ -5,6 +5,7 @@
 
 import type { Mode } from "@griphub-code/core";
 import type { Code, Phone, PhoneKind, QuestionKind, THINKING } from "@griphub-code/link/hp";
+import type { TermsPerm } from "../../cli/src/agent/terms.ts";
 import type { Lang } from "../../cli/src/text.ts";
 import type { Isi } from "./siaran.ts";
 import type { By } from "./tanya.ts";
@@ -20,6 +21,20 @@ export interface Masuk {
 	lang?: Lang;
 	/** Tombol Lanjutkan: tidak membawa tulisan. */
 	resume?: true;
+	/** Dikirim jadwal: selalu menjadi giliran sendiri, dengan syaratnya sendiri. */
+	job?: Tugas;
+}
+
+/** Syarat satu pesan terjadwal. Kredit atau menit: yang berlaku mengikuti endpoint yang dipakai chatnya. */
+export interface Tugas {
+	name: string;
+	/** Kapan seharusnya dikirim. */
+	at: number;
+	credits: number;
+	minutes: number;
+	perm: TermsPerm;
+	allow: string[];
+	answer: number | null;
 }
 
 /** Pilihan milik chat, tetap ada setelah prosesnya ditutup. */
@@ -111,6 +126,8 @@ export type DariChat =
 	| { t: "free" }
 	| { t: "live"; live: Hidup }
 	| { t: "file"; path: string }
+	/** Giliran milik pesan terjadwal [ref] berakhir. */
+	| { t: "job"; ref: string; over: "ok" | "failed" | "limit" | "stopped" | "cut"; text?: Record<Lang, string> }
 	| { t: "spent"; credits: number }
 	| { t: "daily"; limit: number }
 	/** Isi berkas chat berubah: judul, waktu, dan ujungnya perlu dibaca lagi. */

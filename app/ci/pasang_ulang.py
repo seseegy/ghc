@@ -572,6 +572,60 @@ tampil("dalam setahun", "in a year", detik=40)
 foto("aktivitas")
 print("HASIL| grafik aktivitas tampil dari riwayat di server")
 
+# Pesan terjadwal: dibuat dengan menahan tombol kirim, dijalankan server, dan hasilnya dikabarkan walau app-nya sudah mati.
+minta("scripts", list=[{"when": "kerja malam", "steps": [{"text": "Tes malam beres."}]}])
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")
+time.sleep(3)
+tulis("kerja malam")
+a, b, c, d = tampil("Kirim", "Send")
+x, y = str((a + c) // 2), str((b + d) // 2)
+adb("shell", "input", "swipe", x, y, x, y, "1200")
+tampil("Kirim nanti", "Send later")
+foto("kirim-nanti")
+ketuk(tampil("1 jam lagi", "In 1 hour"))
+for _ in range(20):
+    if ada := minta("schedules")["data"]["items"]:
+        break
+    time.sleep(1)
+else:
+    sys.exit(f"Jadwalnya tidak sampai ke server: {[t for t, _ in layar()]}")
+j = ada[0]
+if (j["text"].lower(), j["chat"], j["perm"], len(ada)) != ("kerja malam", None, "ask", 1) or not 3500 < j["next"] / 1000 - time.time() < 3700:
+    sys.exit(f"Jadwalnya berbeda dari yang ditulis: {ada}")
+adb("shell", "input", "keyevent", "3")
+for _ in range(20):
+    if "PemeriksaJadwal" in adb("shell", "dumpsys", "jobscheduler", ID):
+        break
+    time.sleep(1)
+else:
+    sys.exit("App tidak meminta dibangunkan setelah jadwalnya")
+for _ in range(20):
+    adb("shell", "am", "kill", ID)
+    time.sleep(1)
+    if not adb("shell", "pidof", ID):
+        break
+else:
+    sys.exit("App tidak bisa dimatikan dari belakang")
+# Waktunya dimajukan dari terminal, supaya tesnya tidak menunggu satu jam.
+r = minta("schedules", sched=j["id"], save={"text": j["text"], "folder": j["folder"], "when": {"kind": "once", "at": int(time.time() * 1000) + 3000}, "credits": 10, "minutes": 30, "perm": "ask", "allow": [], "branch": False})
+for _ in range(60):
+    akhir = minta("schedules")["data"]["items"][0].get("last") or {}
+    if akhir.get("over") == "ok":
+        break
+    time.sleep(1)
+else:
+    sys.exit(f"Jadwalnya tidak jalan di server: {minta('schedules')}")
+if any("Tes malam beres" in b for b in kabar_android()) or adb("shell", "pidof", ID):
+    sys.exit("App seharusnya masih mati")
+print("HASIL| dibangunkan Android:", adb("shell", "cmd", "jobscheduler", "run", "-f", ID, "71"))
+tunggu_kabar("Tes malam beres", 90)
+buka_panel("Tes malam beres")
+foto("notifikasi-jadwal")
+ketuk(tampil("Tes malam beres"))
+tampil("Dikirim terjadwal", "Sent on schedule")
+foto("dikirim-terjadwal")
+print("HASIL| pesan terjadwal dari tombol kirim, dijalankan server, dan dikabarkan setelah app dimatikan")
+
 timpa(BERIKUTNYA)
 tampil("Beres dikerjakan", "kerja di belakang", bukan=(*SAMBUNG, "Taruh di layar utama?", "Put it on your home screen?"))
 print("HASIL| ditimpa versi", versi(), "dan chatnya masih ada, tanpa pairing")

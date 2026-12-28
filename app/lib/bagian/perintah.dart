@@ -30,7 +30,7 @@ const perintahTerminal = {
 /// Yang bisa dipakai di dalam chat, menurut urutan sarannya. Ditampilkan juga di Bantuan.
 const perintahApp = [
   'model', 'thinking', 'mode', 'plan', 'undo', 'redo', 'diff', 'commit', 'review', 'explain', 'fix', 'init', 'copy', 'compact', 'agents', 'fork', 'rename', 'delete', 'new', 'resume', //
-  'balance', 'limit', 'stats', 'reload', 'context', 'cost', 'memory', 'prompt', 'skills', 'mcp', 'test', 'pin', 'export', 'settings', 'help',
+  'schedule', 'balance', 'limit', 'stats', 'reload', 'context', 'cost', 'memory', 'prompt', 'skills', 'mcp', 'test', 'pin', 'export', 'settings', 'help',
 ];
 
 /// Hanya berarti di dalam sebuah chat.

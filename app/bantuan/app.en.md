@@ -4,9 +4,9 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.8.0 with `griphub` 0.8.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.9.0 with `griphub` 0.9.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
-**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Widgets](#widgets) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
+**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Scheduled messages](#scheduled-messages) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Widgets](#widgets) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
 
 ## Connecting
 
@@ -79,6 +79,28 @@ When it is unclear which way to go, the agent asks with options, then carries on
 
 A question waits until you answer it, from any phone, and the answer is kept in the chat. Needs `griphub` 0.8.0 on the server.
 
+## Scheduled messages
+
+Hold the send button to open **Send later**: in 1 hour, tonight, tomorrow morning, or after the daily limit resets. **Another time or a routine** lets you pick a date and time, or repeat it every day, on workdays, or every week. All times are Jakarta time.
+
+From inside a chat, the message goes to that chat. From the home screen, it starts a new chat in the chosen folder, every time. The server runs it, so the phone can be off. The message is marked **Sent on schedule** in the chat.
+
+| Choice | What it does |
+|---|---|
+| Credit limit per run | Required, 10 by default. The agent stops as soon as it is reached. On your own endpoint: working time, 30 minutes by default |
+| Permissions | **Ask** (the default), **Read and test only**, or **Bypass** for this schedule only. The chat’s mode does not carry over. Certain commands can be allowed in advance |
+| Own branch | The result is on a branch named `jadwal/name-date`. Nothing is committed automatically |
+| When the agent asks | Wait for you, or use the recommended option after some minutes |
+| When the server was off at that time | A one-time message runs once the server is up, a routine is skipped. Can be changed |
+
+- **Needs permission:** the work stops at that point and waits for your answer, without a time limit.
+- **A running chat is not interrupted.** The message waits for that turn to end. A chat that is open in the terminal is waited for until it is closed.
+- **Three failures in a row:** the schedule is paused, and the app tells you.
+- **The list** is in **Chat info > Schedules** for one chat, and **Settings > Schedules** for all of them. The switch pauses, and a tap opens the settings and the last result.
+- **You are told the result** even after the app is closed. Android may delay it until the phone is used again. Phones that restrict background apps can hold it back; check in **Help > Check for problems**.
+
+Attachments cannot be scheduled yet. Needs `griphub` 0.9.0 on the server.
+
 ## Reviewing, undo, and git
 
 - **Review changes** opens the changes file by file. Hold a line to give directions about that line, or undo just one file.
@@ -92,7 +114,7 @@ Installed packages, build folders, databases, commits, and anything already sent
 Long-press a chat on the home screen, or open the **⋯** menu inside a chat, to rename, pin, mute, archive, fork, or delete it. Several chats can be selected at once from the home screen.
 
 - **Search** finds chats by title or folder. Archived chats are there too, under **Archive**.
-- **Chat info** shows what fills the context, credits per model, the chat limit, custom instructions, memory, skills, and MCP servers. Exporting a chat to Markdown is there too.
+- **Chat info** shows what fills the context, credits per model, the chat limit, [schedules](#scheduled-messages), custom instructions, memory, skills, and MCP servers. Exporting a chat to Markdown is there too.
 - **Deleting a chat applies everywhere**, including the server and the terminal. Project files do not change.
 - **One chat, one place.** A chat that is open in the terminal can only be read on the phone. Close it in the terminal to continue it here.
 
@@ -109,7 +131,7 @@ Top up in the GripHub portal, or with `/topup` in the terminal.
 
 Notifications come over the connection to your own server, without Google. The app tells you when the agent waits for permission, is done, or has failed. A permission that only needs a tap can be answered from the notification, once the phone is unlocked.
 
-While a chat is working, Android shows one permanent notification, a sign that the connection is being kept. That ends after 10 minutes of waiting for your answer, or 15 minutes without reaching the server. When nothing is working, the connection closes 60 seconds after you leave the app.
+While a chat is working, Android shows one permanent notification, a sign that the connection is being kept. That ends after 10 minutes of waiting for your answer, or 15 minutes without reaching the server. When nothing is working, the connection closes 60 seconds after you leave the app. When there are [scheduled messages](#scheduled-messages), Android wakes the app briefly after their time.
 
 **Signal lost?** The agent keeps working, chats you opened can still be read, and your message waits on the phone and is sent once when the connection is back.
 
@@ -162,6 +184,7 @@ Replace `nyala` with `mati` to take it back; it applies right away. Before turni
 | Reduce motion | Transitions become a short fade, and Nempel stays still |
 | Activity card on the home screen | Can be turned off. The graph stays available with `/stats` |
 | Step detail | Brief, Medium (the default), or Full |
+| Schedules | All [scheduled messages](#scheduled-messages) on this server |
 | Notifications | Permission, done, and failed; only when you are needed; or off |
 | Widgets | Adds the [nine widgets](#widgets) to the phone’s home screen, and sets their color |
 | App lock | Asks for your fingerprint or phone PIN on open. Notifications also leave out what the chat is about |

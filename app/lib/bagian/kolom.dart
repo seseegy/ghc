@@ -23,7 +23,7 @@ import 'tekan.dart';
 
 /// Kolom tulis di dok, tinggi 54 sampai 160.
 class KolomTulis extends StatefulWidget {
-  const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.fokus, this.mati = false, this.onUbah, this.foto = const [], this.onFoto, this.berkas = false, this.tempelan = const [], this.onTempelan});
+  const KolomTulis({super.key, required this.isi, required this.petunjuk, required this.onKirim, this.onNanti, this.fokus, this.mati = false, this.onUbah, this.foto = const [], this.onFoto, this.berkas = false, this.tempelan = const [], this.onTempelan});
 
   /// Teks panjang yang ditempel. [onTempelan] null berarti semuanya tetap masuk kolom.
   final List<String> tempelan;
@@ -41,6 +41,9 @@ class KolomTulis extends StatefulWidget {
 
   /// Dipanggil hanya kalau ada isinya.
   final VoidCallback? onKirim;
+
+  /// Tombol kirim ditahan. Null: server ini tidak mengenal jadwal.
+  final VoidCallback? onNanti;
   final VoidCallback? onUbah;
   final bool mati;
 
@@ -95,7 +98,10 @@ class KolomTulisState extends State<KolomTulis> {
           ),
           ValueListenableBuilder(
             valueListenable: isi,
-            builder: (context, v, _) => TombolKirim(onTap: widget.mati || widget.onKirim == null || (v.text.trim().isEmpty && foto.isEmpty && tempelan.isEmpty) ? null : widget.onKirim),
+            builder: (context, v, _) {
+              final kosong = widget.mati || widget.onKirim == null || (v.text.trim().isEmpty && foto.isEmpty && tempelan.isEmpty);
+              return TombolKirim(onTap: kosong ? null : widget.onKirim, onTahan: kosong ? null : widget.onNanti);
+            },
           ),
         ],
       );
@@ -317,7 +323,10 @@ Widget _berkas(BuildContext context, Foto f) {
 
 /// Kolom arahan di dalam kartu pertanyaan, tanpa tombol kirim sendiri.
 class KolomCatatan extends StatelessWidget {
-  const KolomCatatan({super.key, required this.isi, required this.petunjuk, this.fokus});
+  const KolomCatatan({super.key, required this.isi, required this.petunjuk, this.fokus, this.biasa = false});
+
+  /// Bukan jawaban atas pertanyaan agent, jadi tepinya tidak kuning.
+  final bool biasa;
   final TextEditingController isi;
   final FocusNode? fokus;
   final String petunjuk;
@@ -326,7 +335,7 @@ class KolomCatatan extends StatelessWidget {
     final w = context.w;
     return Container(
       constraints: const BoxConstraints(minHeight: 84, maxHeight: 180),
-      decoration: BoxDecoration(color: w.latar, borderRadius: BorderRadius.circular(20), border: Border.all(color: w.tanya)),
+      decoration: BoxDecoration(color: w.latar, borderRadius: BorderRadius.circular(20), border: Border.all(color: biasa ? w.garis : w.tanya)),
       child: TextField(
         controller: isi,
         focusNode: fokus,
@@ -343,8 +352,8 @@ class KolomCatatan extends StatelessWidget {
 }
 
 class TombolKirim extends StatelessWidget {
-  const TombolKirim({super.key, required this.onTap, this.ikon = Ikon.panahAtas, this.label});
-  final VoidCallback? onTap;
+  const TombolKirim({super.key, required this.onTap, this.onTahan, this.ikon = Ikon.panahAtas, this.label});
+  final VoidCallback? onTap, onTahan;
   final Ikon ikon;
   final String? label;
   @override
@@ -352,7 +361,9 @@ class TombolKirim extends StatelessWidget {
     final w = context.w;
     return Tekan(
       onTap: onTap,
+      onLongPress: onTahan,
       label: label ?? context.t.kirim,
+      petunjuk: onTahan == null ? null : context.t.kirimNantiPetunjuk,
       sentuh: const Size(52, 52),
       child: AnimatedOpacity(
         duration: Gerak.cepat,

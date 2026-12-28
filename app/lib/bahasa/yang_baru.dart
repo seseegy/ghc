@@ -3,6 +3,17 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.9.0',
+    id: [
+      '**Pesan terjadwal**: tahan tombol kirim untuk mengirimnya nanti, atau secara rutin. Server yang menjalankannya, jadi tetap jalan walau HP ini mati. Perlu griphub 0.9.0 di server.',
+      'Setiap jadwal punya batas kredit dan izinnya sendiri, dan hasilnya dikabarkan walau app sudah ditutup. Daftarnya di Info chat dan Pengaturan.',
+    ],
+    en: [
+      '**Scheduled messages**: hold the send button to send later, or on a routine. The server runs them, even while this phone is off. Needs griphub 0.9.0 on the server.',
+      'Every schedule has its own credit limit and permissions, and you are told the result even after the app is closed. Find them in Chat info and Settings.',
+    ],
+  ),
+  (
     versi: '0.8.0',
     id: [
       '**Agent bertanya dengan pilihan** di tengah pekerjaan, lalu melanjutkan dengan jawabanmu. Ketuk satu, centang beberapa, atau tulis sendiri. Perlu griphub 0.8.0 di server.',

@@ -51,9 +51,12 @@ String? biayaMinimum(Isi m) => RegExp(r'min ([\d.,]+)$').firstMatch(m['price'] a
 
 /// Pilihan model dan seberapa dalam berpikir. Untuk satu chat, atau untuk chat baru kalau [ruang] kosong.
 class LayarModel extends StatefulWidget {
-  const LayarModel({super.key, required this.server, this.ruang, this.awal});
+  const LayarModel({super.key, required this.server, this.ruang, this.awal, this.jadwal});
   final Server server;
   final RuangChat? ruang;
+
+  /// Untuk chat baru yang dibuat satu jadwal: pilihannya tidak mengubah bawaan chat baru.
+  final ValueNotifier<({String? model, String? berpikir})>? jadwal;
 
   /// Isi yang sudah ada, untuk gambar acuan.
   final Isi? awal;
@@ -106,7 +109,9 @@ class _LayarModelState extends State<LayarModel> {
     final a = Lingkup.baca(context), r = widget.ruang, t = context.t;
     void jadi() {
       if (id != modelPintar) a.tulis('model:terakhir', {id, ..._daftar(a, 'model:terakhir')}.take(3).join('\n'));
-      if (r == null) {
+      if (widget.jadwal case final j?) {
+        j.value = (model: id, berpikir: j.value.berpikir);
+      } else if (r == null) {
         a.tulis('baru:model', id);
       } else {
         unawaited(r.atur(model: id));
@@ -163,13 +168,13 @@ class _LayarModelState extends State<LayarModel> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([widget.server, widget.ruang]), builder: (context, _) => _bangun(context));
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([widget.server, widget.ruang, widget.jadwal]), builder: (context, _) => _bangun(context));
 
   Widget _bangun(BuildContext context) {
     final t = context.t, w = context.w, d = _isi, a = Lingkup.of(context), r = widget.ruang;
-    final set = r?.k.setelan;
-    final pilih = r == null ? (a.baca('baru:model') ?? d?['chosen'] as String? ?? modelPintar) : (set?.model ?? modelPintar);
-    final dalam = r == null ? (a.baca('baru:berpikir') ?? d?['thinking'] as String? ?? 'medium') : (set?.berpikir ?? 'medium');
+    final set = r?.k.setelan, j = widget.jadwal?.value;
+    final pilih = r == null ? (j?.model ?? a.baca('baru:model') ?? d?['chosen'] as String? ?? modelPintar) : (set?.model ?? modelPintar);
+    final dalam = r == null ? (j?.berpikir ?? a.baca('baru:berpikir') ?? d?['thinking'] as String? ?? 'medium') : (set?.berpikir ?? 'medium');
     final semua = (d?['models'] as List? ?? const []).cast<Isi>().toList();
     final kini = semua.where((m) => m['id'] == pilih).firstOrNull;
     final tingkat = (kini?['thinking'] as List?)?.cast<String>().toList() ?? tingkatBerpikir;
@@ -202,7 +207,7 @@ class _LayarModelState extends State<LayarModel> {
     ];
     return Kerangka(
       nempel: false,
-      kepala: Kepala(judul: t.modelBerpikir, sub: r == null ? t.untukBaru : t.untukChat, kanan: Row(mainAxisSize: MainAxisSize.min, children: [_Sisa(widget.server), const TombolBantuan(Topik.model)])),
+      kepala: Kepala(judul: t.modelBerpikir, sub: widget.jadwal != null ? t.jadwalNama : r == null ? t.untukBaru : t.untukChat, kanan: Row(mainAxisSize: MainAxisSize.min, children: [_Sisa(widget.server), const TombolBantuan(Topik.model)])),
       isi: ListView.builder(
         padding: const EdgeInsets.only(bottom: Kerangka.balik + 16),
         itemCount: isi.length + 1,
@@ -267,7 +272,15 @@ class _LayarModelState extends State<LayarModel> {
             Segmen(
               pilihan: [for (final x in tingkatBerpikir) (x, t.tingkat(x), tingkat.contains(x))],
               kini: dalam,
-              onPilih: r != null && !widget.server.tersambung ? null : (x) => r == null ? a.tulis('baru:berpikir', x) : unawaited(r.atur(berpikir: x)),
+              onPilih: r != null && !widget.server.tersambung ? null : (x) {
+                if (widget.jadwal case final j?) {
+                  j.value = (model: j.value.model, berpikir: x);
+                } else if (r == null) {
+                  a.tulis('baru:berpikir', x);
+                } else {
+                  unawaited(r.atur(berpikir: x));
+                }
+              },
             ),
           ],
         ),

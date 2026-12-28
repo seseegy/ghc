@@ -3,6 +3,16 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.9.0": {
+		id: [
+			"Pesan terjadwal: /schedule mengirim pesan nanti, setiap hari, hari kerja, atau setiap minggu (WIB). Layanan server yang menjalankannya, jadi tetap jalan walau terminal dan HP mati. Di luar chat: griphub schedule.",
+			"Setiap jadwal punya batas kredit sendiri, dan izinnya tidak ikut dari chat. App 0.9.0: tahan tombol kirim.",
+		],
+		en: [
+			"Scheduled messages: /schedule sends a message later, every day, on workdays, or every week (Jakarta time). The server service runs them, even while your terminal and phone are off. Outside a chat: griphub schedule.",
+			"Every schedule has its own credit limit, and its permissions do not come from the chat. App 0.9.0: hold the send button.",
+		],
+	},
 	"0.8.0": {
 		id: ["Agent sekarang bertanya dengan pilihan di tengah pekerjaan, lalu langsung melanjutkan dengan jawabanmu. Bisa memilih beberapa, menulis sendiri, atau Esc kalau tidak mau menjawab. App 0.8.0 menampilkannya sebagai kartu."],
 		en: ["The agent now asks with options in the middle of its work, then carries on with your answer. Pick several, write your own, or press Esc to not answer. App 0.8.0 shows it as a card."],

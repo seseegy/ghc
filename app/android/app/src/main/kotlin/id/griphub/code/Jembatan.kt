@@ -155,6 +155,8 @@ object Jembatan {
                 "keLayarUtama" -> langsung { layar?.moveTaskToBack(true); null }
                 "kabarAktif" -> langsung { Kabar.aktif(ctx) }
                 "jagaKerja" -> langsung { PenjagaKerja.atur(ctx, m.argument<Boolean>("nyala") == true, m.argument<String>("judul") ?: "", m.argument<String>("isi") ?: "", m.argument<Boolean>("bangun") != false, m.argument<Map<String, Any?>>("pulau")); null }
+                "periksaJadwal" -> langsung { PemeriksaJadwal.atur(ctx, (m.arguments as Number?)?.toLong()); null }
+                "periksaUsai" -> langsung { PemeriksaJadwal.usai(); null }
                 "pulau" -> langsung { Pulau.keadaan(ctx) }
                 "pulauCoba" -> langsung { Pulau.coba(ctx, m.arguments as List<*>); null }
                 "bersihkanGambar" -> latar { Gambar.bersihkan(ctx, (m.arguments as List<*>).map { "$it" }.toSet()); null }

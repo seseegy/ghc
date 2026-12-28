@@ -425,16 +425,20 @@ class RuangChat extends ChangeNotifier {
 
   // --- yang dilakukan pengguna ---
 
+  /// Isi kolom tulis sudah tersimpan di tempat lain: di kotak keluar, atau sebagai jadwal.
+  void kosongkanTulisan() {
+    tulisan.clear();
+    foto = const [];
+    tempelan = const [];
+    _simpanDraf();
+    beri();
+  }
+
   Future<void> kirim([String? teks]) async {
     final isi = teks ?? gabungTempelan(tulisan.text, tempelan);
     final gambar = teks == null ? foto : const <Foto>[];
     if (isi.isEmpty && gambar.isEmpty) return;
-    if (teks == null) {
-      tulisan.clear();
-      foto = const [];
-      tempelan = const [];
-      _simpanDraf();
-    }
+    if (teks == null) kosongkanTulisan();
     susunan.baru = null;
     _riwayat = true;
     galat = null;

@@ -87,6 +87,10 @@ async function dispatch(argv: string[]): Promise<number> {
 			return c.statsCommand(argv, openServices, usualLang());
 		}
 	}
+	if (argv[0] === "schedule") {
+		const c = await import("./schedule.ts");
+		if (c.isScheduleCommand(argv)) return c.scheduleCommand(argv, usualLang());
+	}
 	{
 		const link = await import("./link/command.ts");
 		if (link.isLinkCommand(argv)) return link.linkCommand(argv, usualLang());

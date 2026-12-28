@@ -4,6 +4,7 @@ library;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/app.dart';
+import 'package:griphub_code/bagian/barang.dart' show Berjalan;
 import 'package:griphub_code/bahasa/teks.dart';
 import 'package:griphub_code/data/simpanan.dart';
 import 'package:griphub_code/keadaan/pengabar.dart';
@@ -311,4 +312,92 @@ void main() {
   });
 
   test('tingkatnya tiga', () => expect(tingkatKabar, ['semua', 'perlu', 'mati']));
+
+  group('pesan terjadwal, selagi app tertutup', () {
+    int kini() => kiniUji.millisecondsSinceEpoch;
+    late List<Isi> jadwal;
+    Isi satu({bool nyala = true, int? berikut, String? hasil, String? di}) => {
+          'id': 'j_1', 'name': 'Tes malam', 'text': 'x', 'chat': null, 'folder': '/x', 'when': {'kind': 'daily', 'time': '02:00'}, 'credits': 10, 'minutes': 30, 'perm': 'ask', 'allow': <String>[], 'answer': null, 'late': 'skip', 'branch': false, 'on': nyala, 'next': berikut, 'fails': 0,
+          if (hasil != null) 'last': {'at': kini() - 60000, 'over': hasil, 'chat': di ?? chatA},
+        };
+    Future<void> siapJadwal(WidgetTester t, List<Isi> isi, {Map<String, String> setelan = const {}, bool izinAndroid = true}) async {
+      jadwal = isi;
+      await siap(t, setelan: setelan, izinAndroid: izinAndroid, belakang: false);
+      baris('done');
+      final lama = p.hub.jawab!;
+      p.hub.jawab = (m) => m['t'] == 'schedules' ? {'items': jadwal, 'custom': false, 'bypass': false, 'credits': 10, 'minutes': 30} : lama(m);
+      p.sapa(['schedule']);
+      Berjalan.selisih = 0;
+      await t.pump();
+      p.app.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await t.pump();
+    }
+
+    Future<void> bangunkan(WidgetTester t) async {
+      p.app.pengabar.periksaJadwal().ignore();
+      for (var i = 0; i < 40; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('app dibangunkan setelah yang terdekat, dan tidak sama sekali kalau tidak ada', (t) async {
+      final jam2 = kini() + 5 * 3600000;
+      await siapJadwal(t, [satu(berikut: jam2 + 3600000), satu(berikut: jam2)..['id'] = 'j_2', satu(nyala: false, berikut: kini() + 1000)..['id'] = 'j_3']);
+      expect(p.hp.periksa, [jam2 + 60000]);
+      await usai(t);
+      await siapJadwal(t, []);
+      expect(p.hp.periksa, isEmpty);
+      await usai(t);
+      // Tanpa izin notifikasi tidak ada gunanya bertanya.
+      await siapJadwal(t, [satu(berikut: jam2)], izinAndroid: false);
+      expect(p.hp.periksa, isEmpty);
+      await usai(t);
+      await siapJadwal(t, [satu(berikut: jam2)], setelan: {'kabar': 'mati'});
+      expect(p.hp.periksa, isEmpty);
+      await usai(t);
+    });
+
+    testWidgets('hasilnya dikabarkan sekali, lalu app dilepas sampai jadwal berikutnya', (t) async {
+      await siapJadwal(t, [satu(berikut: kini() + 60000)]);
+      p.pesan([{'t': 'chat.meta', 'chat': 'c_malam', 'row': {...p.server.baris[chatA]!.j, 'chat': 'c_malam', 'title': 'Jalankan tes', 'state': 'done', 'line': 'tes lulus', 'unread': true, 'over': 'ok', 'at': kini()}}]);
+      jadwal = [satu(berikut: kini() + 24 * 3600000, hasil: 'ok', di: 'c_malam')];
+      expect(p.hp.kabarSemua, isEmpty, reason: 'chat yang baru dikenal dalam keadaan selesai');
+      await bangunkan(t);
+      expect(p.hp.kabarTampil['c_malam']!['isi'], '${t0.kerjaanSelesai}: tes lulus');
+      expect(p.hp.usaiPeriksa, greaterThan(0));
+      expect(p.hp.periksa.last, kini() + 24 * 3600000 + 60000);
+      expect(p.hp.penjaga.where((x) => x.$1), isEmpty);
+      // Notifikasinya sudah digeser, tetapi chatnya belum dibuka: tidak dikabarkan lagi.
+      await p.app.pengabar.aksi({'chat': 'c_malam'});
+      final n = p.hp.kabarSemua.length;
+      await bangunkan(t);
+      expect(p.hp.kabarSemua.length, n);
+      await usai(t);
+    });
+
+    testWidgets('masih jalan dan Android melarang dijaga: ditanyakan lagi, lalu izinnya sampai', (t) async {
+      await siapJadwal(t, [satu(berikut: kini() + 60000)]);
+      jadwal = [satu(berikut: kini() + 24 * 3600000, hasil: 'running')];
+      p.hp.tolakJaga = true;
+      baris('running');
+      await bangunkan(t);
+      expect(p.hp.kabarSemua, isEmpty);
+      expect(p.hp.periksa.last, kini() + 10 * 60000);
+      baris('waiting', isi: 'docker compose up -d');
+      await bangunkan(t);
+      expect(p.hp.kabarTampil[chatA]!['saluran'], 'tanya');
+      await usai(t);
+    });
+
+    testWidgets('server tidak menjawab: dicoba lagi lebih jarang', (t) async {
+      await siapJadwal(t, [satu(berikut: kini() + 60000)]);
+      p.hub.fase(FaseSambung.menyambung);
+      p.app.pengabar.periksaJadwal().ignore();
+      await t.pump(const Duration(seconds: 40));
+      await t.pump(const Duration(seconds: 1));
+      expect(p.hp.periksa.last, kini() + 30 * 60000);
+      expect(p.hp.usaiPeriksa, 1);
+      await usai(t);
+    });
+  });
 }

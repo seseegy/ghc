@@ -19,6 +19,7 @@ export function serverPaths(dir = dataDir()) {
 		devices: join(server, "perangkat.json"),
 		pairing: join(server, "pairing.json"),
 		index: join(server, "indeks.json"),
+		schedules: join(server, "jadwal.json"),
 		chats: join(server, "chat"),
 		images: join(server, "gambar"),
 		config: join(server, "atur.json"),

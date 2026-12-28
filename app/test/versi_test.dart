@@ -56,22 +56,22 @@ void main() {
     var diminta = 0;
     PemeriksaRilis.ambil = (_) async {
       diminta++;
-      return jsonEncode([rilis('app-v0.9.0', isi: '- Widget lebih besar\n- Perbaikan sambungan')]);
+      return jsonEncode([rilis('app-v9.9.0', isi: '- Widget lebih besar\n- Perbaikan sambungan')]);
     };
     await p.app.rilis.kalauPerlu();
     await p.app.rilis.kalauPerlu();
     expect(diminta, 1, reason: 'sehari sekali');
     await pasang(t, p, LayarBeranda(server: p.server, kini: kiniUji));
-    expect(find.text(t0.versiTersedia('0.9.0')), findsOneWidget);
+    expect(find.text(t0.versiTersedia('9.9.0')), findsOneWidget);
     await expectLater(find.byType(WidgetsApp), matchesGoldenFile('emas/61-versi-baru.png'));
-    await t.tap(find.text(t0.versiTersedia('0.9.0')));
+    await t.tap(find.text(t0.versiTersedia('9.9.0')));
     await maju(t);
     expect(find.byType(LayarVersi), findsOneWidget);
     expect(find.text(t0.bukaUnduhan), findsOneWidget);
     await expectLater(find.byType(WidgetsApp), matchesGoldenFile('emas/62-yang-baru.png'));
     await t.tap(find.bySemanticsLabel(t0.kembali).last);
     await maju(t);
-    expect(find.text(t0.versiTersedia('0.9.0')), findsNothing, reason: 'cukup dikabarkan sekali');
+    expect(find.text(t0.versiTersedia('9.9.0')), findsNothing, reason: 'cukup dikabarkan sekali');
     expect(p.app.rilis.tersedia, isNotNull);
     await bongkar(t);
   });

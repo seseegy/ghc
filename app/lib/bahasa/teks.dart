@@ -4,6 +4,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../keadaan/jadwal.dart';
+
 class Bahasa extends InheritedWidget {
   const Bahasa({super.key, required this.teks, required super.child});
   final Teks teks;
@@ -306,6 +308,7 @@ class Teks {
         'plan' => _('baca dulu, ubah setelah rencananya disetujui', 'read first, change after you approve the plan'),
         'balance' => _('saldo dan masa berlakunya', 'balance and when it expires'),
         'limit' => _('batas kredit harian', 'daily credit limit'),
+        'schedule' => _('kirim pesan nanti atau secara rutin', 'send a message later or on a routine'),
         'stats' => _('grafik aktivitas harian', 'daily activity graph'),
         'undo' => _('kembalikan berkas dan chat ke sebelum pesan terakhir', 'put files and chat back to before your last message'),
         'redo' => _('batalkan undo terakhir', 'reverse the last undo'),
@@ -411,6 +414,7 @@ class Teks {
           ('Tarik daftar ke bawah', 'Mengambil daftar terbaru dari server, di beranda, pencarian, dan kredit'),
           ('Geser panel ke bawah', 'Menutup menu. Pertanyaan agent hanya terlipat dan tetap menunggu'),
           ('Tahan tombolnya', 'Menyetujui yang tidak bisa dikembalikan, supaya tidak tertekan tanpa sengaja'),
+          ('Tahan tombol kirim', 'Mengirim pesannya nanti, atau secara rutin'),
           ('Tahan satu baris perubahan', 'Memberi arahan tentang baris itu. Geser ke samping untuk berkas lain'),
         ]
       : const [
@@ -419,6 +423,7 @@ class Teks {
           ('Pull a list down', 'Fetch the latest from the server, on the home screen, in search, and in credits'),
           ('Slide a panel down', 'Closes a menu. A question from the agent only folds and keeps waiting'),
           ('Hold the button', 'Approve something that cannot be undone, so it is never pressed by accident'),
+          ('Hold the send button', 'Send the message later, or on a routine'),
           ('Hold a changed line', 'Give directions about that line. Swipe sideways for another file'),
         ];
   String get gesturTanda => _('Tanda di samping langkah', 'Marks beside a step');
@@ -1157,6 +1162,121 @@ class Teks {
   }
 
   String ukuran(int b) => b < 1024 ? '$b B' : (b < 1024 * 1024 ? '${(b / 1024).round()} KB' : '${angka(b / 1024 / 1024, 1)} MB');
+
+  // --- pesan terjadwal. Semua waktunya WIB, di mana pun HP ini berada. ---
+  static const _hariId = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  static const _hariEn = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  String namaHari(int i) => (id ? _hariId : _hariEn)[i];
+  String hariSingkat(int i) => namaHari(i).substring(0, 3);
+  String jamWib(int ms) => jam(wib(ms));
+  String jamTulis(String x) => id ? x.replaceAll(':', '.') : x;
+
+  /// `Hari ini`, `Besok`, atau `Rab 30 Des`.
+  String hariJadwal(int ms, int kini) {
+    final x = wib(ms), k = wib(kini);
+    return switch (DateTime.utc(x.year, x.month, x.day).difference(DateTime.utc(k.year, k.month, k.day)).inDays) {
+      0 => _('Hari ini', 'Today'),
+      1 => _('Besok', 'Tomorrow'),
+      _ => '${hariSingkat(x.weekday % 7)} ${tanggal(x, k)}',
+    };
+  }
+
+  /// `besok 07.00` di tengah kalimat.
+  String padaJadwal(int ms, int kini) {
+    final h = hariJadwal(ms, kini), dekat = const {'Hari ini', 'Besok', 'Today', 'Tomorrow'}.contains(h);
+    return '${dekat ? h.toLowerCase() : h} ${jamWib(ms)}';
+  }
+
+  String waktuJadwal(WaktuJadwal x, int kini) => switch (x.jenis) {
+        'daily' => _('Setiap hari ${jamTulis(x.jam!)}', 'Every day ${jamTulis(x.jam!)}'),
+        'workdays' => _('Hari kerja ${jamTulis(x.jam!)}', 'Workdays ${jamTulis(x.jam!)}'),
+        'weekly' => _('Setiap ${namaHari(x.hari!)} ${jamTulis(x.jam!)}', 'Every ${namaHari(x.hari!)} ${jamTulis(x.jam!)}'),
+        _ => _('Sekali, ${padaJadwal(x.at!, kini)}', 'Once, ${padaJadwal(x.at!, kini)}'),
+      };
+  String get jadwalNama => _('Jadwal', 'Schedules');
+  String get jadwalTerjadwal => _('Pesan terjadwal', 'Scheduled messages');
+  String get jadwalSub => _('Pesan yang dikirim server pada waktunya', 'Messages the server sends on time');
+  String get jadwalChatSub => _('Kirim pesan ke chat ini nanti, atau secara rutin', 'Send a message to this chat later, or on a routine');
+  String get jadwalKosong => _('Belum ada jadwal. Pesan terjadwal dikirim oleh server, jadi tetap jalan walau HP ini mati.', 'No schedules yet. The server sends scheduled messages, so they run even when this phone is off.');
+  String get jadwalKosongChat => _('Belum ada jadwal untuk chat ini. Pesan terjadwal dikirim oleh server, jadi tetap jalan walau HP ini mati.', 'No schedules for this chat yet. The server sends scheduled messages, so they run even when this phone is off.');
+  String get jadwalBaru => _('Jadwal baru', 'New schedule');
+  String get jadwalUbah => _('Ubah jadwal', 'Edit schedule');
+  String get kirimNanti => _('Kirim nanti', 'Send later');
+  String get kirimNantiPetunjuk => _('tahan untuk kirim nanti', 'hold to send later');
+  String kirimNantiIsi(String batas) => _('Agent berhenti setelah $batas. Yang perlu izin menunggu jawabanmu.', 'The agent stops after $batas. Anything that needs permission waits for you.');
+  String cepatJadwal(String x) => switch (x) {
+        'sejam' => _('1 jam lagi', 'In 1 hour'),
+        'malam' => _('Nanti malam', 'Tonight'),
+        'pagi' => _('Besok pagi', 'Tomorrow morning'),
+        _ => _('Setelah batas harian pulih', 'After the daily limit resets'),
+      };
+  String get waktuLain => _('Waktu lain atau rutin', 'Another time or a routine');
+  String get waktuLainSub => _('Tanggal, jam, batas, dan izinnya', 'Date, time, limit, and permissions');
+  String lihatJadwal(int n) => _('Lihat $n jadwal chat ini', 'See ${n == 1 ? 'the schedule' : 'the $n schedules'} for this chat');
+  String get jadwalTanpaGambar => _('Lampiran belum bisa dijadwalkan. Lepas dulu, atau kirim sekarang.', 'Attachments cannot be scheduled yet. Remove them first, or send now.');
+  String jadwalTersimpan(String pada) => _('Dijadwalkan $pada', 'Scheduled for $pada');
+  String jadwalTersimpanRutin(String kapan) => _('Dijadwalkan. $kapan', 'Scheduled. $kapan');
+  String jadwalBerikut(String pada) => _('Berikutnya $pada', 'Next $pada');
+  String jadwalDiam(String x) => switch (x) {
+        'failed' => _('Dijeda setelah 3 kali gagal', 'Paused after 3 failures'),
+        'chat' => _('Dijeda, chatnya sudah dihapus', 'Paused, its chat was deleted'),
+        'done' => _('Selesai', 'Done'),
+        _ => _('Dijeda', 'Paused'),
+      };
+  String jadwalTunggu(String x) => x == 'terminal' ? _('Menunggu chatnya ditutup di terminal', 'Waiting for the chat to close in the terminal') : _('Menunggu chat lain di folder ini selesai', 'Waiting for another chat in this folder');
+  String hasilJadwal(String x) => switch (x) {
+        'running' => _('sedang jalan', 'running'),
+        'ok' => _('berhasil', 'succeeded'),
+        'failed' => _('gagal', 'failed'),
+        'limit' => _('batasnya tercapai', 'reached its limit'),
+        'stopped' => _('dihentikan', 'stopped'),
+        'cut' => _('terputus', 'interrupted'),
+        'skipped' => _('dilewati', 'skipped'),
+        _ => x,
+      };
+  String jadwalTerakhir(String hasil, String pada) => _('Terakhir $hasil, $pada', 'Last run $hasil, $pada');
+  String chatBaruDi(String folder) => _('Chat baru di $folder', 'New chat in $folder');
+  String keChat(String judul) => _('Ke chat $judul', 'To chat $judul');
+  String batasJadwal(DaftarJadwal d, num kredit, int menit) => d.khusus ? _('$menit menit', '$menit minutes') : _('${angka(kredit)} kredit', '${angka(kredit)} credits');
+  String get jadwalPesan => _('Pesan', 'Message');
+  String get jadwalPesanPetunjuk => _('Misalnya: jalankan semua tes dan perbaiki yang gagal', 'For example: run all tests and fix what fails');
+  String get jadwalWaktu => _('Waktu, WIB', 'Time, in Jakarta time');
+  String ulangJadwal(String x) => switch (x) { 'once' => _('Sekali', 'Once'), 'daily' => _('Setiap hari', 'Every day'), 'workdays' => _('Hari kerja', 'Workdays'), _ => _('Setiap minggu', 'Every week') };
+  String get jadwalJam => _('Jam, misalnya 02.00', 'Time, for example 02:00');
+  String get jadwalJamSalah => _('Tulis jamnya, misalnya 02.00', 'Write a time, for example 02:00');
+  String get jadwalLewat => _('Waktu ini sudah lewat', 'This time has passed');
+  String jadwalBatas(bool khusus) => khusus ? _('Batas lama kerja, dalam menit', 'Working time limit, in minutes') : _('Batas kredit sekali jalan', 'Credit limit per run');
+  String get jadwalBatasIsi => _('Tidak ada yang menunggui jadwal ini, jadi agent berhenti begitu batasnya tercapai.', 'Nobody watches this schedule, so the agent stops as soon as it reaches the limit.');
+  String get jadwalBatasSalah => _('Tulis angka lebih dari nol', 'Write a number above zero');
+  String get jadwalIzin => _('Izin', 'Permissions');
+  String izinJadwal(String x) => switch (x) { 'read' => _('Hanya baca dan tes', 'Read and test only'), 'bypass' => 'Bypass', _ => _('Tanya', 'Ask') };
+  String izinJadwalIsi(String x) => switch (x) {
+        'read' => _('Mengubah berkas pun menunggu jawabanmu', 'Even changing files waits for you'),
+        'bypass' => _('Tidak pernah bertanya, hanya untuk jadwal ini', 'Never asks, for this schedule only'),
+        _ => _('Seperti biasa. Yang perlu izin menunggu jawabanmu', 'As usual. Anything that needs permission waits for you'),
+      };
+  String get bypassJadwal => _('Ini berlaku setiap kali jadwal ini jalan, dan tidak ada yang menungguinya. Yang membatasinya hanya batas jadwal ini.', 'This applies every time this schedule runs, and nobody is watching it. Only this schedule\'s limit holds it back.');
+  String get jadwalIzinkan => _('Perintah yang diizinkan', 'Allowed commands');
+  String get jadwalIzinkanKosong => _('Tidak ada tambahan', 'None added');
+  String get jadwalIzinkanIsi => _('Satu perintah per baris, hanya untuk jadwal ini. Misalnya npm test atau git push origin main.', 'One command per line, for this schedule only. For example npm test or git push origin main.');
+  String get jadwalTujuan => _('Dikirim ke', 'Sent to');
+  String get chatBaruSetiap => _('Chat baru', 'New chat');
+  String get jadwalLain => _('Lainnya', 'Other');
+  String get jadwalCabang => _('Cabang sendiri', 'Own branch');
+  String get jadwalCabangIsi => _('Dikerjakan di cabang jadwal/nama-tanggal, kalau foldernya tidak punya perubahan yang belum di-commit', 'Works on a branch named jadwal/name-date, when the folder has no uncommitted changes');
+  String get jadwalJawab => _('Kalau agent bertanya', 'When the agent asks');
+  String jadwalJawabIsi(int? menit) => menit == null ? _('Tunggu jawabanku', 'Wait for me') : _('Pakai yang disarankan setelah $menit menit', 'Use the recommended option after $menit minutes');
+  String get jadwalTelat => _('Kalau server mati saat waktunya tiba', 'When the server was off at that time');
+  String jadwalTelatIsi(bool susul) => susul ? _('Jalankan sekali begitu server hidup', 'Run once as soon as the server is up') : _('Lewati, tunggu waktu berikutnya', 'Skip it and wait for the next time');
+  String get jadwalkan => _('Jadwalkan', 'Schedule');
+  String get jadwalHapus => _('Hapus jadwal', 'Delete schedule');
+  String get jadwalHapusTanya => _('Hapus jadwal ini?', 'Delete this schedule?');
+  String get jadwalHapusIsi => _('Chat dan hasil yang sudah ada tidak ikut terhapus.', 'Its chats and results stay.');
+  String get jadwalDihapus => _('Jadwal dihapus', 'Schedule deleted');
+  String get bukaHasil => _('Buka chat hasilnya', 'Open the resulting chat');
+  String jadwalSakelar(String nama) => _('Jadwal $nama', 'Schedule $nama');
+  String dikirimTerjadwal(String jam) => _('Dikirim terjadwal · $jam', 'Sent on schedule · $jam');
+  String get dijawabOtomatis => _('Dijawab otomatis dengan pilihan yang disarankan', 'Answered automatically with the recommended option');
 
   // --- pembaca layar ---
   String get aSelesai => _('selesai', 'done');

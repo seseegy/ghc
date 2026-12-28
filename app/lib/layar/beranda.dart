@@ -33,6 +33,7 @@ import 'cari.dart';
 import 'chat.dart';
 import 'dok_sambungan.dart';
 import 'folder.dart';
+import 'jadwal.dart';
 import 'kredit.dart';
 import 'mode.dart';
 import 'model.dart';
@@ -151,6 +152,21 @@ class _LayarBerandaState extends State<LayarBeranda> {
     _tahanDobel = false;
   }
 
+  /// Tombol kirim ditahan: pesannya memulai chat baru nanti, atau secara rutin.
+  Future<void> _nanti(Aplikasi a, [String? teks]) async {
+    var f = _pilihan(a);
+    if (f == null) {
+      await _gantiFolder(a);
+      f = a.baca('baru:folder');
+      if (f == null || !mounted) return;
+    }
+    await kirimNanti(context, s, folder: f, teks: teks ?? gabungTempelan(_tulis.text, _tempelan), lampiran: teks == null && s.fotoBaru.isNotEmpty, jadi: () {
+      if (teks != null || !mounted) return;
+      _tulis.clear();
+      setState(() => _tempelan = const []);
+    });
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([...Lingkup.of(context).servers, s, Lingkup.baca(context).pintasan]), builder: (context, _) => _bangun(context));
 
@@ -214,7 +230,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
                     SaranPerintah(tulis: _tulis, semua: () => _perintah(a), fokus: _fokus, kabar: a.beriTahu),
                     KolomTulis(key: _kolom, isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () {
                       if (!jalankanPerintah(_tulis, _perintah(a), t, a.beriTahu)) unawaited(_kirim(a));
-                    }, berkas: s.bisa.contains('file'), tempelan: _tempelan, onTempelan: (x) => setState(() => _tempelan = x), foto: s.fotoBaru, onFoto: (x) {
+                    }, onNanti: !s.bisa.contains('schedule') ? null : () => unawaited(_nanti(a)), berkas: s.bisa.contains('file'), tempelan: _tempelan, onTempelan: (x) => setState(() => _tempelan = x), foto: s.fotoBaru, onFoto: (x) {
                       final lama = s.fotoBaru;
                       setState(() => s.fotoBaru = x);
                       s.buangFoto([for (final f in lama) if (!x.any((y) => y.sha == f.sha)) f]);
@@ -339,6 +355,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
       Perintah('balance', alias: const ['saldo'], (_) => ke(LayarKredit(server: s))),
       Perintah('limit', alias: const ['batas'], (_) => ke(LayarKredit(server: s))),
       if (s.bisa.contains('activity')) Perintah('stats', alias: const ['aktivitas'], (_) => ke(LayarAktivitas(server: s))),
+      if (s.bisa.contains('schedule')) Perintah('schedule', alias: const ['jadwal'], isian: true, (x) => x.isEmpty ? ke(LayarJadwal(server: s, folder: _pilihan(a))) : unawaited(_nanti(a, x))),
       Perintah('settings', alias: const ['setelan'], (_) => ke(LayarPengaturan(server: s))),
       Perintah('help', alias: const ['bantuan'], (_) => ke(const LayarBantuan())),
     ];

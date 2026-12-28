@@ -128,7 +128,7 @@ export interface Isian {
 }
 
 /** Semua pertanyaan mesin, dijawab lewat [p]. */
-export function questions(p: Pertanyaan, o: Isian): Omit<EngineHost, "event" | "errorText" | "limitText" | "noModelText"> {
+export function questions(p: Pertanyaan, o: Isian): Omit<EngineHost, "event" | "errorText" | "limitText" | "termsText" | "noModelText"> {
 	return {
 		permission: (r, signal) => p.ask("permission", kartu.permission(r, o.project), signal),
 		budget: (c, cheaper, signal) => p.ask("budget", kartu.budget(c, cheaper, o.settings()[c.scope === "session" ? "sessionLimit" : "dailyLimit"], o.balance()), signal),
