@@ -148,6 +148,11 @@ object Pengingat {
 
     private fun alarm(ctx: Context, apa: String) = PendingIntent.getBroadcast(ctx, 0, Intent(ctx, PenerimaIngat::class.java).setAction(apa), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+    /** Untuk waktu yang dipilih pengguna. Alarm biasa boleh ditunda Android sampai tiga perempat jarak waktunya, paling lama satu jam. */
+    private fun tepat(a: AlarmManager, pada: Long, p: PendingIntent) {
+        if (Build.VERSION.SDK_INT < 31 || a.canScheduleExactAlarms()) a.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, pada, p) else a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, pada, p)
+    }
+
     /**
      * Titipan adalah waktu yang dipilih pengguna sendiri, jadi boleh membangunkan HP. Hitungan lainnya menunggu sampai HP
      * bangun dengan sendirinya.
@@ -155,13 +160,13 @@ object Pengingat {
     fun pasang(ctx: Context) {
         val a = ctx.getSystemService(AlarmManager::class.java)
         val siap = daftar(ctx, "siap").semua().minOfOrNull { (it as JSONObject).getLong("pada") }
-        if (siap == null) a.cancel(alarm(ctx, "siap")) else a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, siap, alarm(ctx, "siap"))
+        if (siap == null) a.cancel(alarm(ctx, "siap")) else tepat(a, siap, alarm(ctx, "siap"))
         val cek = simpan(ctx).getLong("cek", 0)
         val tunda = simpan(ctx).getLong("tunda", 0)
         when {
             cek == 0L && tunda == 0L -> a.cancel(alarm(ctx, "cek"))
             // Yang ditunda satu jam diminta pengguna juga.
-            tunda != 0L && (cek == 0L || tunda <= cek) -> a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, tunda, alarm(ctx, "cek"))
+            tunda != 0L && (cek == 0L || tunda <= cek) -> tepat(a, tunda, alarm(ctx, "cek"))
             else -> a.set(AlarmManager.RTC, cek, alarm(ctx, "cek"))
         }
     }

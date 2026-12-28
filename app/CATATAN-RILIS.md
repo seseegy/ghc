@@ -12,6 +12,7 @@ App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP le
 - **Ingatkan aku** di menu chat, atau minta ke agent lalu setujui kartunya. Tidak memulai agent dan tidak memakai kredit.
 - **Jam tenang** 22.00 sampai 07.00 WIB, batas per hari, dan tombol Tunda 1 jam serta Jangan ingatkan ini lagi di setiap pengingat.
 - Dihitung di HP tanpa layanan pihak ketiga. Dengan kunci app, pengingat tidak menyebut judul, proyek, atau isi, dan isi kunci tidak pernah disebut.
+- Izin Android baru: alarm tepat waktu, hanya untuk pengingat yang waktunya kamu pilih. Tanpa itu Android boleh menundanya sampai satu jam.
 
 **Yang baru di 0.9.0**
 

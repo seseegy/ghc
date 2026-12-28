@@ -685,6 +685,8 @@ if any("cek PR toko kopi" in b for b in kabar_android()):
     sys.exit("Pengingatnya muncul sebelum waktunya")
 tunggu_kabar("cek PR toko kopi", 200)
 telat = time.time() + 7 * 3600 - pada
+if telat > 60:
+    sys.exit(f"Pengingatnya telat {round(telat)} detik")
 print("HASIL| pengingat buatan agent muncul", round(telat), "detik setelah waktunya, dengan app yang sudah mati")
 buka_panel("cek PR toko kopi")
 foto("notifikasi-pengingat")

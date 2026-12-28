@@ -825,7 +825,7 @@ Pengingat yang jarang dan relevan: setiap notifikasi berisi sesuatu yang bisa la
 - Jadwal besar adalah yang batasnya dua kali bawaan atau lebih, atau yang jalan tanpa bertanya.
 - "Menunggu agent" muncul setelah agent bekerja 10 menit, karena lamanya tidak bisa diperkirakan di awal.
 - Selagi app dipakai, jeda sehat muncul sebagai kartu kecil dari Nempel, bukan notifikasi.
-- Pengingat yang waktunya dipilih pengguna membangunkan HP. Yang lain menunggu HP bangun sendiri.
+- Pengingat yang waktunya dipilih pengguna membangunkan HP dengan alarm tepat waktu (izin `USE_EXACT_ALARM`), karena alarm biasa boleh ditunda Android sampai satu jam. Yang lain menunggu HP bangun sendiri.
 
 ### Keadaan sekarang
 

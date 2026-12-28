@@ -1416,7 +1416,7 @@ class Teks {
       };
   String namaIngatIsi(JenisIngat j) => switch (j) {
         JenisIngat.izin => _('sekali, setelah 30 menit tidak dijawab', 'once, after 30 minutes without an answer'),
-        JenisIngat.buatan => _('di waktu yang kamu pilih, bisa telat beberapa menit', 'at the time you chose, possibly a few minutes late'),
+        JenisIngat.buatan => _('di waktu yang kamu pilih', 'at the time you chose'),
         JenisIngat.jadwal => _('10 menit sebelumnya, kalau batasnya dua kali bawaan atau jalan tanpa bertanya', '10 minutes ahead, when its limit is twice the default or it runs without asking'),
         JenisIngat.kunci => _('sehari setelah kamu menempel kunci atau kata sandi di chat', 'a day after you paste a key or password in a chat'),
         JenisIngat.server => _('disk hampir penuh, sering mati, atau tidak menjawab lebih dari sejam', 'disk almost full, stopping often, or not answering for over an hour'),

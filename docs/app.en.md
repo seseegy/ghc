@@ -180,7 +180,7 @@ A reminder is always about one thing you can act on, and tapping it opens the ri
 - **Quiet hours:** 22:00 to 07:00 Jakarta time, and you can change them. Only permissions and questions from running work still show; the others wait until the hours end.
 - **Never in a row:** those that are not urgent show at most once a day, healthy breaks at most twice. Every notification has **Snooze 1 hour** and **Do not remind me again** buttons.
 - **App lock:** when it is on, reminders do not mention any title, project, or content. The key you pasted is never shown.
-- **May be late:** everything is worked out on this phone without a third-party service, so the notification says when it happened.
+- **May be late:** everything is worked out on this phone without a third-party service, so the notification says when it happened. Those whose time you picked yourself use Android’s exact alarms.
 
 ## Widgets
 

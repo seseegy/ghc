@@ -180,7 +180,7 @@ Pengingat selalu tentang satu hal yang bisa langsung dikerjakan, dan menekannya 
 - **Jam tenang:** 22.00 sampai 07.00 WIB, bisa diubah. Hanya izin dan pertanyaan dari kerjaan yang sedang jalan yang tetap muncul; yang lain menunggu sampai jamnya selesai.
 - **Tidak beruntun:** yang tidak mendesak paling banyak satu per hari, jeda sehat paling banyak dua. Setiap notifikasi punya tombol **Tunda 1 jam** dan **Jangan ingatkan ini lagi**.
 - **Kunci app:** kalau menyala, pengingat tidak menyebut judul, proyek, atau isi apa pun. Isi kunci yang kamu tempel tidak pernah disebut.
-- **Bisa telat:** semuanya dihitung di HP ini tanpa layanan pihak ketiga, jadi notifikasinya menyebut kapan kejadiannya.
+- **Bisa telat:** semuanya dihitung di HP ini tanpa layanan pihak ketiga, jadi notifikasinya menyebut kapan kejadiannya. Yang waktunya kamu pilih sendiri memakai alarm tepat waktu Android.
 
 ## Widget
 
