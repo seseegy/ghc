@@ -1467,7 +1467,9 @@ export class Engine {
 	// --- titik simpan --------------------------------------------------------------------------------------------------
 
 	private async points(): Promise<CheckpointsType> {
-		return (this.checkpoints ??= new Checkpoints(this.s.paths.checkpoints, this.project, (await this.risk) === null));
+		const full = (await this.risk) === null;
+		// Diperiksa sesudah menunggu: dua pemanggil bersamaan harus mendapat antrean yang sama.
+		return (this.checkpoints ??= new Checkpoints(this.s.paths.checkpoints, this.project, full));
 	}
 
 	private securing: Promise<string | null> | null = null;

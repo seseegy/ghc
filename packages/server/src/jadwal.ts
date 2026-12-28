@@ -85,7 +85,8 @@ function readWhen(w: Draft["when"], now: number): When {
 		if (typeof w.at !== "number" || !Number.isFinite(w.at)) return bad();
 		if (w.at <= now) throw new Galat("choice", "past");
 		if (w.at > now + FARTHEST) throw new Galat("choice", "far");
-		return { kind: "once", at: Math.floor(w.at / 1_000) * 1_000 };
+		// Dibulatkan ke atas: ke bawah bisa jatuh ke waktu yang sudah lewat, dan jadwalnya tersimpan tanpa pernah jalan.
+		return { kind: "once", at: Math.ceil(w.at / 1_000) * 1_000 };
 	}
 	if (typeof w.time !== "string" || !CLOCK.test(w.time)) return bad();
 	if (w.kind !== "weekly") return { kind: w.kind, time: w.time };
@@ -186,6 +187,7 @@ export class Jadwal {
 		if (!old && this.all.filter((s) => s.on).length >= MAX_SCHEDULES) throw new Galat("choice", (l) => TEKS[l].say.many_schedules(MAX_SCHEDULES));
 		const { why: _w, model: _m, thinking: _t, ...rest } = old ?? ({ id: `j_${randomBytes(6).toString("hex")}`, made: now, fails: 0 } as Schedule);
 		const next = nextOf(draft.when, now);
+		if (next === null && draft.when !== old?.when) throw new Galat("choice", "past");
 		const s: Schedule = { ...rest, ...draft, lang, fails: 0, next, on: next !== null && (old ? old.on || old.next === null || old.why !== undefined : true) };
 		this.change(() => (this.all = old ? this.all.map((x) => (x.id === s.id ? s : x)) : [...this.all, s]));
 		this.forget(s.id);

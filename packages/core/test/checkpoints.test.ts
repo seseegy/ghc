@@ -229,3 +229,15 @@ test("pembersihan membuang titik lama dan mempertahankan yang baru", async () =>
 	assert.equal((await cp.plan([{ label: "", before, after }])).items.length, 1);
 	await cp.prune(1000, Date.now() + 10_000);
 });
+
+test("beberapa griphub membuka proyek yang sama bersamaan: tidak ada titik simpan yang gagal karena berebut kunci git", async () => {
+	for (let n = 0; n < 4; n++) {
+		const dir = temp("proyek");
+		writeFileSync(join(dir, "a.txt"), "isi\n");
+		const root = temp("cp");
+		const all = Array.from({ length: 6 }, () => new Checkpoints(root, dir));
+		const points = await Promise.all(all.map((c) => c.take()));
+		assert.equal(new Set(points.map((p) => JSON.stringify(p.trees))).size, 1);
+		for (const c of all) c.dispose();
+	}
+});

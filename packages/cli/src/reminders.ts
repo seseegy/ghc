@@ -57,7 +57,7 @@ export function readReminder(d: ReminderDraft, now: number): Pick<Reminder, "tex
 		if (typeof at !== "number" || !Number.isFinite(at)) throw new ReminderError("bad_when");
 		if (at <= now) throw new ReminderError("past");
 		if (at > now + FARTHEST) throw new ReminderError("far");
-		when = { kind, at: Math.floor(at / 1_000) * 1_000 };
+		when = { kind, at: Math.ceil(at / 1_000) * 1_000 };
 	} else {
 		if (typeof time !== "string" || !CLOCK.test(time)) throw new ReminderError("bad_when");
 		if (kind === "weekly" && !(Number.isInteger(day) && day! >= 0 && day! <= 6)) throw new ReminderError("bad_when");

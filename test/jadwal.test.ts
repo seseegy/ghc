@@ -237,6 +237,14 @@ suite("jadwal dan simpanannya", () => {
 		assert.equal(m.put({ when: { kind: "once", at: m.now + 1_000 } }).late, "run");
 	});
 
+	test("waktu yang tinggal kurang dari sedetik tidak tersimpan sebagai jadwal yang sudah lewat", (t) => {
+		const m = meja(t);
+		for (const ms of [1, 400, 999]) {
+			const s = m.put({ when: { kind: "once", at: m.now + ms } });
+			assert.ok(s.on && s.next !== null && s.next > m.now, `${ms} md`);
+		}
+	});
+
 	test("berkas yang rusak tidak menjalankan apa pun, dan jadwal yang benar di dalamnya tetap terbaca", (t) => {
 		const m = meja(t);
 		const s = m.put();
