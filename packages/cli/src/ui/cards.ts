@@ -7,6 +7,7 @@ import { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@ea
 import {
 	AUTO_MODEL, probeSandbox, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
+import { answered, type AskAnswer, type AskPick, type AskQuestion } from "../agent/ask.ts";
 import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
 import type { Job } from "../agent/jobs.ts";
 import type { AgentRecord, AgentView } from "../agent/subagents.ts";
@@ -213,6 +214,104 @@ export async function vision(app: App, reader: string, cost: number | null, imag
 		],
 	}, signal);
 	return a === true;
+}
+
+/** Pertanyaan agent: satu per layar, lalu ringkasannya sebelum dikirim. Null berarti tidak dijawab. */
+export async function question(app: App, all: AskQuestion[], signal?: AbortSignal): Promise<AskAnswer> {
+	const t = app.t.question;
+	const many = all.length > 1;
+	const said: AskPick[] = all.map(() => ({ picked: [] }));
+	const words = (q: AskQuestion, p: AskPick) => [...p.picked.map((n) => q.options[n]!.label), ...(p.own ? [p.own] : [])].map(visible).join(", ");
+	// Hanya kartu pertama yang bisa mengejutkan orang yang sedang mengetik.
+	let first = true;
+	let start: number | undefined;
+	for (let i = 0; ; ) {
+		if (i >= all.length) {
+			const a = await app.card<"send" | "change">({
+				title: t.ready,
+				tone: "warn",
+				body: (width, s) => all.flatMap((q, n) => [...(n ? [""] : []), ...wrap(s.dim(`${n + 1}. ${visible(q.question)}`), width), ...wrap(answered(said[n]) ? s.bold(words(q, said[n]!)) : s.warn(t.skipped), width - 3).map((l) => `   ${l}`)]),
+				options: [
+					{ label: t.send, value: "send" },
+					{ label: t.change, value: "change" },
+				],
+				key: (data, card) => matchesKey(data, "left") && (card.choose("change"), true),
+			}, signal);
+			if (a === null) return null;
+			if (a === "send") return { answers: said };
+			i = 0;
+			continue;
+		}
+		const q = all[i]!;
+		const now = said[i]!;
+		const own = q.options.length;
+		const box = (on: boolean) => (q.multiple ? (on ? "[x] " : "[ ] ") : "");
+		const toggle = (n: number) => (now.picked = now.picked.includes(n) ? now.picked.filter((x) => x !== n) : [...now.picked, n].sort((a, b) => a - b));
+		const a = await app.card<number | "prev" | "next" | "done">({
+			title: `? ${t.name}${many ? ` ${app.style.sym.dot} ${t.of(i + 1, all.length)}` : ""}`,
+			...(q.header && { aside: visible(q.header) }),
+			tone: "warn",
+			below: true,
+			careful: first,
+			...(first && { armMs: 300 }),
+			start: start ?? (q.multiple ? 0 : now.own ? own : Math.max(0, now.picked[0] ?? 0)),
+			hint: q.multiple ? (many ? t.hintCheckMany : t.hintCheck) : many ? t.hintMany : t.hint,
+			body: (width, s) => [...q.question.split("\n").flatMap((l) => wrap(s.bold(visible(l)), width)), ...(q.multiple ? wrap(s.dim(t.pickMany), width) : [])],
+			options: [
+				...q.options.map((o, n) => ({
+					// Dibaca setiap kali digambar: centangnya berubah tanpa menutup kartu.
+					get label() {
+						return `${box(now.picked.includes(n))}${visible(o.label)}${o.recommended ? `  ${app.style.warn(`${app.style.sym.auto} ${t.recommended}`)}` : ""}`;
+					},
+					detail: visible(o.description),
+					value: n,
+					current: !q.multiple && now.picked[0] === n,
+				})),
+				{ label: box(Boolean(now.own)) + (now.own ? t.ownNow(visible(now.own)) : t.own), value: own, current: !q.multiple && Boolean(now.own) },
+			],
+			key: (data, card) => {
+				if (many && matchesKey(data, "left")) return i > 0 && card.choose("prev"), true;
+				if (many && matchesKey(data, "right")) return card.choose("next"), true;
+				if (!q.multiple) return false;
+				const at = /^[1-9]$/.test(data) ? Number(data) - 1 : data === " " || matchesKey(data, "enter") ? card.selected()?.value : undefined;
+				if (typeof at !== "number" || at > own) return false;
+				if (matchesKey(data, "enter")) {
+					if (at === own && !now.own) card.choose(own);
+					else if (answered(now)) card.choose("done");
+					else app.say(t.first, 3_000);
+				} else if (at === own) card.choose(own);
+				else toggle(at);
+				return true;
+			},
+		}, signal);
+		first = false;
+		start = undefined;
+		if (a === null) return null;
+		if (a === "prev") i--;
+		else if (a === "next") i++;
+		else if (a === "done") i++;
+		else if (a === own) {
+			const v = await app.ask({ title: t.own.replace("…", ""), body: (width, s) => wrap(s.dim(visible(q.question)), width), placeholder: t.ownHint, ...(now.own && { initial: now.own }) }, signal);
+			if (signal?.aborted) return null;
+			if (v === null) {
+				start = own;
+				continue;
+			}
+			if (v) now.own = v.slice(0, 20_000);
+			else delete now.own;
+			if (q.multiple || !v) {
+				start = own;
+				continue;
+			}
+			now.picked = [];
+			i++;
+		} else {
+			now.picked = [a];
+			delete now.own;
+			i++;
+		}
+		if (!many && i === 1) return { answers: said };
+	}
 }
 
 /** Izin pertama untuk perintah tes proyek. Isinya ditampilkan, karena namanya saja tidak mengatakan apa yang jalan. */

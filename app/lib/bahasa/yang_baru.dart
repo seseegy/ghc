@@ -3,6 +3,17 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.8.0',
+    id: [
+      '**Agent bertanya dengan pilihan** di tengah pekerjaan, lalu melanjutkan dengan jawabanmu. Ketuk satu, centang beberapa, atau tulis sendiri. Perlu griphub 0.8.0 di server.',
+      'Pertanyaan yang singkat bisa dijawab dari notifikasi, dan jawabannya tercatat di chat.',
+    ],
+    en: [
+      '**The agent asks with options** in the middle of its work, then carries on with your answer. Tap one, tick several, or write your own. Needs griphub 0.8.0 on the server.',
+      'A short question can be answered from the notification, and the answer is kept in the chat.',
+    ],
+  ),
+  (
     versi: '0.7.0',
     id: [
       '**Sembilan widget** untuk layar utama: chat, izin, tulis cepat, pantau satu chat, Nempel, aktivitas, kredit, server, dan proyek. Pasang di Pengaturan > Widget.',

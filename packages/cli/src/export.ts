@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { maskSecrets, plainText, redactKeys } from "@griphub-code/core";
+import { askedText, isAsked } from "./agent/ask.ts";
 import { ENTRY, type JobDetails, userText } from "./agent/engine.ts";
 import type { TestOutcome } from "./agent/verify.ts";
 import { duration } from "./format.ts";
@@ -57,13 +58,14 @@ export function exportItems(entries: any[], o: { project: string; t: Text; lang:
 			for (const c of m.content) {
 				if (c.type === "text" && c.text.trim()) items.push({ kind: "answer", text: clean(c.text.trim()) });
 				else if (c.type === "toolCall" && c.name === "present_plan") items.push({ kind: "answer", text: clean(String(c.arguments?.plan ?? "")) });
-				else if (c.type === "toolCall" && c.name !== "todo") {
+				else if (c.type === "toolCall" && c.name !== "todo" && c.name !== "ask") {
 					const item: ExportItem = { kind: "tool", text: clean(toolTitle({ name: c.name, args: c.arguments ?? {} }, o.t, o.project)) };
 					items.push(item);
 					calls.set(c.id, { item, name: c.name, args: c.arguments });
 				}
 			}
 		} else if (m.role === "toolResult") {
+			if (isAsked(m.details)) items.push({ kind: "answer", text: clean(askedText(m.details, o.t.question)).split("\n").map((l, i) => (i ? l : `**${l}**`)).join("\n\n") });
 			const c = calls.get(m.toolCallId);
 			if (!c) continue;
 			c.item.bad = m.isError === true;

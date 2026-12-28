@@ -166,8 +166,9 @@ suite("isi yang diminta HP", { concurrency: 3 }, () => {
 		const a = await r.phone();
 		const c = await r.chat(a, { ref: "s1", text: "kerjakan" });
 		await r.until("kerja latar jalan", () => [...c.jobs.values()].some((j) => j.state === "running"));
-		await wait(500);
-		const log = await a.request({ t: "job.log", chat: c.chat, job: 1 });
+		let log: any;
+		// Mesin yang lambat belum tentu selesai menulis semuanya dalam setengah detik.
+		await r.until("log lengkap", async () => /baris-900\n$/.test((log = await a.request({ t: "job.log", chat: c.chat, job: 1 })).text));
 		assert.equal(log.state, "running");
 		assert.match(log.text, /^baris-1\n[\s\S]*baris-900\n$/);
 		assert.equal((await a.request({ t: "job.log", chat: c.chat, job: 1, from: log.size })).text, "");

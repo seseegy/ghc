@@ -255,10 +255,10 @@ class Pengabar {
     unawaited(app.hp.tutupKabar(chat).catchError((Object _) {}));
   }
 
-  void _kirim(BarisChat b, String jenis, {required String isi, String? panjang, List<Map<String, Object?>> aksi = const [], bool diam = false, Map<String, Object?>? pulau}) {
+  void _kirim(BarisChat b, String jenis, {required String isi, String? panjang, List<Map<String, Object?>> aksi = const [], bool diam = false, Map<String, Object?>? pulau, String? publik}) {
     final t = app.teks, tutupi = app.kunciApp;
     _tampil[b.chat] = jenis;
-    final publik = jenis == 'tanya' ? t.agentMenunggu : t.kerjaanBerhenti;
+    publik ??= jenis == 'tanya' ? t.agentMenunggu : t.kerjaanBerhenti;
     unawaited(app.hp.kabar({
       'chat': b.chat, 'saluran': jenis == 'tanya' ? 'tanya' : 'selesai', 'judul': tutupi ? 'GripHub Code' : b.judul, 'isi': tutupi ? publik : isi, 'panjang': tutupi ? publik : panjang ?? isi, //
       'publik': publik, 'waktu': b.waktu, 'aksi': tutupi ? const <Object>[] : aksi, 'diam': diam, if (_pulau) 'pulau': ?pulau,
@@ -282,6 +282,10 @@ class Pengabar {
     if (q == null || _tampil[b.chat] != 'tanya') return;
     final isi = isiKartu(q.kartu);
     final aksi = aksiKartu(q);
+    if (q.kartu.soal.firstOrNull case final s?) {
+      final satu = '${t.agentBertanya}: ${s.tanya}';
+      return _kirim(b, 'tanya', isi: satu, panjang: q.kartu.soal.length > 1 ? isi : [satu, for (final o in s.pilihan) '• ${o.label}'].join('\n'), publik: t.agentBertanya, aksi: aksi, diam: true, pulau: pulauTanya(t, b, q: q, aksi: aksi, tutupi: app.kunciApp));
+    }
     _kirim(b, 'tanya', isi: q.kartu.judul, panjang: [q.kartu.judul, if (isi.isNotEmpty) isi].join('\n'), aksi: aksi, diam: true, pulau: pulauTanya(t, b, q: q, aksi: aksi, tutupi: app.kunciApp));
   }
 
@@ -318,6 +322,8 @@ class Pengabar {
   static List<Map<String, Object?>> aksiKartuSaja(Teks t, Tanya q) {
     final sidik = sidikKartu(q.kartu), pilihan = q.kartu.pilihan;
     Map<String, Object?> satu(Pilihan p, {required bool aman, String? petunjuk}) => {'id': p.id, 'label': p.label, 'tanya': q.q, 'sidik': sidik, 'aman': aman, 'petunjuk': ?petunjuk};
+    // Pertanyaan agent bukan izin: pilihan pertamanya boleh dijawab dari sini selama semua pilihannya sedikit dan terbaca.
+    if (q.kartu.soal.firstOrNull case final s?) return [if (q.kartu.soal.length == 1 && !s.banyak && s.pilihan.length <= 3 && pilihan.first.id == 'o0') satu(pilihan.first, aman: false)];
     final ya = pilihan.where((p) => p.utama && !p.tahan && !p.sidik && !p.henti && !(p.catatan?.wajib ?? false)).firstOrNull;
     final tidak = pilihan.where((p) => p.id == 'deny' || p.id == 'no').firstOrNull;
     // Selama satu saja pilihan utamanya berat, menyetujuinya hanya di app.

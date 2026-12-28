@@ -63,7 +63,8 @@ String? perintahUtuh(Kartu k) {
 /// Menunggu jawaban. [aksi] sama dengan tombol notifikasinya, jadi aturan apa yang boleh dijawab tanpa membuka app satu.
 Map<String, Object?> pulauTanya(Teks t, BarisChat b, {Tanya? q, List<Map<String, Object?>> aksi = const [], required bool tutupi}) {
   final izin = q != null && q.kartu.pilihan.any((p) => p.id == 'deny');
-  final perintah = q == null || tutupi ? null : perintahUtuh(q.kartu);
+  final soal = q?.kartu.soal.firstOrNull;
+  final perintah = q == null || tutupi || soal != null ? null : perintahUtuh(q.kartu);
   // Tanpa tombol berisi tulisan; "arahkan" hanya ada di notifikasi biasa. Dengan kunci app, tidak ada yang dijawab di sini.
   final boleh = [for (final a in aksi) if (!tutupi && a['petunjuk'] == null) a];
   final tolak = boleh.where((a) => a['aman'] == true).firstOrNull, ya = perintah == null || !izin ? null : boleh.where((a) => a['aman'] != true).firstOrNull;
@@ -72,7 +73,7 @@ Map<String, Object?> pulauTanya(Teks t, BarisChat b, {Tanya? q, List<Map<String,
     'bentuk': 'tanya',
     'warna': 'tanya',
     'judul': tutupi ? 'GripHub Code' : b.judul,
-    'langkah': tutupi ? t.agentMenunggu : (q?.kartu.judul ?? (b.baris.isEmpty ? t.agentMenunggu : b.baris)),
+    'langkah': tutupi ? (soal == null ? t.agentMenunggu : t.agentBertanya) : soal != null ? '${t.agentBertanya}: ${soal.tanya}' : (q?.kartu.judul ?? (b.baris.isEmpty ? t.agentMenunggu : b.baris)),
     'publik': t.agentMenunggu,
     'pil': izin ? t.pulauIzin : t.pulauJawab,
     'perintah': perintah,

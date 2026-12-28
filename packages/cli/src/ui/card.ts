@@ -29,6 +29,10 @@ export interface CardSpec<T> {
 	search?: boolean;
 	/** Keterangannya berupa nilai pendek, jadi tetap sebaris dengan namanya selama muat. */
 	values?: boolean;
+	/** Keterangan selalu di bawah pilihannya, karena berupa kalimat. */
+	below?: boolean;
+	/** Tulisan redup di kanan judul. */
+	aside?: string;
 	/** Tidak ada pilihan yang aktif saat dibuka, jadi `Enter` tidak memilih apa pun. */
 	careful?: boolean;
 	/** Tombol diabaikan sekian milidetik setelah kartu tampil. */
@@ -219,8 +223,10 @@ export class Card<T> implements Component, Focusable {
 		const tone = s[this.spec.tone ?? "accent"];
 		const cursor = this.focused ? CURSOR_MARKER : "";
 		const search = this.spec.search ? `${t.card.search} ${this.query}${cursor}${s.inverse(" ")}` : "";
+		const aside = this.spec.aside && visibleWidth(this.spec.aside) + visibleWidth(this.spec.title) + 9 <= width ? s.dim(this.spec.aside) : "";
+		const right = search || aside;
 		if (!boxed) return [tone(s.bold(truncateToWidth(this.spec.title, width, s.sym.more))), ...(search ? [truncateToWidth(search, width, "")] : []), ...out.map((l) => truncateToWidth(l, width, ""))];
-		return frame(out, { width, s, title: tone(s.bold(truncateToWidth(this.spec.title, Math.max(8, width - 6 - (search ? visibleWidth(search) + 3 : 0)), s.sym.more))), right: search, hint });
+		return frame(out, { width, s, title: tone(s.bold(truncateToWidth(this.spec.title, Math.max(8, width - 6 - (right ? visibleWidth(right) + 3 : 0)), s.sym.more))), right, hint });
 	}
 
 	private renderOptions(options: Option<T>[], width: number, s: Style, room: number): string[] {
@@ -234,7 +240,7 @@ export class Card<T> implements Component, Focusable {
 			const visible = options.slice(from, from + count);
 			const labels = Math.max(...visible.map((o) => visibleWidth(o.label)));
 			const gap = visibleWidth(s.sym.ok) + 2;
-			const column = (o: Option<T>) => pad + labels + gap + visibleWidth(o.detail ?? "") <= width;
+			const column = (o: Option<T>) => !this.spec.below && pad + labels + gap + visibleWidth(o.detail ?? "") <= width;
 			// Daftar yang tidak muat berkolom memakai tepi kanan, supaya nilainya tetap terlihat di setiap baris.
 			const edge = (this.spec.search || this.spec.values) && !visible.every(column);
 			return visible.map((o, n) => {

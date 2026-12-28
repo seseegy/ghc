@@ -32,6 +32,7 @@ const CASES: Record<Kind, Kasus> = {
 	budget: { first: { text: "tidak sampai" }, limit: { session: 0.000001 } },
 	loop: { first: call("bash", { command: "ls" }) },
 	plan: { first: call("present_plan", { plan: "1. Ubah berkas" }), mode: "plan", after: (b) => assert.notEqual(b.engine.mode, "plan") },
+	question: { first: call("ask", { questions: [{ question: "Backup kunci ikut?", header: "Kunci", options: [{ label: "Ikut", description: "Perlu passphrase" }, { label: "Tidak pernah", description: "Paling aman", recommended: true }] }] }) },
 	site: { first: call("web_fetch", { url: "https://baru.example.com/a" }) },
 	mcp: { first: call("mcp__uji__catat", { isi: "x" }), mcp: true },
 	secret: { first: call("bash", { command: "cat catatan.txt" }), before: (b) => writeFileSync(join(b.project, "catatan.txt"), "token ghp_abcdefghijklmnopqrstuvwxyz0123456789\n") },

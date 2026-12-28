@@ -14,6 +14,7 @@ import '../keadaan/susunan.dart';
 import '../keadaan/uraian.dart';
 import '../laporan.dart';
 import '../layar/berkas.dart' show sebutanBerkas;
+import '../protokol/bentuk.dart' show Isi;
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'kode.dart';
@@ -344,9 +345,29 @@ class GambarBarang extends StatelessWidget {
   }
 
   // --- kabar di rel ---
+  /// Pertanyaan agent dan jawabannya, seperti yang dibaca agent.
+  Widget _dijawab(BuildContext context, Isi x) {
+    final w = context.w, t = context.t;
+    final semua = (x['items']! as List).cast<Isi>();
+    final utuh = x['said'] as String? ?? (x['none'] == true ? t.tidakDijawab : null);
+    Widget jawab(String s, {bool redup = false}) => Text(s, style: Huruf.isi.copyWith(color: redup ? w.redup : w.teks, fontWeight: redup ? null : FontWeight.w600));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(t.agentBertanya, style: Huruf.isi.w(w.redup)),
+        for (final s in semua) ...[
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text(s['q']! as String, style: Huruf.kecil.w(w.redup))),
+          if (utuh == null) switch ([...(s['a']! as List).cast<String>(), ?s['own'] as String?].join(', ')) { '' => jawab(t.dilewati, redup: true), final a => jawab(a) },
+        ],
+        if (utuh != null) Padding(padding: const EdgeInsets.only(top: 6), child: jawab(utuh, redup: x['none'] == true)),
+      ],
+    );
+  }
+
   Widget _kabar(BuildContext context, BarangKabar b, Garis atas, Garis bawah) {
     final w = context.w, t = context.t;
     final j = b.isi?.j ?? const {};
+    if (b.jenis == 'dijawab') return BarisRel(butir: Butir.selesai, atas: atas, bawah: bawah, masuk: baru, child: Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: _dijawab(context, j['ask']! as Isi)));
     final teks = switch (b.jenis) {
       'compact' => t.diringkas(t.token(j['tokens']! as int)),
       'model' => t.pindahModel(j['to']! as String),
@@ -354,7 +375,7 @@ class GambarBarang extends StatelessWidget {
       'redo' => t.diulangi(j['files']! as int),
       'news' => j['state'] == 'done' ? t.latarSelesai(j['title']! as String) : t.latarGagal(j['title']! as String),
       'stopped' => t.giliranHenti,
-      'ask' => t.menungguIzin,
+      'ask' => b.sebab == 'ask' ? t.menungguJawabmu : t.menungguIzin,
       _ => b.teks,
     };
     final sub = b.jenis == 'model' ? j['why'] as String? : null;
@@ -370,7 +391,7 @@ class GambarBarang extends StatelessWidget {
           children: [
             Text(teks, style: Huruf.isi.w(b.nada == Nada.buruk ? w.gagal : (b.jenis == 'ask' ? w.teks : w.redup))),
             if (sub != null && sub.isNotEmpty) Text(sub, style: Huruf.kecil.w(w.redup)),
-            if (b.sebab case final sebab? when aksi.saatGagal != null) _tindakan(context, sebab, b.teks),
+            if (b.sebab case final sebab? when aksi.saatGagal != null && b.jenis != 'ask') _tindakan(context, sebab, b.teks),
           ],
         ),
       ),

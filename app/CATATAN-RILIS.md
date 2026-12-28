@@ -1,5 +1,10 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.8.0**
+
+- **Agent bertanya dengan pilihan** di tengah pekerjaan, lalu melanjutkan di giliran yang sama. Ketuk satu, centang beberapa, atau tulis sendiri; beberapa pertanyaan dijawab sekaligus dengan ringkasan sebelum dikirim. Perlu `griphub` 0.8.0 di server.
+- Pertanyaan singkat bisa dijawab dari notifikasi. Dengan kunci app, notifikasinya tidak menyebut isi pertanyaan.
+
 **Yang baru di 0.7.0**
 
 - **Sembilan widget** untuk layar utama: Chat aktif, Izin menunggu, Tulis cepat, Pantau satu chat, Nempel, Aktivitas, Kredit dan batas, Server, dan Pintasan proyek. Semuanya mengikuti tema gelap dan terang, dan bisa diubah ukurannya.

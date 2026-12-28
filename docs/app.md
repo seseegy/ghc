@@ -4,9 +4,9 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.7.0 dengan `griphub` 0.7.1 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.8.0 dengan `griphub` 0.8.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
-**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Widget](#widget) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
+**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Widget](#widget) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
 
 ## Menyambungkan
 
@@ -67,6 +67,17 @@ Saat agent perlu izin, kartunya menampilkan perintah utuh, dampaknya, alasan age
 - **Tolak dan beri arahan:** agent mencoba cara lain sesuai tulisanmu.
 
 Kapan agent bertanya diatur di **Kapan agent harus bertanya?**: Yang berisiko (bawaan), Tanya semua, Rencana, atau Bypass.
+
+## Menjawab pertanyaan agent
+
+Kalau arah kerjanya belum jelas, agent bertanya dengan pilihan, lalu melanjutkan di giliran yang sama. Ini berbeda dari izin, jadi tetap muncul di mode Bypass.
+
+- **Satu pertanyaan:** ketuk jawabannya. Yang disarankan agent ditandai, tetapi tidak pernah dipilih sendiri.
+- **Beberapa pertanyaan:** satu per layar. Geser ke samping atau ketuk titiknya untuk berpindah, lalu periksa ringkasannya sebelum **Kirim jawaban**.
+- **Boleh pilih beberapa:** pilihannya berbentuk kotak centang.
+- **Tulis sendiri** ada di setiap pertanyaan. **Jangan jawab** membuat agent lanjut dengan asumsi yang ia sebutkan.
+
+Pertanyaannya menunggu sampai kamu jawab, dari HP mana pun, dan jawabannya tercatat di chat. Perlu `griphub` 0.8.0 di server.
 
 ## Meninjau, undo, dan git
 

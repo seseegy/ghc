@@ -146,7 +146,7 @@ enum Nada { biasa, baik, awas, buruk }
 class BarangKabar extends Barang {
   const BarangKabar(super.kunci, this.jenis, {this.isi, this.teks = '', this.nada = Nada.biasa, this.waktu, this.sebab});
 
-  /// `compact`, `model`, `undo`, `redo`, `news`, `note`, `error`, `stopped`, `notice`, `ask`.
+  /// `compact`, `model`, `undo`, `redo`, `news`, `note`, `error`, `stopped`, `notice`, `ask`, `dijawab` (pertanyaan agent beserta jawabannya).
   final String jenis;
   final Balok? isi;
   final String teks;
@@ -418,7 +418,11 @@ class Susunan {
           case 'news':
             ruas.add(BarangKabar('kabar:$kunci', b.k, isi: b, nada: b.j['state'] == 'done' ? Nada.baik : Nada.buruk));
           case 'note':
-            if (b.teks.isNotEmpty) ruas.add(BarangKabar('kabar:$kunci', b.k, teks: b.teks));
+            if (b.j['ask'] != null) {
+              ruas.add(BarangKabar('kabar:$kunci', 'dijawab', isi: b, teks: b.teks));
+            } else if (b.teks.isNotEmpty) {
+              ruas.add(BarangKabar('kabar:$kunci', b.k, teks: b.teks));
+            }
           default:
             break;
         }
@@ -504,7 +508,7 @@ class Susunan {
       for (final MapEntry(key: c, value: o) in k.buka.entries)
         if (!ada.contains(c)) BarangLangkah('call:$c', call: c, judul: o.judul, alat: o.alat, keadaan: KeadaanLangkah.jalan, mulai: o.waktu, keluaran: o.keluaran),
       if (k.tes case final t?) BarangLangkah('tes:hidup', call: '', judul: t.perintah, alat: 'tests', keadaan: KeadaanLangkah.jalan, mulai: null, keluaran: t.ekor, bisaDibuka: false),
-      if (k.tanya != null) const BarangKabar('tanya:hidup', 'ask', nada: Nada.awas),
+      if (k.tanya != null) BarangKabar('tanya:hidup', 'ask', nada: Nada.awas, sebab: k.tanya!.jenis),
     ];
   }
 }

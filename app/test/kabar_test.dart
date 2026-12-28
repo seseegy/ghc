@@ -132,6 +132,38 @@ void main() {
     await usai(t);
   });
 
+  testWidgets('pertanyaan agent: isinya terbaca dan pilihan pertama bisa dijawab; dengan kunci app tidak ada isinya', (t) async {
+    final q = {...tanyaAgent([soalKunci]), 't': 'question', 'chat': chatA};
+    Future<void> buka({Map<String, String> setelan = const {}}) async {
+      await siap(t, setelan: setelan);
+      final lama = p.hub.jawab!;
+      p.hub.jawab = (m) {
+        if (m['t'] != 'chat.open') return lama(m);
+        Future.microtask(() => p.pesan([...(selesai()..hidup(fase: 'tools')).pesan, q]));
+        return <String, Object?>{};
+      };
+      baris('waiting', isi: 'Agent bertanya: Backup kunci API ikut atau tidak?');
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    await buka();
+    expect(tampil!['isi'], 'Agent bertanya: Backup kunci API ikut atau tidak?');
+    expect(tampil!['panjang'], contains('• Ikut, terenkripsi'));
+    expect(tombol, ['Tidak pernah']);
+    final a = (tampil!['aksi']! as List).single as Map;
+    expect(a['aman'], isFalse, reason: 'menjawab perlu kunci layar HP');
+    await p.app.pengabar.aksi({'chat': chatA, 'aksi': 'o0', 'tanya': a['tanya'] as String, 'sidik': a['sidik'] as String});
+    expect(kirim('answer').single, allOf(containsPair('choice', 'o0'), containsPair('q', 'q_ask')));
+    await usai(t);
+
+    await buka(setelan: {'kunci': 'ya'});
+    expect(p.app.kunciApp, isTrue);
+    expect((tampil!['isi'], tampil!['panjang']), ('Agent bertanya', 'Agent bertanya'));
+    expect(tampil!['aksi'], isEmpty);
+    expect(p.hp.kabarSemua.toString(), isNot(contains('Backup')));
+    await usai(t);
+  });
+
   testWidgets('arahan ikut terkirim, dan kartu yang sudah berbeda tidak dijawab', (t) async {
     await siap(t);
     baris('waiting', isi: 'x');

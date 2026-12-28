@@ -195,7 +195,12 @@ export class Obrolan {
 		const phase = this.siaran.phase;
 		const running = this.busy || this.slot === "mine";
 		const state: Hidup["state"] = this.terminal ? "terminal" : q ? "waiting" : phase === "queued" ? "queued" : running ? "running" : this.held ? "cut" : "idle";
-		const line = (lang: Lang) => (this.tanya.open(lang)?.card.title ?? (running ? this.siaran.now(lang) : "")).slice(0, 1_000);
+		const asking = (lang: Lang) => {
+			const card = this.tanya.open(lang)?.card;
+			// Pertanyaan agent disebut isinya: judulnya sama untuk semua pertanyaan.
+			return card?.ask ? `${card.title}: ${card.ask[0]!.question.replace(/\s+/g, " ")}` : card?.title;
+		};
+		const line = (lang: Lang) => (asking(lang) ?? (running ? this.siaran.now(lang) : "")).slice(0, 1_000);
 		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: this.engine?.jobs.active.length ?? 0, ...(this.over && { over: this.over }) };
 		const now = JSON.stringify(live);
 		if (now === this.lastLive) return;

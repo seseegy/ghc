@@ -9,6 +9,7 @@ import '../aplikasi.dart';
 import '../bagian/barang.dart';
 import '../bagian/daftar.dart';
 import '../bagian/isi_dok.dart';
+import '../bagian/kartu_agent.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
 import '../bagian/kolom.dart';
@@ -451,7 +452,7 @@ class _LayarChatState extends State<LayarChat> {
         'lipat:${q.q}',
         tepi: q.jenis == 'empty' ? TepiDok.biasa : TepiDok.tanya,
         sikap: SikapNempel.bertanya,
-        KepalaDok(judul: q.kartu.judul, sub: Text(context.t.agentMenunggu), kanan: Tombol(context.t.jawabKartu, jenis: JenisTombol.tanya, onTap: () => setState(() => _dilipat = null))),
+        KepalaDok(judul: q.kartu.soal.firstOrNull?.tanya ?? q.kartu.judul, sub: Text(q.jenis == 'ask' ? context.t.agentBertanya : context.t.agentMenunggu), kanan: Tombol(context.t.jawabKartu, jenis: JenisTombol.tanya, onTap: () => setState(() => _dilipat = null))),
       );
     }
     return IsiDok(
@@ -466,7 +467,20 @@ class _LayarChatState extends State<LayarChat> {
               setState(() => _dilipat = q.q);
               return false;
             },
-      KartuTanya(
+      q.jenis == 'ask' && q.kartu.soal.isNotEmpty
+          ? KartuAgent(
+              key: ValueKey(q.q),
+              tanya: q,
+              draf: r.drafJawab(q),
+              mati: putus,
+              menjawab: r.menjawab?.pilihan,
+              galat: s.putusTampak ? context.t.putusJudul : r.galatJawab,
+              siapSejakAwal: widget.uji != null,
+              onLipat: () => setState(() => _dilipat = q.q),
+              onCatat: (ya) => setState(() => _dicatat = ya ? q.q : null),
+              onJawab: (p, {catatan, jawaban}) => unawaited(r.jawab(q, p, catatan: catatan, jawaban: jawaban)),
+            )
+          : KartuTanya(
         key: ValueKey(q.q),
         tanya: q,
         mati: putus,

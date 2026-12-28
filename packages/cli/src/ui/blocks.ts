@@ -4,6 +4,7 @@ import { type Component, type Markdown, truncateToWidth, visibleWidth, wrapTextW
 import { failureExcerpt, plainText, withoutNotes } from "@griphub-code/core";
 import type { JobDetails, ThoughtTime, TurnSummary } from "../agent/engine.ts";
 import { credits, duration, seconds, speed, tokens } from "../format.ts";
+import type { Asked } from "../agent/ask.ts";
 import type { AgentStep, AgentView } from "../agent/subagents.ts";
 import { cleanPass, type TestOutcome } from "../agent/verify.ts";
 import { testLine, testNotes } from "../messages.ts";
@@ -274,6 +275,29 @@ export class NoteBlock extends Block {
 		const paint = { info: s.dim, ok: (x: string) => x, warn: (x: string) => x, bad: (x: string) => x }[this.tone];
 		const indent = " ".repeat(visibleWidth(mark) + 1);
 		return this.text.split("\n").flatMap((l) => wrapTextWithAnsi(paint(l), Math.max(8, width - p.length - indent.length))).map((l, i) => p + (i ? indent : `${mark} `) + l);
+	}
+}
+
+/** Pertanyaan agent beserta jawabannya. */
+export class AskBlock extends Block {
+	private readonly d: Asked;
+	constructor(v: View, d: Asked) {
+		super(v);
+		this.d = d;
+	}
+	protected draw(width: number): string[] {
+		const s = this.v.style();
+		const t = this.v.t().question;
+		const p = pad(width);
+		const room = Math.max(8, width - p.length - 4);
+		const row = (mark: string, text: string) => text.split("\n").flatMap((l) => wrapTextWithAnsi(l, room)).map((l, i) => `  ${i ? "  " : mark}${l}`);
+		const reply = (text: string, on = true) => row(on ? s.ok(`${s.sym.prompt} `) : s.dim(`${s.sym.prompt} `), on ? s.bold(visible(text)) : s.dim(text));
+		const whole = this.d.said !== undefined || this.d.none;
+		return [
+			`${s.warn("?")} ${t.name}`,
+			...this.d.asked.flatMap((x) => [...row("", s.dim(visible(x.q))), ...(whole ? [] : x.a.length || x.own ? [...x.a, ...(x.own ? [x.own] : [])].flatMap((a) => reply(a)) : reply(t.skipped, false))]),
+			...(this.d.said !== undefined ? reply(this.d.said) : this.d.none ? reply(t.none, false) : []),
+		].map((l) => p + l);
 	}
 }
 

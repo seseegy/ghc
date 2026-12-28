@@ -131,6 +131,16 @@ const CASES: Partial<Record<Kind | "selalu", Kasus>> = {
 			["never", undefined, (h) => assert.equal(h.summary.tests.status, "declined")],
 		],
 	},
+	ask: {
+		first: call("ask", { questions: [{ question: "Backup kunci ikut?", header: "Kunci", options: [{ label: "Ikut", description: "Perlu passphrase" }, { label: "Tidak pernah", description: "Paling aman", recommended: true }] }] }),
+		// Yang disarankan pindah ke depan, jadi o0 adalah "Tidak pernah".
+		picks: [
+			["o0", undefined, (h) => (beres(h), assert.equal(h.results[0], "The user answered:\n1. Backup kunci ikut?\n   - Tidak pernah"))],
+			["o1", undefined, (h) => (beres(h), assert.match(h.results[0]!, /- Ikut$/))],
+			["own", "hanya kunci router", (h) => (beres(h), assert.match(h.results[0]!, /- in their own words: hanya kunci router$/))],
+			["skip", undefined, (h) => (beres(h), assert.match(h.results[0]!, /^The user did not answer\. Go on with the safest assumption/))],
+		],
+	},
 	empty: {
 		first: { error: ERR.noCredits as any }, o: { settings: { model: "claude-sonnet-5" } },
 		picks: [["cheaper", undefined, (h) => assert.notEqual(h.b.engine.currentModel(), "claude-sonnet-5")], ["stop", undefined, (h) => assert.equal(h.b.engine.currentModel(), "claude-sonnet-5")]],
@@ -186,7 +196,7 @@ describe("setiap pilihan sampai ke mesin", () => {
 				assert.equal(p.open("id")!.q, o.q);
 				p.answer({ q: o.q, choice, note, seen: good }, ME, "id");
 				no({}, "closed");
-				assert.deepEqual(closed, [{ q: o.q, choice, label: o.cards.id.options.find((x) => x.id === choice)!.label, by: ME }]);
+				assert.deepEqual(closed, [{ q: o.q, choice, label: kind === "ask" && note ? note : o.cards.id.options.find((x) => x.id === choice)!.label, by: ME }]);
 				await run;
 				await b.until("diam", () => !b.engine.busy);
 				await new Promise((r) => setTimeout(r, 20));

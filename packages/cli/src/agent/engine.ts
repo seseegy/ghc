@@ -26,7 +26,8 @@ import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, I
 import { type AgentRecord, type AgentView, type Subagent, Subagents } from "./subagents.ts";
 import { contextView } from "./context.ts";
 import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
-import { agentTools, type JobCall, jobTool, rememberTool, runShell, type Step, subagentTool } from "./tools.ts";
+import { type AskAnswer, type Asked, asked, askResult, type AskQuestion, MAX_ASKS, parseQuestions } from "./ask.ts";
+import { agentTools, askTool, type JobCall, jobTool, rememberTool, runShell, type Step, subagentTool } from "./tools.ts";
 import { McpManager } from "./mcp.ts";
 import { searchers, Web } from "./web.ts";
 import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcome, Verifier, weakenedPrompt } from "./verify.ts";
@@ -199,6 +200,8 @@ export interface EngineHost {
 	budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null, signal: AbortSignal | undefined): Promise<BudgetAnswer>;
 	loop(tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined): Promise<LoopAnswer>;
 	plan(plan: string, signal: AbortSignal | undefined): Promise<PlanAnswer>;
+	/** Agent bertanya dengan pilihan. Null berarti tidak dijawab, dan gilirannya tetap berlanjut. */
+	question(questions: AskQuestion[], signal: AbortSignal | undefined): Promise<AskAnswer>;
 	/** Agent ingin membuka situs yang belum pernah disebut. */
 	site(url: string, agent: string | null, signal: AbortSignal | undefined): Promise<"allow" | "deny" | "stop">;
 	/** Memanggil tool milik server MCP. */
@@ -379,6 +382,8 @@ export class Engine {
 		/** Kapan galat terakhir datang dari router: jawaban sesudahnya berarti percobaan ulangnya berhasil. */
 		errorAt?: number;
 		braked: boolean;
+		/** Berapa kali agent sudah bertanya dengan pilihan. */
+		asks: number;
 		tests: TestOutcome | null;
 		route: TurnSummary["route"];
 		testing: AbortController | null;
@@ -736,7 +741,7 @@ export class Engine {
 		const old = sm.getBranch() as any[];
 		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
-		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal))])];
+		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal)), askTool((q, signal) => this.askUser(q, signal))])];
 		const { session } = await pi.createAgentSession({
 			cwd: this.project,
 			agentDir: this.s.paths.agent,
@@ -1112,7 +1117,7 @@ export class Engine {
 			this.guard.forgive();
 			if (answer.action === "direct") return { block: true, reason: `The user stopped this repeated call and gives this direction: ${answer.note}` };
 		}
-		if (tool === "todo" || tool === "find" || tool === "remember") return undefined;
+		if (tool === "todo" || tool === "find" || tool === "remember" || tool === "ask") return undefined;
 		if (tool === "job") {
 			if (input.action !== "start") return undefined;
 			if (typeof input.command !== "string" || !input.command.trim()) return { block: true, reason: "start needs a command." };
@@ -2054,7 +2059,7 @@ export class Engine {
 
 	private async drive(label: string, images: number, auto: boolean, first: (session: AgentSession) => Promise<unknown>): Promise<void> {
 		this.guard = new RunGuard(this.o.maxToolCalls);
-		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, tests: null, route: null, testing: null, interject: [], auto };
+		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, asks: 0, tests: null, route: null, testing: null, interject: [], auto };
 		// Sebab berhenti hanya milik giliran itu; tanpa ini tes tidak pernah jalan lagi setelah satu kali dihentikan.
 		if (!this.o.script) this.stopped = null;
 		this.verifier.fresh();
@@ -2345,6 +2350,19 @@ export class Engine {
 		if (a.action === "change") return `The user wants changes to the plan: ${a.note}\nRevise it and call present_plan again.`;
 		this.leavePlan();
 		return "The user closed the plan without running it. Do not change anything now. Reply with one short sentence and wait.";
+	}
+
+	/** Menunggu jawaban di dalam giliran yang sama, juga di mode Bypass: ini soal arah kerja, bukan izin. */
+	private async askUser(raw: unknown, signal: AbortSignal | undefined): Promise<{ text: string; ok: boolean; details?: Asked }> {
+		const questions = parseQuestions(raw);
+		if (typeof questions === "string") return { ok: false, text: questions };
+		const run = this.run;
+		if (run && run.asks >= MAX_ASKS) return { ok: false, text: `Refused: you already asked ${MAX_ASKS} times in this turn. Stop asking and do the work: decide the rest yourself and say what you assumed.` };
+		if (run) run.asks++;
+		const a = await this.ask<AskAnswer>(() => this.host.question(questions, signal), signal, () => null);
+		if (signal?.aborted) return { ok: false, text: "The user stopped the work here." };
+		const details = asked(questions, a);
+		return { ok: true, text: askResult(details), details };
 	}
 
 	/** `!perintah`: dijalankan atas nama pengguna, jadi tanpa pemeriksa izin. Hasilnya masuk konteks kecuali [silent]. */

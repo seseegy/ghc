@@ -613,6 +613,13 @@ Bila HyperOS menghapus ikon dari layar utama saat alias ditukar, fitur ini tidak
 
 ## Draf 8 — Agent bertanya dengan pilihan
 
+**Sudah dikerjakan** di `griphub` 0.8.0 dan app 0.8.0. Yang tadinya belum diputuskan:
+
+- Paling banyak 5 pilihan per pertanyaan, ditambah Tulis sendiri.
+- Hanya agent utama yang bisa bertanya. Subagent melaporkan yang belum jelas, lalu agent utama yang menanyakannya.
+- Pertanyaan yang tidak dijawab tetap menunggu, tanpa batas waktu. Pilihan yang disarankan tidak pernah dipakai sendiri.
+- App lama tetap bisa menjawab: satu pertanyaan dengan tombol, beberapa pertanyaan dengan satu tulisan.
+
 ### Keadaan sekarang
 
 Agent tidak punya tool untuk bertanya. Toolnya: `bash`, `find`, `grep`, `job`, `todo`, `remember`, `subagent`, `present_plan`, `web_search`, `web_fetch`, dan `griphub`.

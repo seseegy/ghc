@@ -3,6 +3,7 @@
  * awal dan akhir, tidak butuh `rg` atau `fd`, dan tidak mewarisi kunci.
  */
 
+import { type Asked, looseQuestions, MAX_CHOICES, MAX_QUESTIONS } from "./ask.ts";
 import type { AgentView } from "./subagents.ts";
 import type { BashOperations, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { COMMAND_TIMEOUT_S, failureNote, globToRegex, looksBlocked, grepFiles, headTail, listFiles, plainText, saveOutput, searchPaths } from "@griphub-code/core";
@@ -253,6 +254,39 @@ export function subagentTool(run: (id: string, o: { title: string; profile: "rea
 			const title = plainText(String(p.title ?? "")).replace(/\s+/g, " ").trim().slice(0, 80) || "subagent";
 			const r = await run(id, { title, profile: p.profile === "full" ? "full" : "read", task: String(p.task) }, signal);
 			return { content: text(r.text), details: r.view, isError: r.view.state === "failed" };
+		},
+	};
+}
+
+/** Hanya untuk agent utama di layar interaktif: di mode skrip dan subagent tidak ada yang menjawab. */
+export function askTool(run: (questions: unknown, signal: AbortSignal | undefined) => Promise<{ text: string; ok: boolean; details?: Asked }>): Tool {
+	const option = object(
+		{
+			label: str("The choice, in at most six words"),
+			description: str("One sentence: what choosing it means"),
+			recommended: { type: "boolean", description: "The one you would choose; at most one per question" },
+		},
+		["label", "description"],
+	);
+	return {
+		name: "ask",
+		label: "ask",
+		description: `Ask the user to decide something, with options they can press, and wait for the answer in this same turn. Only when the answer changes the result and you cannot find it out yourself in the project. Put everything you need to know into one call: 1 to ${MAX_QUESTIONS} questions, each with 2 to ${MAX_CHOICES} options. The user can always write their own answer, so do not add an option like "other". Write it in the user's language. Not for permission: risky actions already have their own approval card.`,
+		executionMode: "sequential",
+		// Batas jumlahnya diperiksa sendiri, supaya penolakannya menyebut apa yang harus dilakukan.
+		parameters: object(
+			{
+				questions: {
+					type: "array",
+					items: object({ question: str("The question, complete on its own"), header: str("One or two words naming the subject"), options: { type: "array", items: option }, multiple: { type: "boolean", description: "Several options may be chosen together" } }, ["question", "options"]),
+				},
+			},
+			["questions"],
+		),
+		prepareArguments: (a: any) => ({ questions: looseQuestions(a?.questions ?? a) }),
+		async execute(_id, p: any, signal) {
+			const r = await run(p.questions, signal);
+			return { content: text(r.text), details: r.details, isError: !r.ok };
 		},
 	};
 }

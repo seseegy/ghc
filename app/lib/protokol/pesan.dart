@@ -58,7 +58,7 @@ final dariHp = Jenis('t', {
   'prompt': {'id': _nomor, 'chat': _chat, ..._pesanan, 'how': salahSatu(['steer', 'queue']), 'shared': boleh(yaTidak)},
   'chat.continue': {'id': _nomor, 'chat': _chat, 'ref': _ref, 'shared': boleh(yaTidak)},
   'queue.change': {'id': _nomor, 'chat': _chat, 'ref': _ref, 'do': salahSatu(['now', 'remove'])},
-  'answer': {'id': _nomor, 'chat': _chat, 'q': id(), 'choice': id(), 'note': boleh(teks(20000)), 'seen': teks(16, 16)},
+  'answer': {'id': _nomor, 'chat': _chat, 'q': id(), 'choice': id(), 'note': boleh(teks(20000)), 'seen': teks(16, 16), 'answers': boleh(daftar(benda({'picked': daftar(bulat(0, 4), 5), 'own': boleh(teks(20000))}), 10))},
   'stop': {'id': _nomor, 'chat': _chat, 'what': salahSatu(['turn', 'job', 'agent', 'wrap']), 'which': boleh(teks(200, 1))},
   'set': {'id': _nomor, 'chat': _chat, 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)), 'mode': boleh(salahSatu(_modeHp))},
   'limits.set': {'id': _nomor, 'daily': boleh(angka(0, 1000000)), 'chat': boleh(_chat), 'session': boleh(angka(0, 1000000))},
@@ -161,7 +161,7 @@ final _balok = Jenis('k', {
   'compact': {'tokens': bulat()},
   'model': {'from': boleh(teks(200)), 'to': teks(200), 'why': boleh(teks(1000))},
   'news': {'job': bulat(), 'title': teks(500), 'state': teks(20), 'code': kosong(bulat(-1000, 1000)), 'ms': bulat()},
-  'note': {'text': teks(4000)},
+  'note': {'text': teks(4000), 'ask': boleh(benda({'items': daftar(benda({'q': teks(1000), 'a': daftar(teks(200), 5), 'own': boleh(teks(20000))}), 10), 'said': boleh(teks(20000)), 'none': boleh(yaTidak)}))},
 });
 
 /// Jenis isi yang baru ada di layanan lebih baru: kalimatnya ditampilkan bila ada, bukan membuat seluruh entri ditolak.
@@ -199,6 +199,7 @@ final _kartu = benda({
   'body': daftar(_barisKartu, 5000),
   'facts': boleh(daftar(_fakta, 20)),
   'options': daftar(_pilihan, 12),
+  'ask': boleh(daftar(benda({'question': teks(1000, 1), 'header': boleh(teks(60)), 'multiple': boleh(yaTidak), 'options': daftar(benda({'label': teks(200, 1), 'detail': boleh(teks(500)), 'recommended': boleh(yaTidak)}), 5)}), 10)),
 });
 final _tanya = <String, Object>{'q': id(), 'kind': teks(40, 1), 'at': bulat(), 'card': _kartu};
 
@@ -418,6 +419,16 @@ extension type const Kartu(Isi j) implements Object {
   List<Isi> get isi => _benda(j['body']);
   List<List<Object?>> get fakta => (j['facts'] as List?)?.cast<List<Object?>>() ?? const [];
   List<Pilihan> get pilihan => _benda(j['options']).cast<Pilihan>();
+
+  /// Pertanyaan agent, hanya di kartu `ask`.
+  List<Soal> get soal => _benda(j['ask']).cast<Soal>();
+}
+
+extension type const Soal(Isi j) implements Object {
+  String get tanya => j['question']! as String;
+  String? get judul => j['header'] as String?;
+  bool get banyak => j['multiple'] == true;
+  List<({String label, String? rincian, bool disarankan})> get pilihan => [for (final o in _benda(j['options'])) (label: o['label']! as String, rincian: o['detail'] as String?, disarankan: o['recommended'] == true)];
 }
 
 extension type const Pilihan(Isi j) implements Object {

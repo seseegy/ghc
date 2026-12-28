@@ -69,10 +69,11 @@ Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRI
 - Berkas rahasia seperti `.env` dan `~/.ssh` ditanyakan dulu. Bila isi berkas tampak memuat kunci, kamu ditanya sebelum dikirim ke model.
 - Sandbox mengurung perintah agent di Linux (butuh `bubblewrap`) dan macOS. `/doctor` menyebut nyala atau tidak. Perintah yang terhalang bisa dijalankan di luarnya setelah kamu izinkan.
 - Folder yang membawa setelan, skill, atau server MCP ditanyakan sekali, dan ditanyakan lagi bila isinya berubah.
+- Bila arahnya belum jelas, agent bertanya dengan pilihan di tengah giliran, di mode mana pun. `Spasi` mencentang bila boleh beberapa, `←` `→` pindah pertanyaan, dan jawabannya bisa ditulis sendiri. `Esc`: agent lanjut dengan asumsinya.
 
 ## Verifikasi, subagent, dan pekerjaan latar
 
-- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, pnpm, yarn, bun, Dart, Flutter, Gradle, Maven, Cargo, Go, pytest, .NET, PHP, Ruby, Elixir, Deno, Swift, Makefile), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
+- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, Flutter, Gradle, Cargo, Go, pytest, Makefile, dan lainnya), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
 - Tes yang dilemahkan agent (dihapus, dilewati, atau pemeriksaannya berkurang) disebutkan.
 - Subagent mengerjakan tugas kecil di percakapan sendiri, paling banyak 3 bersamaan. Batas waktunya 30 menit dan 10 kredit, bisa diubah di `/settings`.
 - Pekerjaan latar untuk perintah panjang: paling banyak 3 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 5 kali beruntun tanpa pesanmu. Berhenti saat chat ditutup.
@@ -89,8 +90,8 @@ Untuk app **GripHub**. App **GripHub Code** ada di bagian berikutnya.
 
 | Perintah | Guna |
 |---|---|
-| `griphub pair` | Mendaftarkan mesin ini ke agent di server. Tempel satu baris yang ditampilkan di terminal server di app; baris itu mencetak kode `griphubcode1:` yang ditempel balik. `--lupakan` menghapus sambungannya |
-| `griphub attach` | Melanjutkan chat yang terbuka di server dari terminal. HP terputus selama di sini (ditanyakan dulu, `--takeover` melewatinya); kembali lewat Take over. Keluar tidak menghentikan agent. Perintah di dalamnya: `/chats`, `/buka <nomor>`, `/stop`, `/keluar` |
+| `griphub pair` | Mendaftarkan mesin ini ke agent di server: tempel baris yang ditampilkan di terminal server, lalu tempel balik kode `griphubcode1:`-nya. `--lupakan` menghapus sambungannya |
+| `griphub attach` | Melanjutkan chat di server dari terminal. HP terputus selama di sini (`--takeover` tanpa ditanya). Keluar tidak menghentikan agent. Perintah: `/chats`, `/buka <nomor>`, `/stop`, `/keluar` |
 | `griphub pull` | Mengambil chat dari server menjadi chat baru di sini, bersama perubahan kode yang belum di-commit. Folder yang kotor atau di commit lain mendapat worktree baru |
 | `griphub send server` | Mengirim chat terakhir di folder ini dan perubahan kodenya ke server. Chat muncul di app tanpa memutus HP |
 | `griphub pull --hp`, `griphub send hp` | Lewat repo privat `griphub-sync` milik app mode HP. Selalu chat baru. Sebutkan repo sekali dengan `--repo pemilik/griphub-sync` |
@@ -105,17 +106,17 @@ Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. 
 |---|---|
 | `griphub server` | Memasang dan menyalakan layanan, tanpa root |
 | `griphub server status`, `log` | Versi, memori, chat terbuka, HP tersambung, galat terakhir. Lognya tanpa isi chat |
-| `griphub server atur [giliran\|chat\|diam] <angka>` | Giliran yang boleh bekerja bersamaan, chat yang boleh terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. Bawaannya menurut memori server. `atur perintah nyala` mengizinkan `!` dari HP, `atur bypass nyala` mode Bypass |
+| `griphub server atur [giliran\|chat\|diam] <angka>` | Jumlah giliran bersamaan, chat terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. `atur perintah nyala` mengizinkan `!` dari HP, `atur bypass nyala` mode Bypass |
 | `griphub server berhenti` | Mematikan layanan sampai `griphub server` dijalankan lagi, juga setelah restart |
-| `griphub server cek` | Memeriksa apakah layanan bisa jalan di sini |
+| `griphub server cek` | Memeriksa syarat layanan |
 | `griphub server kembali` | Memakai lagi versi sebelumnya |
-| `griphub hp [--alamat <alamat[:port]>]` | Menyambungkan HP: menampilkan kode QR dan tautan yang berlaku 10 menit, lalu empat kata yang harus sama di HP dan di sini. Alamatnya IP publik server; ganti dengan `--alamat` untuk domain, Tailscale, atau port yang diteruskan |
+| `griphub hp [--alamat <alamat[:port]>]` | Menyambungkan HP: kode QR dan tautan untuk 10 menit, lalu empat kata yang harus sama di HP dan di sini. `--alamat` untuk domain, Tailscale, atau port selain IP publik server |
 | `griphub perangkat`, `griphub perangkat cabut <nama>` | Daftar HP, dan memutus satu HP saat itu juga |
-| `griphub server coba '<tautan>'` | Klien uji di terminal, dari komputer lain atau Termux. Tautannya dari `griphub hp`. Lain kali cukup `griphub server coba` |
+| `griphub server coba '<tautan>'` | Klien uji di terminal lain, dengan tautan dari `griphub hp` |
 
-Satu chat hanya ditulis satu tempat pada satu saat. Selama HP sedang bekerja di sebuah chat, terminal tidak bisa membukanya; begitu diam, terminal bisa, dan HP hanya bisa membaca sampai chat itu ditutup di terminal. Giliran yang terpotong karena server mati ditandai terputus dan tidak diulang sendiri: tekan Lanjutkan.
+Satu chat hanya ditulis dari satu tempat. Terminal baru bisa membukanya setelah HP selesai bekerja di sana, dan HP lalu hanya bisa membaca sampai chatnya ditutup di terminal. Giliran yang terpotong karena server mati tidak diulang sendiri: tekan Lanjutkan.
 
-`griphub update` memasang versi baru di samping yang lama. Layanan memeriksanya dulu, menunggu semua chat diam, baru berganti. Kalau gagal, layanan tetap memakai versi lama dan HP diberi tahu.
+Setelah `griphub update`, layanan menunggu semua chat diam, baru berganti versi. Kalau gagal, versi lama tetap dipakai dan HP diberi tahu.
 
 ## Data
 

@@ -17,6 +17,30 @@ import 'server.dart';
 import 'susunan.dart';
 
 /// Pertanyaan yang baru saja ditutup dari tempat lain.
+/// Jawaban yang sedang disusun untuk satu kartu pertanyaan agent.
+class DrafJawab {
+  DrafJawab(int n) : dipilih = List.generate(n, (_) => []), tulisan = List.filled(n, null);
+
+  /// Pertanyaan yang sedang dibuka. Sama dengan jumlahnya berarti ringkasan.
+  int di = 0;
+  final List<List<int>> dipilih;
+  final List<String?> tulisan;
+
+  bool ada(int i) => dipilih[i].isNotEmpty || tulisan[i] != null;
+  void centang(int i, int n) => dipilih[i].remove(n) ? null : (dipilih[i]..add(n)..sort());
+  void satu(int i, int n) {
+    dipilih[i] = [n];
+    tulisan[i] = null;
+  }
+
+  void tulis(int i, String teks, {required bool banyak}) {
+    tulisan[i] = teks.isEmpty ? null : teks;
+    if (teks.isNotEmpty && !banyak) dipilih[i] = [];
+  }
+
+  Isi kirim(int i) => {'picked': dipilih[i], 'own': ?tulisan[i]};
+}
+
 class DitutupLain {
   const DitutupLain(this.label, this.nama);
   final String? label, nama;
@@ -67,6 +91,12 @@ class RuangChat extends ChangeNotifier {
   /// Jawaban yang sudah ditekan dan belum dibalas server.
   ({String q, String pilihan})? menjawab;
   String? galatJawab;
+
+  (String, DrafJawab)? _drafJawab;
+  DrafJawab drafJawab(Tanya t) {
+    if (_drafJawab?.$1 != t.q) _drafJawab = (t.q, DrafJawab(t.kartu.soal.length));
+    return _drafJawab!.$2;
+  }
 
   BarisChat? get baris => chat == null ? null : server.baris[chat];
   String get kunci => chat ?? pertama!.kunciChat;
@@ -445,13 +475,13 @@ class RuangChat extends ChangeNotifier {
 
   Future<void> lanjutkan() => server.kirim(Pesanan(ref: Server.refBaru(), chat: chat, teks: '', dibuat: DateTime.now().millisecondsSinceEpoch, lanjut: true));
 
-  Future<void> jawab(Tanya t, Pilihan p, {String? catatan}) async {
+  Future<void> jawab(Tanya t, Pilihan p, {String? catatan, List<Isi>? jawaban}) async {
     if (menjawab != null) return;
     menjawab = (q: t.q, pilihan: p.id);
     galatJawab = null;
     beri();
     try {
-      await server.minta('answer', {'chat': chat, 'q': t.q, 'choice': p.id, 'note': ?catatan, 'seen': sidikKartu(t.kartu)});
+      await server.minta('answer', {'chat': chat, 'q': t.q, 'choice': p.id, 'note': ?catatan, 'answers': ?jawaban, 'seen': sidikKartu(t.kartu)});
     } on GalatServer catch (e) {
       menjawab = null;
       if (e.kode == Kode.berubah && e.data?['question'] is Map) k.tanya = Tanya(e.data!['question']! as Isi);

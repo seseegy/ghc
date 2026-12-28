@@ -22,6 +22,7 @@ import {
 } from "@griphub-code/core";
 import { attach } from "../attach.ts";
 import { type BudgetAnswer, Engine, type EngineEvent, ENTRY, type LoopAnswer, type OpenChat, outputDir, type PermissionAnswer, type PermissionRequest, type PlanAnswer, sessionDir, type ThoughtTime, type TurnSummary, userText, outOfCredits } from "../agent/engine.ts";
+import { isAsked } from "../agent/ask.ts";
 import { loadPi, type Pi } from "../agent/pi.ts";
 import { parseSteps, type Step } from "../agent/tools.ts";
 import { openFolder } from "../folder.ts";
@@ -34,7 +35,7 @@ import { mcpFiles, type Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
 import { drafted, drafting } from "../titles.ts";
-import { Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, toolTitle, TurnBlock, UserBlock, type View } from "./blocks.ts";
+import { AskBlock, Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, toolTitle, TurnBlock, UserBlock, type View } from "./blocks.ts";
 import { Ask, Card, type CardSpec } from "./card.ts";
 import { COMMANDS, findCommand } from "./commands.ts";
 import * as cards from "./cards.ts";
@@ -328,6 +329,7 @@ export class App {
 				budget: (c, cheaper, signal) => this.budget(c, cheaper, signal),
 				loop: (tool, input, signal) => this.loop(tool, input, signal),
 				plan: (plan, signal) => this.plan(plan, signal),
+				question: (q, signal) => this.question(this.t.ui.notify.ask, () => cards.question(this, q, signal)),
 				site: async (url, agent, signal) => {
 					const a = await this.question(this.t.ui.notify.permission, () => cards.site(this, url, agent, signal));
 					if (a === "stop") this.stopping = true;
@@ -698,6 +700,8 @@ export class App {
 			if (args?.plan) this.add(new TextBlock(this.view)).set(String(args.plan));
 			return;
 		}
+		// Kartunya sendiri yang tampil; jawabannya masuk chat begitu ada.
+		if (name === "ask") return;
 		const ready = this.tools.get(id);
 		if (ready?.drafts(id)) return ready.update(id, { args: args ?? {}, draft: false, started: Date.now(), output: "" });
 		const last = this.transcript.children.at(-1);
@@ -718,13 +722,14 @@ export class App {
 
 	/** Langkah tampil selagi panggilannya ditulis model, dengan berkas atau perintah dan isi yang sedang ditulis. */
 	private toolDraft(c: { id: string; name: string; arguments: any }): void {
-		if (c.name === "todo" || c.name === "present_plan" || !drafting(c.arguments)) return;
+		if (c.name === "todo" || c.name === "present_plan" || c.name === "ask" || !drafting(c.arguments)) return;
 		if (!this.tools.has(c.id)) this.toolStart(c.id, c.name, c.arguments);
 		else if (!this.tools.get(c.id)!.drafts(c.id)) return;
 		this.tools.get(c.id)?.update(c.id, { args: c.arguments, draft: true, output: drafted(c.name, c.arguments) });
 	}
 
 	private toolEnd(id: string, result: any, isError: boolean, old = false): void {
+		if (isAsked(result?.details)) return void this.add(new AskBlock(this.view, result.details));
 		const b = this.tools.get(id);
 		if (!b) return;
 		const output = plainText((result?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n"));

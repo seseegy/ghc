@@ -7,6 +7,7 @@
 
 import { AUTO_MODEL, failureExcerpt, plainText, type RouteReason, withoutNotes } from "@griphub-code/core";
 import type { Block } from "@griphub-code/link/hp";
+import { type Asked, askedText, isAsked } from "../../cli/src/agent/ask.ts";
 import type { JobDetails, LimitEntry, Origin, PromptEntry, ResultEntry, Undone } from "../../cli/src/agent/engine.ts";
 import { chosenInstructions, ENTRY, userText } from "../../cli/src/agent/entries.ts";
 import { cleanPass, type TestOutcome } from "../../cli/src/agent/verify.ts";
@@ -29,6 +30,7 @@ export interface Drawn {
 	v: Block[];
 }
 
+const visibleText = (s: string) => s.split("\n").map(visible).join("\n");
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** Akhir sebuah keluaran, dipotong di batas baris bila bisa. */
 export function tail(s: string, n = TAIL): { text: string; more: boolean } {
@@ -44,7 +46,7 @@ const PICTURE = /\n*<image-description [^>]*>[\s\S]*?<\/image-description>/g;
 /** Pesan pengguna seperti diketik: tanpa lampiran, dan tanpa gambar yang dibacakan model lain. */
 export const typed = (m: { content: unknown }): string => plainText(userText(m).replace(PICTURE, "")).trim();
 
-const HIDDEN = new Set(["todo", "present_plan"]);
+const HIDDEN = new Set(["todo", "present_plan", "ask"]);
 
 export class Gambar {
 	readonly lang: Lang;
@@ -124,6 +126,7 @@ export class Gambar {
 		}
 		if (m.role === "toolResult") {
 			const c = this.calls.get(m.toolCallId) ?? { name: String(m.toolName ?? ""), args: {} };
+			if (c.name === "ask" && isAsked(m.details)) return [this.asked(m.details)];
 			return HIDDEN.has(c.name) ? [] : [{ k: "result", call: String(m.toolCallId), ...this.result(c, m) }];
 		}
 		if (m.role === "bashExecution") {
@@ -160,6 +163,12 @@ export class Gambar {
 			...(diff && { diff }),
 			...(images && { images }),
 		};
+	}
+
+	private asked(d: Asked): Block {
+		const items = d.asked.map((x) => ({ q: visibleText(x.q).slice(0, 1_000), a: x.a.map((a) => visible(a).slice(0, 200)), ...(x.own && { own: visibleText(x.own) }) }));
+		const said = d.said === undefined ? {} : { said: visibleText(d.said) };
+		return { k: "note", text: cut(visibleText(askedText(d, this.t.question)), 4_000), ask: { items, ...said, ...(d.none && { none: true }) } };
 	}
 
 	private customMessage(e: any): Block[] {

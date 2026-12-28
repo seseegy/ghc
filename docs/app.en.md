@@ -4,9 +4,9 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.7.0 with `griphub` 0.7.1 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.8.0 with `griphub` 0.8.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
-**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Widgets](#widgets) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
+**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Widgets](#widgets) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
 
 ## Connecting
 
@@ -67,6 +67,17 @@ When the agent needs permission, the card shows the whole command, its effect, t
 - **Deny and give direction:** the agent tries another way, following what you write.
 
 When the agent asks is set in **When should the agent ask?**: Risky only (the default), Ask for all, Plan, or Bypass.
+
+## Answering the agent's questions
+
+When it is unclear which way to go, the agent asks with options, then carries on in the same turn. This is not a permission, so it also appears in Bypass mode.
+
+- **One question:** tap your answer. The one the agent recommends is marked, but never chosen by itself.
+- **Several questions:** one per screen. Swipe sideways or tap a dot to move, then check the summary before **Send answer**.
+- **Pick any number:** the options are tick boxes.
+- **Write your own** is there for every question. **Do not answer** makes the agent go on with an assumption it tells you about.
+
+A question waits until you answer it, from any phone, and the answer is kept in the chat. Needs `griphub` 0.8.0 on the server.
 
 ## Reviewing, undo, and git
 

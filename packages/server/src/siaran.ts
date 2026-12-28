@@ -19,7 +19,7 @@ import { drawBranch, type Drawn, Gambar, routeText, tail, textOf } from "./tampi
 import { TEKS } from "./teks.ts";
 
 const LANGS: Lang[] = ["id", "en"];
-const HIDDEN = new Set(["todo", "present_plan"]);
+const HIDDEN = new Set(["todo", "present_plan", "ask"]);
 /** Keluaran perintah yang mengalir; mesin mengirim 2.000 huruf terakhir. */
 const OUT = 4_000;
 

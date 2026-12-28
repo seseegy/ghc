@@ -55,7 +55,8 @@ export const fromPhone = kinds("t", {
 	/** Melanjutkan giliran yang terputus, beserta pesan yang belum sempat dibaca. */
 	"chat.continue": { id: rid, chat, ref, shared: opt(bool) },
 	"queue.change": { id: rid, chat, ref, do: one("now", "remove") },
-	answer: { id: rid, chat, q: id(), choice: id(), note: opt(str(20_000)), seen: str(16, 16) },
+	/** [answers]: jawaban per pertanyaan untuk kartu `ask`, sebagai nomor pilihannya dan tulisan sendiri. */
+	answer: { id: rid, chat, q: id(), choice: id(), note: opt(str(20_000)), seen: str(16, 16), answers: opt(list(obj({ picked: list(int(0, 4), 5), own: opt(str(20_000)) }), 10)) },
 	stop: { id: rid, chat, what: one("turn", "job", "agent", "wrap"), which: opt(str(200, 1)) },
 	set: { id: rid, chat, model: opt(str(200, 1)), thinking: opt(one(...THINKING)), mode: opt(one(...MODES_HP)) },
 	/** `daily` untuk semua chat, `session` untuk satu chat. Nol berarti tanpa batas. */
@@ -151,14 +152,15 @@ export const block = kinds("k", {
 	model: { from: opt(str(200)), to: str(200), why: opt(str(1_000)) },
 	news: { job: int(), title: str(500), state: str(20), code: nullable(int(-1_000, 1_000)), ms: int() },
 	/** Jenis yang belum dikenal app: cukup tampilkan kalimatnya. */
-	note: { text: str(4_000) },
+	/** `ask`: pertanyaan agent beserta jawabannya; [text] memuat isi yang sama untuk app yang belum mengenalnya. */
+	note: { text: str(4_000), ask: opt(obj({ items: list(obj({ q: str(1_000), a: list(str(200), 5), own: opt(str(20_000)) }), 10), said: opt(str(20_000)), none: opt(bool) })) },
 });
 export type Block = Of<typeof block>;
 export type BlockOf<K extends Block["k"]> = Extract<Block, { k: K }>;
 
 // --- pertanyaan -------------------------------------------------------------------------------------------------------
 
-export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell"] as const;
+export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell", "ask"] as const;
 export type QuestionKind = (typeof QUESTIONS)[number];
 
 const line = str(200_000);
@@ -184,7 +186,9 @@ const option = obj({
 	/** Menghentikan giliran. */
 	stop: opt(bool),
 });
-export const card = obj({ title: str(2_000, 1), tone: opt(one("warn", "bad")), body: list(cardLine, 5_000), facts: opt(list(fact, 20)), options: list(option, 12) });
+/** Pertanyaan agent. Isinya juga tertulis di `body` dan `options`, jadi app lama tetap bisa menampilkan dan menjawabnya. */
+const asks = list(obj({ question: str(1_000, 1), header: opt(str(60)), multiple: opt(bool), options: list(obj({ label: str(200, 1), detail: opt(str(500)), recommended: opt(bool) }), 5) }), 10);
+export const card = obj({ title: str(2_000, 1), tone: opt(one("warn", "bad")), body: list(cardLine, 5_000), facts: opt(list(fact, 20)), options: list(option, 12), ask: opt(asks) });
 export type Card = Of<typeof card>;
 export type CardLine = Card["body"][number];
 export type CardOption = Card["options"][number];

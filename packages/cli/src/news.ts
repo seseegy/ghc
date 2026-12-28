@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.8.0": {
+		id: ["Agent sekarang bertanya dengan pilihan di tengah pekerjaan, lalu langsung melanjutkan dengan jawabanmu. Bisa memilih beberapa, menulis sendiri, atau Esc kalau tidak mau menjawab. App 0.8.0 menampilkannya sebagai kartu."],
+		en: ["The agent now asks with options in the middle of its work, then carries on with your answer. Pick several, write your own, or press Esc to not answer. App 0.8.0 shows it as a card."],
+	},
 	"0.7.1": {
 		id: ["Panduan app 0.7.0: sembilan widget layar utama, dari chat yang menunggu sampai kredit. Agent bisa menjawab soal cara memasangnya."],
 		en: ["Guide for app 0.7.0: nine home screen widgets, from waiting chats to credits. The agent can tell you how to add them."],

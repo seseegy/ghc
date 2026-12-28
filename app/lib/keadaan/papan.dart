@@ -165,7 +165,7 @@ Map<String, Object?> _pantau(Teks t, Aplikasi app, String chat, DateTime kini, {
       if (x.keadaan == KeadaanLangkah.jalan || x.keadaan == KeadaanLangkah.menunggu) continue;
       langkah.add({'t': x.jumlah > 1 ? '${x.judul} +${x.jumlah - 1}' : x.judul, 'kanan': x.beda == null ? '' : _beda(x.beda!), 'k': x.keadaan == KeadaanLangkah.selesai ? 'selesai' : 'gagal'});
     }
-    langkah.add({'t': b.keadaan == 'waiting' ? t.papanMenungguIzin : (b.baris.trim().isEmpty ? t.pulauBerpikir : b.baris.trim().split('\n').first), 'k': b.keadaan == 'waiting' ? 'tanya' : 'jalan'});
+    langkah.add({'t': b.keadaan == 'waiting' ? (r?.k.tanya?.jenis == 'ask' ? t.agentBertanya : t.papanMenungguIzin) : (b.baris.trim().isEmpty ? t.pulauBerpikir : b.baris.trim().split('\n').first), 'k': b.keadaan == 'waiting' ? 'tanya' : 'jalan'});
     final h = r?.k.hidup;
     if (h != null && h.kredit > 0) {
       angka = '~${t.angka(h.kredit)}';

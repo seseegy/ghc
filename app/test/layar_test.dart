@@ -70,6 +70,39 @@ void main() {
   for (final MapEntry(key: nama, value: q) in pertanyaan.entries) {
     gambar(nama, (p) => bukaChat(p, izin(q), uji: const UjiDok()));
   }
+  gambar('84-agent-bertanya', (p) => bukaChat(p, izin(tanyaAgent([soalKunci])), uji: const UjiDok()));
+  gambar('85-agent-centang', (p) => bukaChat(p, izin(tanyaAgent(soalBeberapa)), uji: const UjiDok()), lalu: (t) async {
+    await t.tap(find.text('Tidak pernah'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 20));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.tap(find.text('Chat'));
+    await t.tap(find.text('Setelan'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 20));
+    await t.pump(const Duration(milliseconds: 700));
+  });
+  gambar('86-agent-ringkasan', (p) => bukaChat(p, izin(tanyaAgent(soalBeberapa)), uji: const UjiDok()), lalu: (t) async {
+    await t.tap(find.text('Tidak pernah'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 20));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.tap(find.text('Ingatan'));
+    await t.pump();
+    await t.tap(find.text('Lanjut'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 20));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.tap(find.text('Lewati'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 20));
+    await t.pump(const Duration(milliseconds: 700));
+  });
+  gambar('87-agent-dijawab', (p) => bukaChat(p, izin()
+    ..entri([{'k': 'note', 'text': 'Agent bertanya', 'ask': {'items': [{'q': 'Backup kunci API ikut atau tidak?', 'a': ['Tidak pernah']}, {'q': 'Yang ikut dicadangkan apa saja?', 'a': ['Chat', 'Setelan'], 'own': 'juga berkas skill'}]}}])
+    ..teks('Oke, kunci tidak ikut. Saya lanjutkan ke format berkasnya.')
+    ..hidup()));
+  gambar('u7-agent-besar', (p) => bukaChat(p, izin(tanyaAgent(soalBeberapa)), uji: const UjiDok()), ukuran: const Size(360, 640), huruf: 1.5, tema: [true]);
   gambar('p03-arahan', (p) => bukaChat(p, izin(), uji: const UjiDok(catatan: 'deny')));
   gambar('p14-dijawab-lain', (p) {
     final l = bukaChat(p, izin());

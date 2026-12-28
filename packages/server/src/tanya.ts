@@ -8,6 +8,7 @@ import type { QuestionKind } from "@griphub-code/link/hp";
 import type { Lang } from "../../cli/src/text.ts";
 import type { Settings } from "@griphub-code/core";
 import type { EngineHost } from "../../cli/src/agent/engine.ts";
+import type { AskPick } from "../../cli/src/agent/ask.ts";
 import * as kartu from "./kartu.ts";
 import { type Tanya, Tolak } from "./kartu.ts";
 
@@ -22,7 +23,8 @@ interface Terbuka {
 	at: number;
 	cards: Record<Lang, Card>;
 	seen: Set<string>;
-	take: (choice: string, note: string | undefined) => void;
+	/** Mengembalikan nama jawabannya, bila bukan nama tombolnya. */
+	take: (choice: string, note: string | undefined, answers: AskPick[] | undefined) => (lang: Lang) => string | null;
 	stop: () => void;
 	end: (value: any) => void;
 }
@@ -72,28 +74,34 @@ export class Pertanyaan {
 				end(t.cut);
 				this.h.closed(() => ({ q, choice: null }));
 			};
-			this.now = { q, kind, at: Date.now(), cards, seen: new Set([cardSeen(cards.id), cardSeen(cards.en)]), stop, end, take: (choice, note) => end(t.answer(choice, note)) };
+			const take: Terbuka["take"] = (choice, note, answers) => {
+				const a = t.answer(choice, note, answers);
+				end(a);
+				return (lang) => t.said?.(a, lang) ?? null;
+			};
+			this.now = { q, kind, at: Date.now(), cards, seen: new Set([cardSeen(cards.id), cardSeen(cards.en)]), stop, end, take };
 			signal?.addEventListener("abort", stop, { once: true });
 			this.h.opened({ q, kind, at: this.now.at }, cards);
 		});
 	}
 
 	/** Jawaban dari satu perangkat. Melempar [HpError] bila tidak bisa dipakai; pertanyaannya tetap terbuka. */
-	answer(m: { q: string; choice: string; note?: string | undefined; seen: string }, by: By, lang: Lang): void {
+	answer(m: { q: string; choice: string; note?: string | undefined; answers?: AskPick[] | undefined; seen: string }, by: By, lang: Lang): void {
 		const o = this.now;
 		if (!o || o.q !== m.q) throw new HpError("closed", this.h.text("closed", lang));
 		if (!o.seen.has(m.seen)) throw new HpError("changed", this.h.text("changed", lang), { question: this.open(lang) });
 		const at = o.cards[lang].options.findIndex((x) => x.id === m.choice);
 		const option = o.cards[lang].options[at];
 		if (!option) throw new HpError("choice", this.h.text("choice", lang));
-		if (option.note?.needed && !m.note?.trim()) throw new HpError("choice", option.note.title);
+		if (option.note?.needed && !m.note?.trim() && !(o.kind === "ask" && m.answers)) throw new HpError("choice", option.note.title);
+		let said: (lang: Lang) => string | null;
 		try {
-			o.take(m.choice, option.note ? m.note : undefined);
+			said = o.take(m.choice, option.note ? m.note : undefined, m.answers);
 		} catch (e) {
 			if (e instanceof Tolak) throw new HpError("choice", e.say(lang));
 			throw e;
 		}
-		this.h.closed((l) => ({ q: o.q, choice: m.choice, label: o.cards[l].options[at]!.label, by }));
+		this.h.closed((l) => ({ q: o.q, choice: m.choice, label: said(l) ?? o.cards[l].options[at]!.label, by }));
 	}
 
 	/** Menutup yang terbuka tanpa jawaban, misalnya saat dihentikan atau sudah dijawab di chat lain. */
@@ -126,6 +134,7 @@ export function questions(p: Pertanyaan, o: Isian): Omit<EngineHost, "event" | "
 		budget: (c, cheaper, signal) => p.ask("budget", kartu.budget(c, cheaper, o.settings()[c.scope === "session" ? "sessionLimit" : "dailyLimit"], o.balance()), signal),
 		loop: (tool, input, signal) => p.ask("loop", kartu.loop(tool, input), signal),
 		plan: (plan, signal) => p.ask("plan", kartu.plan(plan, o.settings().mode), signal),
+		question: (all, signal) => p.ask("ask", kartu.ask(all), signal),
 		site: (url, agent, signal) => p.ask("site", kartu.site(url, agent), signal),
 		mcp: (r, signal) => p.ask("mcp", kartu.mcp(r), signal),
 		secret: (kinds, where, signal) => p.ask("secret", kartu.secret(kinds, where), signal),
