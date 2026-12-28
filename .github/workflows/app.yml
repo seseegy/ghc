@@ -243,6 +243,13 @@ jobs:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with: { name: apk-x64, path: apk }
       - *emulator
+      - name: Kesembilan widget di setiap ukuran dan keadaan
+        working-directory: app
+        run: |
+          PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb install -r ../apk/app-x86_64-release.apk
+          bash ci/papan/bangun.sh "$RUNNER_TEMP/papan.apk"
+          python3 -u ci/widget.py "$RUNNER_TEMP/papan.apk"
       # Dicoba pemilik HP sebelum ikon GripHub Code ikut berganti: tiap layar utama memperlakukan ikon yang ditukar dengan caranya.
       - name: App uji ikon
         working-directory: app
@@ -255,13 +262,6 @@ jobs:
           python3 -u ci/ikon.py ../uji-ikon.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { path: uji-ikon.apk, archive: false, if-no-files-found: error, retention-days: 30 }
-      - name: Kesembilan widget di setiap ukuran dan keadaan
-        working-directory: app
-        run: |
-          PATH="$ANDROID_HOME/platform-tools:$PATH"
-          adb install -r ../apk/app-x86_64-release.apk
-          bash ci/papan/bangun.sh "$RUNNER_TEMP/papan.apk"
-          python3 -u ci/widget.py "$RUNNER_TEMP/papan.apk"
       - if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: layar-widget, path: layar-*.png, if-no-files-found: ignore }

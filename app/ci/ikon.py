@@ -21,8 +21,18 @@ def tunggu(benar, apa, detik=40):
         if x := benar():
             return x
         time.sleep(0.5)
-    print(adb("logcat", "-d", "-t", "1500", "*:W")[-4000:])
+    print(jejak(), f"\nDi depan: {depan()}")
+    subprocess.run("adb exec-out screencap -p > ../layar-ikon-gagal.png", shell=True)
     sys.exit(f"Tidak terjadi: {apa}. Ikon sekarang {ikon()}")
+
+
+def depan():
+    m = re.search(r"topResumedActivity=.*? (\S+/\S+) ", adb("shell", "dumpsys", "activity", "activities"))
+    return m[1] if m else ""
+
+
+def jejak():
+    return adb("logcat", "-d", "-v", "time", "-s", "UJIIKON:*", "ActivityTaskManager:*", "ActivityManager:I", "PackageManager:*", "AndroidRuntime:*")[-6000:]
 
 
 def letak(kata):
@@ -34,9 +44,17 @@ def letak(kata):
 if "Success" not in (h := adb("install", "-r", sys.argv[1])):
     sys.exit(f"App uji ikon ditolak: {h}")
 tunggu(lambda: ikon() == [".Semangat"], "satu ikon Semangat setelah dipasang")
+adb("logcat", "-G", "8M")
+
+
+def buka():
+    adb("shell", "am", "start", "-W", "-n", f"{ID}/{ikon()[0]}")
+    tunggu(lambda: depan().startswith(ID), "app uji terbuka")
+
+
 for kali, mau in enumerate((".Ngantuk", ".Semangat", ".Ngantuk"), 1):
     # Lewat ikon yang sedang aktif, seperti orang menekannya.
-    print(adb("shell", "am", "start", "-W", "-n", f"{ID}/{ikon()[0]}").splitlines()[-1])
+    buka()
     tombol = tunggu(lambda: letak("Tukar ikon saat"), "tombol tukar tampil")
     adb("shell", "input", "tap", *map(str, tombol))
     tunggu(lambda: letak("Siap"), "siap ditukar")
@@ -45,4 +63,14 @@ for kali, mau in enumerate((".Ngantuk", ".Semangat", ".Ngantuk"), 1):
     adb("shell", "input", "keyevent", "3")
     tunggu(lambda: ikon() == [mau], f"ikon menjadi {mau}")
     print("HASIL|", f"penukaran {kali}: tepat satu ikon, {mau}")
+    # Android mengabari perubahannya beberapa detik kemudian. Yang kembali secepat itu tidak boleh kehilangan layarnya.
+    adb("logcat", "-c")
+    buka()
+    mulai = time.time()
+    while time.time() - mulai < 20 and depan().startswith(ID):
+        time.sleep(0.5)
+    lama = time.time() - mulai
+    print("HASIL|", f"dibuka lagi segera setelah ditukar: {'tetap terbuka' if lama >= 20 else f'ditutup sistem setelah {lama:.1f} detik'}")
+    if lama < 20:
+        print(jejak())
 adb("uninstall", ID)
