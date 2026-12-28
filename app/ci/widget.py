@@ -26,7 +26,7 @@ def adb(*a, masuk=None):
     return (r.stdout + r.stderr).strip()
 
 
-def catatan(tanda, detik=60):
+def catatan(tanda, detik=60, wajib=True):
     batas = time.time() + detik
     while time.time() < batas:
         ada = adb("logcat", "-d", "-v", "raw", "-s", "TUAN:I").splitlines()
@@ -36,12 +36,14 @@ def catatan(tanda, detik=60):
             return ada
         time.sleep(0.4)
     print(adb("logcat", "-d", "-t", "2000", "*:W")[-5000:])
+    if not wajib:
+        return None
     sys.exit(f"Tidak ada kabar {tanda}")
 
 
 def tuan(*a):
     adb("logcat", "-c")
-    adb("shell", "am", "start", "-n", f"{TUAN}/.Tuan", *a)
+    return adb("shell", "am", "start", "-n", f"{TUAN}/.Tuan", *a)
 
 
 def geser(x, kini, k=""):
@@ -88,8 +90,16 @@ else:
     sys.exit(f"App tidak menulis isi widgetnya: {adb('shell', 'cat', SIMPAN)}")
 adb("shell", "input", "keyevent", "3")
 
-tuan("--es", "pasang", ",".join(f"{w}:{u}" for w, us in UKURAN.items() for u in us))
-pasang = json.loads(next(b for b in catatan("TERPASANG") if b.startswith("TERPASANG"))[10:])
+# Emulator yang baru menyala masih memasang layanan Google, dan pernah tidak membuka papan ujinya sama sekali. Kabar GAGAL
+# tetap menghentikan tesnya saat itu juga.
+adb("logcat", "-G", "4M")
+for coba in (1, 2, 3):
+    buka = tuan("--es", "pasang", ",".join(f"{w}:{u}" for w, us in UKURAN.items() for u in us))
+    if kabar := catatan("TERPASANG", wajib=coba == 3):
+        break
+    print(f"Papan uji belum terbuka (percobaan {coba}): {buka}")
+    adb("shell", "am", "force-stop", TUAN)
+pasang = json.loads(next(b for b in kabar if b.startswith("TERPASANG"))[10:])
 print("HASIL|", len(pasang), "widget terpasang di layar utama uji")
 PROYEK = {"server": "", "folder": "/home/kamu/toko-kopi", "nama": "toko-kopi", "tempat": "vps-utama"}
 ATUR = {"PapanTulis": PROYEK, "PapanPantau": {"chat": CHAT, "judul": "Tambah ekspor CSV"}, "PapanProyek": {"pilih": []}}
