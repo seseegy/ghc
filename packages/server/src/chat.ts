@@ -689,7 +689,8 @@ export class Obrolan {
 
 	/**
 	 * Pesan yang tersimpan sebagai belum dibaca, padahal sudah masuk ke berkas chat tepat sebelum prosesnya mati. Dicocokkan
-	 * sekali menurut tulisan dan urutannya, lalu catatannya dilengkapi.
+	 * sekali menurut tulisannya, lalu catatannya dilengkapi. Urutannya bukan patokan: pesan yang mengarahkan dibaca lebih
+	 * dulu daripada yang mengantre, walau datang belakangan.
 	 */
 	private repair(): void {
 		if (!this.waiting.length || !this.berkas) return;
@@ -697,12 +698,11 @@ export class Obrolan {
 		const from = origins(branch);
 		for (const o of from.values()) this.arrived(o.ref, [...from].find(([, x]) => x === o)![0]);
 		const last = branch.findLastIndex((e) => e.type === "custom" && e.customType === ENTRY.prompt);
-		let bare = branch.slice(last + 1).filter((e) => e.type === "message" && e.message.role === "user" && !from.has(e.id));
+		const bare = branch.slice(last + 1).filter((e) => e.type === "message" && e.message.role === "user" && !from.has(e.id));
 		for (const m of [...this.waiting]) {
 			const i = bare.findIndex((e) => typed(e.message) === typed({ content: m.text }));
-			if (i < 0) break;
-			const entry = bare[i]!.id;
-			bare = bare.slice(i + 1);
+			if (i < 0) continue;
+			const entry = bare.splice(i, 1)[0]!.id;
 			this.berkas.append({ type: "custom", customType: ENTRY.prompt, data: { v: 1, ...originOf(m), entry } });
 			this.arrived(m.ref, entry);
 		}

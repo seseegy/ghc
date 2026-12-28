@@ -7,6 +7,9 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { suite, type TestContext, test } from "node:test";
+import { BerkasChat } from "../packages/server/src/berkas.ts";
+import { Indeks } from "../packages/server/src/indeks.ts";
+import { KotakMasuk } from "../packages/server/src/masuk.ts";
 import { Pemotong } from "../packages/server/src/sambungan.ts";
 import { defaultLimits, readLimits, serverPaths, socketPlace } from "../packages/server/src/tempat.ts";
 import { BIN } from "./fixtures/griphub.ts";
@@ -229,6 +232,32 @@ suite("layanan", { concurrency: 3 }, () => {
 		}
 		const calmAgain = await other.open(calm.chat);
 		assert.ok(calmAgain.entries.some((e) => e.v.some((v) => v.k === "text" && v.md === "Jawaban untuk tenang")));
+	});
+
+	test("mati tepat setelah pesan yang mengarahkan masuk ke chat: tidak dikirim dua kali, walau ada antrean yang lebih dulu", async (t) => {
+		const r = await rumah(t);
+		const k = await r.phone();
+		const c = await r.chat(k, { ref: "p1", text: "halo" });
+		await r.quiet(k, c);
+		k.close();
+		await r.down("SIGKILL");
+		// Seperti prosesnya mati di antara tulisan pesan dan catatan asalnya di berkas chat.
+		const file = new Indeks({ sessions: serverPaths(r.b.data).sessions, store: "/dev/null" });
+		await file.scan();
+		new BerkasChat(file.path(c.chat)!).append({ type: "message", message: { role: "user", content: [{ type: "text", text: "yang mengarahkan" }], timestamp: Date.now() } });
+		const box = new KotakMasuk(join(r.b.data, "server", "chat", c.chat));
+		box.add({ ref: "antre", text: "yang mengantre", how: "queue", device: "d_1" });
+		box.add({ ref: "arah", text: "yang mengarahkan", how: "steer", device: "d_1" });
+		await r.up();
+		await k.attach(r.raw());
+		await k.open(c.chat, c.tip ?? undefined);
+		const users = () => c.entries.flatMap((e) => e.v.flatMap((v) => (v.k === "user" ? [`${v.ref} ${v.text}`] : [])));
+		await r.until("terputus", () => c.state.phase === "cut");
+		assert.deepEqual(users(), ["p1 halo", "arah yang mengarahkan"]);
+		await k.request({ t: "chat.continue", chat: c.chat, ref: "lanjut", shared: true });
+		await r.until("antreannya dibaca", () => users().includes("antre yang mengantre"));
+		await r.quiet(k, c);
+		assert.equal(users().filter((u) => u.endsWith("yang mengarahkan")).length, 1);
 	});
 
 	test("chat yang mati tiga kali berturut-turut tidak dibuka lagi sendiri, sampai pengguna yang memintanya", async (t) => {
