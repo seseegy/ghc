@@ -347,6 +347,29 @@ export function rememberTool(run: (o: { fact: string; scope: "user" | "project";
 	};
 }
 
+export function remindTool(run: (o: { text: string; at: string; repeat: string }, signal: AbortSignal | undefined) => Promise<{ text: string; ok: boolean }>): Tool {
+	const parameters = object(
+		{
+			text: str("What to remind them of, short and in the user's language"),
+			at: str('When, in WIB (UTC+7), as "YYYY-MM-DD HH:MM"; for a repeating reminder, its first time'),
+			repeat: { type: "string", enum: ["once", "daily", "workdays", "weekly"], description: "once unless the user asked for it to repeat" },
+		},
+		["text", "at"],
+	);
+	return {
+		name: "remind",
+		label: "remind",
+		description: "Set a reminder that shows up as a notification on the user's phone; they approve it on a card first. Only when the user asks to be reminded of something. It only shows the text: it does not start any work.",
+		executionMode: "sequential",
+		parameters,
+		prepareArguments: (a: unknown) => lenient(a, parameters),
+		async execute(_id, p: any, signal) {
+			const r = await run({ text: String(p.text ?? ""), at: String(p.at ?? ""), repeat: String(p.repeat ?? "once") }, signal);
+			return { content: text(r.text), details: undefined, isError: !r.ok };
+		},
+	};
+}
+
 const EMPTY = /^(?:none|null|undefined|nil|)$/i;
 
 /** Sebagian model mengisi parameter opsional dengan "None" atau mengirim angka sebagai teks. Dirapikan sebelum divalidasi. */

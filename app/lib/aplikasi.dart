@@ -14,12 +14,13 @@ import 'keadaan/papan.dart';
 import 'keadaan/rilis.dart';
 import 'keadaan/chat.dart';
 import 'keadaan/pengabar.dart';
+import 'keadaan/pengatur_ingat.dart';
 import 'keadaan/server.dart';
 import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
-const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.9.0');
+const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.10.0');
 const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.
@@ -64,12 +65,17 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   late final pengabar = Pengabar(this);
   late final rilis = PemeriksaRilis(this);
   late final papan = PenulisPapan(this);
+  late final ingat = PengaturIngat(this);
 
-  /// Kapan isi widget terakhir benar. Tidak mengubah layar mana pun, jadi tidak dikabarkan.
-  void catatPapan(int ms) {
-    _setelan['papan:pada'] = '$ms';
-    simpanan?.simpanSetelan('papan:pada', '$ms');
+  /// Seperti [tulis], untuk catatan yang tidak mengubah layar mana pun, jadi tidak dikabarkan.
+  void catat(String k, String? v) {
+    if (_setelan[k] == v) return;
+    v == null ? _setelan.remove(k) : _setelan[k] = v;
+    simpanan?.simpanSetelan(k, v);
   }
+
+  /// Kapan isi widget terakhir benar.
+  void catatPapan(int ms) => catat('papan:pada', '$ms');
 
   /// Pintasan ikon atau widget yang ditekan, menunggu dikerjakan oleh layar: `baru`, `lampir`, `cari`, atau tujuan lain
   /// yang diurus `app.dart`.
@@ -90,6 +96,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Null sebelum Android mengabarkan apa pun; sambungan pertama tidak perlu diulang karena kabar pertama itu.
   bool? _adaJaringan;
+  bool get adaJaringan => _adaJaringan != false;
   Timer? _keBelakang;
   Uint8List? _titik;
   bool _diBelakang = false;
@@ -202,6 +209,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       if (x['jadwal'] != null) return pengabar.periksaJadwal();
+      if (x['ingat'] case final p?) return p == 'periksa' ? ingat.dibangunkan() : ingat.terimaAksi();
       if (x['papan'] case final p?) return p == 'segarkan' ? pengabar.segarkanPapan() : papan.segarkanTerpasang();
       bukaChat.value = await pengabar.aksi(x) ?? bukaChat.value;
     });
@@ -212,6 +220,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     }
     papan.tulis();
     unawaited(papan.segarkanTerpasang());
+    unawaited(ingat.mulai());
     unawaited(rilis.kalauPerlu());
     // Sisa gambar dari pesan yang batal ditulis sebelum app ditutup.
     unawaited(hp.bersihkanGambar([for (final s in servers) for (final p in s.keluar) for (final f in p.foto) f.sha]).catchError((Object _) {}));
@@ -258,7 +267,9 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     }
     await baru.mulai();
     pengabar.pasang(baru);
-    baru.addListener(papan.berubah);
+    baru
+      ..addListener(papan.berubah)
+      ..addListener(ingat.berubah);
     papan.berubah();
     _jaringan ??= hp.jaringan.listen((j) {
       final ganti = j.ada && _idJaringan != null && j.id != _idJaringan;
@@ -412,6 +423,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         _keBelakang?.cancel();
         _keBelakang = null;
         pengabar.keDepan();
+        ingat.keDepan();
         _kunciKalauLama();
         unawaited(rilis.kalauPerlu());
         for (final s in servers) {
@@ -425,6 +437,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         }
         if (kunciApp && !terkunci) _pergi ??= DateTime.now().millisecondsSinceEpoch;
         if (!pengabar.keBelakang()) lepasJaga();
+        ingat.keBelakang();
       default:
         break;
     }
@@ -482,6 +495,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     bukaChat.dispose();
     pintasan.dispose();
     papan.lepas();
+    ingat.lepas();
     kabar.dispose();
     super.dispose();
   }

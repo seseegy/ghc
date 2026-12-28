@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.10.0": {
+		id: ["Pengingat di app 0.10.0: izin yang lama menunggu, perubahan yang belum di-commit, kuota pulih, kunci yang perlu diganti, dan lainnya. Dari HP, minta agent mengingatkan, misalnya \"ingatkan aku besok jam 9 cek PR\"."],
+		en: ["Reminders in app 0.10.0: permissions left waiting, changes not committed, quota that is back, keys to replace, and more. From the phone, ask the agent to remind you, for example \"remind me tomorrow at 9 to check the PR\"."],
+	},
 	"0.9.0": {
 		id: [
 			"Pesan terjadwal: /schedule mengirim pesan nanti, setiap hari, hari kerja, atau setiap minggu (WIB). Layanan server yang menjalankannya, jadi tetap jalan walau terminal dan HP mati. Di luar chat: griphub schedule.",

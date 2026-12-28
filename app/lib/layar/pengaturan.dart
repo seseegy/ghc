@@ -16,7 +16,6 @@ import '../bagian/tekan.dart';
 import '../bahasa/teks.dart';
 import '../data/simpanan.dart' show Foto;
 import '../keadaan/cadangan.dart';
-import '../keadaan/pengabar.dart';
 import '../keadaan/pulau.dart';
 import '../keadaan/server.dart';
 import '../laporan.dart';
@@ -33,6 +32,7 @@ import 'qr.dart';
 import 'rute.dart';
 import 'servers.dart';
 import 'mulai.dart';
+import 'pengingat.dart';
 import 'versi.dart';
 import 'widget.dart';
 
@@ -182,7 +182,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
           Text(t.pulauIsi, style: Huruf.kecil.w(context.w.redup)),
           if (p.pulauHp == 'dilarang') ...[jarakDok, Text(t.pulauDilarang, style: Huruf.kecil.w(context.w.tanya))],
           jarakDok,
-          BarisMenu(ikon: Ikon.hp, judul: t.pulauNyala, onTap: () => _gantiPulau(tutup, !p.pulauNyala), kanan: ExcludeSemantics(child: Saklar(nyala: p.pulauNyala, onUbah: (x) => _gantiPulau(tutup, x)))),
+          BarisMenu(ikon: Ikon.hp, judul: t.pulauNyala, onTap: () => _gantiPulau(tutup, !p.pulauNyala), nyala: p.pulauNyala, kanan: ExcludeSemantics(child: Saklar(nyala: p.pulauNyala, onUbah: (x) => _gantiPulau(tutup, x)))),
           BarisMenu(ikon: Ikon.bintang, judul: t.pulauCoba, sub: t.pulauCobaIsi, onTap: () async {
             tutup();
             // Tanpa izin notifikasi, tidak ada yang bisa tampil.
@@ -198,25 +198,6 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
     tutup();
     Lingkup.baca(context).tulis('pulau', nyala ? null : 'mati');
     setState(() {});
-  }
-
-  void _aturKabar() {
-    final t = context.t, a = Lingkup.baca(context), p = a.pengabar;
-    unawaited(bukaPilihan(context, judul: t.notifikasi, isi: (tutup) => [
-          Text(t.kabarIsi, style: Huruf.kecil.w(context.w.redup)),
-          jarakDok,
-          for (final x in tingkatKabar)
-            BarisMenu(ikon: x == 'mati' ? Ikon.loncengMati : Ikon.lonceng, judul: t.kabarNama(x), sub: t.kabarNamaIsi(x), terpilih: p.tingkat == x, onTap: () async {
-              tutup();
-              a.tulis('kabar', x == 'semua' ? null : x);
-              if (x == 'mati') return;
-              a.tulis('kabar:tanya', 'ya');
-              p.boleh = await a.hp.kabarMinta().catchError((Object _) => false);
-              // Android hanya bertanya dua kali; sesudahnya hanya bisa lewat setelannya.
-              if (!p.boleh) unawaited(a.hp.kabarSetelan().catchError((Object _) {}));
-              if (mounted) setState(() {});
-            }),
-        ]));
   }
 
   void _sambungan(DateTime kini) {
@@ -270,7 +251,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             judul(t.app),
             BarisMenu(ikon: Ikon.tema, judul: t.tema, sub: t.temaNama(a.tema), kanan: panah, onTap: () => _pilihSetelan(t.tema, 'tema', [for (final x in [null, 'gelap', 'terang']) (x, t.temaNama(x ?? 'ikut'))], a.baca('tema'), (v) => switch (v) { 'gelap' => Ikon.bulan, 'terang' => Ikon.matahari, _ => Ikon.hp })),
             BarisMenu(ikon: Ikon.bahasa, judul: t.bahasa, sub: switch (a.baca('bahasa')) { 'id' => 'Indonesia', 'en' => 'English', _ => t.bahasaIkut }, kanan: panah, onTap: () => _pilihSetelan(t.bahasa, 'bahasa', [(null, t.bahasaIkut), ('id', 'Indonesia'), ('en', 'English')], a.baca('bahasa'))),
-            BarisMenu(ikon: Ikon.bintang, judul: t.kurangiGerak, sub: t.kurangiGerakIsi, onTap: () => a.tulis('gerak', a.kurangiGerak ? null : 'kurang'), kanan: ExcludeSemantics(child: Saklar(nyala: a.kurangiGerak, onUbah: (x) => a.tulis('gerak', x ? 'kurang' : null)))),
+            BarisMenu(ikon: Ikon.bintang, judul: t.kurangiGerak, sub: t.kurangiGerakIsi, onTap: () => a.tulis('gerak', a.kurangiGerak ? null : 'kurang'), nyala: a.kurangiGerak, kanan: ExcludeSemantics(child: Saklar(nyala: a.kurangiGerak, onUbah: (x) => a.tulis('gerak', x ? 'kurang' : null)))),
             BarisMenu(ikon: Ikon.ringkas, judul: t.detailLangkah, sub: t.rincianNama(a.baca('rincian')), kanan: panah, onTap: () => unawaited(bukaPilihan(context, judul: t.detailLangkah, isi: (tutup) => [
                   for (final x in const ['ringkas', null, 'lengkap'])
                     BarisMenu(judul: t.rincianNama(x), sub: t.rincianIsi(x), terpilih: a.baca('rincian') == x, onTap: () {
@@ -279,7 +260,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                     }),
                 ]))),
             if (s.bisa.contains('activity'))
-              BarisMenu(ikon: Ikon.kotak, judul: t.kartuAktivitas, sub: t.kartuAktivitasIsi, onTap: () => a.tulis(kunciKartuAktivitas, a.baca(kunciKartuAktivitas) == 'mati' ? null : 'mati'), kanan: ExcludeSemantics(child: Saklar(nyala: a.baca(kunciKartuAktivitas) != 'mati', onUbah: (x) => a.tulis(kunciKartuAktivitas, x ? null : 'mati')))),
+              BarisMenu(ikon: Ikon.kotak, judul: t.kartuAktivitas, sub: t.kartuAktivitasIsi, onTap: () => a.tulis(kunciKartuAktivitas, a.baca(kunciKartuAktivitas) == 'mati' ? null : 'mati'), nyala: a.baca(kunciKartuAktivitas) != 'mati', kanan: ExcludeSemantics(child: Saklar(nyala: a.baca(kunciKartuAktivitas) != 'mati', onUbah: (x) => a.tulis(kunciKartuAktivitas, x ? null : 'mati')))),
             if (s.bisa.contains('schedule')) BarisMenu(ikon: Ikon.jam, judul: t.jadwalNama, sub: t.jadwalSub, kanan: panah, onTap: () => unawaited(buka(context, LayarJadwal(server: s)))),
             BarisMenu(
               ikon: a.pengabar.tingkat == 'mati' ? Ikon.loncengMati : Ikon.lonceng,
@@ -287,12 +268,12 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
               sub: a.pengabar.tingkat != 'mati' && !a.pengabar.boleh ? t.kabarDilarang : t.kabarNama(a.pengabar.tingkat),
               warnaSub: a.pengabar.tingkat != 'mati' && !a.pengabar.boleh ? w.tanya : null,
               kanan: panah,
-              onTap: _aturKabar,
+              onTap: () => unawaited(buka(context, LayarNotifikasi(server: s))),
             ),
             if (a.pengabar.pulauHp != 'tidak')
               BarisMenu(ikon: Ikon.hp, judul: t.pulauNama, sub: a.pengabar.pulauHp == 'dilarang' ? t.kabarDilarang : (a.pengabar.pulauNyala ? t.pulauNyala : t.kabarNama('mati')), warnaSub: a.pengabar.pulauHp == 'dilarang' ? w.tanya : null, kanan: panah, onTap: _aturPulau),
             BarisMenu(ikon: Ikon.kotak, judul: t.widget, sub: t.widgetIsi, kanan: panah, onTap: () => unawaited(buka(context, const LayarWidget()))),
-            BarisMenu(ikon: Ikon.gembok, judul: t.kunciApp, sub: t.kunciAppIsi, onTap: () => unawaited(a.aturKunci(!a.kunciApp)), kanan: ExcludeSemantics(child: Saklar(nyala: a.kunciApp, onUbah: (x) => unawaited(a.aturKunci(x))))),
+            BarisMenu(ikon: Ikon.gembok, judul: t.kunciApp, sub: t.kunciAppIsi, onTap: () => unawaited(a.aturKunci(!a.kunciApp)), nyala: a.kunciApp, kanan: ExcludeSemantics(child: Saklar(nyala: a.kunciApp, onUbah: (x) => unawaited(a.aturKunci(x))))),
             if (_besar != null) BarisMenu(ikon: Ikon.arsip, judul: t.ruangSimpan, sub: t.ruangSimpanSub(t.ukuran(_besar!)), kanan: panah, onTap: _kosongkan),
             BarisMenu(ikon: Ikon.unduh, judul: t.cadangan, sub: t.cadanganSub, kanan: panah, onTap: _cadangan),
             if (a.laporan.isNotEmpty) BarisMenu(ikon: Ikon.ringkas, judul: t.catatanGalat, sub: t.catatanGalatSub(a.laporan.length), kanan: panah, onTap: () => unawaited(buka(context, const LayarLaporan()))),

@@ -18,6 +18,7 @@ import 'aktivitas.dart';
 import 'chat.dart';
 import 'gambar.dart';
 import 'jadwal.dart';
+import 'pengingat.dart';
 
 /// Sambungan putus sebelum jawabannya tiba.
 class Terputus implements Exception {
@@ -76,6 +77,9 @@ class Server extends ChangeNotifier {
   Aktivitas? aktivitas;
   /// Semua pesan terjadwal di server ini, untuk mengetahui kapan hasilnya perlu dikabarkan.
   List<PesanTerjadwal> jadwal = const [];
+
+  /// Bahan pengingat yang terakhir diterima; disimpan supaya pengingatnya bisa dihitung tanpa sambungan.
+  FaktaIngat? ingat;
   String versi = '';
 
   /// Yang dikuasai server ini. Diingat antarsambungan, supaya layarnya tidak berubah-ubah saat app baru dibuka.
@@ -103,7 +107,8 @@ class Server extends ChangeNotifier {
   Future<void> mulai() async {
     final s = simpanan;
     if (s != null) {
-      final (c, k, b, g) = await (s.chat(), s.keluar(), s.satu('bisa'), s.satu('aktivitas:isi')).wait;
+      final (c, k, b, g, i) = await (s.chat(), s.keluar(), s.satu('bisa'), s.satu('aktivitas:isi'), s.satu('ingat:isi')).wait;
+      ingat ??= FaktaIngat.baca(i);
       aktivitas ??= Aktivitas.baca(g);
       if (bisa.isEmpty && b != null) bisa = b.split(' ').toSet();
       for (final b in c) {
@@ -247,6 +252,7 @@ class Server extends ChangeNotifier {
         simpanan?.simpanSetelan('bisa', bisa.join(' '));
         Berjalan.selisih = (m['now']! as int) - DateTime.now().millisecondsSinceEpoch;
         if (bisa.contains('schedule')) unawaited(ambilJadwal());
+        unawaited(ambilIngat());
         final nama = m['nama']! as String;
         if (nama != _kenal.nama) {
           _kenal = _kenal.ganti(nama: nama);
@@ -361,6 +367,20 @@ class Server extends ChangeNotifier {
     if (!bisa.contains('schedule')) return true;
     try {
       jadwal = DaftarJadwal(await minta('schedules') as Isi).isi;
+      notifyListeners();
+      return true;
+    } on GalatServer catch (_) {
+    } on Terputus catch (_) {}
+    return false;
+  }
+
+  /// Gagal berarti yang lama tetap dipakai.
+  Future<bool> ambilIngat() async {
+    if (!bisa.contains('remind')) return false;
+    try {
+      final f = FaktaIngat(await minta('reminders') as Isi, Berjalan.kiniServer.millisecondsSinceEpoch);
+      ingat = f;
+      simpanan?.simpanSetelan('ingat:isi', f.tulis());
       notifyListeners();
       return true;
     } on GalatServer catch (_) {

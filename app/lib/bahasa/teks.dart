@@ -5,6 +5,7 @@ library;
 import 'package:flutter/widgets.dart';
 
 import '../keadaan/jadwal.dart';
+import '../keadaan/pengingat.dart' show JenisIngat, KelompokIngat;
 
 class Bahasa extends InheritedWidget {
   const Bahasa({super.key, required this.teks, required super.child});
@@ -1277,6 +1278,159 @@ class Teks {
   String jadwalSakelar(String nama) => _('Jadwal $nama', 'Schedule $nama');
   String dikirimTerjadwal(String jam) => _('Dikirim terjadwal · $jam', 'Sent on schedule · $jam');
   String get dijawabOtomatis => _('Dijawab otomatis dengan pilihan yang disarankan', 'Answered automatically with the recommended option');
+
+  // --- pengingat ---
+  /// Hari dan jam WIB dari sesuatu yang sudah lewat: `hari ini 14.05`, `kemarin 21.10`, `Sab 26 Des 09.00`.
+  String saatWibLalu(int ms, int kini) {
+    final x = wib(ms), k = wib(kini);
+    if (DateTime.utc(k.year, k.month, k.day).difference(DateTime.utc(x.year, x.month, x.day)).inDays == 1) return '${_('kemarin', 'yesterday')} ${jamWib(ms)}';
+    return padaJadwal(ms, kini);
+  }
+
+  String sejakPukul(int ms, int kini) => _('Sejak ${saatWibLalu(ms, kini)}', 'Since ${saatWibLalu(ms, kini)}');
+  String seharusnya(String pada) => _('Seharusnya $pada', 'Was due $pada');
+  String menurutData(String pada) => _('menurut data $pada', 'as of $pada');
+  String kreditSebanyak(num n) => _('${angka(n)} kredit', '${angka(n)} credits');
+  String get punyaPengingat => _('GripHub Code punya pengingat', 'GripHub Code has a reminder');
+  String get ingatBuka => _('Buka', 'Open');
+  String get ingatBukaChat => _('Buka chat', 'Open chat');
+  String get ingatLanjutkan => _('Lanjutkan', 'Continue');
+  String get ingatTinjauAksi => _('Tinjau', 'Review');
+  String get ingatLihatKredit => _('Lihat kredit', 'See credits');
+  String get ingatLihatAktivitas => _('Lihat aktivitas', 'See activity');
+  String get ingatLihatVersi => _('Lihat', 'View');
+  String get ingatPilihModel => _('Pilih model', 'Choose model');
+  String get ingatCaraServer => _('Cara memperbaikinya', 'How to fix it');
+  String get ingatCaraCadangan => _('Cara backup', 'How to back up');
+  String get tundaSejam => _('Tunda 1 jam', 'Snooze 1 hour');
+  String get janganIngatkan => _('Jangan ingatkan ini lagi', 'Stop these reminders');
+  String get ingatIzin => _('Agent masih menunggu jawabanmu', 'The agent is still waiting for you');
+  String ingatPukul(String jam) => _('Pengingat pukul $jam', 'Reminder for $jam');
+  String ingatJadwal(String nama, String jam) => _('Jadwal "$nama" mulai pukul $jam', 'Schedule "$nama" starts at $jam');
+  String ingatJadwalIsi(bool khusus, PesanTerjadwal x) => [khusus ? _('sampai ${x.menit} menit', 'up to ${x.menit} minutes') : _('sampai ${angka(x.kredit)} kredit', 'up to ${angka(x.kredit)} credits'), if (x.izin == 'bypass') _('tanpa bertanya', 'without asking')].join(', ');
+  String jenisKunci(String k) => switch (k) {
+        'private_key' => _('kunci privat', 'private key'),
+        'github' => _('token GitHub', 'GitHub token'),
+        'aws' => _('kunci AWS', 'AWS key'),
+        'google' => _('kunci Google', 'Google key'),
+        'slack' => _('token Slack', 'Slack token'),
+        'npm' => _('token npm', 'npm token'),
+        'api_key' => _('kunci API', 'API key'),
+        'jwt' => _('token masuk (JWT)', 'sign-in token (JWT)'),
+        'url_password' => _('kata sandi di alamat', 'password in an address'),
+        _ => _('kunci atau kata sandi', 'key or password'),
+      };
+  String ingatKunci(String jenis) => _('Ganti $jenis yang pernah kamu tempel', 'Replace the $jenis you pasted');
+  String ingatKunciIsi(String pada, String? judul, String proyek) => _('Ditempel $pada di ${judul == null ? 'satu chat di $proyek' : '"$judul"'}, jadi tersimpan di riwayatnya. Buat yang baru di penyedianya, lalu cabut yang lama.', 'Pasted $pada in ${judul == null ? 'a chat in $proyek' : '"$judul"'}, so it is stored in that history. Create a new one at its provider, then revoke the old one.');
+  String ingatTinjau(int n, String proyek) => _('$n berkas di $proyek belum di-commit', '$n ${n == 1 ? 'file' : 'files'} in $proyek not committed yet');
+  String ingatKuota(String? judul) => judul == null ? _('Kuota pulih. Lanjutkan kerjaanmu?', 'Quota is back. Continue your work?') : _('Kuota pulih. Lanjutkan $judul?', 'Quota is back. Continue $judul?');
+  String ingatKuotaIsi(String pada) => _('berhenti $pada', 'stopped $pada');
+  String ingatKredit(int n) => n < 1 ? _('Kredit hampir habis', 'Credits are almost gone') : _('Kredit tinggal untuk sekitar $n giliran', 'Credits left for about $n ${n == 1 ? 'turn' : 'turns'}');
+  String ingatKreditIsi(num saldo, num rata) => _('Saldo ${angka(saldo)}, rata-rata ${angka(rata)} per giliran', 'Balance ${angka(saldo)}, about ${angka(rata)} per turn');
+  String ingatBatas(int persen) => _('Batas harian sudah terpakai $persen%', '$persen% of the daily limit is used');
+  String ingatBatasIsi(num pakai, num batas) => _('${angka(pakai)} dari ${angka(batas)} kredit. Mulai lagi pukul 00.00 WIB', '${angka(pakai)} of ${angka(batas)} credits. Starts over at 00:00 Jakarta time');
+  String ingatLanjut(String? judul, String proyek) => _('Lanjutkan ${judul ?? 'kerjaan di $proyek'}?', 'Continue ${judul ?? 'your work in $proyek'}?');
+  String ingatLanjutIsi(String pada) => _('Terakhir dikerjakan $pada', 'Last worked on $pada');
+  String ingatRekap(int giliran, int berkas) => _('Minggu lalu: $giliran giliran, $berkas berkas diubah', 'Last week: $giliran ${giliran == 1 ? 'turn' : 'turns'}, $berkas ${berkas == 1 ? 'file' : 'files'} changed');
+  String ingatRekapSisa(int n) => _('$n chat belum selesai', '$n ${n == 1 ? 'chat' : 'chats'} unfinished');
+  String ingatSesi(int menit) => _('Sudah ${_lamaSesi(menit)}. Istirahat mata 5 menit?', '${_lamaSesi(menit)} already. Rest your eyes for 5 minutes?');
+  String _lamaSesi(int menit) {
+    final s = (menit / 30).round() / 2;
+    return _('${angka(s)} jam', '${angka(s)} hours');
+  }
+
+  String get ingatSesiIsi => _('Kerjaanmu tidak ke mana-mana.', 'Your work is not going anywhere.');
+  String get ingatTunggu => _('Agent masih jalan. Regangkan badan dulu', 'The agent is still working. Stretch a little');
+  String get ingatTungguIsi => _('Nanti dikabari kalau selesai', 'You will be told when it is done');
+  String get ingatMalam => _('Sudah lewat tengah malam', 'It is past midnight');
+  String get ingatMalamIsi => _('Mau jadwalkan sisanya untuk besok pagi?', 'Schedule the rest for tomorrow morning?');
+  String ingatPutus(String server, String pada) => _('$server tidak menjawab sejak $pada', '$server has not answered since $pada');
+  String get ingatPutusIsi => _('Cek apakah server menyala dan tersambung ke internet.', 'Check that the server is on and connected to the internet.');
+  String ingatDisk(String server, int persen) => _('Disk $server tinggal $persen%', '$server has $persen% disk space left');
+  String ingatDiskIsi(int sisa) => _('Sisa ${ukuran(sisa)}. Kalau penuh, chat tidak bisa disimpan', '${ukuran(sisa)} left. When it is full, chats cannot be saved');
+  String ingatMati(String server, int n) => _('griphub di $server mati $n kali dalam sehari', 'griphub on $server stopped $n times in a day');
+  String ingatMatiIsi(String pada) => _('Terakhir $pada, dan sudah menyala lagi. Sebabnya ada di griphub server log.', 'Last $pada, and it is running again. The cause is in griphub server log.');
+  String get ingatBelumCadangan => _('Chat di server belum pernah di-backup', 'The chats on the server have never been backed up');
+  String ingatCadangan(int hari) => _('Backup terakhir $hari hari yang lalu', 'Last backup was $hari days ago');
+  String ingatCadanganIsi(int n) => _('$n chat baru sejak itu. Jalankan griphub backup di server', '$n new ${n == 1 ? 'chat' : 'chats'} since. Run griphub backup on the server');
+  String ingatVersi(String apa) => _('$apa tersedia', '$apa is available');
+  String get ingatVersiServer => _('Perbarui dengan griphub update di server', 'Update with griphub update on the server');
+  String get ingatVersiApp => _('Yang baru dan cara memasangnya ada di app', 'What is new and how to install it is in the app');
+  String ingatBiaya(String model, int persen) => _('$model memakai $persen% kreditmu minggu ini', '$model used $persen% of your credits this week');
+  String ingatBiayaIsi(String ganti, num kali) => _('$ganti setara menurut katalog, sekitar ${angka(kali, 1)} kali lebih murah', '$ganti is comparable in the catalog, about ${angka(kali, 1)} times cheaper');
+
+  // --- pengaturan notifikasi dan pengingat ---
+  String get kabarChat => _('Kabar dari chat', 'News from chats');
+  String get kabarMatiIsi => _('pengingat juga tidak muncul, dan sambungan diputus saat app ditutup', 'reminders do not show either, and the connection ends when you leave the app');
+  String get kabarDilarangIsi => _('Buka setelan notifikasi app ini di HP', 'Open the notification settings of this app');
+  String get pengingat => _('Pengingat', 'Reminders');
+  String get pengingatmu => _('Pengingat buatanmu', 'Your reminders');
+  String pengingatmuIsi(int n) => n == 0 ? _('Buat sendiri, atau minta ke agent', 'Make one yourself, or ask the agent') : _('$n menunggu waktunya', '$n waiting');
+  String get jamTenang => _('Jam tenang', 'Quiet hours');
+  String jamTenangSub(String a, String b) => _('${jamTulis(a)} sampai ${jamTulis(b)} WIB', '${jamTulis(a)} to ${jamTulis(b)}, Jakarta time');
+  String get jamTenangIsi => _('Pengingat yang jatuh di jam ini menunggu sampai jamnya selesai. Hanya izin dan pertanyaan dari kerjaan yang sedang jalan yang tetap muncul. Jam WIB.', 'Reminders due in these hours wait until they end. Only permissions and questions from running work still show. Jakarta time.');
+  String get jamTenangSalah => _('Tulis dua jam yang berbeda, misalnya 22.00 dan 07.00', 'Write two different times, for example 22:00 and 07:00');
+  String get dariJam => _('Dari', 'From');
+  String get sampaiJam => _('Sampai', 'To');
+  String get matikan => _('Matikan', 'Turn off');
+  String kelompokIngat(KelompokIngat k) => switch (k) {
+        KelompokIngat.kerja => _('Pengingat kerja', 'Work reminders'),
+        KelompokIngat.jeda => _('Jeda sehat', 'Healthy breaks'),
+        KelompokIngat.aman => _('Keamanan dan perawatan', 'Security and upkeep'),
+        KelompokIngat.rekap => _('Rekap mingguan', 'Weekly recap'),
+      };
+  String get jedaIsi => _('Dari waktu giliranmu saja, paling banyak dua kali sehari. Tidak ada data kesehatan yang dikumpulkan.', 'Based only on when your turns ran, at most twice a day. No health data is collected.');
+  String get pengingatAturan => _('Pengingat yang tidak mendesak muncul paling banyak satu kali sehari, dan tidak dalam 30 menit setelah kamu memakai app. Di setiap notifikasinya ada tombol untuk menunda dan mematikan jenis itu.', 'Reminders that are not urgent show at most once a day, and not within 30 minutes after you used the app. Every notification has buttons to snooze it and to turn that kind off.');
+  String namaIngat(JenisIngat j) => switch (j) {
+        JenisIngat.izin => _('Izin yang lama menunggu', 'Permissions left waiting'),
+        JenisIngat.buatan => _('Pengingat buatanmu', 'Your reminders'),
+        JenisIngat.jadwal => _('Jadwal besar akan mulai', 'Large schedule about to start'),
+        JenisIngat.kunci => _('Ganti kunci yang ditempel', 'Replace pasted keys'),
+        JenisIngat.server => _('Masalah server', 'Server problems'),
+        JenisIngat.kuota => _('Kuota pulih', 'Quota is back'),
+        JenisIngat.kredit => _('Kredit menipis', 'Credits running low'),
+        JenisIngat.tinjau => _('Belum di-commit', 'Not committed yet'),
+        JenisIngat.rekap => _('Rekap Senin pagi', 'Monday morning recap'),
+        JenisIngat.lanjut => _('Lanjutkan kerjaan terakhir', 'Continue your last work'),
+        JenisIngat.cadangan => _('Backup chat', 'Chat backup'),
+        JenisIngat.versi => _('Versi baru', 'New versions'),
+        JenisIngat.biaya => _('Model yang lebih murah', 'Cheaper model'),
+        JenisIngat.sesi => _('Sesi panjang', 'Long session'),
+        JenisIngat.tunggu => _('Menunggu agent', 'Waiting for the agent'),
+        JenisIngat.malam => _('Lewat tengah malam', 'Past midnight'),
+      };
+  String namaIngatIsi(JenisIngat j) => switch (j) {
+        JenisIngat.izin => _('sekali, setelah 30 menit tidak dijawab', 'once, after 30 minutes without an answer'),
+        JenisIngat.buatan => _('tepat di waktu yang kamu pilih', 'at the time you chose'),
+        JenisIngat.jadwal => _('10 menit sebelumnya, kalau batasnya dua kali bawaan atau jalan tanpa bertanya', '10 minutes ahead, when its limit is twice the default or it runs without asking'),
+        JenisIngat.kunci => _('sehari setelah kamu menempel kunci atau kata sandi di chat', 'a day after you paste a key or password in a chat'),
+        JenisIngat.server => _('disk hampir penuh, sering mati, atau tidak menjawab lebih dari sejam', 'disk almost full, stopping often, or not answering for over an hour'),
+        JenisIngat.kuota => _('ada chat yang tadi berhenti karenanya', 'when a chat had stopped because of it'),
+        JenisIngat.kredit => _('tinggal sekitar 5 giliran, atau batas harian 80%', 'about 5 turns left, or 80% of the daily limit'),
+        JenisIngat.tinjau => _('perubahan agent sudah lebih dari sehari', 'changes by the agent older than a day'),
+        JenisIngat.rekap => _('pukul 08.00 WIB: giliran, berkas, dan kredit', 'at 08:00 Jakarta time: turns, files, and credits'),
+        JenisIngat.lanjut => _('sekali, setelah dua hari tanpa giliran', 'once, after two days without a turn'),
+        JenisIngat.cadangan => _('30 hari tanpa backup, dan ada chat baru', '30 days without a backup, and there are new chats'),
+        JenisIngat.versi => _('app atau griphub di server, sekali per versi', 'the app or griphub on the server, once per version'),
+        JenisIngat.biaya => _('satu model memakan lebih dari separuh kreditmu, paling banyak sebulan sekali', 'one model uses more than half your credits, at most once a month'),
+        JenisIngat.sesi => _('90 menit bekerja tanpa jeda 15 menit', '90 minutes of work without a 15-minute break'),
+        JenisIngat.tunggu => _('agent sudah bekerja lebih dari 10 menit', 'the agent has worked for more than 10 minutes'),
+        JenisIngat.malam => _('sekali per malam, dengan tombol untuk menjadwalkan sisanya', 'once a night, with a button to schedule the rest'),
+      };
+  String get pengingatKosong => _('Belum ada. Pengingat hanya menampilkan tulisanmu di waktunya, tanpa memulai agent dan tanpa kredit.', 'None yet. A reminder only shows your text at its time. It does not start the agent or use credits.');
+  String get pengingatCara => _('Agent juga bisa membuatnya: minta saja di chat, lalu setujui kartunya.', 'The agent can make them too: just ask in a chat, then approve the card.');
+  String get dibuatAgent => _('dibuat agent', 'made by the agent');
+  String get pengingatBaru => _('Pengingat baru', 'New reminder');
+  String get pengingatUbah => _('Ubah pengingat', 'Edit reminder');
+  String get pengingatApa => _('Ingatkan aku', 'Remind me');
+  String get pengingatApaPetunjuk => _('Misalnya: cek PR yang menunggu review', 'For example: check the PR waiting for review');
+  String pengingatKeChat(String judul) => _('Membuka chat $judul saat ditekan', 'Opens the chat $judul when tapped');
+  String get pengingatPasang => _('Pasang pengingat', 'Set reminder');
+  String pengingatDipasang(String pada) => _('Akan diingatkan $pada', 'Will remind you $pada');
+  String pengingatDitahan(String pada) => _('Itu di jam tenang, jadi muncul $pada', 'That is in quiet hours, so it shows $pada');
+  String get pengingatHapus => _('Hapus pengingat', 'Delete reminder');
+  String get pengingatDihapus => _('Pengingat dihapus', 'Reminder deleted');
+  String get ingatkanAku => _('Ingatkan aku', 'Remind me');
 
   // --- pembaca layar ---
   String get aSelesai => _('selesai', 'done');

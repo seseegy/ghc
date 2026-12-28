@@ -3,6 +3,19 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.10.0',
+    id: [
+      '**Pengingat**: izin yang lama menunggu, jadwal besar, kunci yang perlu diganti, dan masalah server. Yang lain, seperti kuota pulih, jeda sehat, dan rekap Senin, dinyalakan di Pengaturan > Notifikasi. Perlu griphub 0.10.0 di server.',
+      '**Ingatkan aku** di menu chat, atau minta ke agent: "ingatkan aku besok jam 9 cek PR".',
+      '**Jam tenang** 22.00 sampai 07.00 WIB, dan tombol untuk menunda atau mematikan di setiap pengingat.',
+    ],
+    en: [
+      '**Reminders**: permissions left waiting, large schedules, keys to replace, and server problems. Turn on the others, such as quota, healthy breaks, and the Monday recap, in Settings > Notifications. Needs griphub 0.10.0 on the server.',
+      '**Remind me** in the chat menu, or ask the agent: "remind me tomorrow at 9 to check the PR".',
+      '**Quiet hours** from 22:00 to 07:00 Jakarta time, and buttons to snooze or stop on every reminder.',
+    ],
+  ),
+  (
     versi: '0.9.0',
     id: [
       '**Pesan terjadwal**: tahan tombol kirim untuk mengirimnya nanti, atau secara rutin. Server yang menjalankannya, jadi tetap jalan walau HP ini mati. Perlu griphub 0.9.0 di server.',

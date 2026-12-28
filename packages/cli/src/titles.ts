@@ -67,6 +67,8 @@ export function toolTitle(c: { name: string; args: any; details?: any }, text: T
 			return a.action === "start" || !a.action ? text.jobs.starting(n(visible(String(a.command ?? a.title ?? "").trim()))) : a.action === "stop" ? text.jobs.stopping(String(a.id ?? "")) : text.jobs.reading(String(a.id ?? ""));
 		case "remember":
 			return `${text.memory.name} · ${n(visible(String(a.fact ?? "")))}`;
+		case "remind":
+			return `${text.remind.name} · ${n(visible(String(a.text ?? "")))}`;
 		case "subagent":
 			return `${text.agents.name} · ${n(visible(String(a.title ?? c.details?.title ?? "")))}`;
 		default: {

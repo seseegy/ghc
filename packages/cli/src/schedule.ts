@@ -3,13 +3,12 @@
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
-import { wibDay } from "@griphub-code/core";
+import { type When, wibDay } from "@griphub-code/core";
 import type { TermsPerm } from "./agent/terms.ts";
 import { credits } from "./format.ts";
 import { visible } from "./policy-check.ts";
 import type { Lang } from "./text.ts";
 
-export type When = { kind: "once"; at: number } | { kind: "daily" | "workdays"; time: string } | { kind: "weekly"; time: string; day: number };
 export interface Row {
 	id: string;
 	name: string;

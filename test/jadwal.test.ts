@@ -6,9 +6,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { suite, type TestContext, test } from "node:test";
+import { nextOf, type When } from "../packages/core/src/when.ts";
 import { TermsMeter } from "../packages/cli/src/agent/terms.ts";
 import { scheduleBranch, slug } from "../packages/server/src/cabang.ts";
-import { type Draft, Jadwal, type JadwalHost, MAX_FAILS, nextOf, readDraft, type Schedule, type When } from "../packages/server/src/jadwal.ts";
+import { type Draft, Jadwal, type JadwalHost, MAX_FAILS, readDraft, type Schedule } from "../packages/server/src/jadwal.ts";
 import type { Klien } from "../packages/server/src/klien.ts";
 import { Rumah, wait } from "./fixtures/layanan.ts";
 import type { MockCall, MockReply } from "./fixtures/mock-router.ts";

@@ -11,7 +11,7 @@ import { collect, type Collected, type CollectOptions, writeBackup } from "./col
 import { BackupError } from "./error.ts";
 import { apply, type Conflict, mapFolders, type Plan, plan, type Side, type Study, study } from "./restore.ts";
 import { envPassphrase, type Io, newPassphrase, openScreen, type Screen } from "./screen.ts";
-import { snapshots } from "./snapshot.ts";
+import { noteBackup, snapshots } from "./snapshot.ts";
 import { BACKUP_TEXT, type BackupText } from "./text.ts";
 
 const FLAGS: Record<string, string> = {
@@ -203,6 +203,7 @@ async function toFile(c: Run, what: What, named?: string): Promise<number> {
 	}
 	mkdirSync(dirname(file), { recursive: true });
 	const { size, collected } = await ui.step(t.writing, () => writeBackup(file, o, passphrase, got));
+	noteBackup(c.root);
 	ui.ok(t.made(shown(file, c.home), bytes(size)));
 	summary(ui, collected, what);
 	if (locked) ui.warn(t.forgotten);

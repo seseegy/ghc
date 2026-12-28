@@ -46,6 +46,8 @@ final _pesanan = <String, Object>{'ref': _ref, 'text': teks(Batas.teks), 'images
 
 // --- dari app --------------------------------------------------------------------------------------------------------
 
+final _waktu = benda({'kind': salahSatu(['once', 'daily', 'workdays', 'weekly']), 'at': boleh(bulat()), 'time': boleh(teks(5, 5)), 'day': boleh(bulat(0, 6))});
+
 final dariHp = Jenis('t', {
   'hello': {'id': _nomor, 'v': bulat(1, 1000), 'app': teks(40, 1), 'lang': salahSatu(['id', 'en']), 'tz': boleh(teks(64)), 'can': boleh(daftar(teks(32), 64))},
   'ping': {'id': _nomor, 'bg': boleh(yaTidak)},
@@ -100,11 +102,14 @@ final dariHp = Jenis('t', {
   'schedules': {'id': _nomor, 'chat': boleh(_chat)},
   'schedule.save': {
     'id': _nomor, 'sched': boleh(id()), 'name': boleh(teks(200)), 'text': teks(Batas.teks, 1), 'chat': boleh(_chat), 'folder': boleh(_path), //
-    'when': benda({'kind': salahSatu(['once', 'daily', 'workdays', 'weekly']), 'at': boleh(bulat()), 'time': boleh(teks(5, 5)), 'day': boleh(bulat(0, 6))}),
+    'when': _waktu,
     'credits': angka(0, 1000000), 'minutes': boleh(angka(0, 1440)), 'perm': salahSatu(['read', 'ask', 'bypass']), 'allow': boleh(daftar(teks(200), 50)), //
     'answer': boleh(angka(0, 1440)), 'late': boleh(salahSatu(['run', 'skip'])), 'branch': boleh(yaTidak), 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)),
   },
   'schedule.do': {'id': _nomor, 'sched': id(), 'do': salahSatu(['pause', 'resume', 'remove'])},
+  'reminders': {'id': _nomor},
+  'reminder.save': {'id': _nomor, 'remind': boleh(id()), 'text': teks(2000, 1), 'chat': boleh(_chat), 'when': _waktu},
+  'reminder.remove': {'id': _nomor, 'remind': id()},
   'account': {'id': _nomor},
   'activity': {'id': _nomor, 'folder': boleh(_path)},
   'activity.day': {'id': _nomor, 'day': teks(10, 10), 'folder': boleh(_path)},

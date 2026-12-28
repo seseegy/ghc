@@ -6,11 +6,14 @@ import 'package:flutter/widgets.dart';
 import '../rupa/rupa.dart';
 
 class Tekan extends StatefulWidget {
-  const Tekan({super.key, required this.onTap, required this.child, this.onLongPress, this.label, this.petunjuk, this.terpilih, this.sentuh = Size.zero, this.tombol = true, this.skala = .97});
+  const Tekan({super.key, required this.onTap, required this.child, this.onLongPress, this.label, this.petunjuk, this.terpilih, this.nyala, this.sentuh = Size.zero, this.tombol = true, this.skala = .97});
   final VoidCallback? onTap, onLongPress;
   final Widget child;
   final String? label, petunjuk;
   final bool? terpilih;
+
+  /// Untuk baris bersakelar: dibacakan pembaca layar sebagai nyala atau mati.
+  final bool? nyala;
   final bool tombol;
   final double skala;
 
@@ -36,6 +39,7 @@ class _TekanState extends State<Tekan> {
       label: widget.label,
       hint: widget.petunjuk,
       selected: widget.terpilih,
+      toggled: widget.nyala,
       container: true,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,

@@ -4,9 +4,9 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.9.0 dengan `griphub` 0.9.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.10.0 dengan `griphub` 0.10.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
-**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Pesan terjadwal](#pesan-terjadwal) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Widget](#widget) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
+**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Pesan terjadwal](#pesan-terjadwal) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
 
 ## Menyambungkan
 
@@ -118,6 +118,16 @@ Tekan lama chat di beranda, atau buka menu **⋯** di dalam chat, untuk menggant
 - **Menghapus chat berlaku di mana-mana**, termasuk di server dan terminal. Berkas proyek tidak berubah.
 - **Satu chat, satu tempat.** Chat yang sedang dibuka di terminal hanya bisa dibaca di HP. Tutup di terminal untuk melanjutkannya di sini.
 
+## Backup chat
+
+Chat, ingatan, dan setelan ada di server, jadi cadangannya dibuat dari terminal di sana. Pengingat **Backup chat** muncul kalau sudah 30 hari tanpa backup dan ada chat baru sejak itu.
+
+- **Sekali:** `griphub backup` membuat satu berkas di folder home. Tambahkan `--encrypt` untuk menguncinya dengan passphrase.
+- **Setiap hari:** `griphub backup --github --daily` menyimpannya ke repo GitHub privat, selalu terkunci.
+- **Memulihkan:** `griphub restore`, di mesin yang sama atau yang baru.
+
+Rinciannya di [panduan cadangan](cadangan.md). Setelan dan draf di HP ini disimpan terpisah lewat **Pengaturan > Cadangan app**.
+
 ## Biaya dan model
 
 - Ketuk saldo di beranda untuk melihat sisa kredit, tanggal hangusnya, dan batas harian.
@@ -143,6 +153,24 @@ Di HyperOS, kerjaan agent juga tampil di sekitar kamera depan. Nempel berubah be
 - Dengan kunci app, island tidak menyebut isi chat dan tidak bisa menjawab.
 - Coba lewat Pengaturan, Hyper Island, Coba sekarang. Di sana juga bisa dimatikan.
 - HyperOS membatasi notifikasi fokus untuk app tertentu. Kalau island tidak muncul, notifikasinya tetap datang seperti biasa; cek izin notifikasi fokus di setelan HP.
+
+## Pengingat
+
+Pengingat selalu tentang satu hal yang bisa langsung dikerjakan, dan menekannya membuka tempatnya. Pilih yang kamu mau di **Pengaturan > Notifikasi**. Perlu `griphub` 0.10.0 di server.
+
+| Kelompok | Isinya |
+|---|---|
+| Pengingat kerja | Izin yang 30 menit belum dijawab, jadwal besar yang akan mulai, kuota pulih, kredit menipis, perubahan yang belum di-commit, kerjaan terakhir, dan buatanmu sendiri |
+| Jeda sehat | 90 menit bekerja tanpa jeda, agent yang bekerja lebih dari 10 menit, dan lewat tengah malam |
+| Keamanan dan perawatan | Kunci yang kamu tempel di chat, masalah server, backup, versi baru, dan model yang lebih murah |
+| Rekap mingguan | Senin pukul 08.00 WIB |
+
+- **Yang menyala dari awal:** izin, jadwal besar, buatanmu sendiri, kunci, dan masalah server. Selebihnya kamu yang menyalakan.
+- **Ingatkan aku:** tekan lama sebuah chat atau buka menunya, lalu pilih **Ingatkan aku**. Bisa juga minta ke agent, misalnya "ingatkan aku besok jam 9 cek PR", lalu setujui kartunya. Pengingat tidak memulai agent dan tidak memakai kredit.
+- **Jam tenang:** 22.00 sampai 07.00 WIB, bisa diubah. Hanya izin dan pertanyaan dari kerjaan yang sedang jalan yang tetap muncul; yang lain menunggu sampai jamnya selesai.
+- **Tidak beruntun:** yang tidak mendesak paling banyak satu per hari, jeda sehat paling banyak dua. Setiap notifikasi punya tombol **Tunda 1 jam** dan **Jangan ingatkan ini lagi**.
+- **Kunci app:** kalau menyala, pengingat tidak menyebut judul, proyek, atau isi apa pun. Isi kunci yang kamu tempel tidak pernah disebut.
+- **Bisa telat:** semuanya dihitung di HP ini tanpa layanan pihak ketiga, jadi notifikasinya menyebut kapan kejadiannya.
 
 ## Widget
 
@@ -185,7 +213,7 @@ Ganti `nyala` dengan `mati` untuk mencabutnya; berlaku saat itu juga. Sebelum me
 | Kartu aktivitas di beranda | Bisa dimatikan. Grafiknya tetap ada di `/stats` |
 | Detail langkah | Ringkas, Sedang (bawaan), atau Lengkap |
 | Jadwal | Semua [pesan terjadwal](#pesan-terjadwal) di server ini |
-| Notifikasi | Izin, selesai, dan gagal; hanya saat perlu kamu; atau mati |
+| Notifikasi | Kabar dari chat, jenis [pengingat](#pengingat), dan jam tenang |
 | Widget | Memasang [sembilan widget](#widget) di layar utama HP, dan memilih warnanya |
 | Kunci app | Minta sidik jari atau PIN HP saat dibuka. Notifikasi juga tidak menyebut isi chat |
 | Ruang simpan | Mengosongkan salinan chat di HP. Chatnya tetap ada di server |

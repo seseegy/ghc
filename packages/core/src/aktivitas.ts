@@ -60,7 +60,8 @@ export interface Hari {
 }
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
-const mark = (path: string): string => createHash("sha1").update(path).digest("base64url").slice(0, 8);
+/** Sidik alamat berkas seperti yang tersimpan di [Kejadian.files]. */
+export const mark = (path: string): string => createHash("sha1").update(path).digest("base64url").slice(0, 8);
 const textOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((x: any) => (x?.type === "text" ? String(x.text ?? "") : "")).join("\n") : "");
 
 /** `[main 1a2b3c4] judul`, baris yang ditulis git setelah commit berhasil. */
@@ -368,6 +369,26 @@ export class Aktivitas {
 
 	days(o: Parameters<typeof perDay>[1] = {}): Hari[] {
 		return perDay(this.all, o);
+	}
+
+	/** Giliran satu per satu sejak [from], yang terlama lebih dulu. Salinan di chat hasil fork tidak ikut. */
+	events(from: number): (Kejadian & { chat: string; folder: string })[] {
+		const seen = new Set<string>();
+		const out: (Kejadian & { chat: string; folder: string })[] = [];
+		for (const r of this.all.sort((a, b) => a.born - b.born)) {
+			for (const k of r.events) {
+				const key = `${k.id}:${k.at}`;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				if (k.at >= from) out.push({ ...k, chat: r.chat, folder: r.folder });
+			}
+		}
+		return out.sort((a, b) => a.at - b.at);
+	}
+
+	/** Kapan setiap chat dibuat. */
+	born(): number[] {
+		return this.all.map((r) => r.born).sort((a, b) => a - b);
 	}
 
 	/** Folder proyek yang punya aktivitas sejak [from], yang terakhir dipakai lebih dulu. */

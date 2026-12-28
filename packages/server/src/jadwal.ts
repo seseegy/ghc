@@ -4,8 +4,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { isObject, parseRule, plainText, readStore, type StoreSpec, type Thinking, wibDay } from "@griphub-code/core";
-import { atomicWrite } from "@griphub-code/core";
+import { atomicWrite, CLOCK, isObject, nextOf, parseRule, plainText, readStore, type StoreSpec, type Thinking, type When } from "@griphub-code/core";
 import type { TermsPerm } from "../../cli/src/agent/terms.ts";
 import type { Lang } from "../../cli/src/text.ts";
 import { serverPaths } from "./tempat.ts";
@@ -13,7 +12,6 @@ import { Galat, TEKS } from "./teks.ts";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-const WIB = 7 * 60 * MINUTE;
 
 export const MAX_SCHEDULES = 50;
 /** Yang lebih terlambat dari ini berarti servernya mati atau tidur saat jadwalnya tiba. Pembaruan layanan jauh lebih cepat. */
@@ -25,7 +23,6 @@ export const DEFAULT_MINUTES = 30;
 const KEEP_DONE = 7 * DAY;
 const FARTHEST = 366 * DAY;
 
-export type When = { kind: "once"; at: number } | { kind: "daily" | "workdays"; time: string } | { kind: "weekly"; time: string; day: number };
 export type Over = "running" | "ok" | "failed" | "limit" | "stopped" | "cut" | "skipped";
 
 export interface Schedule {
@@ -78,27 +75,6 @@ export type Draft = {
 	thinking?: Thinking | undefined;
 };
 
-// --- waktu ------------------------------------------------------------------------------------------------------------
-
-const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
-/** Hari dalam minggu menurut WIB; 0 = Minggu. */
-export const wibWeekday = (at: number): number => new Date(at + WIB).getUTCDay();
-
-/** Jadwal berikutnya yang tepat sesudah [after], atau null bila tidak ada lagi. */
-export function nextOf(when: When, after: number): number | null {
-	if (when.kind === "once") return when.at > after ? when.at : null;
-	const [, h, m] = TIME.exec(when.time)!;
-	const start = Date.parse(`${wibDay(after)}T00:00:00Z`) - WIB;
-	for (let i = 0; i <= 7; i++) {
-		const at = start + i * DAY + Number(h) * 60 * MINUTE + Number(m) * MINUTE;
-		if (at <= after) continue;
-		const day = wibWeekday(at);
-		if (when.kind === "daily" || (when.kind === "workdays" && day >= 1 && day <= 5) || (when.kind === "weekly" && day === when.day)) return at;
-	}
-	return null;
-}
-
 // --- memeriksa yang diminta pengguna ----------------------------------------------------------------------------------
 
 function readWhen(w: Draft["when"], now: number): When {
@@ -111,7 +87,7 @@ function readWhen(w: Draft["when"], now: number): When {
 		if (w.at > now + FARTHEST) throw new Galat("choice", "far");
 		return { kind: "once", at: Math.floor(w.at / 1_000) * 1_000 };
 	}
-	if (typeof w.time !== "string" || !TIME.test(w.time)) return bad();
+	if (typeof w.time !== "string" || !CLOCK.test(w.time)) return bad();
 	if (w.kind !== "weekly") return { kind: w.kind, time: w.time };
 	if (!Number.isInteger(w.day) || w.day! < 0 || w.day! > 6) return bad();
 	return { kind: "weekly", time: w.time, day: w.day! };
@@ -147,7 +123,7 @@ export function readDraft(d: Draft, folder: string, now: number, old?: Schedule)
 // --- simpanan ---------------------------------------------------------------------------------------------------------
 
 const isSchedule = (v: any): v is Schedule =>
-	isObject(v) && typeof (v as any).id === "string" && typeof (v as any).text === "string" && typeof (v as any).folder === "string" && isObject((v as any).when) && ((v as any).when.kind === "once" ? Number.isFinite((v as any).when.at) : TIME.test((v as any).when.time)) && (v as any).credits > 0 && (v as any).minutes > 0 && ["read", "ask", "bypass"].includes((v as any).perm);
+	isObject(v) && typeof (v as any).id === "string" && typeof (v as any).text === "string" && typeof (v as any).folder === "string" && isObject((v as any).when) && ((v as any).when.kind === "once" ? Number.isFinite((v as any).when.at) : CLOCK.test((v as any).when.time)) && (v as any).credits > 0 && (v as any).minutes > 0 && ["read", "ask", "bypass"].includes((v as any).perm);
 
 const store = (file: string): StoreSpec<Schedule[]> => ({ file, version: 1, empty: () => [], valid: (v) => Array.isArray(v) });
 

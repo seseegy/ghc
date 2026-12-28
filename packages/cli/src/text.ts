@@ -13,6 +13,7 @@ export function systemLang(env: NodeJS.ProcessEnv = process.env): Lang {
 }
 
 const id = {
+	remind: { name: "Pengingat", ask: "Agent mau membuat pengingat", when: (t: string) => `Muncul di HP-mu ${t} WIB`, yes: "Buat pengingat", no: "Jangan" },
 	...id2,
 	usage: `GripHub Code: agent coding di terminal untuk GripHub Router
 
@@ -794,6 +795,7 @@ export type Text = Loose<typeof id>;
 type Loose<T> = T extends (...a: infer A) => infer R ? (...a: A) => Loose<R> : T extends string ? string : T extends readonly (infer U)[] ? Loose<U>[] : { [K in keyof T]: Loose<T[K]> };
 
 const en: Text = {
+	remind: { name: "Reminder", ask: "The agent wants to set a reminder", when: (t) => `Shows on your phone ${t} WIB`, yes: "Set the reminder", no: "No" },
 	...en2,
 	usage: `GripHub Code: a coding agent in your terminal for GripHub Router
 

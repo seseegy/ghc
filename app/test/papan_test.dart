@@ -94,6 +94,7 @@ void main() {
         expect(isi(p).containsKey('putus'), isTrue, reason: 'app di depan');
         p.app.pengabar.lepas();
         p.app.papan.lepas();
+        p.app.ingat.lepas();
         await t.pump(const Duration(minutes: 20));
       }
     });
@@ -209,6 +210,7 @@ void main() {
         expect(x.containsKey('tolak'), ada);
         p.app.pengabar.lepas();
         p.app.papan.lepas();
+        p.app.ingat.lepas();
         await t.pump(const Duration(minutes: 20));
       }
     });
@@ -229,6 +231,7 @@ void main() {
       expect((p.hp.papanKini!['ditolak']! as Map)['kode'], contains('docker compose up -d'));
       p.app.pengabar.lepas();
       p.app.papan.lepas();
+      p.app.ingat.lepas();
       await t.pump(const Duration(minutes: 20));
     });
 
@@ -248,6 +251,7 @@ void main() {
       expect((p.hp.papanKini!['izin']! as Map).containsKey('tolak'), isFalse);
       p.app.pengabar.lepas();
       p.app.papan.lepas();
+      p.app.ingat.lepas();
       await t.pump(const Duration(minutes: 20));
     });
 
@@ -274,6 +278,7 @@ void main() {
       p.server.buka(chatA).tinggalkan();
       p.app.pengabar.lepas();
       p.app.papan.lepas();
+      p.app.ingat.lepas();
       await t.pump(const Duration(minutes: 20));
     });
 
@@ -287,6 +292,7 @@ void main() {
       final x = (p.hp.papanKini!['pantau']! as Map)[chatA] as Map;
       expect((x['judul'], ((x['langkah']! as List).last as Map)['t']), ('Tambah ekspor CSV', 'Menjalankan npm test'));
       p.app.papan.lepas();
+      p.app.ingat.lepas();
       await t.pump(const Duration(minutes: 20));
     });
 
@@ -301,6 +307,7 @@ void main() {
       expect((x['langkah']! as List).length, greaterThan(1));
       expect(((x['langkah']! as List).last as Map)['k'], 'jalan');
       p.app.papan.lepas();
+      p.app.ingat.lepas();
       await bongkar(t);
       await t.pump(const Duration(minutes: 20));
     });
@@ -321,6 +328,7 @@ void main() {
 
     Future<void> tutup(WidgetTester t, Panggung p) async {
       p.app.papan.lepas();
+      p.app.ingat.lepas();
       await bongkar(t);
     }
 
@@ -441,6 +449,7 @@ void main() {
 
     Future<void> tutup(WidgetTester t, Panggung p) async {
       p.app.papan.lepas();
+      p.app.ingat.lepas();
       await bongkar(t);
     }
 
@@ -564,6 +573,7 @@ void main() {
     await tekan('folder:hilang|/x');
     expect(p.app.baca('baru:folder'), '/home/kamu/pakar');
     p.app.papan.lepas();
+    p.app.ingat.lepas();
     await bongkar(t);
   });
 
@@ -589,6 +599,7 @@ void main() {
     expect((p.app.pintasan.value, t.testTextInput.isVisible), (null, true));
     p.app.pengabar.lepas();
     p.app.papan.lepas();
+    p.app.ingat.lepas();
     await bongkar(t);
     await t.pump(const Duration(minutes: 20));
   });
@@ -602,6 +613,7 @@ void main() {
     await maju(t);
     expect(find.byType(LayarWidget), findsOneWidget);
     p.app.papan.lepas();
+    p.app.ingat.lepas();
     await bongkar(t);
   });
 }

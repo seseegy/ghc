@@ -13,8 +13,9 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import {
 	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, freeBook, ROUTER_ORIGIN, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
 	type FolderRisk, folderRisk, isLight, type Level, isSecretLine, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling, type PriceBook,
-	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, VALID, type Verdict,
+	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, VALID, type Verdict, nextOf, type When, wibWeekday,
 } from "@griphub-code/core";
+import { type ReminderDraft, ReminderError, readReminder, saveReminder, showWib, wibTime } from "../reminders.ts";
 import { reasons, ruleText } from "../policy-check.ts";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
@@ -28,7 +29,7 @@ import { contextView } from "./context.ts";
 import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
 import { type AskAnswer, type Asked, asked, askResult, type AskQuestion, MAX_ASKS, parseQuestions, suggested } from "./ask.ts";
 import { type TermsLimit, TermsMeter, type TurnTerms } from "./terms.ts";
-import { agentTools, askTool, type JobCall, jobTool, rememberTool, runShell, type Step, subagentTool } from "./tools.ts";
+import { agentTools, askTool, type JobCall, jobTool, rememberTool, remindTool, runShell, type Step, subagentTool } from "./tools.ts";
 import { McpManager } from "./mcp.ts";
 import { searchers, Web } from "./web.ts";
 import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcome, Verifier, weakenedPrompt } from "./verify.ts";
@@ -219,6 +220,8 @@ export interface EngineHost {
 	brake(spent: number, average: number, signal: AbortSignal | undefined): Promise<"continue" | "stop">;
 	/** Agent mengusulkan satu ingatan. Mengembalikan teks yang disetujui, atau null. */
 	remember(fact: string, scope: MemoryScope, replaces: string | null, signal: AbortSignal | undefined): Promise<string | null>;
+	/** Pengingat di HP. Hanya ada bila ada yang membunyikannya. */
+	remind?(text: string, when: When, signal: AbortSignal | undefined): Promise<boolean>;
 	/** Izin pertama untuk menjalankan tes proyek. */
 	tests(cmd: TestCommand, signal: AbortSignal | undefined): Promise<TestAnswer>;
 	/** Saldo akun habis. Tidak ada berarti cukup disebutkan. */
@@ -753,7 +756,7 @@ export class Engine {
 		const old = sm.getBranch() as any[];
 		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
-		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal)), askTool((q, signal) => this.askUser(q, signal))])];
+		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal)), askTool((q, signal) => this.askUser(q, signal)), ...(this.host.remind ? [remindTool((o, signal) => this.remind(o, signal))] : [])])];
 		const { session } = await pi.createAgentSession({
 			cwd: this.project,
 			agentDir: this.s.paths.agent,
@@ -1149,7 +1152,7 @@ export class Engine {
 			this.guard.forgive();
 			if (answer.action === "direct") return { block: true, reason: `The user stopped this repeated call and gives this direction: ${answer.note}` };
 		}
-		if (tool === "todo" || tool === "find" || tool === "remember" || tool === "ask") return undefined;
+		if (tool === "todo" || tool === "find" || tool === "remember" || tool === "ask" || tool === "remind") return undefined;
 		if (tool === "job") {
 			if (input.action !== "start") return undefined;
 			if (typeof input.command !== "string" || !input.command.trim()) return { block: true, reason: "start needs a command." };
@@ -2231,6 +2234,25 @@ export class Engine {
 		}
 		await changeFact(file, old, said, this.memoryTitle(o.scope));
 		return { ok: true, text: said === c.text ? "Remembered." : `Remembered, in the user's words: ${said}` };
+	}
+
+	private async remind(o: { text: string; at: string; repeat: string }, signal: AbortSignal | undefined): Promise<{ text: string; ok: boolean }> {
+		const no = (text: string) => ({ ok: false, text });
+		const now = Date.now();
+		const at = wibTime(o.at);
+		if (at === null) return no(`Refused: write the time as "YYYY-MM-DD HH:MM" in WIB. It is now ${showWib(now)} WIB.`);
+		const kind = (["daily", "workdays", "weekly"] as const).find((k) => k === o.repeat) ?? "once";
+		const draft: ReminderDraft = { text: o.text, chat: this.session.sessionManager.getSessionId(), when: kind === "once" ? { kind, at } : { kind, time: showWib(at).slice(11), day: wibWeekday(at) } };
+		if (findSecrets(o.text).length) return no("Refused: a reminder is shown on the lock screen, so it must not contain a key or password.");
+		try {
+			const { text, when } = readReminder(draft, now);
+			if (this.acting !== "bypass" && !(await this.ask<boolean>(() => this.host.remind!(text, when, signal), signal, () => false))) return no(signal?.aborted ? "The user stopped the work here." : "The user does not want this reminder. Go on without it.");
+			await saveReminder(this.s.paths.dir, draft, "agent");
+			return { ok: true, text: `The reminder is set. It will show on the user's phone at ${showWib(nextOf(when, now)!)} WIB${kind === "once" ? "" : `, then ${kind}`}.` };
+		} catch (e) {
+			if (!(e instanceof ReminderError)) throw e;
+			return no(e.why === "past" ? `Refused: that time has passed. It is now ${showWib(now)} WIB.` : e.why === "far" ? "Refused: at most one year ahead." : e.why === "many" ? "Refused: there are already 50 reminders. Ask the user to remove some." : "Refused: the text or the time is missing.");
+		}
 	}
 
 	memoryTitle(scope: MemoryScope): string {

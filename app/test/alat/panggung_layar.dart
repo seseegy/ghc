@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -21,6 +22,39 @@ import 'package:griphub_code/sambungan/server.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HpTiruan implements Hp {
+  /// Pengingat yang ditampilkan, yang dititipkan ke Android, kapan app minta dibangunkan, dan yang terjadi selagi app mati.
+  final ingatTampil = <Map<String, Object?>>[];
+  List<Map<String, Object?>> ingatSiap = const [];
+  int? ingatCek;
+  int ingatDiatur = 0, ingatSelesai = 0;
+  final ingatAksi = <String>[], ingatDitutup = <String>[];
+  @override
+  Future<void> ingat(String isi) async => ingatTampil.add((jsonDecode(isi) as Map).cast());
+  @override
+  Future<void> aturIngat(int? cek, String siap) async {
+    ingatDiatur++;
+    ingatCek = cek;
+    ingatSiap = [for (final x in jsonDecode(siap) as List) (x as Map).cast()];
+    // Yang sudah waktunya ditampilkan Android saat itu juga, sekali saja.
+    for (final x in ingatSiap) {
+      if ((x['pada']! as int) > Berjalan.jam() || ingatTampil.any((y) => y['nomor'] == x['nomor'])) continue;
+      ingatTampil.add(x);
+      ingatAksi.add('tampil|${x['kunci']}|${x['pada']}');
+    }
+  }
+
+  @override
+  Future<List<String>> aksiIngat() async {
+    final x = [...ingatAksi];
+    ingatAksi.clear();
+    return x;
+  }
+
+  @override
+  Future<void> tutupIngat(String kunci) async => ingatDitutup.add(kunci);
+  @override
+  Future<void> ingatUsai() async => ingatSelesai++;
+
   bool? kunci = kunciAwal;
   @override
   Future<bool?> kunciLayar(String alasan) async {

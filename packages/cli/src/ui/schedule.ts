@@ -1,11 +1,11 @@
 /** `/schedule`: menjadwalkan pesan dari dalam chat, dan melihat jadwal yang ada. */
 
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { wibDay } from "@griphub-code/core";
+import { type When, wibDay } from "@griphub-code/core";
 import type { TermsPerm } from "../agent/terms.ts";
 import { plain } from "../format.ts";
 import { visible } from "../policy-check.ts";
-import { atText, type Draft, limitText, type Listing, readAt, readTime, type Row, SCHEDULE, schedules, stateText, type When, whenText } from "../schedule.ts";
+import { atText, type Draft, limitText, type Listing, readAt, readTime, type Row, SCHEDULE, schedules, stateText, whenText } from "../schedule.ts";
 import type { App } from "./app.ts";
 
 const HOUR = 3_600_000;

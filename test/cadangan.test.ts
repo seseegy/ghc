@@ -187,7 +187,7 @@ suite("backup dan restore", () => {
 		const dry = await m.run(["restore", file!, "--dry-run"]);
 		assert.equal(dry.code, 0);
 		assert.deepEqual(m.files(), before, "--dry-run tidak menulis apa pun");
-		assert.deepEqual(readdirSync(m.root).includes("backup"), false);
+		assert.deepEqual(readdirSync(join(m.root, "backup")), ["terakhir.json"], "hanya catatan kapan backup terakhir dibuat");
 		assert.match(dry.out, /setelan theme: di sini light, di cadangan dark/);
 		assert.match(dry.out, /server MCP catatan: di sini .*lain/);
 		assert.match(dry.out, /chat "satu": cadangan punya 2 pesan lebih banyak/);

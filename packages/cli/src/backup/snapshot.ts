@@ -1,8 +1,8 @@
 /** Simpanan otomatis sebelum `griphub update`: tanpa kunci, tanpa titik simpan, dan hanya tiga terakhir yang disimpan. */
 
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { dataDir } from "@griphub-code/core";
+import { atomicWrite, dataDir } from "@griphub-code/core";
 import type { Lang } from "../text.ts";
 import { TEXT } from "../text.ts";
 import { dataFiles, writeBackup } from "./collect.ts";
@@ -19,6 +19,29 @@ export function snapshots(root = dataDir()): string[] {
 	} catch {
 		return [];
 	}
+}
+
+/** Cadangan yang diminta pengguna, ke berkas atau server lain; yang ke GitHub mencatatnya sendiri. */
+export function noteBackup(root: string, now = Date.now()): void {
+	try {
+		mkdirSync(backupDir(root), { recursive: true, mode: 0o700 });
+		atomicWrite(join(backupDir(root), "terakhir.json"), `${JSON.stringify({ at: now })}\n`);
+	} catch {
+		// Cadangannya sendiri sudah selamat; yang hilang hanya catatan untuk pengingat.
+	}
+}
+
+/** Null bila belum pernah. Simpanan sebelum update tidak dihitung: letaknya di disk yang sama. */
+export function lastBackup(root: string): number | null {
+	const at = ([file, key]: readonly [string, string]) => {
+		try {
+			const v = JSON.parse(readFileSync(join(backupDir(root), file), "utf8"))?.[key];
+			return typeof v === "number" ? v : 0;
+		} catch {
+			return 0;
+		}
+	};
+	return Math.max(at(["terakhir.json", "at"]), at(["github.json", "last"])) || null;
 }
 
 /** Null bila belum ada apa pun untuk disimpan. Yang lama baru dihapus setelah yang baru utuh di disk. */

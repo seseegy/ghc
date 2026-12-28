@@ -4,9 +4,9 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.9.0 with `griphub` 0.9.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.10.0 with `griphub` 0.10.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
-**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Scheduled messages](#scheduled-messages) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Widgets](#widgets) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
+**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Scheduled messages](#scheduled-messages) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
 
 ## Connecting
 
@@ -118,6 +118,16 @@ Long-press a chat on the home screen, or open the **⋯** menu inside a chat, to
 - **Deleting a chat applies everywhere**, including the server and the terminal. Project files do not change.
 - **One chat, one place.** A chat that is open in the terminal can only be read on the phone. Close it in the terminal to continue it here.
 
+## Backing up chats
+
+Chats, memory, and settings live on the server, so you back them up from a terminal there. The **Chat backup** reminder shows after 30 days without a backup, if there are new chats since then.
+
+- **Once:** `griphub backup` makes one file in the home folder. Add `--encrypt` to lock it with a passphrase.
+- **Every day:** `griphub backup --github --daily` saves it to a private GitHub repo, always locked.
+- **Restoring:** `griphub restore`, on the same machine or a new one.
+
+Details are in the [backup guide](cadangan.md). Settings and drafts on this phone are saved separately in **Settings > App backup**.
+
 ## Cost and models
 
 - Tap the balance on the home screen to see the credits left, when they expire, and the daily limit.
@@ -143,6 +153,24 @@ On HyperOS, the agent’s work also shows around the front camera. Nempel change
 - With the app lock on, the island does not mention what the chat is about and cannot answer.
 - Try it in Settings, Hyper Island, Try it now. It can be turned off there too.
 - HyperOS limits focus notifications to certain apps. If the island does not show, notifications still arrive as usual; check the focus notification permission in the phone’s settings.
+
+## Reminders
+
+A reminder is always about one thing you can act on, and tapping it opens the right place. Choose the ones you want in **Settings > Notifications**. Needs `griphub` 0.10.0 on the server.
+
+| Group | What it covers |
+|---|---|
+| Work reminders | A permission left for 30 minutes, a large schedule about to start, quota that is back, credits running low, changes not committed, your last work, and your own reminders |
+| Healthy breaks | 90 minutes of work without a break, an agent working for more than 10 minutes, and working past midnight |
+| Security and upkeep | Keys you pasted in a chat, server problems, backups, new versions, and a cheaper model |
+| Weekly recap | Monday at 08:00 Jakarta time |
+
+- **On from the start:** permissions, large schedules, your own reminders, keys, and server problems. You turn on the rest.
+- **Remind me:** hold a chat or open its menu, then choose **Remind me**. You can also ask the agent, for example "remind me tomorrow at 9 to check the PR", then approve the card. A reminder does not start the agent or use credits.
+- **Quiet hours:** 22:00 to 07:00 Jakarta time, and you can change them. Only permissions and questions from running work still show; the others wait until the hours end.
+- **Never in a row:** those that are not urgent show at most once a day, healthy breaks at most twice. Every notification has **Snooze 1 hour** and **Do not remind me again** buttons.
+- **App lock:** when it is on, reminders do not mention any title, project, or content. The key you pasted is never shown.
+- **May be late:** everything is worked out on this phone without a third-party service, so the notification says when it happened.
 
 ## Widgets
 
@@ -185,7 +213,7 @@ Replace `nyala` with `mati` to take it back; it applies right away. Before turni
 | Activity card on the home screen | Can be turned off. The graph stays available with `/stats` |
 | Step detail | Brief, Medium (the default), or Full |
 | Schedules | All [scheduled messages](#scheduled-messages) on this server |
-| Notifications | Permission, done, and failed; only when you are needed; or off |
+| Notifications | News from chats, kinds of [reminders](#reminders), and quiet hours |
 | Widgets | Adds the [nine widgets](#widgets) to the phone’s home screen, and sets their color |
 | App lock | Asks for your fingerprint or phone PIN on open. Notifications also leave out what the chat is about |
 | Storage | Clears the copies of chats on the phone. The chats stay on the server |

@@ -8,6 +8,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mcpAllowed, readFacts, testApproval, trustContent } from "@griphub-code/core";
 import { type Card, card as cardShape, cardSeen, cardText, HpError, QUESTIONS } from "@griphub-code/link/hp";
+import { listReminders, showWib } from "../packages/cli/src/reminders.ts";
 import * as kartu from "../packages/server/src/kartu.ts";
 import { Pertanyaan, questions } from "../packages/server/src/tanya.ts";
 import { CATALOG, ERR, type MockReply } from "./fixtures/mock-router.ts";
@@ -113,6 +114,20 @@ const CASES: Partial<Record<Kind | "selalu", Kasus>> = {
 	brake: {
 		first: { ...call("bash", { command: "ls" }), usage: { input: 700_000, output: 1_000 } }, o: { settings: { model: "claude-sonnet-5" } }, before: (b) => void ((b.engine as any).turnCosts = [0.01, 0.01, 0.01]),
 		picks: [["continue", undefined, beres], ["stop", undefined, berhenti]],
+	},
+	remind: {
+		first: call("remind", { text: "cek PR", at: showWib(Date.now() + 86_400_000), repeat: "daily" }),
+		picks: [
+			["yes", undefined, ({ b, results }) => {
+				assert.match(results[0]!, /The reminder is set/);
+				const [r] = listReminders(b.data);
+				assert.deepEqual([r!.text, r!.when.kind, r!.by, r!.chat], ["cek PR", "daily", "agent", b.engine.session.sessionManager.getSessionId()]);
+			}],
+			["no", undefined, ({ b, results }) => {
+				assert.match(results[0]!, /does not want this reminder/);
+				assert.deepEqual(listReminders(b.data), []);
+			}],
+		],
 	},
 	remember: {
 		first: call("remember", { fact: "Pakai pnpm", scope: "user" }),

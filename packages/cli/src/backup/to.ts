@@ -14,6 +14,7 @@ import { once } from "node:events";
 import { validHost } from "@griphub-code/link";
 import { INSTALL_URL, newer } from "../update.ts";
 import { collect, writeBackup } from "./collect.ts";
+import { noteBackup } from "./snapshot.ts";
 import { options, type RestoreOptions, restoreFile, type Run, summary, type What, withTemp } from "./command.ts";
 
 /** Versi pertama yang mengenal `restore --stdin`. */
@@ -145,6 +146,7 @@ export async function sendBackup(c: Run, to: string, what: What): Promise<number
 				console.error(t.failed(label));
 				return 1;
 			}
+			noteBackup(c.root);
 			ui.ok(t.done(label));
 			summary(ui, collected, what);
 			return 0;

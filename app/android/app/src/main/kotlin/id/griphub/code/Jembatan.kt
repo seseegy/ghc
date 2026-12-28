@@ -20,6 +20,7 @@ import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
+import org.json.JSONObject
 
 /** Yang diminta sisi Dart dari Android; pasangannya `lib/hp.dart`. Satu untuk seluruh proses. */
 object Jembatan {
@@ -157,6 +158,11 @@ object Jembatan {
                 "jagaKerja" -> langsung { PenjagaKerja.atur(ctx, m.argument<Boolean>("nyala") == true, m.argument<String>("judul") ?: "", m.argument<String>("isi") ?: "", m.argument<Boolean>("bangun") != false, m.argument<Map<String, Any?>>("pulau")); null }
                 "periksaJadwal" -> langsung { PemeriksaJadwal.atur(ctx, (m.arguments as Number?)?.toLong()); null }
                 "periksaUsai" -> langsung { PemeriksaJadwal.usai(); null }
+                "ingat" -> langsung { Pengingat.tampil(ctx, JSONObject(m.arguments as String)); null }
+                "aturIngat" -> langsung { Pengingat.atur(ctx, m.argument<Number>("cek")?.toLong(), m.argument<String>("siap")!!); null }
+                "aksiIngat" -> langsung { Pengingat.ambilAksi(ctx) }
+                "tutupIngat" -> langsung { Pengingat.tutup(ctx, m.arguments as String); null }
+                "ingatUsai" -> langsung { HitungIngat.usai(); null }
                 "pulau" -> langsung { Pulau.keadaan(ctx) }
                 "pulauCoba" -> langsung { Pulau.coba(ctx, m.arguments as List<*>); null }
                 "bersihkanGambar" -> latar { Gambar.bersihkan(ctx, (m.arguments as List<*>).map { "$it" }.toSet()); null }

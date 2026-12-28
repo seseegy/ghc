@@ -9,6 +9,11 @@
     <string name="kabar_mengirim">Mengirim jawabanmu</string>
     <string name="kabar_pulau">Hyper Island selama agent bekerja</string>
     <string name="kabar_buka_kunci">Buka kunci HP dulu</string>
+    <string name="ingat_semua">Pengingat</string>
+    <string name="ingat_kerja">Pengingat kerja</string>
+    <string name="ingat_jeda">Jeda sehat</string>
+    <string name="ingat_aman">Keamanan dan perawatan</string>
+    <string name="ingat_rekap">Rekap mingguan</string>
     <string name="pintas_baru">Chat baru</string>
     <string name="pintas_cari">Cari chat</string>
     <string name="papan_chat">Chat aktif</string>

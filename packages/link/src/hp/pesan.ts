@@ -36,6 +36,9 @@ const image = obj({ sha: hex64, mime: one("image/png", "image/jpeg", "image/webp
 /** Berkas lain, dikirim dengan cara yang sama. Namanya hanya nama, tanpa folder. */
 const file = obj({ sha: hex64, name: str(200, 1), size: int(1, LIMITS.image) });
 
+/** Sekali di `at`, atau berulang pada jam `time` WIB; `day` 0 = Minggu. */
+const when = obj({ kind: one("once", "daily", "workdays", "weekly"), at: opt(int()), time: opt(str(5, 5)), day: opt(int(0, 6)) });
+
 const prompt = { ref, text: str(LIMITS.text), images: opt(list(image, LIMITS.images)), files: opt(list(file, LIMITS.files)) };
 
 // --- dari app ---------------------------------------------------------------------------------------------------------
@@ -111,12 +114,17 @@ export const fromPhone = kinds("t", {
 	/** Tanpa `sched`: jadwal baru. Tepat salah satu dari `chat` dan `folder`: yang kedua berarti chat baru setiap kali. */
 	"schedule.save": {
 		id: rid, sched: opt(id()), name: opt(str(200)), text: str(LIMITS.text, 1), chat: opt(chat), folder: opt(path),
-		when: obj({ kind: one("once", "daily", "workdays", "weekly"), at: opt(int()), time: opt(str(5, 5)), day: opt(int(0, 6)) }),
+		when,
 		credits: num(0, 1_000_000), minutes: opt(num(0, 1_440)), perm: one("read", "ask", "bypass"), allow: opt(list(str(200), 50)), answer: opt(num(0, 1_440)), late: opt(one("run", "skip")), branch: opt(bool),
 		/** Untuk chat baru; tanpa ini memakai bawaan server. */
 		model: opt(str(200, 1)), thinking: opt(one(...THINKING)),
 	},
 	"schedule.do": { id: rid, sched: id(), do: one("pause", "resume", "remove") },
+	/** Bahan pengingat di HP: yang perlu ditinjau, keadaan server, dan pengingat buatan sendiri. */
+	reminders: { id: rid },
+	/** Tanpa `remind`: pengingat baru. `chat`: yang dibuka bila ditekan. */
+	"reminder.save": { id: rid, remind: opt(id()), text: str(2_000, 1), chat: opt(chat), when },
+	"reminder.remove": { id: rid, remind: id() },
 	account: { id: rid },
 	/** Aktivitas per hari setahun terakhir, atau chat di satu hari. `folder`: hanya proyek itu. */
 	activity: { id: rid, folder: opt(path) },
@@ -173,7 +181,7 @@ export type BlockOf<K extends Block["k"]> = Extract<Block, { k: K }>;
 
 // --- pertanyaan -------------------------------------------------------------------------------------------------------
 
-export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell", "ask"] as const;
+export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell", "ask", "remind"] as const;
 export type QuestionKind = (typeof QUESTIONS)[number];
 
 const line = str(200_000);

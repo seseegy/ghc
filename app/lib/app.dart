@@ -13,6 +13,7 @@ import 'layar/aktivitas.dart';
 import 'layar/beranda.dart';
 import 'layar/cari.dart';
 import 'layar/chat.dart';
+import 'layar/ingat.dart';
 import 'layar/kredit.dart';
 import 'layar/kunci.dart';
 import 'layar/mulai.dart';
@@ -79,6 +80,13 @@ class _AppGriphubState extends State<AppGriphub> {
     final p = widget.app.pintasan.value, s = widget.app.server, terbuka = _nav.currentState;
     if (p == null || !mounted || terbuka == null) return;
     if (p == 'buka' || s == null) return widget.app.pintasan.value = null;
+    if (p.startsWith('ingat:')) {
+      widget.app.pintasan.value = null;
+      final n = p.indexOf('|');
+      if (n < 0 || !_ke(p.substring(6, n))) return;
+      terbuka.popUntil((r) => r.isFirst);
+      return unawaited(bukaIngat(terbuka, widget.app.server!, p.substring(n + 1)));
+    }
     terbuka.popUntil((r) => r.isFirst);
     if (p == 'baru' || p == 'lampir') return;
     widget.app.pintasan.value = null;
@@ -209,6 +217,7 @@ class Dasar extends StatelessWidget {
                 child: Offstage(offstage: app.terkunci, child: TickerMode(enabled: !app.terkunci, child: ExcludeFocus(excluding: app.terkunci, child: child))),
               ),
               if (app.terkunci) Positioned.fill(child: LayarKunci(app: app)),
+              if (!app.terkunci) Positioned(left: 12, right: 12, top: MediaQuery.viewPaddingOf(context).top + 8, child: KartuJeda(app: app)),
               Positioned(
                 left: 24,
                 right: 24,

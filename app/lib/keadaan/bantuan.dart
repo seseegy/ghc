@@ -13,6 +13,8 @@ enum Topik {
   tinjau('meninjau-undo-dan-git', 'reviewing-undo-and-git'),
   model('biaya-dan-model', 'cost-and-models'),
   server('yang-harus-dinyalakan-di-server', 'what-to-turn-on-at-the-server'),
+  pengingat('pengingat', 'reminders'),
+  cadangan('backup-chat', 'backing-up-chats'),
   masalah('kalau-ada-masalah', 'when-something-is-wrong');
 
   const Topik(this._id, this._en);

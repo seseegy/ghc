@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { listReminders, showWib } from "../packages/cli/src/reminders.ts";
 import type { EngineHost } from "../packages/cli/src/agent/engine.ts";
 import { png } from "./fixtures/png.ts";
 import { conversation } from "./fixtures/scenario.ts";
@@ -39,6 +40,7 @@ const CASES: Record<Kind, Kasus> = {
 	vision: { first: call("read", { path: "a.png" }), settings: { model: "glm-5.2" }, before: (b) => writeFileSync(join(b.project, "a.png"), png()) },
 	brake: { first: { ...call("bash", { command: "ls" }), usage: { input: 3_000_000, output: 1_000 } }, before: (b) => void ((b.engine as any).turnCosts = [0.01, 0.01, 0.01]) },
 	remember: { first: call("remember", { fact: "Pakai pnpm", scope: "user" }) },
+	remind: { first: call("remind", { text: "cek PR", at: showWib(Date.now() + 86_400_000) }), after: (b) => assert.deepEqual(listReminders(b.data), []) },
 	tests: {
 		first: call("write", { path: "a.js", content: "module.exports = 1\n" }),
 		settings: { verify: true },

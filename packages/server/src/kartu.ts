@@ -4,7 +4,7 @@
  */
 
 import { homedir } from "node:os";
-import { type BudgetCheck, cleanFact, MAX_FACT, type MemoryScope, plainText, type Reason, type SecretKind, siteOf, type TestCommand, type TrustContent } from "@griphub-code/core";
+import { type BudgetCheck, cleanFact, MAX_FACT, type MemoryScope, plainText, type Reason, type SecretKind, siteOf, type TestCommand, type TrustContent, type When } from "@griphub-code/core";
 import type { Card, CardLine, CardOption } from "@griphub-code/link/hp";
 import type { AskAnswer, AskPick, AskQuestion } from "../../cli/src/agent/ask.ts";
 import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../../cli/src/agent/engine.ts";
@@ -12,6 +12,7 @@ import type { TestAnswer } from "../../cli/src/agent/verify.ts";
 import { credits } from "../../cli/src/format.ts";
 import { balanceText, raisedLimit, raiseLabel } from "../../cli/src/messages.ts";
 import { reasons, ruleText, visible } from "../../cli/src/policy-check.ts";
+import { whenText } from "../../cli/src/schedule.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { TEKS } from "./teks.ts";
 
@@ -314,6 +315,17 @@ export function remember(fact: string, scope: MemoryScope, replaces: string | nu
 				title: t.ask, body: [{ text: visible(fact) }, { dim: t.where[scope] }, ...(replaces ? [{ dim: t.replaces(visible(replaces)) }] : [])],
 				options: [{ id: "save", label: t.save, main: true }, { id: "edit", label: t.edit, note: { title: t.edit, text: fact, needed: true } }, { id: "no", label: t.no }],
 			};
+		},
+	};
+}
+
+export function remind(text: string, when: When): Tanya<boolean> {
+	return {
+		cut: false,
+		answer: (choice) => choice === "yes",
+		card: (lang) => {
+			const t = TEXT[lang].remind;
+			return { title: t.ask, body: [{ text: visible(text) }, { dim: t.when(whenText(when, lang)) }], options: [{ id: "yes", label: t.yes, main: true }, { id: "no", label: t.no }] };
 		},
 	};
 }

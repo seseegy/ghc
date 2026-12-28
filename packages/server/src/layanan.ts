@@ -9,17 +9,20 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFile
 import { createServer, type Server as NetServer } from "node:net";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
-import { Aktivitas, AUTO_MODEL, atomicWrite, firstDay, isObject, levels, listFiles, MEASURES, RouterFailure, saveSettings, searchPaths, thinkingLevels, summarize, updateStore, valueOf, wibDay } from "@griphub-code/core";
+import { Aktivitas, AUTO_MODEL, atomicWrite, firstDay, isObject, levels, listFiles, MEASURES, nextOf, RouterFailure, saveSettings, searchPaths, thinkingLevels, summarize, updateStore, valueOf, wibDay } from "@griphub-code/core";
 import { BadShape, type ChatRow, type Code, type FromPhone, HP_VERSION, HpError, LIMITS, MIN_APP, olderThan, type Phone, type PhoneKind, readPhone, SERVER_CAN, type Server, TIMES } from "@griphub-code/link/hp";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
 import { allModels, healthWord, modelFacts, orderModels, price, waitOf } from "../../cli/src/info.ts";
 import { marksStore, readMarks } from "../../cli/src/marks.ts";
 import { visible } from "../../cli/src/policy-check.ts";
+import { listReminders, type Reminder, ReminderError, removeReminder, saveReminder } from "../../cli/src/reminders.ts";
 import type { Services } from "../../cli/src/services.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
+import { latestVersion, newer } from "../../cli/src/update.ts";
 import { CHAT_KINDS, type ChatKind, type Cut, type DariChat, type Hidup, type KeChat, type Masuk, type Pilihan } from "./antar.ts";
 import { scheduleBranch } from "./cabang.ts";
 import { type Baris, gitBranch, Indeks } from "./indeks.ts";
+import { type Fakta, Pengingat } from "./ingat.ts";
 import { addKey, expiry, keyLine, removeKeys } from "./kunci.ts";
 import { DEFAULT_CREDITS, DEFAULT_MINUTES, type Draft, Jadwal, readDraft, type Schedule, type Wait } from "./jadwal.ts";
 import { KotakMasuk } from "./masuk.ts";
@@ -152,6 +155,7 @@ export class Layanan {
 	private readonly pairing: Pairing;
 	private readonly update: Pembaruan;
 	readonly schedules: Jadwal;
+	private readonly reminding = new Pengingat();
 	/** Jadwal yang berhenti sendiri, dan perangkat yang sudah diberi tahu. */
 	private readonly toldPaused = new Map<string, Set<string>>();
 	/** Perangkat yang sudah diberi tahu tentang versi yang gagal diperiksa. */
@@ -1064,6 +1068,20 @@ export class Layanan {
 			}
 			case "schedule.do":
 				return s.reply(m.id, this.doSchedule(m.sched, m.do, s.lang));
+			case "reminders":
+				return void this.after(s, m.id, () => this.reminders());
+			case "reminder.save":
+				return void this.after(s, m.id, async () => {
+					if (m.chat !== undefined) this.find(m.chat);
+					try {
+						return { item: this.reminder(await saveReminder(this.s.paths.dir, { text: m.text, chat: m.chat, when: m.when }, "you", m.remind, this.now())) };
+					} catch (e) {
+						if (!(e instanceof ReminderError)) throw e;
+						throw new Galat("choice", ({ no_text: "no_reminder_text", bad_when: "bad_when", past: "past", far: "far", many: "many_reminders", gone: "no_reminder" } as const)[e.why]);
+					}
+				});
+			case "reminder.remove":
+				return void this.after(s, m.id, () => removeReminder(this.s.paths.dir, m.remind));
 			case "models":
 				return void this.after(s, m.id, () => this.models(s.lang));
 			case "account":
@@ -1469,6 +1487,39 @@ export class Layanan {
 			const t = TEKS[s.lang].say;
 			s.send({ t: "notice", code: "schedule_paused", text: x.why === "chat" ? t.schedule_chat(x.name) : t.schedule_paused(x.name) });
 		}
+	}
+
+	// --- pengingat ------------------------------------------------------------------------------------------------------
+
+	private now(): number {
+		return this.o.clock?.() ?? Date.now();
+	}
+
+	private reminder({ made: _m, ...r }: Reminder) {
+		const row = r.chat === null ? null : this.index.get(r.chat);
+		return { ...r, chat: row ? r.chat : null, ...(row?.title && { title: row.title.slice(0, 1_000) }), next: nextOf(r.when, this.now()) };
+	}
+
+	private facts: { at: number; got: Promise<Fakta> } | null = null;
+
+	/** Faktanya dihitung paling sering semenit sekali: beberapa HP bisa menanyakannya bersamaan. */
+	private async reminders(): Promise<unknown> {
+		const now = this.now();
+		if (!this.facts || Math.abs(now - this.facts.at) > 60_000) {
+			const a = this.s.account.snapshot();
+			const custom = this.s.isCustom();
+			const today = a.today?.day === wibDay(now) ? a.today.credits + this.since : 0;
+			const got = this.reminding.facts({
+				now, root: this.s.paths.dir, sessions: this.p.sessions, log: this.p.log, activity: this.activity, row: (id) => this.index.get(id), models: custom ? null : allModels(this.s),
+				blocked: { daily: this.daily() > 0 && today >= this.daily(), balance: !custom && a.account !== null && a.account.balance <= 0 },
+				running: [...this.chats.values()].flatMap((c) => (c.live?.running && c.since !== null ? [c.since] : [])),
+			});
+			this.facts = { at: now, got };
+			got.catch(() => (this.facts = null));
+		}
+		// Menanyakan versi terbaru paling sering sekali sehari, dan gagal berarti diam.
+		const latest = await this.s.notices.checkLatest(latestVersion).catch(() => null);
+		return { ...(await this.facts.got), custom: this.s.isCustom(), ...(latest && newer(latest, this.o.version) && { latest }), items: listReminders(this.s.paths.dir, now).map((r) => this.reminder(r)) };
 	}
 
 	private realFolder(path: string): string {

@@ -6,9 +6,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../aplikasi.dart';
+import 'pengatur_ingat.dart' show kunciIngat;
 
 /// Setelan yang berguna di HP lain. Yang lain hanya catatan app sendiri, atau terikat pada HP ini.
-const _ikut = ['tema', 'bahasa', 'gerak', 'rincian', 'kabar', 'pulau', 'rilis:periksa', 'baru:model', 'baru:berpikir', 'aktivitas:kartu', 'papan:warna'];
+final _ikut = ['tema', 'bahasa', 'gerak', 'rincian', 'kabar', 'pulau', 'rilis:periksa', 'baru:model', 'baru:berpikir', 'aktivitas:kartu', 'papan:warna', 'ingat:tenang', ...kunciIngat];
 const _format = 1;
 const jenisCadangan = 'application/json';
 

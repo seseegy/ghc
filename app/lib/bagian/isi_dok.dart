@@ -179,7 +179,7 @@ class DaftarFakta extends StatelessWidget {
 
 /// Baris menu di dalam dok.
 class BarisMenu extends StatelessWidget {
-  const BarisMenu({super.key, this.ikon, required this.judul, this.sub, required this.onTap, this.kanan, this.warnaIkon, this.warnaSub, this.terpilih = false});
+  const BarisMenu({super.key, this.ikon, required this.judul, this.sub, required this.onTap, this.kanan, this.warnaIkon, this.warnaSub, this.terpilih = false, this.nyala});
   final Ikon? ikon;
   final String judul;
   final String? sub;
@@ -187,11 +187,15 @@ class BarisMenu extends StatelessWidget {
   final Widget? kanan;
   final Color? warnaIkon, warnaSub;
   final bool terpilih;
+
+  /// Untuk baris yang ujungnya sakelar.
+  final bool? nyala;
   @override
   Widget build(BuildContext context) {
     final w = context.w;
     return Tekan(
       onTap: onTap,
+      nyala: nyala,
       terpilih: terpilih ? true : null,
       skala: .985,
       child: Opacity(

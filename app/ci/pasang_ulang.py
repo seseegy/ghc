@@ -626,9 +626,104 @@ tampil("Dikirim terjadwal", "Sent on schedule")
 foto("dikirim-terjadwal")
 print("HASIL| pesan terjadwal dari tombol kirim, dijalankan server, dan dikabarkan setelah app dimatikan")
 
+# Pengingat: jam tenangnya dimatikan dulu dari layarnya, karena uji ini berjalan di jam berapa pun. Lalu agent diminta membuat
+# satu, kartunya disetujui, app dimatikan, dan Android sendiri yang menampilkannya tepat waktu.
+def ke_baris(pola, nama):
+    for _ in range(14):
+        k = [k for t, k in layar() if re.match(pola, t)]
+        if k and 200 < k[0][1] and k[0][3] < 2000:
+            return k[0]
+        adb("shell", "input", "swipe", "500", "1500", "500", "1000", "300")
+        time.sleep(1)
+    sys.exit(f"Baris {nama} tidak ada: {[t for t, _ in layar()]}")
+
+
+def ke_notifikasi():
+    adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")
+    time.sleep(3)
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(1)
+    ketuk(tampil("Tersambung", "Connected"))
+    ketuk(ke_baris(r"(Notifikasi|Notifications)(\n|$)", "Notifikasi"))
+    tampil("Kabar dari chat", "News from chats")
+
+
+ke_notifikasi()
+ketuk(ke_baris(r"(Jam tenang|Quiet hours)(\n|$)", "Jam tenang"))
+foto("jam-tenang")
+ketuk(tampil("Matikan", "Turn off", persis=True))
+time.sleep(2)
+pada = int(time.time()) + 100 + 7 * 3600
+pada += -pada % 60
+minta("scripts", list=[{"when": "ingatkan aku", "steps": [{"tool": {"name": "remind", "arguments": {"text": "cek PR toko kopi", "at": time.strftime("%Y-%m-%d %H:%M", time.gmtime(pada))}}}, {"text": "Pengingatnya sudah dipasang."}]}])
+adb("shell", "am", "start", "-n", f"{ID}/.MainActivity", "--es", "pintasan", "baru")
+time.sleep(3)
+tulis("ingatkan aku")
+ketuk(tampil("Kirim", "Send"))
+tampil("cek PR toko kopi")
+foto("kartu-pengingat")
+ketuk(tampil("Buat pengingat", "Set the reminder"))
+tampil("Pengingatnya sudah dipasang")
+for _ in range(20):
+    if "PenerimaIngat" in adb("shell", "dumpsys", "alarm"):
+        break
+    time.sleep(1)
+else:
+    sys.exit("Pengingatnya tidak dititipkan ke Android")
+adb("shell", "input", "keyevent", "3")
+for _ in range(20):
+    adb("shell", "am", "kill", ID)
+    time.sleep(1)
+    if not adb("shell", "pidof", ID):
+        break
+else:
+    sys.exit("App tidak bisa dimatikan dari belakang")
+if any("cek PR toko kopi" in b for b in kabar_android()):
+    sys.exit("Pengingatnya muncul sebelum waktunya")
+tunggu_kabar("cek PR toko kopi", 200)
+telat = time.time() + 7 * 3600 - pada
+print("HASIL| pengingat buatan agent muncul", round(telat), "detik setelah waktunya, dengan app yang sudah mati")
+buka_panel("cek PR toko kopi")
+foto("notifikasi-pengingat")
+for t in (("Tunda 1 jam", "Snooze 1 hour"), ("Jangan ingatkan ini lagi", "Stop these reminders")):
+    if not any(x.lower() in y.lower() for x in t for y, _ in layar()):
+        # Tombolnya masih terlipat.
+        a, b, c, d = tampil("cek PR toko kopi")
+        adb("shell", "input", "swipe", str((a + c) // 2), str(d), str((a + c) // 2), str(d + 500), "400")
+        time.sleep(2)
+mati = [k for t, k in layar() if t.lower() in ("jangan ingatkan ini lagi", "stop these reminders")]
+if not mati:
+    sys.exit(f"Tombol pengingat tidak ada: {[t for t, _ in layar()]}")
+ketuk(mati[0])
+for _ in range(20):
+    if not any("cek PR toko kopi" in b for b in kabar_android()):
+        break
+    time.sleep(1)
+else:
+    sys.exit("Pengingatnya tidak ditutup")
+adb("shell", "cmd", "statusbar", "collapse")
+
 timpa(BERIKUTNYA)
 tampil("Beres dikerjakan", "kerja di belakang", bukan=(*SAMBUNG, "Taruh di layar utama?", "Put it on your home screen?"))
 print("HASIL| ditimpa versi", versi(), "dan chatnya masih ada, tanpa pairing")
+
+# Yang dimatikan dari notifikasi tetap mati di versi berikutnya.
+ke_notifikasi()
+ke_baris(r"(Jadwal besar akan mulai|Large schedule about to start)(\n|$)", "Jadwal besar")
+adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+nyala = {}
+for simpul in re.findall(r"<node [^>]*>", adb("exec-out", "cat", "/sdcard/u.xml")):
+    t = re.search(r'(?:text|content-desc)="((?:Pengingat buatanmu|Your reminders|Izin yang lama|Permissions left)[^"]*)"', simpul)
+    if t and 'checkable="true"' in simpul:
+        nyala[t.group(1)[:9]] = 'checked="true"' in simpul
+if sorted(nyala.values()) != [False, True] or nyala.get("Pengingat", nyala.get("Your remi")):
+    sys.exit(f"Pilihan pengingatnya tidak bertahan: {nyala}")
+foto("atur-pengingat")
+print("HASIL| 'Jangan ingatkan ini lagi' tetap berlaku setelah app diperbarui")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
 
 # Kamera: app kamera milik Android menulis fotonya lewat penyedia berkas app ini.
 # Pintasan chat baru membawa ke kolom tulis dari layar mana pun.

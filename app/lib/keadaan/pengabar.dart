@@ -73,7 +73,7 @@ class Pengabar {
       _dulu[b.chat] = _tanda(b);
     }
     s.addListener(_berubah);
-    unawaited(_segarkanIzin());
+    unawaited(segarkanIzin());
     unawaited(app.hp.kabarAktif().then((l) {
       for (final c in l) {
         _tampil.putIfAbsent(c, () => 'lama');
@@ -100,7 +100,7 @@ class Pengabar {
     _hentikan();
   }
 
-  Future<void> _segarkanIzin() async {
+  Future<void> segarkanIzin() async {
     try {
       pulauHp = await app.hp.pulau();
     } catch (_) {
@@ -141,7 +141,7 @@ class Pengabar {
       s.istirahat = false;
     }
     _hentikan();
-    unawaited(_segarkanIzin());
+    unawaited(segarkanIzin());
   }
 
   /// Chat ini sedang dilihat.
@@ -180,6 +180,9 @@ class Pengabar {
     } else {
       _putusHabis ??= Timer(lamaPutus, () {
         _terputusLama = true;
+        for (final s in _semua) {
+          if (_mengirim(s) || _yang(s, const {'running', 'queued', 'waiting'}).isNotEmpty) app.ingat.takMenjawab(s);
+        }
         _atur();
       });
     }
@@ -433,10 +436,13 @@ class Pengabar {
     app.sambungkan();
     var semua = true;
     try {
-      await _segarkanIzin();
+      await segarkanIzin();
       for (final s in List.of(_semua)) {
         if (!await _tersambung(s)) {
-          if (s.jadwal.isNotEmpty && !s.berhentiTotal) semua = false;
+          if (s.jadwal.isNotEmpty && !s.berhentiTotal) {
+            semua = false;
+            app.ingat.takMenjawab(s);
+          }
           continue;
         }
         // Daftar chatnya tiba sesaat setelah tersambung.
@@ -456,6 +462,34 @@ class Pengabar {
       }
       await app.hp.periksaUsai().catchError((Object _) {});
     }
+  }
+
+  /// Menyambung sebentar selagi app di belakang, menjalankan [ambil] di setiap server yang menjawab, lalu melepas lagi.
+  Future<void> sebentar(Future<void> Function(Server s) ambil) async {
+    _mengerjakan++;
+    _belakang = !app.diDepan;
+    app.sambungkan();
+    try {
+      for (final s in List.of(_semua)) {
+        if (!await _tersambung(s)) {
+          if (!s.berhentiTotal) app.ingat.takMenjawab(s);
+          continue;
+        }
+        // Daftar chatnya tiba sesaat setelah tersambung.
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        await ambil(s);
+      }
+    } finally {
+      _mengerjakan--;
+    }
+  }
+
+  /// Pasangan [sebentar], setelah hasilnya selesai dipakai.
+  void lepaskan() {
+    if (!_belakang || _mengerjakan > 0) return;
+    _tulisanJaga = '';
+    _atur();
+    if (!_jaga) app.lepasJaga(langsung: true);
   }
 
   void _kabariJadwal(Server s) {

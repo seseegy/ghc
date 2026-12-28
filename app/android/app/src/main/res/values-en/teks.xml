@@ -9,6 +9,11 @@
     <string name="kabar_mengirim">Sending your answer</string>
     <string name="kabar_pulau">Hyper Island while the agent works</string>
     <string name="kabar_buka_kunci">Unlock your phone first</string>
+    <string name="ingat_semua">Reminders</string>
+    <string name="ingat_kerja">Work reminders</string>
+    <string name="ingat_jeda">Healthy breaks</string>
+    <string name="ingat_aman">Security and upkeep</string>
+    <string name="ingat_rekap">Weekly recap</string>
     <string name="pintas_baru">New chat</string>
     <string name="pintas_cari">Search chats</string>
     <string name="papan_chat">Active chats</string>

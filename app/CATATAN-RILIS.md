@@ -1,5 +1,12 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.10.0**
+
+- **Pengingat** yang selalu tentang satu hal yang bisa dikerjakan: izin yang 30 menit belum dijawab, jadwal besar yang akan mulai, kunci yang kamu tempel di chat, dan masalah server menyala dari awal. Kuota pulih, kredit menipis, perubahan yang belum di-commit, kerjaan terakhir, backup, versi baru, jeda sehat, dan rekap Senin bisa dinyalakan di Pengaturan > Notifikasi. Perlu `griphub` 0.10.0 di server.
+- **Ingatkan aku** di menu chat, atau minta ke agent lalu setujui kartunya. Tidak memulai agent dan tidak memakai kredit.
+- **Jam tenang** 22.00 sampai 07.00 WIB, batas per hari, dan tombol Tunda 1 jam serta Jangan ingatkan ini lagi di setiap pengingat.
+- Dihitung di HP tanpa layanan pihak ketiga. Dengan kunci app, pengingat tidak menyebut judul, proyek, atau isi, dan isi kunci tidak pernah disebut.
+
 **Yang baru di 0.9.0**
 
 - **Pesan terjadwal**: tahan tombol kirim untuk mengirim pesan nanti, atau setiap hari, hari kerja, atau setiap minggu. Server yang menjalankannya, jadi tetap jalan walau HP mati. Perlu `griphub` 0.9.0 di server.

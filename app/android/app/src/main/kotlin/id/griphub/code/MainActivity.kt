@@ -43,6 +43,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun terimaTautan(i: Intent) {
+        // Tombol di pengingat tidak menutup notifikasinya sendiri.
+        i.getStringExtra("ingat")?.let { Pengingat.tutup(this, it) }
+        i.removeExtra("ingat")
         for (kunci in arrayOf("chat", "pintasan")) {
             val nilai = i.getStringExtra(kunci) ?: continue
             // Layar yang dibuat ulang membaca intent yang sama; notifikasi atau pintasannya cukup dibuka sekali.

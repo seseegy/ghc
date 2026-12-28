@@ -121,6 +121,20 @@ abstract class Hp {
   /// Yang dibangunkan itu sudah selesai, jadi Android boleh menidurkannya lagi.
   Future<void> periksaUsai();
 
+  /// Menampilkan satu pengingat (`keadaan/pengatur_ingat.dart`), sebagai JSON.
+  Future<void> ingat(String isi);
+
+  /// [cek]: kapan paling cepat app diminta menghitung pengingatnya lagi. [siap]: pengingat yang isinya sudah pasti, JSON,
+  /// dan ditampilkan Android tepat waktu walau app mati. Menggantikan yang dipasang sebelumnya.
+  Future<void> aturIngat(int? cek, String siap);
+
+  /// Yang terjadi pada pengingat selagi app mati: `tampil|kunci|waktu`, `tunda|kunci|sampai`, atau `mati|jenis`.
+  Future<List<String>> aksiIngat();
+  Future<void> tutupIngat(String kunci);
+
+  /// Hitungan yang diminta [aturIngat] sudah selesai.
+  Future<void> ingatUsai();
+
   /// `tidak` (HP ini tidak punya), `dilarang`, atau `boleh`.
   Future<String> pulau();
 
@@ -258,6 +272,16 @@ class HpAndroid implements Hp {
   Future<void> periksaJadwal(int? pada) => _k.invokeMethod('periksaJadwal', pada);
   @override
   Future<void> periksaUsai() => _k.invokeMethod('periksaUsai');
+  @override
+  Future<void> ingat(String isi) => _k.invokeMethod('ingat', isi);
+  @override
+  Future<void> aturIngat(int? cek, String siap) => _k.invokeMethod('aturIngat', {'cek': cek, 'siap': siap});
+  @override
+  Future<List<String>> aksiIngat() async => (await _k.invokeListMethod<String>('aksiIngat')) ?? const [];
+  @override
+  Future<void> tutupIngat(String kunci) => _k.invokeMethod('tutupIngat', kunci);
+  @override
+  Future<void> ingatUsai() => _k.invokeMethod('ingatUsai');
   @override
   Future<String> pulau() async => await _k.invokeMethod<String>('pulau') ?? 'tidak';
   @override

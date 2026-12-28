@@ -76,3 +76,7 @@
 {"t":"schedule.save","id":103,"text":"jalankan semua tes","folder":"/home/kamu/pakar","when":{"kind":"weekly","time":"02:00","day":1},"credits":10,"minutes":30,"perm":"read","allow":["npm test"],"answer":15,"late":"run","branch":true,"model":"auto","thinking":"high"}
 {"t":"schedule.save","id":104,"sched":"j_0a1b2c3d4e5f","name":"Tes malam","text":"lanjutkan","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","when":{"kind":"once","at":1798077900000},"credits":2.5,"perm":"ask"}
 {"t":"schedule.do","id":105,"sched":"j_0a1b2c3d4e5f","do":"pause"}
+{"t":"reminders","id":106}
+{"t":"reminder.save","id":107,"text":"cek PR 10","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","when":{"kind":"once","at":1798077900000}}
+{"t":"reminder.save","id":108,"remind":"r_0a1b2c3d4e5f","text":"minum air","when":{"kind":"daily","time":"14:00"}}
+{"t":"reminder.remove","id":109,"remind":"r_0a1b2c3d4e5f"}

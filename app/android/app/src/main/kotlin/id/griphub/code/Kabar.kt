@@ -20,6 +20,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
+import org.json.JSONObject
 
 /** Notifikasi chat. Isinya ditulis sisi Dart (`keadaan/pengabar.dart`); di sini hanya ditampilkan. */
 object Kabar {
@@ -82,6 +83,12 @@ object Kabar {
         return b.build()
     }
 
+    /** Menolak izin dari pengingatnya. Diperiksa lagi seperti tombol lainnya. */
+    fun tolak(ctx: Context, a: JSONObject, ingat: String): PendingIntent {
+        val x = mapOf("id" to a.getString("id"), "tanya" to a.getString("tanya"), "sidik" to a.getString("sidik"), "aman" to true)
+        return PendingIntent.getBroadcast(ctx, 0, jawab(ctx, a.getString("chat"), x).putExtra("ingat", ingat), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
     fun tampil(ctx: Context, x: Map<*, *>) {
         val chat = x["chat"] as String
         val pulau = x["pulau"] as? Map<*, *>
@@ -139,6 +146,7 @@ class PenerimaAksi : BroadcastReceiver() {
             return
         }
         val balasan = RemoteInput.getResultsFromIntent(i)?.getCharSequence(Kabar.BALASAN)?.toString()
+        i.getStringExtra("ingat")?.let { Pengingat.tutup(ctx, it) }
         val asal = i.getStringExtra("asal")
         if (asal == "papan") IsiPapan.ditolak(ctx, chat, i.getStringExtra("tanya") ?: "")
         // Prosesnya dijaga selama menyambung dan mengirim jawabannya; sisi Dart yang menghentikannya.

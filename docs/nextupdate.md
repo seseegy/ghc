@@ -816,6 +816,17 @@ Belum ada. Yang sudah ada dan bisa dipakai: layanan server yang selalu hidup (`g
 
 Pengingat yang jarang dan relevan: setiap notifikasi berisi sesuatu yang bisa langsung dikerjakan. Pengingat yang hanya "ayo ngoding" tidak dibuat, karena notifikasi yang mengganggu membuat pengguna mematikan semuanya, termasuk izin yang menunggu.
 
+**Sudah dikerjakan** di `griphub` 0.10.0 dan app 0.10.0. Yang tadinya belum diputuskan:
+
+- Angkanya 90 menit untuk sesi panjang, 2 hari untuk kerjaan terakhir, dan 30 hari untuk backup.
+- Hanya di HP. CLI tidak menampilkan pengingat.
+- Jam tenang punya jamnya sendiri, tidak mengikuti mode Jangan Ganggu.
+- Pengingat buatan sendiri juga menunggu jam tenang selesai, dan app menyebutnya saat dibuat.
+- Jadwal besar adalah yang batasnya dua kali bawaan atau lebih, atau yang jalan tanpa bertanya.
+- "Menunggu agent" muncul setelah agent bekerja 10 menit, karena lamanya tidak bisa diperkirakan di awal.
+- Selagi app dipakai, jeda sehat muncul sebagai kartu kecil dari Nempel, bukan notifikasi.
+- Pengingat yang waktunya dipilih pengguna membangunkan HP. Yang lain menunggu HP bangun sendiri.
+
 ### Keadaan sekarang
 
 Notifikasi dikirim app (`app/android/app/src/main/kotlin/id/griphub/code/Kabar.kt`) saat tersambung ke server atau selama ada kerjaan (`jagaKerja`): izin, pertanyaan, selesai, putus, dan Hyper Island. Belum ada pengingat yang berjalan sendiri, dan belum ada push dari server saat app tertutup.

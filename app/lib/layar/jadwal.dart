@@ -12,6 +12,7 @@ import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kolom.dart';
 import '../bagian/tombol.dart';
+import '../bagian/waktu.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/jadwal.dart';
 import '../keadaan/server.dart';
@@ -156,14 +157,9 @@ class _LayarAturJadwalState extends State<LayarAturJadwal> {
   bool get _khusus => widget.daftar.khusus;
 
   late final _teks = TextEditingController(text: x?.teks ?? widget.teks);
-  late final _jam = TextEditingController(text: _jamAwal());
   late final _batas = TextEditingController(text: _angka(_khusus ? x?.menit ?? widget.daftar.menit : x?.kredit ?? widget.daftar.kredit));
-  final _fokus = [FocusNode(), FocusNode(), FocusNode()];
-  late String _jenis = x?.waktu.jenis ?? 'once';
-
-  /// Untuk yang sekali: harinya. Untuk yang mingguan: 0 = Minggu.
-  late int _tanggal = _hariAwal();
-  late int _hari = x?.waktu.hari ?? wib(_kini_).weekday % 7;
+  final _fokus = [FocusNode(), FocusNode()];
+  late final _pilihWaktu = PilihanWaktu(() => _kini_, Lingkup.baca(context).teks, x?.waktu)..addListener(() => setState(() {}));
   late String _izin = x?.izin ?? 'ask';
   late List<String> _izinkan = x?.izinkan ?? const [];
   late bool _keChat = x == null ? widget.chat != null : x!.chat != null;
@@ -177,34 +173,22 @@ class _LayarAturJadwalState extends State<LayarAturJadwal> {
   bool _sibuk = false;
 
   int get _kini_ => widget.kini ?? _kini();
-  static const _sehari = 24 * 3600000;
-
-  int _hariAwal() => switch (x?.waktu.at) { final at? when at > _kini_ => at, _ => _kini_ + _sehari };
-  String _jamAwal() {
-    final w = x?.waktu, t = Lingkup.baca(context).teks;
-    if (w?.jam case final j?) return t.jamTulis(j);
-    return w?.at == null ? t.jamTulis('07:00') : t.jamWib(w!.at!);
-  }
-
   String _angka(num n) => Lingkup.baca(context).teks.id ? '$n'.replaceAll('.', ',') : '$n';
 
   @override
   void dispose() {
-    for (final c in [_teks, _jam, _batas]) {
+    for (final c in [_teks, _batas]) {
       c.dispose();
     }
     for (final f in _fokus) {
       f.dispose();
     }
     _model.dispose();
+    _pilihWaktu.dispose();
     super.dispose();
   }
 
-  WaktuJadwal? get _waktu {
-    final j = bacaJam(_jam.text);
-    if (j == null) return null;
-    return _jenis == 'once' ? WaktuJadwal.sekali(saatWib(wib(_tanggal), j)) : WaktuJadwal.rutin(_jenis, j, _jenis == 'weekly' ? _hari : null);
-  }
+  WaktuJadwal? get _waktu => _pilihWaktu.waktu;
 
   num? get _nilai {
     final n = num.tryParse(_batas.text.trim().replaceAll(',', '.'));
@@ -284,9 +268,8 @@ class _LayarAturJadwalState extends State<LayarAturJadwal> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.t, w = context.w, kini = _kini_, waktu = _waktu, akhir = x?.terakhir;
-    final susul = _susulkan ?? _jenis == 'once', berikut = waktu?.berikut(kini);
-    final ketWaktu = waktu == null ? t.jadwalJamSalah : (berikut == null ? t.jadwalLewat : t.jadwalBerikut(t.padaJadwal(berikut, kini)));
+    final t = context.t, w = context.w, kini = _kini_, akhir = x?.terakhir;
+    final susul = _susulkan ?? _pilihWaktu.jenis == 'once';
     Widget ket(String x, {bool salah = false}) => Padding(padding: const EdgeInsets.fromLTRB(3, 8, 3, 0), child: Text(x, style: Huruf.kecil.w(salah ? w.tanya : w.redup)));
     return Kerangka(
       nempel: false,
@@ -305,24 +288,9 @@ class _LayarAturJadwalState extends State<LayarAturJadwal> {
           JudulBagian(t.jadwalPesan, awal: akhir == null),
           KolomCatatan(isi: _teks, fokus: _fokus[0], petunjuk: t.jadwalPesanPetunjuk, biasa: true),
           JudulBagian(t.jadwalWaktu),
-          DeretCip([for (final j in const ['once', 'daily', 'workdays', 'weekly']) Cip(t.ulangJadwal(j), aktif: _jenis == j, onTap: () => setState(() => _jenis = j))]),
-          if (_jenis == 'once') ...[
-            const SizedBox(height: 8),
-            DeretCip([
-              // Yang lebih jauh dari dua bulan hanya bisa dibuat dari terminal.
-              for (var i = 0; i < 60; i++)
-                if (kini + i * _sehari case final h) Cip(t.hariJadwal(h, kini), aktif: _samaHari(h, _tanggal), onTap: () => setState(() => _tanggal = h)),
-            ]),
-          ],
-          if (_jenis == 'weekly') ...[
-            const SizedBox(height: 8),
-            DeretCip([for (final h in const [1, 2, 3, 4, 5, 6, 0]) Cip(t.namaHari(h), aktif: _hari == h, onTap: () => setState(() => _hari = h))]),
-          ],
-          const SizedBox(height: 10),
-          KolomSatu(isi: _jam, fokus: _fokus[1], petunjuk: t.jadwalJam, ikon: Ikon.jam, angka: true, onUbah: (_) => setState(() {}), onSelesai: (_) => _fokus[1].unfocus()),
-          ket(ketWaktu, salah: berikut == null),
+          BagianWaktu(_pilihWaktu),
           JudulBagian(t.jadwalBatas(_khusus)),
-          KolomSatu(isi: _batas, fokus: _fokus[2], petunjuk: _angka(_khusus ? widget.daftar.menit : widget.daftar.kredit), ikon: Ikon.perisai, angka: true, onUbah: (_) => setState(() {}), onSelesai: (_) => _fokus[2].unfocus()),
+          KolomSatu(isi: _batas, fokus: _fokus[1], petunjuk: _angka(_khusus ? widget.daftar.menit : widget.daftar.kredit), ikon: Ikon.perisai, angka: true, onUbah: (_) => setState(() {}), onSelesai: (_) => _fokus[1].unfocus()),
           ket(_nilai == null ? t.jadwalBatasSalah : t.jadwalBatasIsi, salah: _nilai == null),
           JudulBagian(t.jadwalIzin),
           for (final m in const ['ask', 'read', 'bypass'])
@@ -361,10 +329,4 @@ class _LayarAturJadwalState extends State<LayarAturJadwal> {
         ),
       ),
     );
-  }
-
-  static bool _samaHari(int a, int b) {
-    final x = wib(a), y = wib(b);
-    return x.year == y.year && x.month == y.month && x.day == y.day;
-  }
-}
+  }}
