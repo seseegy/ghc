@@ -981,7 +981,8 @@ export class App {
 		// Kartu saldo habis ditanyakan mesin sendiri tepat sesudah ini.
 		if (sum.error && outOfCredits(sum.error)) return;
 		if (!sum.error && !sum.aborted && this.mode === "plan" && !this.planShown && this.looksLikePlan()) void this.offerPlan();
-		else if (!this.queued.length) this.notify(sum.error ? this.t.ui.notify.failed : this.t.ui.notify.done);
+		// Yang dihentikan sendiri bukan "selesai", dan orangnya sudah tahu.
+		else if (!this.queued.length && !sum.aborted) this.notify(sum.error ? this.t.ui.notify.failed : this.t.ui.notify.done);
 	}
 
 	private lastUser(): Component | undefined {
