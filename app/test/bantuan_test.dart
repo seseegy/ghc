@@ -2,6 +2,7 @@
 /// bagian yang ada.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -66,6 +67,8 @@ void main() {
       test('salinan di app sama persis dengan yang di docs', () {
         expect(File('bantuan/${id ? 'app.md' : 'app.en.md'}').readAsStringSync(), docs(id), reason: 'jalankan `npm run build` lalu simpan app/bantuan');
       });
+
+      test('tidak lebih dari 50 KB', () => expect(utf8.encode(docs(id)).length, lessThanOrEqualTo(50 * 1024)));
 
       test('setiap bagian terbaca, dan versinya sesuai dengan app dan griphub di repo ini', () {
         expect([for (final b in p.bagian) b.judul], judulDocs(id));
@@ -163,7 +166,7 @@ void main() {
     testWidgets('terbaca tanpa server dan tanpa sambungan: ${id ? 'Indonesia' : 'Inggris'}', (t) async {
       final p = Panggung(en: !id), teks = id ? Teks.indonesia : Teks.inggris;
       p.app.server = null;
-      await pasang(t, p, const LayarBantuan(), ukuran: const Size(390, 1600));
+      await pasang(t, p, const LayarBantuan(), ukuran: const Size(390, 2600));
       for (final x in judulDocs(id)) {
         expect(find.text(x), findsOneWidget, reason: x);
       }

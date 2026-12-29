@@ -42,6 +42,7 @@ Cara paling pasti supaya sebuah berkas tidak dikirim: jangan simpan di folder ya
 | npm | Memasang dan memperbarui | Nama paket pendukung |
 | Situs yang dibuka agent | Saat agent membaca halaman web, langsung dari perangkatmu | Alamat halamannya |
 | `api.ipify.org`, atau `icanhazip.com` bila yang pertama tidak menjawab | `griphub hp`, bila IP publik server belum diketahui | Tidak ada, selain alamat IP yang memang terlihat |
+| SearXNG yang kamu pasang di setelan | Saat agent mencari di web, sebagai ganti model yang punya pencarian | Kata pencariannya, yang diteruskan SearXNG ke mesin pencari |
 | Server MCP yang kamu pasang | Saat agent memakai tool-nya, setelah kamu setujui | Isi panggilan tool itu |
 | Server atau repo sinkronmu | `griphub pair`, `attach`, `pull`, `send` | Chat dan perubahan kode yang kamu pindahkan |
 | Repo GitHub privatmu, atau mesin yang kamu sebut | `griphub backup --github` (juga setiap hari bila dinyalakan), `griphub backup --to` | [Cadangan](cadangan.md) chat, ingatan, dan setelan, dikunci sebelum dikirim |

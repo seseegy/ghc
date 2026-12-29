@@ -465,8 +465,19 @@ var least = (...v) => {
   return known.length ? Math.min(...known) : void 0;
 };
 var without = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== void 0));
+var CAPS = {
+  vision: ["vision", "image", "images", "image_input", "vision_input"],
+  pdf: ["pdf", "file", "files", "pdf_input", "file_input"],
+  reasoning: ["reasoning", "thinking", "extended_thinking"],
+  tools: ["tool_calling", "tool_call", "tool_calls", "tool_use", "tools", "function_calling", "function_call", "functions"],
+  search: ["search", "web_search", "web"]
+};
 function extras(m) {
   const c = isObject(m?.capabilities) ? m.capabilities : {};
+  const caps = Array.isArray(m?.capabilities) ? m.capabilities.map((x) => String(x).trim().toLowerCase().replace(/[\s-]+/g, "_")) : null;
+  const has = (names) => caps?.some((x) => names.includes(x)) ?? false;
+  const listed = Object.values(CAPS).some(has);
+  const said = (names) => has(names) ? true : listed ? false : void 0;
   const top = isObject(m?.top_provider) ? m.top_provider : {};
   const kiro = isObject(m?.kiro) ? m.kiro : {};
   const inputs = Array.isArray(m?.architecture?.input_modalities) ? m.architecture.input_modalities.map((x) => String(x).toLowerCase()) : [];
@@ -474,10 +485,12 @@ function extras(m) {
   return {
     c,
     top,
-    vision: bool(c.vision) ?? bool(m?.supports_vision) ?? (inputs.length ? inputs.includes("image") : void 0),
-    pdf: bool(c.pdf) ?? (inputs.length ? inputs.includes("file") || inputs.includes("pdf") : void 0),
+    vision: bool(c.vision) ?? bool(m?.supports_vision) ?? (has(CAPS.vision) ? true : inputs.length ? inputs.includes("image") : said(CAPS.vision)),
+    pdf: bool(c.pdf) ?? (has(CAPS.pdf) ? true : inputs.length ? inputs.includes("file") || inputs.includes("pdf") : said(CAPS.pdf)),
     // Daftar effort yang kosong tetap pernyataan: model itu tidak menawarkan tingkat berpikir.
-    reasoning: typeof c.reasoning === "boolean" ? c.reasoning : bool(m?.supports_reasoning) ?? (kiroEfforts ? kiroEfforts.length > 0 : void 0),
+    reasoning: typeof c.reasoning === "boolean" ? c.reasoning : bool(m?.supports_reasoning) ?? (kiroEfforts ? kiroEfforts.length > 0 : said(CAPS.reasoning)),
+    tools: bool(c.tools) ?? said(CAPS.tools),
+    search: bool(c.search) ?? said(CAPS.search),
     canDisableThinking: bool(c.thinkingCanDisable) ?? (kiroEfforts?.length ? kiroEfforts.includes("none") : void 0)
   };
 }
@@ -497,8 +510,8 @@ function parseModels(body) {
         endpoint: endpointFor(id, kind),
         vision: x.vision,
         pdf: x.pdf,
-        tools: bool(x.c.tools),
-        search: bool(x.c.search),
+        tools: x.tools,
+        search: x.search,
         reasoning: x.reasoning === true,
         reasoningUnknown: x.reasoning === void 0 ? true : void 0,
         thinkingFormat: typeof x.c.thinkingFormat === "string" ? x.c.thinkingFormat : void 0,

@@ -36,7 +36,7 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 | `/test` | Jalankan tes proyek. `/test <berkas>` meminta agent menulis tes |
 | `/review`, `/explain`, `/fix` | Permintaan siap pakai untuk meninjau, menjelaskan, dan memperbaiki |
 | `/init` | Menulis atau memperbarui `AGENTS.md` dari isi proyek |
-| `/skills` | Skill yang terpasang dan cara memakainya |
+| `/skills` | Skill yang terpasang |
 | `/copy` | Salin jawaban terakhir; `/copy code` hanya blok kode terakhirnya. |
 | `/agents` | Subagent dan pekerjaan latar: buka untuk melihat langkah dan laporannya, juga setelah selesai, atau hentikan |
 | `/queue` | Pesan yang menunggu: ubah, hapus, kirim sekarang |
@@ -51,12 +51,12 @@ Tombol: `Enter` kirim (saat agent bekerja: mengarahkan sekarang), `Tab` antre sa
 
 ## Endpoint khusus (OpenAI-compatible)
 
-Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRIPHUB_CUSTOM_API_KEY`. Di sana tanpa saldo dan batas kredit. Lihat [keamanan](keamanan.md).
+Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRIPHUB_CUSTOM_API_KEY`. Di sana tanpa saldo dan batas kredit. `web_search` bisa lewat SearXNG-mu sendiri: `/settings` atau `GRIPHUB_SEARXNG_URL`. Lihat [keamanan](keamanan.md).
 
 ## Biaya
 
 - Setiap permintaan ditagih yang lebih besar antara tarif token dan minimum model, lalu dipotong diskon tier.
-- Angka dengan `~` masih perkiraan; tanpa `~` sudah dari log router.
+- `~` berarti perkiraan; tanpa `~` dari log router.
 - Otomatis (Pintar) memilih model termurah yang sanggup untuk setiap pesan, termasuk yang tesnya sering gagal, dan naik kelas bila gagal. Kelas tertingginya di `/settings`. "lanjut" atau "gas" memakai kelas pekerjaan sebelumnya. Alasan pilihannya tampil di bawah baris Selesai setelah `Ctrl+O`.
 - Setiap chat dibatasi 50 kredit, termasuk subagent. Agent bertanya di 90% dan berhenti di batasnya; satu permintaan yang sudah terkirim bisa melewatinya. `/limit 5` untuk chat ini, `/limit 0` tanpa batas, `/limit harian 50` untuk seluruh akun per hari WIB; bawaannya di `/settings`. `griphub -p` memakai `--max-credits`.
 - Pesan sangat besar (±20 ribu token) ditanyakan dulu beserta perkiraan kreditnya.
@@ -69,7 +69,7 @@ Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRI
 - "Selalu" menyimpan aturan untuk perintah itu di proyek ini. Lihat dan hapus di `/mode`.
 - Berkas rahasia seperti `.env` dan `~/.ssh` ditanyakan dulu. Bila isi berkas tampak memuat kunci, kamu ditanya sebelum dikirim ke model.
 - Sandbox mengurung perintah agent di Linux (butuh `bubblewrap`) dan macOS. `/doctor` menyebut nyala atau tidak. Perintah yang terhalang bisa dijalankan di luarnya setelah kamu izinkan.
-- Folder yang membawa setelan, skill, atau server MCP ditanyakan sekali, dan ditanyakan lagi bila isinya berubah.
+- Folder yang membawa setelan, skill, atau server MCP ditanyakan sekali, dan lagi bila isinya berubah.
 - Bila arahnya belum jelas, agent bertanya dengan pilihan di tengah giliran, di mode mana pun. `Spasi` mencentang bila boleh beberapa, `←` `→` pindah pertanyaan, dan jawabannya bisa ditulis sendiri. `Esc`: agent lanjut dengan asumsinya.
 
 ## Verifikasi, subagent, dan pekerjaan latar
@@ -132,7 +132,7 @@ Setelah `griphub update`, layanan menunggu semua chat diam, baru berganti versi.
 - "Kunci tidak dikenal": `griphub login`, atau ambil kunci yang berlaku dari portal GripHub.
 - "Kunci ini tidak boleh memakai …": kuncinya dibatasi untuk model tertentu. Pada Otomatis (Pintar), model lain dipakai sendiri.
 - "Batas pemakaian kunci ini sudah tercapai": kunci punya batasnya sendiri, terpisah dari saldo akun. Naikkan di portal.
-- Tes gagal karena sandbox: matikan "Sandbox untuk perintah agent" di `/settings`, atau izinkan saat ditanya.
+- Tes gagal karena sandbox: izinkan saat ditanya, atau matikan di `/settings`.
 - Agent terlalu sering bertanya: pilih "Selalu" untuk perintah yang kamu percaya.
 - Terminal tanpa Unicode atau warna: atur "Simbol" dan "Tema" di `/settings`.
 - Belum ada: mode pembaca layar, app iOS, paket npm, dan Windows tanpa WSL.

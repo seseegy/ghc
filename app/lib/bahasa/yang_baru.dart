@@ -3,6 +3,17 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.13.0',
+    id: [
+      'Pesan lama yang tidak pernah bisa terkirim tidak lagi menahan notifikasi "Mengirim…". Tulisannya kembali ke kolom tulis di beranda.',
+      '**Bantuan** dua kali lebih lengkap: contoh alur kerja, semua perintah, mode izin, pencarian web, pindah dari OpenCode, keamanan, dan pertanyaan umum.',
+    ],
+    en: [
+      'An old message that could never be sent no longer holds the "Sending…" notification. Its text comes back to the box on the home screen.',
+      '**Help** is twice as complete: example workflows, every command, permission modes, web search, moving from OpenCode, security, and common questions.',
+    ],
+  ),
+  (
     versi: '0.12.0',
     id: [
       '**Ikon ikut suasana**: Nempel di ikon app menjadi Semangat, Lesu, Ngantuk, atau Pingsan menurut kapan kamu terakhir bekerja. Mati dari awal; nyalakan di Pengaturan > Ikon ikut suasana.',

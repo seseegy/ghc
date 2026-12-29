@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.12.0": {
+		id: [
+			"Pencarian web bisa lewat SearXNG milikmu, tanpa permintaan model tambahan: isi alamatnya di /settings atau GRIPHUB_SEARXNG_URL. Format JSON harus menyala di SearXNG.",
+			"griphub import opencode menyalin chat dari OpenCode 2, dan chatnya bisa dilanjutkan di sini atau di HP.",
+			"Endpoint khusus: kemampuan model dari lebih banyak penyedia terbaca.",
+		],
+		en: [
+			"Web search can go through your own SearXNG, without an extra model request: set its address in /settings or GRIPHUB_SEARXNG_URL. SearXNG needs its JSON format turned on.",
+			"griphub import opencode copies chats from OpenCode 2, and you can continue them here or on the phone.",
+			"Custom endpoints: model abilities from more providers are recognized.",
+		],
+	},
 	"0.11.1": {
 		id: ["Panduan app 0.12.0: ikon app yang ikut suasana. Agent bisa menjawab soal cara menyalakannya."],
 		en: ["Guide for app 0.12.0: an app icon that changes with your mood. The agent can tell you how to turn it on."],

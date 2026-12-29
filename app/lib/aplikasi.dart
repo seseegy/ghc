@@ -21,7 +21,7 @@ import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
-const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.12.0');
+const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.13.0');
 const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.
@@ -322,7 +322,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     _semua.remove(s);
     if (identical(server, s)) server = null;
     // Gambar yang belum terkirim ikut hilang bersama salinan lainnya.
-    for (final f in [...s.fotoBaru, for (final p in s.keluar) ...p.foto, for (final r in s.ruang.values) ...r.foto]) {
+    for (final f in [...s.fotoBaru, for (final p in [...s.keluar, ...s.tersangkut]) ...p.foto, for (final r in s.ruang.values) ...r.foto]) {
       File(f.jalur).delete().ignore();
     }
     s.dispose();

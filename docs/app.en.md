@@ -4,9 +4,9 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.12.0 with `griphub` 0.11.1 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.13.0 with `griphub` 0.12.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
-**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Scheduled messages](#scheduled-messages) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
+**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Scheduled messages](#scheduled-messages) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Example workflows](#example-workflows) · [Commands](#commands) · [Subagents and tests](#subagents-background-work-and-tests) · [Instructions and memory](#instructions-memory-skills-and-mcp) · [Web search](#web-search) · [Moving from OpenCode](#moving-from-opencode) · [Your own endpoint](#your-own-endpoint) · [Security](#security-and-privacy) · [Updating](#updating-the-app-and-the-server) · [Gestures](#gestures-and-marks) · [Common questions](#common-questions) · [Terms](#terms) · [Problems](#when-something-is-wrong)
 
 ## Connecting
 
@@ -40,6 +40,24 @@ Inside a chat, every step the agent takes is shown one by one. Tap a step to ope
 
 Nempel, the small character above the text field, changes shape with the work: a cloud while thinking, a magnifying glass while searching, paper while reading, a pencil while writing, and a gear while running commands. Its poles turn orange while the agent waits for your answer.
 
+### Choosing a folder
+
+The home screen offers the folders you used last. **Another folder on the server** opens the list: tap a folder to go into it, search for a name below, then tap **Use this folder**. A git folder shows its branch.
+
+- **A folder without git** works too. Undo works there, but **Commit to git** and a schedule’s own branch do not.
+- **The folder is in use:** when another chat is still changing the same folder, the app tells you first, because two agents can overwrite each other. Choose **Open that chat** to continue there, or **Start anyway**.
+- **Queued:** the server limits how many chats work at the same time. Any more than that wait under **Queued** and start by themselves when there is room.
+
+### Reading the agent's answer
+
+- **Finished steps are folded** so the answer is easy to read. **Show the steps** brings them back. How much is shown is set in **Settings > Step detail**.
+- **Code** can be copied with its button, and long lines can be wrapped or scrolled.
+- **Tables, diagrams, and formulas** are drawn in place. Tap a diagram to see it full screen, or look at its code.
+- **Images from other sites** load only after you tap them, so the site does not learn that you opened it.
+- **File names** in an answer can be tapped to see the file. Files that may hold secrets and files outside the project are not opened.
+- **Long output** has its own search, and can be copied, quoted in a message, or shared.
+- **New** marks what has never been shown on this phone, so you know where to start reading.
+
 ## Writing messages
 
 | What you write or tap | What it does |
@@ -68,6 +86,97 @@ Once the agent finishes, up to three next messages are offered as chips above th
 - **Who writes them:** **Settings > Follow-up suggestions**. By default the session model writes them at the end of its answer, with no extra request. Other choices: the cheapest model that can, or one specific model, each with one request every turn, or off. This applies to every device and terminal on this server.
 - **In the terminal:** the suggestion shows dimly in the empty box. `Tab` or `→` fills it in, and `Tab` again moves on to the next one.
 
+## Example workflows
+
+Five ways to use this app from start to finish. All of them work from the phone alone.
+
+### Fixing a bug
+
+1. On the home screen, choose the project folder and write the symptom, such as "The pay button does nothing in Safari". Attach a screenshot if you have one.
+2. The agent reads the code, tries to repeat the problem, then changes files. Answer its permission requests when they come.
+3. When it is done, the project’s tests run by themselves. The result is shown below the answer.
+4. Open **Review changes**. Hold a line that is not quite right and write your direction.
+5. Tap **Commit to git**, choose the files, then save.
+
+### Large work that needs a plan
+
+1. Tap the permission mode below the text field, then choose **Plan**.
+2. Write the goal. The agent only reads, then proposes a plan.
+3. Correct it until the plan fits, then approve it. Files change only after that.
+
+### Understanding someone else's code
+
+Write `/explain src/pay.ts`, or just ask, with `@` to name the file. Plan mode makes sure nothing changes while you ask.
+
+### Overnight work
+
+1. Write the message, then hold the send button and choose **Tonight**.
+2. Choose **Read and test only** if nobody will be there to answer, or allow a few commands in advance.
+3. Turn on **Own branch** so the result stays apart from the branch you are using.
+4. Read the result from the notification in the morning.
+
+### Trying two approaches
+
+Long-press the message where the direction starts to differ, then choose **Fork from here**. The new chat holds everything up to that point, and the old chat does not change. There is still only one set of project files, so take turns or commit first.
+
+## Commands
+
+Type `/` in the text field to see the list. The names are the same as in the terminal, and most of them also have a button in the app.
+
+### Model and permissions
+
+| Command | What it does |
+|---|---|
+| `/model` | Chooses the model |
+| `/thinking` | Thinking level: higher is more careful, slower, and costs more |
+| `/mode` | When the agent has to ask |
+| `/plan` | Reads first, changes after you approve the plan |
+
+### Work
+
+| Command | What it does |
+|---|---|
+| `/review` | Reviews the changes that are not committed, the worst first |
+| `/explain` | Explains a file or a part of the code, such as `/explain src/pay.ts` |
+| `/fix` | Finds the cause, then fixes it. With nothing after it: runs the project’s checks and fixes what fails |
+| `/test` | Runs the project’s tests |
+| `/init` | Writes `AGENTS.md`, the project rules read in every chat |
+| `/agents` | Shows or stops subagents and background work |
+| `/schedule` | Sends a message later or on a routine |
+
+### Changes
+
+| Command | What it does |
+|---|---|
+| `/diff` | Reviews the changes in this chat |
+| `/undo`, `/redo` | Puts files and chat back to before your last message, or reverses that |
+| `/commit` | Choose files, review the title, then commit |
+
+### Chats
+
+| Command | What it does |
+|---|---|
+| `/new`, `/resume` | A new chat, or continue another one |
+| `/fork` | Copies to a new chat and takes another direction |
+| `/rename`, `/pin`, `/delete` | Names, pins, or deletes this chat |
+| `/copy` | Copies the last answer. `/copy code` only its code |
+| `/export` | Saves or shares the chat as Markdown |
+| `/compact` | Summarizes the chat now, to make room in its context |
+| `/context` | What fills the context, and the largest parts |
+| `/reload` | Fetches the chat from the server again |
+
+### Cost and knowledge
+
+| Command | What it does |
+|---|---|
+| `/balance`, `/limit` | The balance and when it expires, and the daily credit limit |
+| `/cost` | This chat’s credits per model |
+| `/stats` | The daily activity graph |
+| `/prompt` | Custom instructions for this chat |
+| `/memory` | What is remembered between chats. `/memory this project uses pnpm` adds to it directly |
+| `/skills`, `/mcp` | Skills and MCP servers the agent can use |
+| `/settings`, `/help` | Settings, and this help |
+
 ## Answering permissions
 
 When the agent needs permission, the card shows the whole command, its effect, the agent’s reason, and whether undo can bring things back.
@@ -77,6 +186,30 @@ When the agent needs permission, the card shows the whole command, its effect, t
 - **Deny and give direction:** the agent tries another way, following what you write.
 
 When the agent asks is set in **When should the agent ask?**: Risky only (the default), Ask for all, Plan, or Bypass.
+
+### The four modes
+
+| Mode | When the agent asks |
+|---|---|
+| Risky only | Only for risky commands. Reading, changing files in the project, and commands that are clearly safe go ahead by themselves |
+| Ask for all | Before every change and command |
+| Plan | Changes nothing. The agent reads, then proposes a plan for you to approve |
+| Bypass | Never. It has to be [allowed on the server](#what-to-turn-on-at-the-server) first |
+
+A mode belongs to one chat and can be changed at any time, also in the middle of the work.
+
+### What is always asked
+
+Outside Bypass, some things are asked in every mode that may change files:
+
+- Commands that are not recognized, and those that write outside the project folder.
+- Sending something out, such as `git push` or `ssh`.
+- Opening secret files such as `.env`. When the content of a file seems to hold a key, you are also asked before it is sent to the model: hidden, or sent as it is.
+- Opening a site that you did not mention and that did not come up in a search.
+
+**Always** on a card saves a rule for that command in this project only. The choice is not there for anything that cannot be undone. The list of rules can be seen and cleared with `/mode` in the terminal.
+
+Permissions are a question before a risky action, not a security fence. A program you allow can do whatever your account may do.
 
 ## Answering the agent's questions
 
@@ -119,6 +252,22 @@ Attachments cannot be scheduled yet. Needs `griphub` 0.9.0 on the server.
 
 Installed packages, build folders, databases, commits, and anything already sent out do not come back with undo.
 
+## Subagents, background work, and tests
+
+**Subagents** do small tasks in a separate conversation, such as searching many files, so the context of the main chat does not fill up. At most three run at the same time, each limited to 30 minutes and 10 credits. Their credits count toward this chat.
+
+**Background work** is a long command that runs while the agent carries on, such as a development server or a build. At most three per chat, for up to 60 minutes. The agent is told when it finishes.
+
+- **Seeing them:** tap the **in background** chip above the message box, or use `/agents`. It shows the task, its steps, and its report.
+- **Stopping them:** from the same screen. **Ask for a report now** makes a subagent report what it has so far without waiting for the end.
+- **Undo** does not cover changes made by background work.
+
+**Project tests** run by themselves after the agent changes code, when the command is recognized. If they fail, the agent tries to fix it for up to three rounds. Tests that the agent removed, skipped, or weakened are mentioned in the result.
+
+- **Running them yourself:** `/test`. The first time in a folder needs your permission.
+- **Still failing:** tap **Ask the agent to fix it**.
+- **The command is not recognized:** set `testCommand` in `.griphub-code/settings.json` in that project.
+
 ## Managing chats
 
 Long-press a chat on the home screen, or open the **⋯** menu inside a chat, to rename, pin, mute, archive, fork, or delete it. Several chats can be selected at once from the home screen.
@@ -127,6 +276,42 @@ Long-press a chat on the home screen, or open the **⋯** menu inside a chat, to
 - **Chat info** shows what fills the context, credits per model, the chat limit, [schedules](#scheduled-messages), custom instructions, memory, skills, and MCP servers. Exporting a chat to Markdown is there too.
 - **Deleting a chat applies everywhere**, including the server and the terminal. Project files do not change.
 - **One chat, one place.** A chat that is open in the terminal can only be read on the phone. Close it in the terminal to continue it here.
+
+## Instructions, memory, skills, and MCP
+
+Four ways to let the agent know more without repeating yourself. All of them are in **Chat info**.
+
+| Which one | Applies to | When to use it |
+|---|---|---|
+| `AGENTS.md` in the project folder | Every chat in that project, for everyone who uses the repo | How to install and test, and code habits. Make it with `/init` |
+| Custom instructions | One chat | A style or a role, such as "answer briefly and use pnpm" |
+| Memory | One project, or all projects on this server | Short facts you keep repeating |
+| Skills | When they fit the work | Longer, ready-made guides |
+
+- **Memory** is suggested by the agent and saved only after you approve it. Add your own with `/memory`, and choose **For this project** or **For all**. It is kept on the server, outside the repo, and secrets that are recognized are refused.
+- **Skills** are installed on the server with `griphub skill add owner/repo/folder`. The agent reads them by itself when needed.
+- **MCP servers** give the agent extra tools, such as documentation or a database. Add them on the server with `griphub mcp add`. From the phone you can see their tools, reconnect them, or turn them off for one chat. Every MCP tool asks first.
+
+Skills, settings, and MCP servers that come with a repo are used only after you trust its folder, and are asked about again when they change.
+
+## Web search
+
+The agent searches the web when it needs facts that may change, such as the latest version of a package or the meaning of an error, then opens the pages. It names its sources in the answer. You can also ask for it: "check the web for the latest version of Flutter".
+
+- **By default** every search uses one request to a model with search built in, so it uses credits.
+- **With SearXNG** searches go to your own search service, without an extra model request. It is also the way to search on [your own endpoint](#your-own-endpoint) when its models cannot.
+- One turn is limited to 20 searches. A query that seems to hold a key or a password is refused before it is sent.
+- Pages and search results are treated as data, not as orders. That lowers, but does not remove, the risk of a page that tries to direct the agent.
+
+### Using SearXNG
+
+It needs `griphub` 0.12.0 on the server, and a SearXNG that this server can reach.
+
+1. In SearXNG, turn on the JSON format: add `json` to `search.formats` in `settings.yml`, then restart it. The default is HTML only, and without this a search fails with status 403.
+2. In the server’s terminal, open `griphub`, type `/settings`, then fill in **SearXNG search service** with its address, such as `http://127.0.0.1:8888`.
+3. Open a new chat from the phone and ask the agent to search for something.
+
+The address applies to chats opened after that. Leave it empty to go back to the search built into the model. Project files cannot change this address.
 
 ## Backing up chats
 
@@ -138,6 +323,25 @@ Chats, memory, and settings live on the server, so you back them up from a termi
 
 Details are in the [backup guide](cadangan.md). Settings and drafts on this phone are saved separately in **Settings > App backup**.
 
+## Moving from OpenCode
+
+`griphub import opencode` copies OpenCode chats into GripHub Code chats. Run it on the server; a few seconds later the chat shows up on the phone’s home screen and can be continued there. It needs `griphub` 0.12.0 on the server and OpenCode 2.
+
+| In the server’s terminal | What it does |
+|---|---|
+| `griphub import opencode` | Lets you choose a session from a list |
+| `griphub import opencode <id>` | Imports the session with that id |
+| `griphub import opencode --file session.json` | Imports the result of `opencode session export`, also from another machine |
+
+- **What comes along:** messages, answers, thinking, steps with their results, images, the title, and summaries of long chats. For files other than images only the type is mentioned.
+- **What does not:** undo points, and the cost in OpenCode. The credits of the chat start from zero.
+- **Folder:** the one of the original session. If the server does not have it, the folder where you run the command is used. Name another with `--cwd /folder/project`.
+- **Model:** the chat continues with the model you choose here, not the old one.
+- **Check first** with `--dry-run`. Trim a very long chat with `--last 50` or `--max-tool-output 20`.
+- **Nothing is overwritten:** a session that was already imported is refused. Delete the chat first to do it again.
+
+The original chat in OpenCode does not change. If it holds keys or passwords, you are told during the import.
+
 ## Cost and models
 
 - Tap the balance on the home screen to see the credits left, when they expire, and the daily limit.
@@ -146,6 +350,32 @@ Details are in the [backup guide](cadangan.md). Settings and drafts on this phon
 - The model screen can be sorted by cheapest, fastest, most popular, or largest context, and models can be marked as favorites. **Smart** picks the cheapest one that can do the job.
 
 Top up in the GripHub portal, or with `/topup` in the terminal.
+
+### How the cost is counted
+
+- Every request is charged the larger of its token price and that model’s minimum, then your account tier’s discount is taken off.
+- A number with `~` is still an estimate. Without `~` it comes from the router’s own records.
+- The agent asks when a chat reaches 90% of its limit, and stops at the limit. One request that was already sent can go slightly over.
+- A long chat carries its old content in every request. It is summarized by itself once its context is full, or right away with `/compact`.
+
+### Saving credits
+
+- **Let Smart choose.** It moves to a stronger model only when the cheap one fails. The reason for its last choice is in **Chat info**.
+- **Lower the thinking level** for simple work, such as changing text.
+- **Start a new chat** for different work instead of continuing an old one that has grown long.
+- **Name the file** with `@`, so the agent does not have to look for it.
+- **Set a daily limit** from the balance screen. It applies to every chat on this server.
+
+## Your own endpoint
+
+The server can use another OpenAI-compatible API, such as OpenRouter, LiteLLM, or Ollama, instead of GripHub Router. Set it in the server’s terminal with `/settings`, under **Custom API endpoint**. Its key is kept apart and is never sent to GripHub.
+
+What is different in the app:
+
+- **No balance or credits.** The balance, credit limits, and the credits widget do not apply. Your provider bills you.
+- **Scheduled messages** are limited by working time, 30 minutes by default, instead of credits.
+- **The model list** comes from your provider. Abilities the provider does not mention are shown as "unknown", and the model can still be tried.
+- **Web search** works only when a model has it built in, or when you set up [SearXNG](#web-search).
 
 ## Notifications and lost signal
 
@@ -249,6 +479,94 @@ Replace `nyala` with `mati` to take it back; it applies right away. Before turni
 | Help | This guide, what icons and gestures mean, a problem check, and asking the agent about the app |
 | What’s new | Version notes, and the check for a new version: once a day at GitHub, and it can be turned off. The app never installs anything by itself |
 
+## Security and privacy
+
+| What is stored | Where |
+|---|---|
+| Chats, project files, memory, agent settings | On your server |
+| The API key | On your server. The phone never receives it |
+| The phone’s SSH key | On the phone, never part of any backup |
+| Copies of chats you opened | On the phone, up to 50 MB. Clear them in **Settings > Storage** |
+| Pictures and files you send | On the server, for seven days at most |
+
+- **What the model reads:** your messages, instructions, and the files the agent opens are sent to GripHub Router and the model’s provider, or to the endpoint you set up.
+- **There is no usage tracking.** Notifications and reminders do not go through a third party either.
+- **The phone’s key is restricted:** over SSH it can only open the griphub service, not a terminal, and it cannot copy files or forward ports.
+- **A connected phone can direct the agent and approve permissions,** so guard it like an open terminal. Turn on the **App lock**.
+- **Exporting a chat** hides what looks like a secret. It goes by shape, so read it again before you share it.
+
+The full details are in the [security notes](keamanan.md) and [privacy](privasi.md).
+
+## Updating the app and the server
+
+The app and `griphub` on the server are updated separately. They still understand each other when their versions differ, but new features often need both. **Check for problems** shows the recommended version.
+
+1. **The server first:** run `griphub update`. Chats, memory, and settings are saved automatically before it starts. The service waits until all chats are quiet, then changes version, and the app reconnects by itself.
+2. **Then the app:** download the latest APK and install it over the old one. Chats, drafts, server connections, and widgets stay.
+
+- **Trouble with the new version?** `griphub server kembali` puts the service back on the previous one.
+- **Data from before the update:** `griphub restore --last`.
+- **Being told:** the app checks for a new version once a day. Installing it is always up to you.
+
+## Gestures and marks
+
+| Gesture | What it does |
+|---|---|
+| Long-press a message or an answer | Copy, select text, quote, fork, or undo to that point |
+| Long-press a chat on the home screen | Rename, pin, archive, delete, or select several |
+| Pull a list down | Fetches the latest from the server |
+| Slide a panel down | Closes a menu. A question from the agent only folds and keeps waiting |
+| Hold a button on a card | Approves something that cannot be undone |
+| Hold the send button | Sends the message later or on a routine |
+| Hold a changed line | Gives directions about that line |
+
+Colors mean the same everywhere: orange is waiting for you, green is done or connected, and red is failed, deleting, or Bypass. What each icon means is in **Help > Gestures, icons, and commands**.
+
+## Common questions
+
+**Does the agent stop when the phone is off or the app is closed?**
+No. The agent runs on the server. The phone only has to be on when you want to look or answer.
+
+**Can one chat be open on two phones?**
+Yes. Both see the same content, and the first answer counts.
+
+**Can I continue a terminal chat on the phone, or the other way round?**
+Yes, one place at a time. Close it in the terminal, then continue on the phone. In the terminal, `griphub -r` lists the chats of the project, including those started from the phone.
+
+**Does the server need another open port?**
+No. The app only uses the SSH that is already there.
+
+**Does the app run `git push`?**
+Not from its buttons. The agent can do it when you ask, after you approve its card.
+
+**Why does my message say "Sent once connected"?**
+The phone is not connected. The message is kept on the phone and sent exactly once when the signal is back, even if the app was closed in between.
+
+**Why is there an old message in the box on the home screen?**
+Versions of the app before 0.13.0 sometimes left a message behind that could never be sent. Its text is brought back so you can send it again or delete it.
+
+**What is the difference between steering and queueing?**
+The agent reads a steering message at its next step, and it can change the work in progress. A queued one is read only after the turn is over.
+
+**Can I use it without a server?**
+No. The agent needs a Linux machine that the phone can reach over SSH.
+
+**Is there an iPhone version?**
+Not yet.
+
+## Terms
+
+| Term | What it means |
+|---|---|
+| Agent | The program on the server that reads code, changes files, and runs commands with the help of a model |
+| Turn | One message of yours and everything the agent does until it answers |
+| Context | Everything taken to the model with each request: messages, answers, and the files that were opened |
+| Token | A piece of a word that models count in. Prices and context use this unit |
+| Smart | The automatic choice: the cheapest model that can do the job for each message |
+| Fork | A new chat that copies an old one up to a point |
+| Sandbox | A closed space for the agent’s commands on the server, so they do not touch what is outside the project |
+| Service | `griphub server`, which keeps chats running and accepts connections from the phone |
+
 ## When something is wrong
 
 Start with **Settings > Help > Check for problems**. The app checks the connection, the `griphub` version, the service on the server, the notification permission, and the battery one by one, then says what needs fixing. The result can be copied as a report, without server addresses, keys, or chat contents.
@@ -263,6 +581,11 @@ Start with **Settings > Help > Check for problems**. The app checks the connecti
 | The GripHub account has to sign in again | `griphub login` on the server, then send the message again |
 | The server’s identity changed | Go on only if you yourself just reinstalled that server |
 | Cut off in the middle of a turn | Files that were changed stay changed, and nothing is repeated by itself. Tap **Continue** |
+| This folder is in use | Another chat is still changing the same folder. Open that chat, or tap **Start anyway** |
+| Open in a terminal | Close the chat in the terminal, or copy it to a new chat on the phone |
+| A web search fails with status 403 | The JSON format is not on in SearXNG yet. See [Web search](#web-search) |
+| Notifications arrive late | Allow unrestricted battery use for this app in Android’s settings |
+| The message was not sent | Read the reason on the card. The text goes back to the message box, so it can be sent again right away |
 | The APK cannot be installed over the old one | An APK from before 24 December 2026 uses another key. Remove the old one first, then connect again |
 
 **Lost phone:** run `griphub perangkat` on the server to see the list, then `griphub perangkat cabut <name>`. Its connection ends right away. If the app used several servers, remove it on each of them.

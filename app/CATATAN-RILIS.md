@@ -1,5 +1,11 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.13.0**
+
+- Notifikasi "Mengirim…" tidak lagi tertahan karena pesan lama yang chatnya tidak pernah jadi dibuat. Tulisan yang tidak bisa dikirim kembali ke kolom tulis di beranda, tidak dibuang.
+- Pesan yang ditulis setelah pesan pembuka ditarik atau ditolak sekarang memulai chatnya sendiri.
+- **Bantuan** dua kali lebih lengkap: contoh alur kerja, semua perintah, empat mode izin, subagent dan tes, ingatan dan skill, pencarian web, pindah dari OpenCode, endpoint sendiri, keamanan, pembaruan, dan pertanyaan umum.
+
 **Yang baru di 0.12.0**
 
 - **Ikon ikut suasana**: Nempel di ikon app menjadi Semangat (ada giliran hari ini), Lesu (kemarin), Ngantuk (2 sampai 6 hari lalu), atau Pingsan (7 hari atau lebih). Mati dari awal; nyalakan di Pengaturan > Ikon ikut suasana.
