@@ -115,6 +115,7 @@ class Server extends ChangeNotifier {
         baris.putIfAbsent(b.chat, () => b);
       }
       keluar.insertAll(0, k);
+      _rapikanKeluar();
     }
     dimuat = true;
     notifyListeners();
@@ -237,6 +238,7 @@ class Server extends ChangeNotifier {
     for (final r in ruang.values) {
       if (r.dilihat && r.chat != null && !_istirahat) unawaited(r.tonton());
     }
+    _rapikanKeluar();
     // Yang sudah diterima juga: tahapnya bisa berubah selama putus, dan server mengenali ref yang sama.
     for (final p in List.of(keluar)) {
       p.dikirim = false;
@@ -442,9 +444,15 @@ class Server extends ChangeNotifier {
 
   void _pos(Pesanan p) {
     if (!tersambung || p.dikirim || !keluar.contains(p)) return;
-    final chat = p.chat;
+    var chat = p.chat;
     // Chatnya sendiri belum dibuat server; dikirim setelah pesan pertamanya diterima.
-    if (chat != null && chat.startsWith('baru:')) return;
+    if (chat != null && chat.startsWith('baru:')) {
+      if (keluar.any((x) => x.ref == chat.substring(5))) return;
+      final ganti = _lepasDariInduk(p, asal: ruang[chat]?.pertama);
+      if (ganti == null) return;
+      p = ganti;
+      chat = p.chat;
+    }
     // Pesan sesudahnya tidak boleh mendahului pesan yang gambarnya masih diunggah.
     if (chat != null && keluar.takeWhile((x) => x != p).any((x) => x.mengunggah && x.chat == chat)) return;
     p.dikirim = true;
@@ -458,13 +466,79 @@ class Server extends ChangeNotifier {
       p.dikirim = false;
       // Putus: tetap di kotak keluar dan dikirim lagi. Ditolak: pengguna yang memutuskan.
       if (e is! GalatServer) return;
+      final followers = p.chat == null ? keluar.where((q) => q != p && q.chat == 'baru:${p.ref}').toList() : const <Pesanan>[];
+      for (final q in followers) {
+        _buang(q, foto: false);
+      }
       _buang(p, foto: false);
       final r = ruang[p.kunciChat];
-      r?.tolakKirim(p, e);
+      r?.tolakKirim(p, e, lain: followers);
       if (r == null) saatKabar?.call(e.teks);
       notifyListeners();
       if (p.foto.isNotEmpty) _posBelakang(p);
     });
+  }
+
+  /// Melepas pesan dari kelompok chat baru yang pesan pembukanya sudah tidak ada. Mengembalikan penggantinya, atau null
+  /// bila pesan itu dibuang. Pesan seperti ini tidak akan pernah dikirim dan dulu menahan penjaga sambungan selamanya.
+  Pesanan? _lepasDariInduk(Pesanan p, {Pesanan? asal}) {
+    final chat = p.chat;
+    if (chat == null || !chat.startsWith('baru:')) return p;
+    final r = ruang.remove(chat);
+    final Pesanan ganti;
+    if (p.folder != null) {
+      p.chat = null;
+      unawaited(simpanan?.simpanKeluar(p));
+      ganti = p;
+    } else if (asal != null && asal.folder != null) {
+      ganti = Pesanan(
+        ref: p.ref,
+        teks: p.teks,
+        dibuat: p.dibuat,
+        cara: p.cara,
+        folder: asal.folder,
+        model: asal.model,
+        berpikir: asal.berpikir,
+        mode: asal.mode,
+        bersama: p.bersama || asal.bersama,
+        lanjut: p.lanjut,
+        foto: p.foto,
+      );
+      final i = keluar.indexOf(p);
+      if (i >= 0) keluar[i] = ganti;
+      unawaited(simpanan?.simpanKeluar(ganti));
+    } else {
+      _buang(p, foto: false);
+      return null;
+    }
+    if (r != null) {
+      r.pertama = ganti;
+      ruang[ganti.kunciChat] = r;
+    }
+    // Pesan sesudahnya di kelompok yang sama ikut pindah ke pembuka baru ini.
+    for (final q in keluar) {
+      if (q != ganti && q.chat == chat) {
+        q.chat = 'baru:${ganti.ref}';
+        unawaited(simpanan?.simpanKeluar(q));
+      }
+    }
+    return ganti;
+  }
+
+  /// Membetulkan pesan yatim dari data lama: pembuka chat barunya sudah hilang, jadi pesan itu tidak pernah terkirim.
+  void _rapikanKeluar() {
+    var ulang = true;
+    while (ulang) {
+      ulang = false;
+      for (final p in List.of(keluar)) {
+        final chat = p.chat;
+        if (chat == null || !chat.startsWith('baru:')) continue;
+        if (keluar.any((x) => x.ref == chat.substring(5))) continue;
+        final asal = ruang[chat]?.pertama;
+        _lepasDariInduk(p, asal: asal);
+        ulang = true;
+      }
+    }
   }
 
   /// Gambarnya dikirim lebih dulu, sepotong demi sepotong. Yang sudah ada di server tidak dikirim dua kali.

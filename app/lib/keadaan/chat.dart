@@ -65,8 +65,8 @@ class RuangChat extends ChangeNotifier {
   /// Null selama chat barunya belum dibuat server.
   String? chat;
 
-  /// Pesan yang membuat chat ini.
-  final Pesanan? pertama;
+  /// Pesan yang membuat chat ini. Bisa diganti bila pesan itu ditarik/ditolak sebelum sempat dibuat.
+  Pesanan? pertama;
   KeadaanChat k;
   final susunan = Susunan();
   final tulisan = TextEditingController();
@@ -406,13 +406,23 @@ class RuangChat extends ChangeNotifier {
     tulisan.value = TextEditingValue(text: jadi, selection: TextSelection.collapsed(offset: jadi.length));
   }
 
-  void tolakKirim(Pesanan p, GalatServer e) {
+  void tolakKirim(Pesanan p, GalatServer e, {List<Pesanan> lain = const []}) {
     galat = e;
     ditolak = p;
     // Dua sebab ini punya kartu sendiri dan pesannya bisa diteruskan apa adanya.
     if (e.kode != Kode.folderDipakai) {
-      _kembalikan(p.teks, p.foto);
+      final semua = [p, ...lain];
+      _kembalikan(
+        semua.map((x) => x.teks).where((x) => x.isNotEmpty).join('\n'),
+        [for (final x in semua) ...x.foto],
+      );
       ditolak = null;
+    } else if (lain.isNotEmpty) {
+      // Pesan pembuka ditahan di kartu folder; pesan sesudahnya kembali ke kolom tulis.
+      _kembalikan(
+        lain.map((x) => x.teks).where((x) => x.isNotEmpty).join('\n'),
+        [for (final x in lain) ...x.foto],
+      );
     }
     beri();
   }
@@ -443,7 +453,35 @@ class RuangChat extends ChangeNotifier {
     susunan.baru = null;
     _riwayat = true;
     galat = null;
-    await server.kirim(Pesanan(ref: Server.refBaru(), chat: kunci, teks: isi, dibuat: DateTime.now().millisecondsSinceEpoch, cara: k.bekerja ? cara : 'steer', foto: gambar));
+    final induk = chat == null ? pertama : null;
+    final masih = induk != null && server.keluar.contains(induk);
+    final p = Pesanan(
+      ref: Server.refBaru(),
+      chat: chat ?? (masih ? induk!.kunciChat : null),
+      teks: isi,
+      dibuat: DateTime.now().millisecondsSinceEpoch,
+      cara: k.bekerja ? cara : 'steer',
+      folder: chat == null ? (induk?.folder ?? folder) : null,
+      model: chat == null ? induk?.model : null,
+      berpikir: chat == null ? induk?.berpikir : null,
+      mode: chat == null ? induk?.mode : null,
+      bersama: chat == null ? (induk?.bersama ?? false) : false,
+      foto: gambar,
+    );
+    if (chat == null && !masih) {
+      // Pembuka lama sudah ditarik/ditolak. Pesan ini menjadi pembuka baru; jangan memakai kunci `baru:` yang yatim.
+      String? lama;
+      for (final e in server.ruang.entries) {
+        if (e.value == this) {
+          lama = e.key;
+          break;
+        }
+      }
+      pertama = p;
+      if (lama != null) server.ruang.remove(lama);
+      server.ruang[p.kunciChat] = this;
+    }
+    await server.kirim(p);
   }
 
   /// `!perintah` atau `!!perintah`: dijalankan di server setelah disetujui di kartu. Tidak pernah diantrekan: kalau tidak

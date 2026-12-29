@@ -106,6 +106,16 @@ void main() {
     await usai(t);
   });
 
+  testWidgets('pesan yatim tidak menahan penjaga', (t) async {
+    await siap(t, belakang: false);
+    baris('done');
+    p.server.keluar.add(Pesanan(ref: 'r2', chat: 'baru:hilang', teks: 'nyangkut', dibuat: 1));
+    p.app.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await t.pump();
+    expect(p.hp.penjaga.where((x) => x.$1), isEmpty);
+    await usai(t);
+  });
+
   testWidgets('di depan tidak ada notifikasi', (t) async {
     await siap(t, belakang: false);
     baris('waiting', isi: 'docker compose up -d');

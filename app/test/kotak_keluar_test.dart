@@ -139,6 +139,29 @@ void main() {
     expect([for (final x in b.isi) if (x.k == 'user') x.teks], ['satu-putus', 'dua-putus', 'tiga-putus']);
   });
 
+  test('menarik pesan pembuka chat baru tidak membuat pesan berikutnya yatim', () async {
+    hp.hub.jaringan(ada: false);
+    await sampai('putus', () => !hp.s.tersambung);
+    final r = await hp.baru('pembuka-ditarik', tunggu: false);
+    final b = r.hidup.whereType<BarangPesan>().single;
+    expect(b.keadaan, KeadaanPesan.tertahan);
+    await r.tarik(b, ubah: true);
+    expect(hp.s.keluar, isEmpty);
+    r.tulisan.text = 'pengganti';
+    await r.kirim();
+    expect(hp.s.keluar.single.chat, isNull);
+    expect(r.chat, isNull);
+    hp.hub.jaringan(ada: true, berganti: true);
+    await hp.tersambung();
+    await sampai('kotak keluar kosong', () => hp.s.keluar.isEmpty);
+    await sampai('chat pengganti ada', () => hp.s.baris.values.any((x) => x.judul == 'pengganti'));
+    final baru = hp.s.baris.values.singleWhere((x) => x.judul == 'pengganti');
+    final room = hp.s.buka(baru.chat)..lihat();
+    await room.selesai();
+    expect(room.isi.where((x) => x.k == 'user').map((x) => x.teks), ['pengganti']);
+    expect(await sampaiKeAgent('pembuka-ditarik'), 0);
+  });
+
   test('folder dipakai chat lain: ditolak, lalu diteruskan atas izin pengguna', () async {
     await p.naskah([('lama-sekali', [{'text': 'pelan-pelan saja ' * 40, 'paceMs': 60}])]);
     final a = await hp.baru('lama-sekali');

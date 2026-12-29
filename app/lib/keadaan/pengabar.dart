@@ -152,7 +152,12 @@ class Pengabar {
   // --- menjaga sambungan ---
 
   static Iterable<BarisChat> _yang(Server s, Set<String> k) => s.baris.values.where((b) => k.contains(b.keadaan) && !b.bisu);
-  static bool _mengirim(Server s) => s.keluar.any((p) => !p.diterima);
+  static bool _mengirim(Server s) => s.keluar.any((p) {
+        if (p.diterima) return false;
+        final chat = p.chat;
+        // Pesan yang menunggu chat baru yang pembukanya sudah tidak ada tidak akan pernah terkirim; jangan tahan penjaga.
+        return chat == null || !chat.startsWith('baru:') || s.keluar.any((x) => x.ref == chat.substring(5));
+      });
 
   void _atur() {
     if (_semua.isEmpty || !_belakang) return;
