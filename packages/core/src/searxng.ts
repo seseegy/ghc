@@ -123,7 +123,9 @@ export function parseSearxngReply(data: unknown, maxResults = MAX_SEARXNG_RESULT
 		try {
 			url = new URL(row.url.trim());
 			if (url.protocol !== "http:" && url.protocol !== "https:") continue;
-			url.searchParams.delete("utm_source");
+			if (url.username || url.password) continue;
+			// Hanya bila ada: menghapusnya menulis ulang seluruh query (`?halaman` menjadi `?halaman=`).
+			if (url.searchParams.has("utm_source")) url.searchParams.delete("utm_source");
 			if (url.href.length > 2_000) continue;
 		} catch {
 			continue;
@@ -137,6 +139,8 @@ export function parseSearxngReply(data: unknown, maxResults = MAX_SEARXNG_RESULT
 	}
 	const answers = Array.isArray(obj.answers)
 		? obj.answers
+				// Teks di SearXNG lama, objek `{ answer, url }` di yang sekarang.
+				.map((a) => (a && typeof a === "object" ? (a as Record<string, unknown>).answer : a))
 				.flatMap((a) => (typeof a === "string" ? [plainText(a).replace(/\s+/g, " ").trim().slice(0, MAX_ANSWER)] : []))
 				.filter(Boolean)
 				.slice(0, MAX_ANSWERS)
@@ -172,7 +176,7 @@ export async function searchSearxng(base: string, query: string, o: SearxngOptio
 	}
 	if (!res.ok) {
 		await res.body?.cancel().catch(() => {});
-		throw new SearxngError("status", `the SearXNG service answered with status ${res.status}`);
+		throw new SearxngError("status", res.status === 403 ? "the SearXNG service answered with status 403; its JSON format may be turned off (search.formats in its settings.yml)" : `the SearXNG service answered with status ${res.status}`);
 	}
 	const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
 	if (type && !/json/.test(type)) {

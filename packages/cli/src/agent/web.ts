@@ -41,7 +41,7 @@ export function readSearch(reply: any): { text: string; sources: Source[]; searc
 		try {
 			const u = new URL(url);
 			if (u.protocol !== "https:" && u.protocol !== "http:") return;
-			u.searchParams.delete("utm_source");
+			if (u.searchParams.has("utm_source")) u.searchParams.delete("utm_source");
 			const key = u.href;
 			if (!sources.has(key)) sources.set(key, { url: key, title: plainText(String(title ?? "")).replace(/\s+/g, " ").trim().slice(0, 150) || u.hostname });
 		} catch {}

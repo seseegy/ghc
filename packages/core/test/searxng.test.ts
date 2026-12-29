@@ -84,6 +84,19 @@ test("searchSearxng meminta JSON, membersihkan, menggabungkan duplikat, dan memb
 	assert.throws(() => parseSearxngReply(null), isProblem("parse"));
 });
 
+test("jawaban langsung berbentuk objek ikut terbaca, dan alamat hasil tidak ditulis ulang", () => {
+	const reply = parseSearxngReply({
+		results: [
+			{ url: "https://contoh.example/w/index.php?Halaman", title: "a" },
+			{ url: "https://contoh.example/cari?q=a%20b&x=~c", title: "b" },
+			{ url: "https://nama:sandi@contoh.example/", title: "c" },
+		],
+		answers: [{ answer: " 42 ", url: "https://contoh.example/", template: "answer/legacy.html" }, "teks lama", { translations: [] }, null],
+	});
+	assert.deepEqual(reply.hits.map((h) => h.url), ["https://contoh.example/w/index.php?Halaman", "https://contoh.example/cari?q=a%20b&x=~c"]);
+	assert.deepEqual(reply.answers, ["42", "teks lama"]);
+});
+
 test("searchSearxng menolak alamat/query tidak sah dan menerjemahkan kegagalan layanan", async () => {
 	let calls = 0;
 	const unused = (async () => {
@@ -98,6 +111,8 @@ test("searchSearxng menolak alamat/query tidak sah dan menerjemahkan kegagalan l
 	const answer = (body: string, status = 200, type = "application/json") =>
 		(async () => new Response(body, { status, headers: { "content-type": type } })) as typeof fetch;
 	await assert.rejects(searchSearxng("http://127.0.0.1:8888", "q", { fetch: answer("{}", 503) }), isProblem("status"));
+	// Bawaan SearXNG hanya HTML; format JSON yang belum dinyalakan dijawab 403.
+	await assert.rejects(searchSearxng("http://127.0.0.1:8888", "q", { fetch: answer("", 403) }), /search\.formats/);
 	await assert.rejects(searchSearxng("http://127.0.0.1:8888", "q", { fetch: answer("<html>", 200, "text/html") }), isProblem("type"));
 	await assert.rejects(searchSearxng("http://127.0.0.1:8888", "q", { fetch: answer("{rusak") }), isProblem("parse"));
 	await assert.rejects(searchSearxng("http://127.0.0.1:8888", "q", { fetch: answer(JSON.stringify({ results: [{ title: "x", url: "https://a.example", content: "x".repeat(MAX_SEARXNG_BYTES + 10) }] })) }), isProblem("size"));
