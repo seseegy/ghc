@@ -800,9 +800,11 @@ def tunggu_ikon(mau, detik):
 
 def sekarang():
     """Pekerjaan penukarnya menunggu beberapa menit; di sini dijalankan Android saat itu juga."""
+    # Baru dijadwalkan setelah app tahu gilirannya selesai, beberapa detik sesudah jawabannya tampil.
     for _ in range(20):
-        if "PenukarIkon" in adb("shell", "dumpsys", "jobscheduler", ID):
-            return adb("shell", "cmd", "jobscheduler", "run", "-f", ID, "73")
+        kata = adb("shell", "cmd", "jobscheduler", "run", "-f", ID, "73")
+        if "Could not find" not in kata:
+            return kata
         time.sleep(1)
     sys.exit("Penukaran ikonnya tidak dijadwalkan")
 
