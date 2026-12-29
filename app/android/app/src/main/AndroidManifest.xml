@@ -57,13 +57,16 @@
             </intent-filter>
         </activity>
         <!-- Ikon di layar utama HP, satu per suasana dan selalu tepat satu yang aktif; yang menukarnya Ikon.kt. Yang pertama
-             tetap bernama MainActivity: nama itulah yang diingat layar utama HP sejak versi sebelum ikonnya bisa berganti. -->
+             tetap bernama MainActivity: nama itulah yang diingat layar utama HP sejak versi sebelum ikonnya bisa berganti.
+             Flutter membaca setelan layarnya dari ikon yang dipakai membuka app, jadi setelan itu ditulis di semuanya. -->
         <activity-alias
             android:name=".MainActivity"
             android:targetActivity=".LayarUtama"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -76,6 +79,8 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_lesu">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -88,6 +93,8 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_ngantuk">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -100,6 +107,8 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_pingsan">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

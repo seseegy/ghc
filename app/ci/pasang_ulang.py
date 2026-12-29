@@ -901,6 +901,8 @@ minta("clock", days=18)
 saklar = ke_suasana()
 tampil("Sekarang", "Now", detik=30)
 adb("shell", "input", "keyevent", "3")
+# Yang dijadwalkan sebelum app dibuka bisa masih menunggu; app harus sungguh sudah tidak terlihat.
+time.sleep(3)
 print("HASIL|", sekarang())
 tunggu_ikon(".IkonPingsan", 20)
 ketuk(ke_suasana())

@@ -37,7 +37,7 @@ void main() {
       expect(alias[i], contains('android:name=".$kelas"'));
       expect(alias[i], contains('android:enabled="${i == 0}"'));
       expect(alias[i], contains('android:icon="@mipmap/ic_launcher${i == 0 ? '' : '_$nama'}"'));
-      for (final x in ['android:targetActivity=".LayarUtama"', 'android:exported="true"', '@xml/pintasan', 'android.intent.category.LAUNCHER']) {
+      for (final x in ['android:targetActivity=".LayarUtama"', 'android:exported="true"', '@xml/pintasan', 'android.intent.category.LAUNCHER', 'NormalTheme" android:resource="@style/NormalTheme"', 'flutter_deeplinking_enabled" android:value="false"']) {
         expect(alias[i], contains(x));
       }
     }
