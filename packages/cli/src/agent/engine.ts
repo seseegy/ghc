@@ -479,6 +479,12 @@ export class Engine {
 		this.risk = folderRisk(o.project);
 		this.web = new Web({
 			known: () => [this.s.key()].filter((k): k is string => !!k),
+			searxng: () => {
+				const url = (this.s.searxngEnv ?? this.settings.searxngUrl ?? "").trim();
+				if (!url) return null;
+				const lang = this.settings.replyLanguage !== "auto" ? this.settings.replyLanguage : this.settings.language;
+				return { url, ...(lang === "id" ? { language: "id-ID" } : lang === "en" ? { language: "en-US" } : {}) };
+			},
 			search: async (body, usage, signal) => {
 				const book = this.priceBook();
 				const all = searchers(this.catalog(), this.settings.blockedModels, (id) => this.ledger.credits(book, id, 8_000));

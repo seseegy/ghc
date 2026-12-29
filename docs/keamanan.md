@@ -86,6 +86,7 @@ Skill, setelan, dan server MCP dari repo baru dipakai setelah foldernya dipercay
 
 ## Web
 
+- `web_search` memakai model yang punya pencarian bawaan, kecuali kamu mengisi setelan `searxngUrl` di `~/.griphub-code/settings.json` atau variabel `GRIPHUB_SEARXNG_URL`. Saat itu query dikirim ke layanan SearXNG yang kamu tunjuk (yang meneruskan query ke mesin pencari pihak ketiga), bukan ke model, jadi tidak ada permintaan model tambahan untuk mencari. Alamat SearXNG hanya datang dari setelanmu sendiri, bukan dari berkas proyek; alamat harus http/https tanpa nama pengguna, kata sandi, query, atau fragmen, dan pengalihannya tidak diikuti. Hasil SearXNG tetap dibingkai sebagai data dan query tetap diperiksa agar tidak memuat rahasia sebelum dikirim.
 - `web_fetch` hanya membuka https di port biasa. Alamat internal (loopback, jaringan pribadi, link-local, metadata cloud) ditolak dalam semua ejaannya, dan diperiksa pada alamat IP yang benar-benar dihubungi, juga di setiap pengalihan. Nama yang berganti alamat di tengah jalan tidak membantu penyerang, karena koneksinya memakai alamat yang sudah diperiksa.
 - Situs yang tidak kamu tulis dan tidak muncul di hasil pencarian ditanyakan dulu, sekali per situs di chat itu. Pengalihan ke situs lain ditanyakan lagi. Alamat yang memuat rahasia ditolak.
 - Isi halaman dibingkai sebagai data. Bingkai itu mengurangi, bukan menghilangkan, risiko model mengikuti instruksi di dalamnya; pertanyaan izin tetap berlaku untuk tindakan berisiko.

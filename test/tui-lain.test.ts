@@ -66,9 +66,9 @@ describe("bagian layar lain", { concurrency: 4 }, () => {
 			await u.say("/settings");
 			const top = await u.see(/╭─ Setelan/);
 			assert.match(top, /› 1 {2}Bahasa +Indonesia/);
-			assert.match(top, /1 dari 22/);
-			for (let i = 0; i < 21; i++) u.key("down");
-			assert.match(await u.see("22 dari 22"), /╭─ Setelan[\s\S]*› +Sandbox untuk perintah agent/);
+			assert.match(top, /1 dari 23/);
+			for (let i = 0; i < 22; i++) u.key("down");
+			assert.match(await u.see("23 dari 23"), /╭─ Setelan[\s\S]*› +Sandbox untuk perintah agent/);
 			u.key("esc");
 			await u.gone("Setelan");
 			u.key("ctrlL");
@@ -159,7 +159,7 @@ describe("bagian layar lain", { concurrency: 4 }, () => {
 		withTui([], { env: { EDITOR: "../editor.sh" } }, async (u) => {
 			await u.say("/setelan");
 			await u.see("Setelan ");
-			for (let i = 0; i < 12; i++) u.key("down");
+			for (let i = 0; i < 13; i++) u.key("down");
 			u.key("enter");
 			await u.see(/Animasi[\s\S]*Nyala ✓ +bawaan/);
 			u.raw("2");

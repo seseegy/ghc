@@ -25,6 +25,7 @@ export * from "./trust.ts";
 export * from "./untrusted.ts";
 export * from "./verify.ts";
 export * from "./web.ts";
+export * from "./searxng.ts";
 export * from "./mcp.ts";
 export * from "./memory.ts";
 export * from "./sandbox.ts";

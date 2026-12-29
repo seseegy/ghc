@@ -107,6 +107,8 @@ export interface MockOptions {
 	creditsDown?: boolean;
 	/** Halaman web tiruan, menurut `situs/path`. */
 	pages?: Record<string, { status?: number; type?: string; to?: string; body?: string }>;
+	/** Jawaban SearXNG tiruan untuk `GET /search?format=json`, tanpa kunci API. */
+	searxng?: (url: URL) => { status?: number; type?: string; body: unknown };
 	/** Isi /api/public/messages. */
 	messages?: unknown[];
 }
@@ -132,6 +134,8 @@ export class MockRouter {
 	readonly paths: string[] = [];
 	/** Halaman web yang diminta. */
 	readonly web: string[] = [];
+	/** Permintaan `/search?format=json` dari SearXNG tiruan. */
+	readonly searches: URL[] = [];
 	readonly opts: MockOptions;
 	origin = "";
 	spent = 0;
@@ -184,6 +188,12 @@ export class MockRouter {
 			const p = this.opts.pages?.[at] ?? { status: 404 };
 			res.writeHead(p.status ?? (p.to ? 302 : 200), { "content-type": p.type ?? "text/html; charset=utf-8", ...(p.to && { location: p.to }) });
 			return void res.end(p.body ?? "");
+		}
+		if (req.method === "GET" && path === "/search" && url.searchParams.get("format") === "json") {
+			this.searches.push(url);
+			const r = this.opts.searxng?.(url) ?? { body: { query: url.searchParams.get("q") ?? "", results: [] } };
+			res.writeHead(r.status ?? 200, { "content-type": r.type ?? "application/json" });
+			return void res.end(typeof r.body === "string" ? r.body : JSON.stringify(r.body));
 		}
 		const chunks: Buffer[] = [];
 		for await (const c of req) chunks.push(c as Buffer);

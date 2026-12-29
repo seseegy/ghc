@@ -25,6 +25,7 @@ import {
 	readStore,
 	RouterClient,
 	saveKeyFile,
+	SEARXNG_URL_ENV,
 	type Settings,
 	settingsStore,
 	type StoreProblem,
@@ -71,6 +72,8 @@ export interface Services {
 	baseUrl: () => string | undefined;
 	/** true = endpoint khusus (OpenAI-compatible), bukan GripHub Router. */
 	isCustom: () => boolean;
+	/** Alamat SearXNG dari GRIPHUB_SEARXNG_URL, dibaca saat proses dibuka; mengalahkan setelan pengguna. */
+	searxngEnv: string | undefined;
 	/** Alamat khusus yang tidak bisa dipakai. Selama ada, tidak ada kunci yang dimuat dan tidak ada yang dikirim. */
 	readonly baseError: { fromEnv: boolean; problem: BaseUrlProblem } | undefined;
 	/** Alamatnya dari `GRIPHUB_BASE_URL`, jadi setelan `baseUrl` tidak berpengaruh. */
@@ -91,6 +94,7 @@ export function openServices(asked?: Lang): Services {
 	const problems: StoreProblem[] = [];
 	const onProblem = (p: StoreProblem) => void problems.push(p);
 	const settings = readSettings(paths.settings, onProblem);
+	const searxngEnv = process.env[SEARXNG_URL_ENV]?.trim() || undefined;
 
 	// Alamat dan kunci dibaca paling awal, sebelum pi dimuat atau proses anak apa pun dimulai.
 	const envBaseRaw = takeBaseUrlFromEnv();
@@ -154,6 +158,7 @@ export function openServices(asked?: Lang): Services {
 		},
 		baseUrl: () => endpoint.url,
 		isCustom: custom,
+		searxngEnv,
 		get baseError() {
 			return endpoint.problem ? { fromEnv: envBaseRaw !== null, problem: endpoint.problem } : undefined;
 		},

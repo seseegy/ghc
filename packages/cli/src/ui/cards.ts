@@ -918,13 +918,14 @@ export async function settings(app: App): Promise<void> {
 			if (k === "testCommand") return String(v);
 			if (k === "model") return v === AUTO_MODEL ? app.t.models.auto : String(v);
 			if (k === "baseUrl") return app.s.endpointFromEnv ? `${app.s.baseUrl() ?? "?"} (GRIPHUB_BASE_URL)` : String(v) || "GripHub Router";
+			if (k === "searxngUrl") return app.s.searxngEnv ? `${app.s.searxngEnv} (GRIPHUB_SEARXNG_URL)` : String(v) || t.searxngUrlOff;
 			if (k === "thinking") return app.t.thinking.level[v as Thinking];
 			if (k === "mode") return app.t.mode[v as Mode];
 			if (k === "suggest") return (t.values.suggest as Record<string, string>)[String(v)] ?? String(v);
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
-		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "suggest", "sandbox"];
+		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "searxngUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "suggest", "sandbox"];
 		// Batas dalam kredit tidak berlaku di endpoint khusus.
 		if (app.s.isCustom()) for (const x of ["dailyLimit", "sessionLimit", "agentCredits"] as const) keys.splice(keys.indexOf(x), 1);
 		const k = await app.card<Key>({ title: t.title, start: at, values: true, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: x === "sandbox" && app.s.settings.sandbox && box.why ? app.t.sandbox.off[box.why] : words(x, app.s.settings[x]), value: x })) });
@@ -938,6 +939,20 @@ export async function settings(app: App): Promise<void> {
 			}
 			const v = await askEndpoint(app);
 			if (v !== null) await useEndpoint(app, v);
+		}
+		else if (k === "searxngUrl") {
+			if (app.s.searxngEnv) {
+				app.note(t.searxngUrlFromEnv, "warn");
+				continue;
+			}
+			const v = await app.ask({
+				title: t.names[k],
+				body: (w) => wrap(t.searxngUrlBody, w),
+				placeholder: "http://127.0.0.1:8888",
+				initial: app.s.settings.searxngUrl,
+				check: (x) => (x.trim() === "" || VALID.searxngUrl(x.trim()) ? null : t.searxngUrlBad),
+			});
+			if (v !== null) await app.saveSetting({ searxngUrl: v.trim() });
 		}
 		else if (k === "thinking") await thinking(app);
 		else if (k === "blockedModels") await blockedModels(app);

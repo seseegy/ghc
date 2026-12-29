@@ -3,7 +3,7 @@
  * menghapus setelan lain.
  *
  * Setelan proyek datang dari repo, jadi hanya kunci di [PROJECT_KEYS] yang dibaca, dan pemanggil hanya boleh memakainya
- * setelah folder dipercaya. Alamat API, kunci, penyedia, dan mode izin tidak punya jalan masuk sama sekali.
+ * setelah folder dipercaya. Alamat API/pencarian, kunci, penyedia, dan mode izin tidak punya jalan masuk sama sekali.
  */
 
 import { readFileSync } from "node:fs";
@@ -11,12 +11,15 @@ import { join } from "node:path";
 import { isObject, readStore, type StoreProblem, type StoreSpec, updateStore } from "./storage.ts";
 import type { Thinking } from "./models.ts";
 import { normalizeBaseUrl } from "./client.ts";
+import { normalizeSearxngUrl } from "./searxng.ts";
 
 export const AUTO_MODEL = "auto";
 
 export interface Settings {
 	/** Endpoint OpenAI-compatible kustom; kosong berarti GripHub Router bawaan. */
 	baseUrl: string;
+	/** Alamat SearXNG untuk `web_search`; kosong berarti memakai pencarian bawaan model. */
+	searxngUrl: string;
 	language: "auto" | "id" | "en";
 	replyLanguage: "auto" | "id" | "en";
 	/** `auto` = Router Pintar. */
@@ -60,6 +63,7 @@ export interface Settings {
 
 export const DEFAULTS: Settings = {
 	baseUrl: "",
+	searxngUrl: "",
 	language: "auto",
 	replyLanguage: "auto",
 	model: AUTO_MODEL,
@@ -94,6 +98,7 @@ const modelId = (v: unknown): v is string => typeof v === "string" && /^[\w.:/@-
 /** Nilai yang boleh untuk setiap setelan; dipakai saat membaca dan oleh menu setelan. */
 export const VALID: { [K in keyof Settings]: (v: unknown) => boolean } = {
 	baseUrl: (v) => typeof v === "string" && v.length <= 2_000 && !/[\x00-\x20\x7f]/.test(v) && (!v || (() => { try { return normalizeBaseUrl(v) !== undefined; } catch { return false; } })()),
+	searxngUrl: (v) => typeof v === "string" && v.length <= 2_000 && !/[\x00-\x20\x7f]/.test(v) && (!v || normalizeSearxngUrl(v) !== undefined),
 	language: oneOf("auto", "id", "en"),
 	replyLanguage: oneOf("auto", "id", "en"),
 	model: modelId,
