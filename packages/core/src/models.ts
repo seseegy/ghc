@@ -64,6 +64,15 @@ const least = (...v: (number | undefined)[]) => {
 };
 const without = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
+/** Nama kemampuan di endpoint yang menuliskannya sebagai daftar, bukan objek. Setiap penyedia punya ejaannya sendiri. */
+const CAPS = {
+	vision: ["vision", "image", "images", "image_input", "vision_input"],
+	pdf: ["pdf", "file", "files", "pdf_input", "file_input"],
+	reasoning: ["reasoning", "thinking", "extended_thinking"],
+	tools: ["tool_calling", "tool_call", "tool_calls", "tool_use", "tools", "function_calling", "function_call", "functions"],
+	search: ["search", "web_search", "web"],
+};
+
 /**
  * Kemampuan dari endpoint OpenAI-compatible: `capabilities` (GripHub) atau bentuk OpenRouter yang dipakai gateway
  * lain — `architecture.input_modalities`, `supports_vision`, `top_provider`, `kiro.effort_levels`. Yang tidak disebut
@@ -71,20 +80,24 @@ const without = <T extends object>(o: T): T => Object.fromEntries(Object.entries
  */
 function extras(m: any) {
 	const c: any = isObject(m?.capabilities) ? m.capabilities : {};
-	const caps: string[] | null = Array.isArray(m?.capabilities) ? m.capabilities.map((x: unknown) => String(x).toLowerCase()) : null;
-	const has = (name: string) => caps?.includes(name) ?? false;
+	const caps: string[] | null = Array.isArray(m?.capabilities) ? m.capabilities.map((x: unknown) => String(x).trim().toLowerCase().replace(/[\s-]+/g, "_")) : null;
+	const has = (names: string[]) => caps?.some((x) => names.includes(x)) ?? false;
+	// Daftar yang tidak menyebut satu pun kemampuan yang dikenal (kosong, atau hanya "chat") tidak menyatakan apa-apa.
+	const listed = Object.values(CAPS).some(has);
+	const said = (names: string[]) => (has(names) ? true : listed ? false : undefined);
 	const top: any = isObject(m?.top_provider) ? m.top_provider : {};
 	const kiro: any = isObject(m?.kiro) ? m.kiro : {};
 	const inputs: string[] = Array.isArray(m?.architecture?.input_modalities) ? m.architecture.input_modalities.map((x: unknown) => String(x).toLowerCase()) : [];
 	const kiroEfforts = Array.isArray(kiro.effort_levels) ? kiro.effort_levels.map((x: unknown) => String(x).toLowerCase()) : null;
 	return {
 		c,
-		caps,
 		top,
-		vision: bool(c.vision) ?? bool(m?.supports_vision) ?? (caps ? has("vision") || has("image") : inputs.length ? inputs.includes("image") : undefined),
-		pdf: bool(c.pdf) ?? (caps ? has("pdf") || has("file") : inputs.length ? inputs.includes("file") || inputs.includes("pdf") : undefined),
+		vision: bool(c.vision) ?? bool(m?.supports_vision) ?? (has(CAPS.vision) ? true : inputs.length ? inputs.includes("image") : said(CAPS.vision)),
+		pdf: bool(c.pdf) ?? (has(CAPS.pdf) ? true : inputs.length ? inputs.includes("file") || inputs.includes("pdf") : said(CAPS.pdf)),
 		// Daftar effort yang kosong tetap pernyataan: model itu tidak menawarkan tingkat berpikir.
-		reasoning: typeof c.reasoning === "boolean" ? c.reasoning : (bool(m?.supports_reasoning) ?? (kiroEfforts ? kiroEfforts.length > 0 : caps ? has("reasoning") || has("thinking") : undefined)),
+		reasoning: typeof c.reasoning === "boolean" ? c.reasoning : (bool(m?.supports_reasoning) ?? (kiroEfforts ? kiroEfforts.length > 0 : said(CAPS.reasoning))),
+		tools: bool(c.tools) ?? said(CAPS.tools),
+		search: bool(c.search) ?? said(CAPS.search),
 		canDisableThinking: bool(c.thinkingCanDisable) ?? (kiroEfforts?.length ? kiroEfforts.includes("none") : undefined),
 	};
 }
@@ -105,8 +118,8 @@ export function parseModels(body: any): ModelInfo[] {
 				endpoint: endpointFor(id, kind),
 				vision: x.vision,
 				pdf: x.pdf,
-				tools: bool(x.c.tools) ?? (x.caps ? x.caps.includes("tool_calling") || x.caps.includes("tools") || x.caps.includes("function_calling") : undefined),
-				search: bool(x.c.search) ?? (x.caps ? x.caps.includes("search") || x.caps.includes("web_search") || x.caps.includes("web") : undefined),
+				tools: x.tools,
+				search: x.search,
 				reasoning: x.reasoning === true,
 				reasoningUnknown: x.reasoning === undefined ? true : undefined,
 				thinkingFormat: typeof x.c.thinkingFormat === "string" ? x.c.thinkingFormat : undefined,

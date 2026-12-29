@@ -120,6 +120,18 @@ test("capabilities berupa array dari endpoint OpenAI-compatible lain ikut terbac
 	assert.equal(m?.search, false);
 });
 
+test("daftar capabilities yang tidak menyebut kemampuan apa pun dibaca sebagai tidak diketahui, bukan tidak bisa", () => {
+	const satu = (x: object) => parseModels({ data: [{ id: "op/m", ...x }] })[0]!;
+	for (const capabilities of [[], ["chat"], ["chat", "completion"]]) {
+		const m = satu({ capabilities });
+		assert.deepEqual([m.tools, m.vision, m.pdf, m.search, m.reasoningUnknown], [undefined, undefined, undefined, undefined, true], capabilities.join());
+	}
+	// Ejaan lain, dan keterangan lain di jawaban yang sama tetap dipakai.
+	const lain = satu({ capabilities: ["tool-use", "Image Input"] });
+	assert.deepEqual([lain.tools, lain.vision, lain.reasoning], [true, true, false]);
+	assert.equal(satu({ capabilities: ["tools"], architecture: { input_modalities: ["text", "image"] } }).vision, true);
+});
+
 test("model yang selalu berpikir tidak menawarkan Mati", () => {
 	assert.ok(!thinkingLevels(entry("claude-opus-5.6")).includes("off"));
 	assert.ok(thinkingLevels(entry("claude-opus-5")).includes("off"));
