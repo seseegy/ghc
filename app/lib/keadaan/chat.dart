@@ -457,7 +457,7 @@ class RuangChat extends ChangeNotifier {
     final masih = induk != null && server.keluar.contains(induk);
     final p = Pesanan(
       ref: Server.refBaru(),
-      chat: chat ?? (masih ? induk!.kunciChat : null),
+      chat: chat ?? (masih ? induk.kunciChat : null),
       teks: isi,
       dibuat: DateTime.now().millisecondsSinceEpoch,
       cara: k.bekerja ? cara : 'steer',

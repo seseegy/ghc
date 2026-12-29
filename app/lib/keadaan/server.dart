@@ -447,8 +447,10 @@ class Server extends ChangeNotifier {
     var chat = p.chat;
     // Chatnya sendiri belum dibuat server; dikirim setelah pesan pertamanya diterima.
     if (chat != null && chat.startsWith('baru:')) {
-      if (keluar.any((x) => x.ref == chat.substring(5))) return;
-      final ganti = _lepasDariInduk(p, asal: ruang[chat]?.pertama);
+      final kunci = chat;
+      final induk = kunci.substring(5);
+      if (keluar.any((x) => x.ref == induk)) return;
+      final ganti = _lepasDariInduk(p, asal: ruang[kunci]?.pertama);
       if (ganti == null) return;
       p = ganti;
       chat = p.chat;
