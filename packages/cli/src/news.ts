@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.12.1": {
+		id: ["Giliran yang kamu hentikan sendiri tidak lagi dikabarkan terminal sebagai \"selesai\"."],
+		en: ["A turn you stop yourself is no longer announced by the terminal as \"done\"."],
+	},
 	"0.12.0": {
 		id: [
 			"Pencarian web bisa lewat SearXNG milikmu, tanpa permintaan model tambahan: isi alamatnya di /settings atau GRIPHUB_SEARXNG_URL. Format JSON harus menyala di SearXNG.",

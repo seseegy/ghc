@@ -3,6 +3,21 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.13.1',
+    id: [
+      'Di layar kunci, Hyper Island, dan saat kunci app nyala, notifikasi kerjaan yang selesai sekarang bertulisan "Selesai", bukan "Ada kerjaan yang berhenti". Yang gagal disebut gagal.',
+      'Jadwal yang gagal selagi app tertutup tidak lagi dikabarkan selesai.',
+      'Balasan dari notifikasi yang tidak sampai ke server tidak hilang: tulisannya ada di kolom tulis chat itu.',
+      'Chat yang masih menunggu giliran tidak lagi disebut sedang bekerja.',
+    ],
+    en: [
+      'On the lock screen, in Hyper Island, and with app lock on, the notification for finished work now says "Finished", not "Some work has stopped". Failed work says that it failed.',
+      'A schedule that failed while the app was closed is no longer announced as finished.',
+      "A reply from a notification that did not reach the server is not lost: its text is in that chat's message box.",
+      'A chat that is still waiting to start is no longer called working.',
+    ],
+  ),
+  (
     versi: '0.13.0',
     id: [
       'Pesan lama yang tidak pernah bisa terkirim tidak lagi menahan notifikasi "Mengirim…". Tulisannya kembali ke kolom tulis di beranda.',

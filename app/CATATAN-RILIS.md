@@ -1,5 +1,13 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.13.1**
+
+- Notifikasi kerjaan yang selesai bertulisan "Selesai" di layar kunci, layar yang selalu menyala, Hyper Island, dan saat kunci app nyala. Sebelumnya teksnya "Ada kerjaan yang berhenti", padahal gambarnya centang. Yang gagal atau terputus bertulisan "Berhenti sebelum selesai".
+- Jadwal yang gagal atau mencapai batasnya selagi app tertutup dikabarkan gagal, beserta sebabnya. Sebelumnya bisa dikabarkan selesai.
+- Balasan dari notifikasi yang tidak sampai ke server: notifikasinya tetap ada sampai chatnya dibuka, dan tulisannya menunggu di kolom tulis.
+- Pertanyaan agent, chat yang menunggu giliran, jawaban yang sedang dikirim, dan widget yang sedang disegarkan punya teksnya sendiri di notifikasi.
+- Contoh Hyper Island di Pengaturan sekarang juga memutar keadaan gagal.
+
 **Yang baru di 0.13.0**
 
 - Notifikasi "Mengirim…" tidak lagi tertahan karena pesan lama yang chatnya tidak pernah jadi dibuat. Tulisan yang tidak bisa dikirim kembali ke kolom tulis di beranda, tidak dibuang.

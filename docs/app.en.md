@@ -4,7 +4,7 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.13.0 with `griphub` 0.12.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.13.1 with `griphub` 0.12.1 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
 **Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Scheduled messages](#scheduled-messages) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Example workflows](#example-workflows) · [Commands](#commands) · [Subagents and tests](#subagents-background-work-and-tests) · [Instructions and memory](#instructions-memory-skills-and-mcp) · [Web search](#web-search) · [Moving from OpenCode](#moving-from-opencode) · [Your own endpoint](#your-own-endpoint) · [Security](#security-and-privacy) · [Updating](#updating-the-app-and-the-server) · [Gestures](#gestures-and-marks) · [Common questions](#common-questions) · [Terms](#terms) · [Problems](#when-something-is-wrong)
 
@@ -380,6 +380,8 @@ What is different in the app:
 ## Notifications and lost signal
 
 Notifications come over the connection to your own server, without Google. The app tells you when the agent waits for permission, is done, or has failed. A permission that only needs a tap can be answered from the notification, once the phone is unlocked.
+
+On the lock screen, and with app lock on, a notification only says the state, without the chat's content: **Finished**, **Stopped before it finished**, **The agent asks**, or **The agent is waiting for your answer**. A chat you stop yourself is not announced. If a reply from a notification does not reach the server, the notification says so and your text waits in that chat's message box.
 
 While a chat is working, Android shows one permanent notification, a sign that the connection is being kept. That ends after 10 minutes of waiting for your answer, or 15 minutes without reaching the server. When nothing is working, the connection closes 60 seconds after you leave the app. When there are [scheduled messages](#scheduled-messages), Android wakes the app briefly after their time.
 
