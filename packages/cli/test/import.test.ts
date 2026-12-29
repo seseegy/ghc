@@ -415,6 +415,9 @@ test("CLI impor: memakai opencode session list/export bila id diberikan", () => 
 	assert.ok(existsSync(report.target.path));
 	const emptyBin = join(home, "kosong");
 	mkdirSync(emptyBin, { recursive: true });
+	// Batas yang lebih kecil dari satu byte tetap memangkas, tidak berubah menjadi tanpa batas.
+	const kecil = runCli(["import", "opencode", "--file", exportFile, "--cwd", project, "--dry-run", "--json", "--max-tool-output", "0.0001"]);
+	assert.ok(JSON.parse(kecil.out).stats.truncatedToolOutputs > 0, kecil.err);
 	const missing = runCli(["import", "opencode", "ses_uji_123"], { PATH: emptyBin });
 	assert.equal(missing.code, 2);
 	assert.match(missing.err, /tidak ditemukan/);

@@ -163,6 +163,7 @@ function explainImportError(e: unknown, t: (typeof IMPORT_TEXT)[Lang]): string {
 	if (e instanceof OpenCodeImportError) {
 		if (e.code === "sanitized") return t.sanitized;
 		if (e.code === "empty") return t.empty;
+		if (e.code === "old") return t.old;
 		if (e.code === "exists") return t.exists(e.message);
 		return t.invalid;
 	}
@@ -204,7 +205,8 @@ export async function importCommand(argv: string[], usual: Lang): Promise<number
 	if (p.maxToolOutput !== undefined) {
 		const kb = Number(p.maxToolOutput);
 		if (!Number.isFinite(kb) || kb <= 0) return misuse(t.badMax);
-		maxToolOutput = Math.floor(kb * 1024);
+		// Nol berarti tanpa batas, jadi angka yang sangat kecil tidak boleh dibulatkan ke sana.
+		maxToolOutput = Math.max(1, Math.floor(kb * 1024));
 	}
 
 	let raw: unknown;
@@ -258,7 +260,7 @@ export async function importCommand(argv: string[], usual: Lang): Promise<number
 		}
 		console.error(t.listTitle);
 		listed.sessions.forEach((s, i) => {
-			const title = s.title || "(tanpa judul)";
+			const title = s.title || t.untitled;
 			const when = s.updated !== undefined ? ` · ${new Date(s.updated).toLocaleString(lang === "id" ? "id-ID" : "en-GB")}` : "";
 			const dir = s.directory ? ` · ${s.directory}` : "";
 			console.error(`  ${i + 1}. ${title}${dir}${when}`);

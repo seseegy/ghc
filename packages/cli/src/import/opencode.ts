@@ -5,7 +5,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { serialize, sessionPath, writeSessionFile, type Entry, type Session, type SessionHeader } from "@griphub-code/link";
 
-export type OpenCodeImportErrorCode = "invalid" | "sanitized" | "empty" | "exists";
+export type OpenCodeImportErrorCode = "invalid" | "sanitized" | "empty" | "exists" | "old";
 
 export class OpenCodeImportError extends Error {
 	readonly code: OpenCodeImportErrorCode;
@@ -166,6 +166,13 @@ function usageOf(tokens: unknown) {
 	};
 }
 
+/** Alamat berkas memakai nama yang sama dengan tool di sini, supaya judul langkahnya menyebut berkasnya. */
+function argsOf(input: unknown): Record<string, unknown> {
+	if (!isRecord(input)) return {};
+	const { filePath, ...rest } = input;
+	return typeof filePath === "string" && rest.path === undefined ? { path: filePath, ...rest } : input;
+}
+
 function textBlocks(content: unknown, maxBytes: number): { blocks: any[]; truncated: number; withText: boolean } {
 	const blocks: any[] = [];
 	let truncated = 0;
@@ -210,7 +217,7 @@ function toolPair(
 	let id = rawId;
 	if (!id || toolIds.has(id)) id = `oc_tool_${index}_${blockIndex}`;
 	toolIds.add(id);
-	const args = isRecord(state.input) ? state.input : {};
+	const args = argsOf(state.input);
 	const call = { type: "toolCall", id, name, arguments: args };
 	stats.toolCalls++;
 
@@ -234,7 +241,10 @@ function toolPair(
 	const started = timeOf(toolTime.ran) ?? timeOf(toolTime.created) ?? timeOf(message.time?.created);
 	const ended = timeOf(toolTime.completed) ?? timeOf(message.time?.completed) ?? timeOf(message.time?.created);
 	const duration = started !== undefined && ended !== undefined && ended >= started ? ended - started : undefined;
-	const details: Record<string, unknown> = { ...(meta ?? {}) };
+	// `metadata` milik OpenCode bebas bentuknya. Hanya yang dikenal layar di sini yang ikut: nama yang sama dengan isi lain
+	// (`diff`, `sources`, `matches`) pernah membuat chatnya tidak bisa dibuka.
+	const details: Record<string, unknown> = {};
+	if (name === "edit" && meta && typeof meta.diff === "string") details.diff = meta.diff.replace(/^(?:Index: .*|=+|--- .*|\+\+\+ .*)\n/gm, "");
 	if (exit !== undefined) details.code = exit;
 	if (duration !== undefined) details.ms = Math.round(duration);
 	const rawMs = timeOf(toolTime.completed) ?? timeOf(toolTime.ran) ?? timeOf(toolTime.created) ?? fallbackMs;
@@ -262,6 +272,8 @@ export function convertOpenCodeSession(raw: unknown, options: OpenCodeImportOpti
 	const rawMessages = raw.messages as unknown[];
 	if (isSanitizedExport(info, rawMessages)) throw new OpenCodeImportError("sanitized", "this export is sanitized; export without --sanitize");
 	if (!rawMessages.length) throw new OpenCodeImportError("empty", "the OpenCode session has no messages");
+	// OpenCode 1 menulis `{ info: { role }, parts }` untuk setiap pesan. Tanpa ini semuanya dilewati dan sesinya disebut kosong.
+	if (rawMessages.every((m) => isRecord(m) && isRecord(m.info) && Array.isArray(m.parts))) throw new OpenCodeImportError("old", "this export comes from OpenCode 1");
 
 	const { selected, total } = selectMessages(rawMessages, options.last);
 	const directory = sourceDirectory(raw);
