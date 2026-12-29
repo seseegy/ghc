@@ -71,17 +71,20 @@ const without = <T extends object>(o: T): T => Object.fromEntries(Object.entries
  */
 function extras(m: any) {
 	const c: any = isObject(m?.capabilities) ? m.capabilities : {};
+	const caps: string[] | null = Array.isArray(m?.capabilities) ? m.capabilities.map((x: unknown) => String(x).toLowerCase()) : null;
+	const has = (name: string) => caps?.includes(name) ?? false;
 	const top: any = isObject(m?.top_provider) ? m.top_provider : {};
 	const kiro: any = isObject(m?.kiro) ? m.kiro : {};
 	const inputs: string[] = Array.isArray(m?.architecture?.input_modalities) ? m.architecture.input_modalities.map((x: unknown) => String(x).toLowerCase()) : [];
 	const kiroEfforts = Array.isArray(kiro.effort_levels) ? kiro.effort_levels.map((x: unknown) => String(x).toLowerCase()) : null;
 	return {
 		c,
+		caps,
 		top,
-		vision: bool(c.vision) ?? bool(m?.supports_vision) ?? (inputs.length ? inputs.includes("image") : undefined),
-		pdf: bool(c.pdf) ?? (inputs.length ? inputs.includes("file") || inputs.includes("pdf") : undefined),
+		vision: bool(c.vision) ?? bool(m?.supports_vision) ?? (caps ? has("vision") || has("image") : inputs.length ? inputs.includes("image") : undefined),
+		pdf: bool(c.pdf) ?? (caps ? has("pdf") || has("file") : inputs.length ? inputs.includes("file") || inputs.includes("pdf") : undefined),
 		// Daftar effort yang kosong tetap pernyataan: model itu tidak menawarkan tingkat berpikir.
-		reasoning: typeof c.reasoning === "boolean" ? c.reasoning : (bool(m?.supports_reasoning) ?? (kiroEfforts ? kiroEfforts.length > 0 : undefined)),
+		reasoning: typeof c.reasoning === "boolean" ? c.reasoning : (bool(m?.supports_reasoning) ?? (kiroEfforts ? kiroEfforts.length > 0 : caps ? has("reasoning") || has("thinking") : undefined)),
 		canDisableThinking: bool(c.thinkingCanDisable) ?? (kiroEfforts?.length ? kiroEfforts.includes("none") : undefined),
 	};
 }
@@ -102,8 +105,8 @@ export function parseModels(body: any): ModelInfo[] {
 				endpoint: endpointFor(id, kind),
 				vision: x.vision,
 				pdf: x.pdf,
-				tools: bool(x.c.tools),
-				search: bool(x.c.search),
+				tools: bool(x.c.tools) ?? (x.caps ? x.caps.includes("tool_calling") || x.caps.includes("tools") || x.caps.includes("function_calling") : undefined),
+				search: bool(x.c.search) ?? (x.caps ? x.caps.includes("search") || x.caps.includes("web_search") || x.caps.includes("web") : undefined),
 				reasoning: x.reasoning === true,
 				reasoningUnknown: x.reasoning === undefined ? true : undefined,
 				thinkingFormat: typeof x.c.thinkingFormat === "string" ? x.c.thinkingFormat : undefined,
