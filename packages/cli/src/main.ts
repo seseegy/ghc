@@ -80,6 +80,10 @@ async function dispatch(argv: string[]): Promise<number> {
 		const b = await import("./backup/command.ts");
 		if (b.isBackupCommand(argv)) return b.backupCommand(argv, { lang: usualLang(), version: manifest().version });
 	}
+	if (argv[0] === "import" || argv[0] === "impor") {
+		const c = await import("./import/command.ts");
+		if (c.isImportCommand(argv)) return c.importCommand(argv, usualLang());
+	}
 	if (argv[0] === "stats") {
 		const c = await import("./stats.ts");
 		if (c.isStatsCommand(argv)) {

@@ -9,17 +9,18 @@ GripHub Code (perintah `griphub`) adalah agent coding yang memakai GripHub Route
 | `griphub` | Buka chat di folder ini |
 | `griphub "pesan"` | Buka chat dan langsung kirim |
 | `griphub -c`, `griphub -r` | Lanjutkan chat terakhir, atau pilih |
-| `griphub -p "pesan"` | Sekali jalan tanpa layar, untuk skrip. Pilihan: `--json`, `--allow "<perintah>"`, `--max-credits <n>`, `--max-turns <n>`, `--no-session`. Yang perlu izin ditolak |
-| `--model <id>`, `--thinking <tingkat>`, `--trust` | Untuk sekali buka: model (`auto` = Pintar), tingkat berpikir, percayai folder |
-| `griphub login`, `griphub logout` | Simpan atau hapus kunci. Kunci juga dibaca dari `GRIPHUB_API_KEY` |
+| `griphub -p "pesan"` | Sekali jalan untuk skrip. Pilihan: `--json`, `--allow "<perintah>"`, `--max-credits <n>`, `--max-turns <n>`, `--no-session`. Yang perlu izin ditolak |
+| `--model <id>`, `--thinking <tingkat>`, `--trust` | Sekali buka: model (`auto` = Pintar), tingkat berpikir, percayai folder |
+| `griphub login`, `griphub logout` | Simpan/hapus kunci. Juga dibaca dari `GRIPHUB_API_KEY` |
 | `griphub key rotate` | Ganti kunci. Kunci lama mati di semua perangkat |
 | `griphub balance`, `griphub models` | Saldo, dan daftar model beserta kemampuannya. `--json` untuk skrip |
-| `griphub mcp list`, `add`, `remove` | Server MCP. Contoh: `griphub mcp add dokumen -- npx -y nama-paket`, atau `--url https://…` |
+| `griphub mcp list`, `add`, `remove` | Server MCP. `griphub mcp add dokumen -- npx -y nama-paket`, atau `--url https://…` |
 | `griphub skill list`, `add`, `update`, `remove` | Skill GitHub: `griphub skill add pemilik/repo/folder` |
 | `griphub policy check "<perintah>"` | Apakah perintah diizinkan, ditanyakan, atau ditolak |
 | `griphub doctor`, `griphub update` | Pemeriksaan, dan memasang versi terbaru |
 | `griphub stats` | Aktivitas per hari selama setahun. `--by hasil`, `--project .`, `--day <tanggal>`, `--json` |
-| `griphub backup`, `griphub restore` | Cadangkan dan pulihkan chat, ingatan, dan setelan, juga ke GitHub atau mesin lain (`--help`) |
+| `griphub backup`, `griphub restore` | Cadangkan/pulihkan chat, ingatan, setelan, ke GitHub atau mesin lain (`--help`) |
+| `griphub import opencode` | Impor chat OpenCode (`--help`) |
 
 ## Di dalam chat
 
