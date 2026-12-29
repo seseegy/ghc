@@ -246,8 +246,9 @@ String _ket(Iterable<String?> x) => [for (final s in x) if (s != null && s.isNot
 /// Pukul 09.00 WIB di hari setelah [ms].
 int _besokPagi(int ms) => saatWib(wib(ms + _hari), '09:00');
 
-/// Semua yang mungkin diingatkan. [versiApp]: versi app yang lebih baru, kalau ada.
-List<Ingat> calonIngat(List<BahanServer> servers, int kini, {String? versiApp}) {
+/// Semua yang mungkin diingatkan. [versiApp]: versi app yang lebih baru, kalau ada. [dikabari]: chat yang selesai memang
+/// akan dikabarkan, menurut pilihan notifikasinya.
+List<Ingat> calonIngat(List<BahanServer> servers, int kini, {String? versiApp, bool dikabari = true}) {
   final hasil = <Ingat>[], banyak = servers.length > 1;
   for (final s in servers) {
     final f = s.fakta, di = banyak ? s.nama : null;
@@ -262,7 +263,7 @@ List<Ingat> calonIngat(List<BahanServer> servers, int kini, {String? versiApp}) 
       }
       if (b.keadaan == 'running' && b.sejak != null) {
         tambah(JenisIngat.tunggu, '${b.chat}/${b.sejak}', mulai: b.sejak! + lamaTunggu, habis: s.tersambung ? null : (s.sampai ?? 0) + lamaJeda, wajib: true, kejadian: b.sejak!, tujuan: 'chat:${b.chat}', chat: b.chat, //
-            isi: (t, k) => (judul: t.ingatTunggu, isi: _ket([t.ingatTungguIsi, b.namaFolder, b.judul]), aksi: null));
+            isi: (t, k) => (judul: t.ingatTunggu, isi: _ket([if (dikabari) t.ingatTungguIsi, b.namaFolder, b.judul]), aksi: null));
       }
     }
 

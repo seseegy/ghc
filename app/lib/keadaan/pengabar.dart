@@ -58,12 +58,15 @@ class Pengabar {
   int? _periksaPada;
   bool _takTerjawab = false;
 
-  /// Notifikasi yang sedang tampil: `tanya` atau `selesai`.
+  /// Notifikasi yang sedang tampil: `tanya`, `selesai`, atau `belum` untuk balasan yang tidak sampai.
   final _tampil = <String, String>{};
   Timer? _perpanjang, _tungguHabis, _putusHabis;
   bool _menungguHabis = false, _terputusLama = false;
   String _tulisanJaga = '';
   int _mengerjakan = 0;
+
+  /// Yang sedang diurus saat tidak ada chat yang bekerja: mengirim jawaban, atau hanya mengambil keadaan terbaru.
+  bool _menjawab = false;
 
   // --- server dan depan-belakang ---
 
@@ -199,7 +202,9 @@ class Pengabar {
       return;
     }
     final t = app.teks;
-    final judul = kerja.isNotEmpty ? t.chatBekerja(kerja.length) : (mengirim ? t.pesanKirim : t.menungguJawabanmu);
+    final judul = kerja.isNotEmpty
+        ? (kerja.every((b) => b.keadaan == 'queued') ? t.chatAntre(kerja.length) : t.chatBekerja(kerja.length))
+        : (mengirim || _menjawab ? t.pesanKirim : (menunggu ? t.menungguJawabanmu : t.memperbarui));
     final isi = app.kunciApp ? '' : (kerja.length == 1 ? kerja.first.judul : kerja.map((b) => b.judul).join(', '));
     final pulau = _pulau && kerja.isNotEmpty && boleh && tingkat != 'mati' ? pulauKerja(t, kerja, tutupi: app.kunciApp, kini: DateTime.now().millisecondsSinceEpoch) : null;
     final baru = '$judul|$isi|$sibuk|${pulau?['bentuk']}|${pulau?['langkah']}';
@@ -260,7 +265,7 @@ class Pengabar {
       _dulu[b.chat] = kini;
       final jenis = _tampil[b.chat];
       // Sudah dijawab atau dibaca, dari sini maupun dari perangkat lain.
-      if (jenis != null && s.tersambung && (jenis == 'tanya' ? b.keadaan != 'waiting' : jenis == 'selesai' ? !b.belumDibaca : (b.keadaan != 'waiting' && !b.belumDibaca))) _tutup(b.chat);
+      if (jenis != null && s.tersambung && jenis != 'belum' && (jenis == 'tanya' ? b.keadaan != 'waiting' : jenis == 'selesai' ? !b.belumDibaca : (b.keadaan != 'waiting' && !b.belumDibaca))) _tutup(b.chat);
       if (kini == lama || lama == null || !_belakang || !boleh || tingkat == 'mati' || b.bisu) continue;
       if (b.keadaan == 'waiting') {
         unawaited(_kabariTanya(b));
@@ -275,32 +280,33 @@ class Pengabar {
     unawaited(app.hp.tutupKabar(chat).catchError((Object _) {}));
   }
 
-  void _kirim(BarisChat b, String jenis, {required String isi, String? panjang, List<Map<String, Object?>> aksi = const [], bool diam = false, Map<String, Object?>? pulau, String? publik}) {
-    final t = app.teks, tutupi = app.kunciApp;
+  void _kirim(BarisChat b, String jenis, {required String isi, String? panjang, List<Map<String, Object?>> aksi = const [], bool diam = false, Map<String, Object?>? pulau, required String publik}) {
+    final tutupi = app.kunciApp;
     _tampil[b.chat] = jenis;
     _sudah
       ..remove(b.chat)
       ..[b.chat] = b.waktu;
     app.tulis('kabar:sudah', _sudah.entries.skip(max(0, _sudah.length - 40)).map((x) => '${x.key}=${x.value}').join(' '));
-    publik ??= jenis == 'tanya' ? t.agentMenunggu : t.kerjaanBerhenti;
     unawaited(app.hp.kabar({
-      'chat': b.chat, 'saluran': jenis == 'tanya' ? 'tanya' : 'selesai', 'judul': tutupi ? 'GripHub Code' : b.judul, 'isi': tutupi ? publik : isi, 'panjang': tutupi ? publik : panjang ?? isi, //
+      'chat': b.chat, 'saluran': jenis == 'selesai' ? 'selesai' : 'tanya', 'judul': tutupi ? 'GripHub Code' : b.judul, 'isi': tutupi ? publik : isi, 'panjang': tutupi ? publik : panjang ?? isi, //
       'publik': publik, 'waktu': b.waktu, 'aksi': tutupi ? const <Object>[] : aksi, 'diam': diam, if (_pulau) 'pulau': ?pulau,
     }).catchError((Object _) {}));
   }
 
-  void _kabariSelesai(BarisChat b) {
+  /// [hasil]: menurut catatan jadwalnya. Server lupa cara giliran berakhir setelah prosesnya ditutup, catatan itu tidak.
+  void _kabariSelesai(BarisChat b, {({String hasil, String? teks})? hasil}) {
     final t = app.teks;
-    final gagal = b.keadaan == 'cut' || b.akhir == 'failed';
-    if (b.akhir == 'stopped' || (tingkat == 'perlu' && !gagal)) return;
-    final baris = b.baris.trim();
-    _kirim(b, 'selesai', pulau: pulauSelesai(t, b, gagal: gagal, tutupi: app.kunciApp), isi: [gagal ? t.kerjaanGagal : t.kerjaanSelesai, if (baris.isNotEmpty) baris].join(': '), aksi: [if (b.keadaan != 'cut') {'id': 'balas', 'label': t.balas, 'petunjuk': t.dokLanjut, 'aman': false}]);
+    final akhir = b.akhir ?? hasil?.hasil;
+    final gagal = b.keadaan == 'cut' || const {'failed', 'limit', 'cut'}.contains(akhir);
+    if (akhir == 'stopped' || (tingkat == 'perlu' && !gagal)) return;
+    final baris = ((gagal ? hasil?.teks : null) ?? b.baris).trim();
+    _kirim(b, 'selesai', publik: gagal ? t.kerjaanGagal : t.kerjaanSelesai, pulau: pulauSelesai(t, b, gagal: gagal, tutupi: app.kunciApp), isi: [gagal ? t.kerjaanGagal : t.kerjaanSelesai, if (baris.isNotEmpty) baris].join(': '), aksi: [if (b.keadaan != 'cut') {'id': 'balas', 'label': t.balas, 'petunjuk': t.dokLanjut, 'aman': false}]);
   }
 
   /// Kartunya diambil dulu, supaya yang tampil di notifikasi sama dengan yang akan dijawab.
   Future<void> _kabariTanya(BarisChat b) async {
     final t = app.teks;
-    _kirim(b, 'tanya', isi: b.baris.isEmpty ? t.agentMenunggu : b.baris, pulau: pulauTanya(t, b, tutupi: app.kunciApp));
+    _kirim(b, 'tanya', isi: b.baris.isEmpty ? t.agentMenunggu : b.baris, publik: t.agentMenunggu, pulau: pulauTanya(t, b, tutupi: app.kunciApp));
     final q = await ambilTanya(b.chat);
     // Sementara itu bisa sudah dijawab dari tempat lain.
     if (q == null || _tampil[b.chat] != 'tanya') return;
@@ -310,7 +316,7 @@ class Pengabar {
       final satu = '${t.agentBertanya}: ${s.tanya}';
       return _kirim(b, 'tanya', isi: satu, panjang: q.kartu.soal.length > 1 ? isi : [satu, for (final o in s.pilihan) '• ${o.label}'].join('\n'), publik: t.agentBertanya, aksi: aksi, diam: true, pulau: pulauTanya(t, b, q: q, aksi: aksi, tutupi: app.kunciApp));
     }
-    _kirim(b, 'tanya', isi: q.kartu.judul, panjang: [q.kartu.judul, if (isi.isNotEmpty) isi].join('\n'), aksi: aksi, diam: true, pulau: pulauTanya(t, b, q: q, aksi: aksi, tutupi: app.kunciApp));
+    _kirim(b, 'tanya', isi: q.kartu.judul, publik: t.agentMenunggu, panjang: [q.kartu.judul, if (isi.isNotEmpty) isi].join('\n'), aksi: aksi, diam: true, pulau: pulauTanya(t, b, q: q, aksi: aksi, tutupi: app.kunciApp));
   }
 
   /// Kartu pertanyaan yang sedang menunggu di chat itu. Null kalau sudah tidak ada atau belum bisa dibaca.
@@ -371,6 +377,7 @@ class Pengabar {
     // Widget terlihat siapa pun yang memegang HP-nya. Dengan kunci app, menolak pun lewat app.
     if (x['asal'] == 'papan' && app.kunciApp) return chat;
     _mengerjakan++;
+    _menjawab = true;
     _belakang = !app.diDepan;
     // Layanannya sudah dinyalakan Android saat tombolnya ditekan.
     _jaga = true;
@@ -380,12 +387,18 @@ class Pengabar {
       final siap = s != null && await _tersambung(s);
       final b = s?.baris[chat];
       if (!siap || b == null) {
-        if (b != null) _kirim(b, 'tanya', isi: app.teks.belumTerkirimBuka);
+        if (b != null && apa == 'balas') {
+          await s!.buka(chat).titip(x['teks'] ?? '');
+          _belum(b, jenis: 'belum');
+        } else if (b != null) {
+          _belum(b);
+        }
         return null;
       }
       apa == 'balas' ? await _balas(s, b, x['teks'] ?? '') : await _jawab(s, b, x);
     } finally {
       _mengerjakan--;
+      _menjawab = false;
       _tulisanJaga = '';
       if (x['asal'] == 'papan') app.papan.tulis(paksa: true, usai: x['tanya']);
       _belakang ? _atur() : _hentikan();
@@ -505,10 +518,14 @@ class Pengabar {
       if (b.keadaan == 'waiting') {
         unawaited(_kabariTanya(b));
       } else if (const {'done', 'cut'}.contains(b.keadaan) && b.belumDibaca && (_sudah[b.chat] ?? 0) < b.waktu) {
-        _kabariSelesai(b);
+        final h = x.terakhir!;
+        _kabariSelesai(b, hasil: (hasil: h.hasil, teks: h.teks));
       }
     }
   }
+
+  /// Jawaban atau balasan yang tidak sampai. Itu juga yang disebut saat isinya disembunyikan, bukan bahwa agent menunggu.
+  void _belum(BarisChat b, {String jenis = 'tanya', String? isi}) => _kirim(b, jenis, isi: isi ?? app.teks.belumTerkirimBuka, publik: app.teks.belumTerkirimBuka);
 
   Future<bool> _tersambung(Server s) async {
     for (var i = 0; i < 300 && !(s.tersambung && s.dimuat) && !s.berhentiTotal; i++) {
@@ -526,7 +543,6 @@ class Pengabar {
   }
 
   Future<void> _jawab(Server s, BarisChat b, Map<String, String?> x) async {
-    final t = app.teks;
     final q = await ambilTanya(b.chat);
     if (q == null) return _tutup(b.chat);
     final id = x['aksi']!, arahan = id.endsWith('+'), pilih = arahan ? id.substring(0, id.length - 1) : id;
@@ -537,9 +553,9 @@ class Pengabar {
       _tutup(b.chat);
       if (x['asal'] == 'papan') app.papan.ditolak(b.chat, q);
     } on GalatServer catch (e) {
-      e.kode == Kode.ditutup ? _tutup(b.chat) : _kirim(b, 'tanya', isi: e.teks);
+      e.kode == Kode.ditutup ? _tutup(b.chat) : _belum(b, isi: e.teks);
     } on Terputus {
-      _kirim(b, 'tanya', isi: t.belumTerkirimBuka);
+      _belum(b);
     }
   }
 }

@@ -278,6 +278,11 @@ for _ in range(20):
     time.sleep(1)
 else:
     sys.exit("Layanan penjaga masih menyala setelah selesai")
+# Yang tampil di layar kunci menyebut hal yang sama dengan notifikasinya.
+umum = [re.findall(r"android\.text=.*", b.split("publicNotification", 1)[1]) for b in kabar_android() if "Beres dikerjakan" in b and "publicNotification" in b]
+print("HASIL| teks notifikasi selesai di layar kunci:", umum)
+if any(not re.search(r"\((Selesai|Finished)\)", " ".join(x)) for x in umum):
+    sys.exit(f"Teks layar kuncinya tidak menyebut selesai: {umum}")
 buka_panel("Beres dikerjakan")
 foto("notifikasi-selesai")
 ketuk(tampil("Beres dikerjakan"))

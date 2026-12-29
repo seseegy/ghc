@@ -118,7 +118,7 @@ class PengaturIngat {
   PutusanIngat putuskan(int kini, {bool layar = false}) {
     final a = aturan;
     return putuskanIngat(
-      calonIngat(_bahan(), kini, versiApp: app.rilis.tersedia?.versi).where((x) => !layar || x.jenis.jeda),
+      calonIngat(_bahan(), kini, versiApp: app.rilis.tersedia?.versi, dikabari: app.pengabar.tingkat == 'semua').where((x) => !layar || x.jenis.jeda),
       // Jam tenang menahan notifikasi, bukan yang tampil di app yang sedang dipakai.
       layar ? AturanIngat(pilihan: a.pilihan, tenang: null) : a, _catatan, kini, terbuka: int.tryParse(app.baca('ingat:terbuka') ?? '') ?? 0,
     );

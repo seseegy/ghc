@@ -605,8 +605,10 @@ class Teks {
   String get pulauContohHasil => _('3 berkas, tes lulus', '3 files, tests pass');
 
   String chatBekerja(int n) => _('$n chat sedang bekerja', '$n ${n == 1 ? 'chat is' : 'chats are'} working');
+  String chatAntre(int n) => _('$n chat menunggu giliran', '$n ${n == 1 ? 'chat is' : 'chats are'} waiting to start');
+  String get pulauAntre => _('Menunggu giliran', 'Waiting to start');
+  String get memperbarui => _('Memperbarui…', 'Refreshing…');
   String get menungguJawabanmu => _('Agent menunggu jawabanmu', 'The agent is waiting for your answer');
-  String get kerjaanBerhenti => _('Ada kerjaan yang berhenti', 'Some work has stopped');
   String get kerjaanSelesai => _('Selesai', 'Finished');
   String get kerjaanGagal => _('Berhenti sebelum selesai', 'Stopped before it finished');
   String get balas => _('Balas', 'Reply');

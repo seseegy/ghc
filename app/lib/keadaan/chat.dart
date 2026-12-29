@@ -613,6 +613,16 @@ class RuangChat extends ChangeNotifier {
   /// Saran pesan berikutnya yang masih layak ditawarkan.
   List<Saran> get saran => _saranLewat || k.bekerja || k.tanya != null || server.putusTampak ? const [] : k.hidup.saran;
 
+  /// Balasan dari notifikasi yang tidak sampai, disimpan di kolom tulis chat ini di belakang yang sudah ada.
+  Future<void> titip(String teks) async {
+    for (var i = 0; i < 40 && !dimuat; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    if (teks.trim().isEmpty) return;
+    tulisan.text = [if (tulisan.text.trim().isNotEmpty) tulisan.text, teks].join('\n');
+    _simpanDraf();
+  }
+
   void _catatDraf() {
     if (tulisan.text.isNotEmpty && !k.hidup.saran.any((x) => x.teks == tulisan.text)) _saranLewat = true;
     _draf?.cancel();

@@ -55,7 +55,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text(t0.pulauCoba));
       await t.pumpAndSettle();
-      expect(p.hp.pulauDicoba.single.map((x) => x['bentuk']), ['kerja', 'kertas', 'pensil', 'gir', 'tanya', 'centang']);
+      expect(p.hp.pulauDicoba.single.map((x) => x['bentuk']), ['kerja', 'kertas', 'pensil', 'gir', 'tanya', 'centang', 'colokan']);
       await t.tap(find.text(t0.pulauNama));
       await t.pumpAndSettle();
       await t.tap(find.text(t0.pulauNyala).last);

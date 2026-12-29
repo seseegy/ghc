@@ -23,18 +23,19 @@ String bentukBaris(String baris) {
 /// Selama agent bekerja. Satu chat: nama, langkahnya, dan lamanya. Lebih: jumlahnya.
 Map<String, Object?> pulauKerja(Teks t, List<BarisChat> kerja, {required bool tutupi, required int kini}) {
   final satu = kerja.length == 1 ? kerja.single : null;
-  final publik = t.chatBekerja(kerja.length);
+  final antre = kerja.every((b) => b.keadaan == 'queued');
+  final publik = antre ? t.chatAntre(kerja.length) : t.chatBekerja(kerja.length);
   final sejak = [for (final b in kerja) ?b.sejak];
   // Jam server bisa sedikit berbeda dari jam HP; yang di depan dianggap baru mulai.
   final mulai = sejak.isEmpty ? null : sejak.reduce((a, b) => a < b ? a : b).clamp(0, kini);
   final terang = !tutupi && satu != null;
   return {
     if (terang) 'chat': satu.chat,
-    'bentuk': satu == null ? 'kerja' : (satu.keadaan == 'queued' ? 'jam' : bentukBaris(satu.baris)),
+    'bentuk': antre ? 'jam' : (satu == null ? 'kerja' : bentukBaris(satu.baris)),
     'judul': tutupi ? 'GripHub Code' : (satu?.judul ?? publik),
-    'langkah': tutupi ? publik : (satu == null ? kerja.map((b) => b.judul).join(', ') : (satu.baris.isEmpty ? t.pulauBerpikir : satu.baris)),
+    'langkah': tutupi ? publik : (satu == null ? kerja.map((b) => b.judul).join(', ') : (satu.baris.isNotEmpty ? satu.baris : (antre ? t.pulauAntre : t.pulauBerpikir))),
     'publik': publik,
-    'pil': satu == null ? t.pulauChat(kerja.length) : null,
+    'pil': satu == null ? t.pulauChat(kerja.length) : (antre ? t.antre : null),
     'mulai': mulai,
     'rel': true,
     'tetap': true,
@@ -74,7 +75,7 @@ Map<String, Object?> pulauTanya(Teks t, BarisChat b, {Tanya? q, List<Map<String,
     'warna': 'tanya',
     'judul': tutupi ? 'GripHub Code' : b.judul,
     'langkah': tutupi ? (soal == null ? t.agentMenunggu : t.agentBertanya) : soal != null ? '${t.agentBertanya}: ${soal.tanya}' : (q?.kartu.judul ?? (b.baris.isEmpty ? t.agentMenunggu : b.baris)),
-    'publik': t.agentMenunggu,
+    'publik': soal == null ? t.agentMenunggu : t.agentBertanya,
     'pil': izin ? t.pulauIzin : t.pulauJawab,
     'perintah': perintah,
     'tombol': [
@@ -85,14 +86,15 @@ Map<String, Object?> pulauTanya(Teks t, BarisChat b, {Tanya? q, List<Map<String,
 }
 
 Map<String, Object?> pulauSelesai(Teks t, BarisChat b, {required bool gagal, required bool tutupi}) {
-  final hasil = b.baris.trim();
+  final hasil = b.baris.trim(), umum = gagal ? t.kerjaanGagal : t.kerjaanSelesai;
   return {
     if (!tutupi) 'chat': b.chat,
     'bentuk': gagal ? 'colokan' : 'centang',
     'warna': gagal ? 'gagal' : 'berhasil',
     'judul': tutupi ? 'GripHub Code' : b.judul,
-    'langkah': tutupi || hasil.isEmpty ? (gagal ? t.kerjaanGagal : t.kerjaanSelesai) : hasil,
-    'publik': t.kerjaanBerhenti,
+    'langkah': tutupi || hasil.isEmpty ? umum : (gagal ? '$umum: $hasil' : hasil),
+    // Tampil di layar kunci dan layar yang selalu menyala, jadi harus menyebut hal yang sama dengan gambarnya.
+    'publik': umum,
     'pil': gagal ? t.pulauGagal : t.kerjaanSelesai,
     'tombol': [
       {'label': gagal ? t.pulauBuka : t.pulauLihat, 'gaya': gagal ? null : 'aksi'},
@@ -102,11 +104,11 @@ Map<String, Object?> pulauSelesai(Teks t, BarisChat b, {required bool gagal, req
 
 /// Contoh setiap keadaan untuk tombol "Coba" di pengaturan. Tombolnya hanya membuka app.
 List<Map<String, Object?>> pulauContoh(Teks t, int kini) {
-  Map<String, Object?> satu(String bentuk, String langkah, {String? pil, String? warna, String? perintah, List<Map<String, Object?>> tombol = const []}) => {
+  Map<String, Object?> satu(String bentuk, String langkah, {String? publik, String? pil, String? warna, String? perintah, List<Map<String, Object?>> tombol = const []}) => {
         'bentuk': bentuk,
         'judul': t.pulauContohJudul,
         'langkah': langkah,
-        'publik': 'GripHub Code',
+        'publik': publik ?? t.chatBekerja(1),
         'pil': pil,
         'warna': warna,
         'perintah': perintah,
@@ -119,11 +121,14 @@ List<Map<String, Object?>> pulauContoh(Teks t, int kini) {
     satu('kertas', t.pulauContohBaca),
     satu('pensil', t.pulauContohUbah),
     satu('gir', t.pulauContohJalan),
-    satu('tanya', t.pulauContohTanya, pil: t.pulauIzin, warna: 'tanya', perintah: 'npm test', tombol: [
+    satu('tanya', t.pulauContohTanya, publik: t.agentMenunggu, pil: t.pulauIzin, warna: 'tanya', perintah: 'npm test', tombol: [
       {'label': t.pulauBuka, 'gaya': 'tanya'},
     ]),
-    satu('centang', t.pulauContohHasil, pil: t.kerjaanSelesai, warna: 'berhasil', tombol: [
+    satu('centang', t.pulauContohHasil, publik: t.kerjaanSelesai, pil: t.kerjaanSelesai, warna: 'berhasil', tombol: [
       {'label': t.pulauLihat, 'gaya': 'aksi'},
+    ]),
+    satu('colokan', t.kerjaanGagal, publik: t.kerjaanGagal, pil: t.pulauGagal, warna: 'gagal', tombol: [
+      {'label': t.pulauBuka},
     ]),
   ];
 }
