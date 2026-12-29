@@ -438,7 +438,8 @@ suite("pesan terjadwal di layanan", { concurrency: 3 }, () => {
 		assert.equal(c.set?.mode, "ask_risky");
 		await a.request({ t: "stop", chat: c.chat, what: "turn" });
 		await r.quiet(a, c);
-		assert.equal(c.set?.mode, "bypass");
+		// Setelannya dikabarkan dalam pesan sendiri, yang bisa tiba sesaat setelah chatnya diam.
+		await r.until("mode chatnya kembali", () => c.set?.mode === "bypass");
 		writeFileSync(join(r.b.data, "server", "atur.json"), "{}");
 		await assert.rejects(save(a, { chat: c.chat, perm: "bypass" }), { code: "not_allowed" });
 	});
