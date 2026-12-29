@@ -22,6 +22,22 @@ import 'package:griphub_code/sambungan/server.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HpTiruan implements Hp {
+  /// Ikon yang aktif, dan yang diminta app. [tukarIkon] menirukan Android yang menukarnya setelah app ditinggalkan.
+  ({String kini, int turun, int naik}) ikonKini = (kini: 'semangat', turun: 0, naik: 0);
+  final ikonDiminta = <({String mau, bool segera, int? cek})>[];
+  @override
+  Future<({String kini, int turun, int naik})> ikon() async => ikonKini;
+  @override
+  Future<void> aturIkon(String mau, {bool segera = false, int? cek}) async => ikonDiminta.add((mau: mau, segera: segera, cek: cek));
+  void tukarIkon() {
+    final m = ikonDiminta.lastOrNull;
+    if (m == null || m.mau == ikonKini.kini) return;
+    const urut = ['semangat', 'lesu', 'ngantuk', 'pingsan'];
+    final n = Berjalan.jam(), turun = urut.indexOf(m.mau) > urut.indexOf(ikonKini.kini);
+    ikonKini = (kini: m.mau, turun: turun && !m.segera ? n : ikonKini.turun, naik: !turun && !m.segera ? n : ikonKini.naik);
+    aksi.add({'ikon': m.mau});
+  }
+
   /// Pengingat yang ditampilkan, yang dititipkan ke Android, kapan app minta dibangunkan, dan yang terjadi selagi app mati.
   final ingatTampil = <Map<String, Object?>>[];
   List<Map<String, Object?>> ingatSiap = const [];

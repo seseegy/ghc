@@ -55,7 +55,7 @@ object Pengingat {
     }
 
     private fun buka(ctx: Context, x: JSONObject): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val i = Intent(ctx, LayarUtama::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .setData(Uri.fromParts("ingat", x.getString("kunci"), null)).putExtra("pintasan", x.getString("tujuan")).putExtra("ingat", x.getString("kunci"))
         return PendingIntent.getActivity(ctx, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
@@ -222,8 +222,11 @@ class PenerimaIngat : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 Pengingat.tampilkanSiap(ctx)
                 Pengingat.pasang(ctx)
+                Ikon.pulihkan(ctx)
                 return
             }
+            // Hari sudah berganti: suasananya dihitung lagi sisi Dart bersama pengingat.
+            "ikon" -> HitungIngat.mulai(ctx)
         }
         Jembatan.kabariKalauHidup(mapOf("ingat" to "aksi"))
     }

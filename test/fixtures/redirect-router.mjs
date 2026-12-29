@@ -8,7 +8,13 @@ import https from "node:https";
 import { syncBuiltinESMExports } from "node:module";
 import { Socket } from "node:net";
 
-const { MOCK_ORIGIN, MOCK_BLOCKED } = process.env;
+const { MOCK_ORIGIN, MOCK_BLOCKED, MOCK_SHIFT } = process.env;
+// Jam mesin yang digeser, untuk yang bergantung pada hari.
+if (MOCK_SHIFT) {
+	const now = Date.now.bind(Date);
+	const later = () => now() + Number(MOCK_SHIFT);
+	globalThis.Date = new Proxy(Date, { construct: (d, a, n) => Reflect.construct(d, a.length ? a : [later()], n), get: (d, k) => (k === "now" ? later : Reflect.get(d, k)) });
+}
 // Layanan menjalankan proses chat sendiri, yang juga harus dibelokkan.
 if (!process.env.MOCK_KEEP) {
 	delete process.env.MOCK_ORIGIN;

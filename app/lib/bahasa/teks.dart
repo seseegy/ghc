@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../keadaan/jadwal.dart';
 import '../keadaan/pengingat.dart' show JenisIngat, KelompokIngat;
+import '../keadaan/suasana.dart' show Suasana;
 
 class Bahasa extends InheritedWidget {
   const Bahasa({super.key, required this.teks, required super.child});
@@ -1109,6 +1110,20 @@ class Teks {
   String get tema => _('Tema', 'Theme');
   String temaNama(String t) => switch (t) { 'gelap' => _('Gelap', 'Dark'), 'terang' => _('Terang', 'Light'), _ => _('Mengikuti HP', 'Follow the phone') };
   String get bahasa => _('Bahasa', 'Language');
+  String get suasana => _('Ikon ikut suasana', 'Mood icon');
+  String get suasanaIkuti => _('Ikuti suasana', 'Follow along');
+  String get suasanaIsi => _('Nempel di ikon berubah menurut kapan kamu terakhir bekerja.', 'Nempel on the icon changes with how long ago you last worked.');
+  String get suasanaRupa => _('Rupanya', 'The looks');
+  String suasanaNama(Suasana x) => switch (x) { Suasana.semangat => _('Semangat', 'Lively'), Suasana.lesu => _('Lesu', 'Droopy'), Suasana.ngantuk => _('Ngantuk', 'Sleepy'), Suasana.pingsan => _('Pingsan', 'Passed out') };
+  String suasanaKapan(Suasana x) => switch (x) {
+        Suasana.semangat => _('Ada giliran hari ini', 'A turn finished today'),
+        Suasana.lesu => _('Giliran terakhir kemarin', 'Last turn was yesterday'),
+        Suasana.ngantuk => _('2 sampai 6 hari lalu', '2 to 6 days ago'),
+        Suasana.pingsan => _('7 hari lalu atau lebih', '7 days ago or more'),
+      };
+  String get suasanaKini => _('Sekarang', 'Now');
+  String get suasanaMati => _('Selama ini mati, ikonnya selalu Semangat. Ketuk salah satu untuk melihat contohnya di atas.', 'While this is off, the icon is always Lively. Tap one to preview it above.');
+  String get suasanaNyala => _('Ikon berganti beberapa menit setelah kamu keluar dari app, bukan saat app terbuka.', 'The icon changes a few minutes after you leave the app, never while it is open.');
   String get bahasaIkut => _('Mengikuti HP', 'Follow the phone');
   String get kurangiGerak => _('Kurangi gerak', 'Reduce motion');
   String get kurangiGerakIsi => _('Perpindahan menjadi pudar singkat', 'Transitions become short fades');

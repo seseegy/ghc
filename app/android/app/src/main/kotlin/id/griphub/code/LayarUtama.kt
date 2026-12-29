@@ -9,9 +9,13 @@ import android.os.Bundle
 import io.flutter.embedding.android.FlutterFragmentActivity
 
 /** Satu-satunya layar Android. Mesin Flutter-nya milik proses, jadi layar yang dibuat ulang tidak memulai app dari awal. */
-class MainActivity : FlutterFragmentActivity() {
+class LayarUtama : FlutterFragmentActivity() {
     private var izinKamera: ((Boolean) -> Unit)? = null
     private var izinKabar: (() -> Unit)? = null
+
+    /** Kamera, pemilih berkas, atau layar Android lain sedang mengerjakan sesuatu untuk app ini. */
+    var menungguHasil = false
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Jembatan.siapkan(applicationContext)
@@ -20,6 +24,26 @@ class MainActivity : FlutterFragmentActivity() {
         tutupiDaftarApp(Jembatan.rahasia)
         mintaLayarHalus()
         terimaTautan(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Jembatan.tampak = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Layar yang dibuat ulang langsung tampil lagi.
+        if (isChangingConfigurations) return
+        Jembatan.tampak = false
+        Ikon.ditinggal(applicationContext)
+    }
+
+    @Deprecated("Lewat sini semua layar yang dimintai hasil dibuka.")
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(i: Intent, kode: Int, pilihan: Bundle?) {
+        super.startActivityForResult(i, kode, pilihan)
+        menungguHasil = kode >= 0
     }
 
     /** Beberapa HP, Xiaomi di antaranya, menahan app di 60 Hz kecuali diminta. Ukuran layarnya tetap; HP boleh menolak, misalnya saat hemat baterai. */
@@ -104,6 +128,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onActivityResult(kode: Int, hasil: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(kode, hasil, data)
+        menungguHasil = false
         val isi = if (hasil == RESULT_OK) data else null
         if (kode == Gambar.PILIH) Gambar.dipilih(isi)
         if (kode == Gambar.POTRET) Gambar.dipotret(this, hasil == RESULT_OK)

@@ -31,7 +31,7 @@ object Gambar {
     private var jawab: ((List<Uri>) -> Unit)? = null
 
     /** Pemilih gambar bisa membuat layar app dibuat ulang, jadi yang menunggu disimpan di sini, bukan di layarnya. */
-    fun pilih(l: MainActivity, paling: Int, lalu: (List<Uri>) -> Unit) {
+    fun pilih(l: LayarUtama, paling: Int, lalu: (List<Uri>) -> Unit) {
         jawab?.invoke(emptyList())
         jawab = lalu
         val baru = if (Build.VERSION.SDK_INT >= 33) {
@@ -52,7 +52,7 @@ object Gambar {
     }
 
     /** Foto baru lewat app kamera milik HP. Hasilnya ditulis ke satu berkas sementara, yang dihapus begitu selesai dibaca. */
-    fun potret(l: MainActivity, lalu: (List<Uri>) -> Unit) {
+    fun potret(l: LayarUtama, lalu: (List<Uri>) -> Unit) {
         jawab?.invoke(emptyList())
         jawab = lalu
         PenyediaBerkas.potret(l).delete()
@@ -67,7 +67,7 @@ object Gambar {
         }
     }
 
-    fun dipotret(l: MainActivity, jadi: Boolean) {
+    fun dipotret(l: LayarUtama, jadi: Boolean) {
         val ada = jadi && PenyediaBerkas.potret(l).length() > 0
         jawab?.invoke(if (ada) listOf(PenyediaBerkas.alamatPotret(l)) else emptyList())
         jawab = null

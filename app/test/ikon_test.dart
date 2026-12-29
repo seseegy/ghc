@@ -8,11 +8,16 @@ const _res = 'android/app/src/main/res';
 String _angka(double n) => n == n.roundToDouble() ? '${n.round()}' : '$n';
 String _kotak(({String huruf, double x, double y, double lebar}) d) => 'M${_angka(d.x)},${_angka(d.y)}h${_angka(d.lebar)}v5h-${_angka(d.lebar)}z';
 
-String _gambar(List<(int, String)> lapis) => [
+String _gambar(List<(int, String)> lapis, {bool tengah = false}) => [
       '<?xml version="1.0" encoding="utf-8"?>',
       '<!-- Nempel, dari rupaIkon di lib/rupa/nempel_ikon.dart. -->',
-      '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">',
+      if (tengah) ...[
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="72" android:viewportHeight="72">',
+        '  <group android:translateX="-18" android:translateY="-18">',
+      ] else
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">',
       for (final (w, p) in lapis) '    <path android:fillColor="#${(w & 0xFFFFFF).toRadixString(16).toUpperCase().padLeft(6, '0')}" android:pathData="$p"/>',
+      if (tengah) '  </group>',
       '</vector>',
       '',
     ].join('\n');
@@ -28,6 +33,10 @@ Map<String, String> _berkas() {
     }
     o['drawable/ic_depan$akhir.xml'] = _gambar([for (final e in warna.entries) (e.key, '${e.value}')]);
     o['drawable/ic_satu_warna$akhir.xml'] = _gambar([(0xFFFFFFFF, '$satu')]);
+    // Android 7 belum mengenal ikon berlapis: gambar utuh dengan latar bersudut bulat, bagian tengah yang selalu tampil saja.
+    if (akhir.isNotEmpty) {
+      o['mipmap-anydpi/ic_launcher$akhir.xml'] = _gambar([(0xFF1D1938, 'M30,18h48a12,12 0 0 1 12,12v48a12,12 0 0 1 -12,12h-48a12,12 0 0 1 -12,-12v-48a12,12 0 0 1 12,-12z'), for (final e in warna.entries) (e.key, '${e.value}')], tengah: true);
+    }
     o['mipmap-anydpi-v26/ic_launcher$akhir.xml'] = [
       '<?xml version="1.0" encoding="utf-8"?>',
       '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">',
@@ -45,7 +54,11 @@ void main() {
   test('gambar ikon di Android sama dengan data pikselnya', () {
     for (final MapEntry(key: b, value: isi) in _berkas().entries) {
       final f = File('$_res/$b');
-      if (const bool.fromEnvironment('TULIS')) f.writeAsStringSync(isi);
+      if (const bool.fromEnvironment('TULIS')) {
+        f
+          ..createSync(recursive: true)
+          ..writeAsStringSync(isi);
+      }
       expect(f.existsSync() ? f.readAsStringSync() : '', isi, reason: b);
     }
   });

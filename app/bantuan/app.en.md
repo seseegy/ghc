@@ -4,9 +4,9 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.11.0 with `griphub` 0.11.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.12.0 with `griphub` 0.11.1 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
-**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Scheduled messages](#scheduled-messages) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
+**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Scheduled messages](#scheduled-messages) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Problems](#when-something-is-wrong)
 
 ## Connecting
 
@@ -203,6 +203,22 @@ Add them from **Settings > Widgets**: tap **Add**, then accept Android’s quest
 - **App lock:** when on, widgets show only counts and states. Titles, projects, and requests are hidden, and denying goes through the app too.
 - **Color:** GripHub colors, or your phone’s colors on Android 12 and up.
 
+## Mood icon
+
+Nempel on the app icon can change with the last day you worked with the agent. It is off from the start; turn it on in **Settings > Mood icon**, after previewing the four looks.
+
+| Look | When |
+|---|---|
+| Lively | A turn finished today |
+| Droopy | The last turn was yesterday |
+| Sleepy | 2 to 6 days ago |
+| Passed out | 7 days ago or more |
+
+- **When it changes:** about three minutes after you leave the app, never while the app is open or the agent is working. The app may drop out of your recent apps at that moment; your chats and drafts stay.
+- **How often:** at most once worse and once better in a day. Days follow Jakarta time, the same as the activity graph, and turns from the terminal count too.
+- **Without a connection:** before the icon gets worse, the app asks the server. With no answer, it allows one extra day.
+- **Turning it off** brings the Lively icon back after you leave the app. The app is always called GripHub Code.
+
 ## What to turn on at the server
 
 Two things are off from the start, and the phone cannot turn them on by itself:
@@ -219,6 +235,7 @@ Replace `nyala` with `mati` to take it back; it applies right away. Before turni
 | Setting | What it holds |
 |---|---|
 | Theme, Language | Follow the phone, or choose yourself |
+| Mood icon | [Nempel on the app icon](#mood-icon) changes with how long ago you last worked |
 | Reduce motion | Transitions become a short fade, and Nempel stays still |
 | Activity card on the home screen | Can be turned off. The graph stays available with `/stats` |
 | Step detail | Brief, Medium (the default), or Full |

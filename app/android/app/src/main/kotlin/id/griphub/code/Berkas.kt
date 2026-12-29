@@ -22,7 +22,7 @@ object Berkas {
     private var dipilih: ((List<Uri>) -> Unit)? = null
     private var disimpan: ((Uri?) -> Unit)? = null
 
-    fun pilih(l: MainActivity, paling: Int, lalu: (List<Uri>) -> Unit) {
+    fun pilih(l: LayarUtama, paling: Int, lalu: (List<Uri>) -> Unit) {
         dipilih?.invoke(emptyList())
         dipilih = lalu
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, paling > 1)
@@ -35,7 +35,7 @@ object Berkas {
     }
 
     /** Tempatnya dipilih pengguna, jadi app tidak perlu izin menulis ke penyimpanan. */
-    fun simpan(l: MainActivity, nama: String, mime: String, lalu: (Uri?) -> Unit) {
+    fun simpan(l: LayarUtama, nama: String, mime: String, lalu: (Uri?) -> Unit) {
         disimpan?.invoke(null)
         disimpan = lalu
         val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, nama)

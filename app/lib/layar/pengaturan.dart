@@ -18,6 +18,7 @@ import '../data/simpanan.dart' show Foto;
 import '../keadaan/cadangan.dart';
 import '../keadaan/pulau.dart';
 import '../keadaan/server.dart';
+import '../keadaan/suasana.dart';
 import '../laporan.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
@@ -32,6 +33,7 @@ import 'model.dart';
 import 'qr.dart';
 import 'rute.dart';
 import 'servers.dart';
+import 'suasana.dart';
 import 'mulai.dart';
 import 'pengingat.dart';
 import 'versi.dart';
@@ -276,6 +278,10 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
               ),
             judul(t.app),
             BarisMenu(ikon: Ikon.tema, judul: t.tema, sub: t.temaNama(a.tema), kanan: panah, onTap: () => _pilihSetelan(t.tema, 'tema', [for (final x in [null, 'gelap', 'terang']) (x, t.temaNama(x ?? 'ikut'))], a.baca('tema'), (v) => switch (v) { 'gelap' => Ikon.bulan, 'terang' => Ikon.matahari, _ => Ikon.hp })),
+            ListenableBuilder(
+              listenable: Listenable.merge(a.servers),
+              builder: (context, _) => BarisMenu(gambar: GambarIkonApp((a.ikon.nyala ? a.ikon.suasana : Suasana.semangat).name, ukuran: 26), judul: t.suasana, sub: a.ikon.nyala ? t.suasanaNama(a.ikon.suasana) : t.kabarNama('mati'), kanan: panah, onTap: () => unawaited(buka(context, const LayarSuasana()))),
+            ),
             BarisMenu(ikon: Ikon.bahasa, judul: t.bahasa, sub: switch (a.baca('bahasa')) { 'id' => 'Indonesia', 'en' => 'English', _ => t.bahasaIkut }, kanan: panah, onTap: () => _pilihSetelan(t.bahasa, 'bahasa', [(null, t.bahasaIkut), ('id', 'Indonesia'), ('en', 'English')], a.baca('bahasa'))),
             BarisMenu(ikon: Ikon.bintang, judul: t.kurangiGerak, sub: t.kurangiGerakIsi, onTap: () => a.tulis('gerak', a.kurangiGerak ? null : 'kurang'), nyala: a.kurangiGerak, kanan: ExcludeSemantics(child: Saklar(nyala: a.kurangiGerak, onUbah: (x) => a.tulis('gerak', x ? 'kurang' : null)))),
             BarisMenu(ikon: Ikon.ringkas, judul: t.detailLangkah, sub: t.rincianNama(a.baca('rincian')), kanan: panah, onTap: () => unawaited(bukaPilihan(context, judul: t.detailLangkah, isi: (tutup) => [

@@ -61,7 +61,7 @@ object Kabar {
     }
 
     private fun buka(ctx: Context, chat: String?): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val i = Intent(ctx, LayarUtama::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         // Alamatnya hanya pembeda, supaya notifikasi dua chat tidak berbagi satu tujuan.
         if (chat != null) i.setData(Uri.fromParts("chat", chat, null)).putExtra("chat", chat)
         return PendingIntent.getActivity(ctx, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -197,6 +197,7 @@ class PenjagaKerja : Service() {
     companion object {
         /** Yang sedang jalan. Hanya disentuh di jalur utama. */
         private var kini: PenjagaKerja? = null
+        val jalan get() = kini != null
 
         fun atur(ctx: Context, nyala: Boolean, judul: String = "", isi: String = "", bangun: Boolean = true, pulau: Map<*, *>? = null) {
             // Yang sudah jalan diperbarui langsung. Memintanya ke Android lagi bisa ditolak selagi app di belakang, padahal

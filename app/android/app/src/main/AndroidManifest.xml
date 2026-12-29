@@ -19,8 +19,9 @@
         android:dataExtractionRules="@xml/cadangan"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Satu-satunya layar app. Pintasan, widget, dan notifikasi menunjuk ke sini, bukan ke ikonnya. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".LayarUtama"
             android:exported="true"
             android:launchMode="singleTask"
             android:theme="@style/LaunchTheme"
@@ -33,11 +34,6 @@
               />
             <!-- Tautan pairing dibaca MainActivity, bukan navigasi bawaan Flutter. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -60,6 +56,57 @@
                 <data android:mimeType="application/*"/>
             </intent-filter>
         </activity>
+        <!-- Ikon di layar utama HP, satu per suasana dan selalu tepat satu yang aktif; yang menukarnya Ikon.kt. Yang pertama
+             tetap bernama MainActivity: nama itulah yang diingat layar utama HP sejak versi sebelum ikonnya bisa berganti. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".LayarUtama"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonLesu"
+            android:targetActivity=".LayarUtama"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lesu">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonNgantuk"
+            android:targetActivity=".LayarUtama"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ngantuk">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonPingsan"
+            android:targetActivity=".LayarUtama"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_pingsan">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <service android:name=".PenukarIkon" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service
             android:name=".PenjagaPairing"
             android:exported="false"

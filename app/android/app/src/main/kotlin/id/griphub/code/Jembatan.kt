@@ -25,7 +25,10 @@ import org.json.JSONObject
 /** Yang diminta sisi Dart dari Android; pasangannya `lib/hp.dart`. Satu untuk seluruh proses. */
 object Jembatan {
     const val MESIN = "utama"
-    var layar: MainActivity? = null
+    var layar: LayarUtama? = null
+
+    /** App sedang terlihat di layar HP. */
+    var tampak = false
 
     /** Kunci app menyala: isinya tidak tampil di daftar app terakhir. */
     var rahasia = false
@@ -163,6 +166,8 @@ object Jembatan {
                 "aksiIngat" -> langsung { Pengingat.ambilAksi(ctx) }
                 "tutupIngat" -> langsung { Pengingat.tutup(ctx, m.arguments as String); null }
                 "ingatUsai" -> langsung { HitungIngat.usai(); null }
+                "ikon" -> langsung { Ikon.keadaan(ctx) }
+                "aturIkon" -> langsung { Ikon.atur(ctx, m.argument<String>("mau")!!, m.argument<Boolean>("segera") == true, m.argument<Number>("cek")?.toLong()); null }
                 "pulau" -> langsung { Pulau.keadaan(ctx) }
                 "pulauCoba" -> langsung { Pulau.coba(ctx, m.arguments as List<*>); null }
                 "bersihkanGambar" -> latar { Gambar.bersihkan(ctx, (m.arguments as List<*>).map { "$it" }.toSet()); null }

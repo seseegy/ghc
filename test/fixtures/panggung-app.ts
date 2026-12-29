@@ -111,6 +111,12 @@ const tasks: Record<string, (m: any) => unknown> = {
 		}),
 	down: async (m) => void (await r.down(m.signal)),
 	up: async () => void (await r.up()),
+	/** Server yang jamnya beberapa hari di depan. */
+	clock: async (m) => {
+		await r.down();
+		r.shift = m.days * 86_400_000;
+		await r.up();
+	},
 	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user), images: r.b.mock.calls.map((c) => JSON.stringify(c.body ?? null).split("data:image/").length - 1), pictures: pictures(r.b.mock.calls.findLast((c) => JSON.stringify(c.body ?? null).includes("data:image/"))?.body) }),
 	log: () => ({ text: r.log() }),
 };

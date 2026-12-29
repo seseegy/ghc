@@ -3,6 +3,17 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.12.0',
+    id: [
+      '**Ikon ikut suasana**: Nempel di ikon app menjadi Semangat, Lesu, Ngantuk, atau Pingsan menurut kapan kamu terakhir bekerja. Mati dari awal; nyalakan di Pengaturan > Ikon ikut suasana.',
+      'Ikonnya berganti beberapa menit setelah kamu keluar dari app, paling banyak sekali memburuk dan sekali pulih dalam sehari.',
+    ],
+    en: [
+      '**Mood icon**: Nempel on the app icon turns Lively, Droopy, Sleepy, or Passed out with how long ago you last worked. Off from the start; turn it on in Settings > Mood icon.',
+      'The icon changes a few minutes after you leave the app, at most once worse and once better in a day.',
+    ],
+  ),
+  (
     versi: '0.11.0',
     id: [
       '**Saran lanjutan**: setelah agent selesai, paling banyak tiga pesan berikutnya ditawarkan di atas kolom tulis. Mengetuknya hanya mengisi kolom. Perlu griphub 0.11.0 di server.',

@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.11.1": {
+		id: ["Panduan app 0.12.0: ikon app yang ikut suasana. Agent bisa menjawab soal cara menyalakannya."],
+		en: ["Guide for app 0.12.0: an app icon that changes with your mood. The agent can tell you how to turn it on."],
+	},
 	"0.11.0": {
 		id: ["Saran lanjutan: setelah agent selesai, kolom tulis yang kosong menawarkan pesan berikutnya. Tab atau → mengisinya, Tab lagi berganti, dan tidak ada yang terkirim sendiri. Ditulis model sesi tanpa permintaan tambahan; bisa diganti atau dimatikan di /settings."],
 		en: ["Follow-up suggestions: when the agent finishes, the empty message box offers your next message. Tab or → fills it in, Tab again moves on, and nothing is sent on its own. The session model writes them with no extra request; change that or turn it off in /settings."],

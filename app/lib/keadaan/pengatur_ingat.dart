@@ -252,7 +252,8 @@ class PengaturIngat {
   }
 
   /// Waktunya menghitung lagi. Server hanya dihubungi kalau ada yang isinya perlu dipastikan.
-  Future<void> dibangunkan() async {
+  /// [lalu]: yang ikut dihitung selagi Android memberi waktu.
+  Future<void> dibangunkan({Future<void> Function()? lalu}) async {
     try {
       await terimaAksi(hitung: false);
       if (app.diDepan) return await atur();
@@ -269,6 +270,7 @@ class PengaturIngat {
       await atur(segar: true);
       if (perlu.isNotEmpty) p.lepaskan();
     } finally {
+      await lalu?.call().catchError((Object _) {});
       await app.hp.ingatUsai().catchError((Object _) {});
     }
   }

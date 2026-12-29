@@ -535,6 +535,16 @@ Yang kurang:
 
 Ikon APK berubah menurut seberapa lama pengguna tidak bekerja dengan agent: semangat kalau hari ini sudah ngoding, lesu kalau belum, sampai pingsan kalau sudah berhari-hari.
 
+**Sudah dikerjakan** di app 0.12.0. Di HP prosdi (HyperOS), uji kecilnya menunjukkan ikon berganti di tempat yang sama; setelah HP dinyalakan ulang belum diketahui. Yang tadinya belum diputuskan, atau berbeda dari draf ini:
+
+- Batas harinya tetap: hari ini, kemarin, 2 sampai 6 hari (bukan 2 sampai 3, supaya tidak ada hari yang tanpa rupa), dan 7 hari atau lebih.
+- Tidak ada ikon musiman, dan namanya selalu GripHub Code.
+- Paling banyak sekali memburuk dan sekali pulih dalam sehari, supaya ikonnya bisa pulih di hari yang sama.
+- Letaknya di layar sendiri, di bawah Tema.
+- Ditukar sekitar tiga menit setelah app ditinggalkan, bukan saat itu juga: Android menutup layar yang dibuka dari ikon lama sekitar sedetik setelah ditukar. Setelah sakelarnya ditekan cukup sepuluh detik. Tidak pernah selagi agent bekerja.
+- Sebelum memburuk, server ditanya dulu. Tanpa jawaban, hitungannya dilonggarkan sehari.
+- Ikon Semangat memakai nama `MainActivity`, dan layar aslinya menjadi `LayarUtama`: layar utama HP mengingat nama itu, jadi ikon yang sudah ada tidak hilang saat app diperbarui.
+
 ### Keadaan sekarang
 
 Satu ikon: `android:icon="@mipmap/ic_launcher"` di `AndroidManifest.xml:16`, adaptive (`res/mipmap-anydpi-v26/ic_launcher.xml`) dengan lapis latar `@color/ikon`, depan `@drawable/ic_depan`, dan `monochrome` `@drawable/ic_satu_warna`.

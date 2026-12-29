@@ -1,5 +1,11 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.12.0**
+
+- **Ikon ikut suasana**: Nempel di ikon app menjadi Semangat (ada giliran hari ini), Lesu (kemarin), Ngantuk (2 sampai 6 hari lalu), atau Pingsan (7 hari atau lebih). Mati dari awal; nyalakan di Pengaturan > Ikon ikut suasana.
+- Berganti sekitar tiga menit setelah app ditinggalkan, tidak selagi agent bekerja, dan paling banyak sekali memburuk dan sekali pulih dalam sehari. Harinya menurut WIB, sama dengan grafik aktivitas.
+- Ikon yang sudah ada di layar utama tidak berpindah saat app diperbarui. Tanpa izin Android baru.
+
 **Yang baru di 0.11.0**
 
 - **Saran lanjutan**: setelah agent selesai, paling banyak tiga pesan berikutnya ditawarkan di atas kolom tulis, dari keadaan chat (tes gagal, perubahan yang belum di-commit, giliran yang dihentikan) dan dari model. Mengetuknya hanya mengisi kolom; tidak ada yang terkirim sendiri. Perlu `griphub` 0.11.0 di server.

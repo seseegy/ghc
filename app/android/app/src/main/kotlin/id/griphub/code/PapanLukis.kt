@@ -415,7 +415,7 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
                     c.addItem(b.teks("chat").hashCode().toLong(), wadah)
                 }
                 l.setRemoteAdapter(R.id.daftar, c.build())
-                l.setPendingIntentTemplate(R.id.daftar, PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(BUKA), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                l.setPendingIntentTemplate(R.id.daftar, PendingIntent.getActivity(ctx, 2, Intent(ctx, LayarUtama::class.java).setAction(Intent.ACTION_MAIN).addFlags(BUKA), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 return a.tambah(l)
             }
             val muat = (ruang / (52 * huruf)).toInt().coerceIn(1, 8)
@@ -834,11 +834,11 @@ class PapanLukis(private val ctx: Context, private val jenis: String, private va
         private const val AKAR = android.R.id.background
         const val BUKA = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
 
-        fun ke(ctx: Context, nilai: String): Intent = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_MAIN).setData(Uri.fromParts("pintasan", nilai, null)).putExtra("pintasan", nilai).addFlags(BUKA)
+        fun ke(ctx: Context, nilai: String): Intent = Intent(ctx, LayarUtama::class.java).setAction(Intent.ACTION_MAIN).setData(Uri.fromParts("pintasan", nilai, null)).putExtra("pintasan", nilai).addFlags(BUKA)
 
         private fun ke(ctx: Context, nilai: String, kunci: String): PendingIntent {
             // Alamatnya hanya pembeda, supaya dua tujuan tidak berbagi satu intent.
-            val i = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_MAIN).setData(Uri.fromParts(kunci, nilai, null)).putExtra(kunci, nilai).addFlags(BUKA)
+            val i = Intent(ctx, LayarUtama::class.java).setAction(Intent.ACTION_MAIN).setData(Uri.fromParts(kunci, nilai, null)).putExtra(kunci, nilai).addFlags(BUKA)
             return PendingIntent.getActivity(ctx, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
     }

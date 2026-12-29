@@ -4,9 +4,9 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.11.0 dengan `griphub` 0.11.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.12.0 dengan `griphub` 0.11.1 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
-**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Pesan terjadwal](#pesan-terjadwal) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
+**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Pesan terjadwal](#pesan-terjadwal) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Ikon](#ikon-ikut-suasana) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Masalah](#kalau-ada-masalah)
 
 ## Menyambungkan
 
@@ -203,6 +203,22 @@ Pasang dari **Pengaturan > Widget**: ketuk **Pasang**, lalu setujui pertanyaan A
 - **Kunci app:** kalau menyala, widget hanya menampilkan jumlah dan keadaan. Judul, proyek, dan isi izin disembunyikan, dan menolak pun lewat app.
 - **Warna:** warna GripHub, atau ikut warna HP di Android 12 ke atas.
 
+## Ikon ikut suasana
+
+Nempel di ikon app bisa berubah menurut hari terakhir kamu bekerja dengan agent. Mati dari awal; nyalakan di **Pengaturan > Ikon ikut suasana**, setelah melihat contoh keempat rupanya.
+
+| Rupa | Kapan |
+|---|---|
+| Semangat | Ada giliran yang selesai hari ini |
+| Lesu | Giliran terakhir kemarin |
+| Ngantuk | 2 sampai 6 hari lalu |
+| Pingsan | 7 hari lalu atau lebih |
+
+- **Kapan berganti:** sekitar tiga menit setelah kamu keluar dari app, tidak saat app terbuka atau agent masih bekerja. App bisa hilang dari daftar app terakhir saat itu; chat dan drafnya tetap ada.
+- **Seberapa sering:** paling banyak sekali memburuk dan sekali pulih dalam sehari. Harinya menurut WIB, sama dengan grafik aktivitas, dan giliran dari terminal ikut dihitung.
+- **Tanpa sambungan:** sebelum ikonnya memburuk, app bertanya dulu ke server. Kalau tidak terjawab, hitungannya dilonggarkan sehari.
+- **Mematikannya** mengembalikan ikon Semangat setelah kamu keluar dari app. Nama app-nya selalu GripHub Code.
+
 ## Yang harus dinyalakan di server
 
 Dua hal ini mati dari awal, dan HP tidak bisa menyalakannya sendiri:
@@ -219,6 +235,7 @@ Ganti `nyala` dengan `mati` untuk mencabutnya; berlaku saat itu juga. Sebelum me
 | Pengaturan | Isi |
 |---|---|
 | Tema, Bahasa | Mengikuti HP, atau dipilih sendiri |
+| Ikon ikut suasana | [Nempel di ikon app](#ikon-ikut-suasana) berubah menurut kapan kamu terakhir bekerja |
 | Kurangi gerak | Perpindahan menjadi pudar singkat, dan Nempel diam |
 | Kartu aktivitas di beranda | Bisa dimatikan. Grafiknya tetap ada di `/stats` |
 | Detail langkah | Ringkas, Sedang (bawaan), atau Lengkap |

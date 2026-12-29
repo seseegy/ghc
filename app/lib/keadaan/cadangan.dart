@@ -7,9 +7,10 @@ import 'dart:typed_data';
 
 import '../aplikasi.dart';
 import 'pengatur_ingat.dart' show kunciIngat;
+import 'suasana.dart' show kunciSuasana;
 
 /// Setelan yang berguna di HP lain. Yang lain hanya catatan app sendiri, atau terikat pada HP ini.
-final _ikut = ['tema', 'bahasa', 'gerak', 'rincian', 'kabar', 'pulau', 'rilis:periksa', 'baru:model', 'baru:berpikir', 'aktivitas:kartu', 'papan:warna', 'ingat:tenang', ...kunciIngat];
+final _ikut = ['tema', 'bahasa', 'gerak', 'rincian', 'kabar', 'pulau', 'rilis:periksa', 'baru:model', 'baru:berpikir', 'aktivitas:kartu', 'papan:warna', kunciSuasana, 'ingat:tenang', ...kunciIngat];
 const _format = 1;
 const jenisCadangan = 'application/json';
 

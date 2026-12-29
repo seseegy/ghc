@@ -135,6 +135,13 @@ abstract class Hp {
   /// Hitungan yang diminta [aturIngat] sudah selesai.
   Future<void> ingatUsai();
 
+  /// Ikon app yang sedang aktif, dan kapan terakhir berganti ke yang lebih lesu ([turun]) atau lebih segar ([naik]). 0: belum pernah.
+  Future<({String kini, int turun, int naik})> ikon();
+
+  /// Ikon yang diinginkan. Android menukarnya setelah app ditinggalkan; [segera] tanpa menunggu lama. [cek]: kapan paling
+  /// cepat app diminta menghitung suasananya lagi. Null: tidak perlu lagi.
+  Future<void> aturIkon(String mau, {bool segera = false, int? cek});
+
   /// `tidak` (HP ini tidak punya), `dilarang`, atau `boleh`.
   Future<String> pulau();
 
@@ -282,6 +289,14 @@ class HpAndroid implements Hp {
   Future<void> tutupIngat(String kunci) => _k.invokeMethod('tutupIngat', kunci);
   @override
   Future<void> ingatUsai() => _k.invokeMethod('ingatUsai');
+  @override
+  Future<({String kini, int turun, int naik})> ikon() async {
+    final m = (await _k.invokeMapMethod<String, Object?>('ikon'))!;
+    return (kini: m['kini']! as String, turun: m['turun']! as int, naik: m['naik']! as int);
+  }
+
+  @override
+  Future<void> aturIkon(String mau, {bool segera = false, int? cek}) => _k.invokeMethod('aturIkon', {'mau': mau, 'segera': segera, 'cek': cek});
   @override
   Future<String> pulau() async => await _k.invokeMethod<String>('pulau') ?? 'tidak';
   @override

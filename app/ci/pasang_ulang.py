@@ -72,6 +72,12 @@ def versi():
     return int(re.search(r"versionCode=(\d+)", adb("shell", "dumpsys", "package", ID)).group(1))
 
 
+def ikon():
+    """Ikon app yang aktif menurut Android. Harus selalu tepat satu."""
+    x = adb("shell", "cmd", "package", "query-activities", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", ID)
+    return sorted(re.findall(rf"{ID}/(\S+)", x))
+
+
 SAMBUNG = ("Sambungkan server", "Connect a server")
 BERANDA = ("Mau mulai di folder mana", "Which folder do you want")
 
@@ -94,6 +100,9 @@ def timpa(apk):
         sys.exit(f"{apk} ditolak: {hasil}")
     if versi() <= dulu:
         sys.exit(f"Versinya tidak naik: {dulu} lalu {versi()}")
+    # Nama ikonnya tetap, jadi yang sudah ada di layar utama HP tidak hilang.
+    if ikon() != [".MainActivity"]:
+        sys.exit(f"Ikon app berubah setelah diperbarui: {ikon()}")
     adb("shell", "am", "start", "-W", "-n", f"{ID}/.MainActivity")
 
 
@@ -769,6 +778,137 @@ else:
     foto("kamera-gagal")
     sys.exit(f"Foto dari kamera tidak masuk: {[t for t, _ in layar()]}")
 print("HASIL| foto dari kamera masuk ke kolom tulis")
+
+# Ikon ikut suasana: ditukar Android setelah app ditinggalkan, tidak selagi agent bekerja, dan selalu tepat satu.
+LAYAR = f"{ID}/.LayarUtama"
+
+
+def tunggu_ikon(mau, detik):
+    batas = time.time() + detik
+    while time.time() < batas:
+        ada = ikon()
+        if ada == [mau]:
+            return
+        if len(ada) != 1:
+            sys.exit(f"Ikon yang aktif tidak tepat satu: {ada}")
+        time.sleep(0.5)
+    print(adb("shell", "dumpsys", "jobscheduler", ID)[:4000])
+    print(adb("shell", "dumpsys", "activity", "services", ID)[-1500:])
+    sys.exit(f"Ikon tidak menjadi {mau}: {ikon()}")
+
+
+def sekarang():
+    """Pekerjaan penukarnya menunggu beberapa menit; di sini dijalankan Android saat itu juga."""
+    for _ in range(20):
+        if "PenukarIkon" in adb("shell", "dumpsys", "jobscheduler", ID):
+            return adb("shell", "cmd", "jobscheduler", "run", "-f", ID, "73")
+        time.sleep(1)
+    sys.exit("Penukaran ikonnya tidak dijadwalkan")
+
+
+def ke_suasana():
+    adb("shell", "am", "start", "-n", LAYAR, "--es", "pintasan", "baru")
+    time.sleep(3)
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(1)
+    ketuk(tampil("Tersambung", "Connected"))
+    ketuk(ke_baris(r"(Ikon ikut suasana|Mood icon)(\n|$)", "Ikon ikut suasana"))
+    return tampil("Ikuti suasana", "Follow along")
+
+
+if ikon() != [".MainActivity"]:
+    sys.exit(f"Ikonnya berganti padahal belum dinyalakan: {ikon()}")
+minta("clock", days=2)
+saklar = ke_suasana()
+ketuk(saklar)
+tampil("Sekarang", "Now", detik=30)
+foto("ikon-suasana")
+if "*alarm*:ikon" not in adb("shell", "dumpsys", "alarm"):
+    sys.exit("Pemeriksaan hariannya tidak dipasang")
+time.sleep(14)
+if ikon() != [".MainActivity"]:
+    sys.exit("Ikonnya ditukar selagi app masih terbuka")
+adb("shell", "input", "keyevent", "3")
+tunggu_ikon(".IkonNgantuk", 90)
+print("HASIL| ikon menjadi Ngantuk setelah app ditinggalkan, dan tidak selagi app terbuka")
+time.sleep(5)
+foto("ikon-layar-utama")
+
+# Pintasan pindah ke ikon yang baru, widget tetap membuka app, dan app yang dibuka dari ikon baru tidak tertutup sendiri.
+for _ in range(20):
+    pintas = adb("shell", "dumpsys", "shortcut", ID)
+    if re.search(r"id=baru.*?IkonNgantuk", pintas, re.S):
+        break
+    time.sleep(1)
+else:
+    sys.exit(f"Pintasannya tidak ikut ikon yang baru: {re.findall(r'(?:id|activity)=[^ ,]*', pintas)}")
+ketuk(di_layar_utama("Tulis pesan", "Write a message"))
+time.sleep(4)
+if not re.search(rf"topResumedActivity=.*{ID}/", adb("shell", "dumpsys", "activity", "activities")):
+    sys.exit("Widgetnya tidak membuka app setelah ikon berganti")
+adb("shell", "input", "keyevent", "3")
+time.sleep(2)
+adb("shell", "am", "start", "-W", "-n", f"{ID}/.IkonNgantuk")
+mulai = time.time()
+while time.time() - mulai < 15:
+    if not re.search(rf"topResumedActivity=.*{ID}/", adb("shell", "dumpsys", "activity", "activities")):
+        sys.exit(f"App tertutup sendiri {time.time() - mulai:.1f} detik setelah dibuka dari ikon baru")
+    time.sleep(1)
+print("HASIL| pintasan, widget, dan ikon barunya membuka app")
+
+# Dipasang ulang di atasnya: pilihannya bertahan.
+if "Success" not in (hasil := adb("install", "-r", BERIKUTNYA)):
+    sys.exit(f"Tidak bisa dipasang ulang: {hasil}")
+time.sleep(5)
+tunggu_ikon(".IkonNgantuk", 1)
+print("HASIL| setelah app dipasang ulang, ikonnya tetap satu dan tetap Ngantuk")
+
+# Ada giliran hari ini: pulih, tetapi baru setelah app ditinggalkan dan agent selesai.
+minta("scripts", list=[{"when": "bangunkan nempel", "steps": [{"text": "Nempel sudah bangun."}]}, {"when": "kerja lama", "steps": [{"tool": {"name": "bash", "arguments": {"command": "sleep 40"}}}, {"text": "Kerja lama selesai."}]}])
+adb("shell", "am", "start", "-n", LAYAR, "--es", "pintasan", "baru")
+time.sleep(3)
+tulis("bangunkan nempel")
+ketuk(tampil("Kirim", "Send"))
+tampil("Nempel sudah bangun")
+time.sleep(6)
+adb("shell", "input", "keyevent", "3")
+time.sleep(3)
+if ikon() != [".IkonNgantuk"]:
+    sys.exit("Ikonnya ditukar tanpa menunggu")
+print("HASIL|", sekarang())
+tunggu_ikon(".MainActivity", 20)
+print("HASIL| setelah ada giliran, ikonnya pulih menjadi Semangat")
+
+# Seminggu kemudian, dengan agent yang masih bekerja: menunggu sampai selesai. Lalu dimatikan.
+minta("clock", days=9)
+adb("shell", "am", "start", "-n", LAYAR, "--es", "pintasan", "baru")
+time.sleep(4)
+tampil("Tersambung", "Connected")
+tulis("kerja lama")
+ketuk(tampil("Kirim", "Send"))
+time.sleep(4)
+adb("shell", "input", "keyevent", "3")
+time.sleep(3)
+if "PenjagaKerja" not in adb("shell", "dumpsys", "activity", "services", ID):
+    sys.exit("Penjaganya tidak menyala selagi agent bekerja")
+print("HASIL|", sekarang())
+time.sleep(3)
+if ikon() != [".MainActivity"]:
+    sys.exit("Ikonnya ditukar selagi agent bekerja")
+print("HASIL| selagi agent bekerja, ikonnya tidak ditukar")
+tunggu_kabar("Kerja lama selesai", 90)
+minta("clock", days=18)
+saklar = ke_suasana()
+tampil("Sekarang", "Now", detik=30)
+adb("shell", "input", "keyevent", "3")
+print("HASIL|", sekarang())
+tunggu_ikon(".IkonPingsan", 20)
+ketuk(ke_suasana())
+time.sleep(2)
+adb("shell", "input", "keyevent", "3")
+tunggu_ikon(".MainActivity", 90)
+print("HASIL| Pingsan setelah lebih dari seminggu, dan mematikannya mengembalikan Semangat")
+adb("shell", "am", "start", "-W", "-n", f"{ID}/.MainActivity")
 
 # Beranda bisa berasal dari simpanan. Kabar dicabut hanya sampai kalau app-nya sungguh tersambung dengan kunci lamanya.
 minta("revoke", device=hp[0]["id"])
