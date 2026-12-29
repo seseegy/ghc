@@ -240,7 +240,17 @@ suite("layanan", { concurrency: 3 }, () => {
 		const c = await r.chat(k, { ref: "p1", text: "halo" });
 		await r.quiet(k, c);
 		k.close();
+		const chats = r.pids();
 		await r.down("SIGKILL");
+		// Proses chatnya masih hidup sebentar tanpa layanan, dan catatan terakhirnya bisa membuat cabang di berkas yang diubah di bawah.
+		const alive = (pid: number) => {
+			try {
+				return process.kill(pid, 0);
+			} catch {
+				return false;
+			}
+		};
+		await r.until("proses chatnya berhenti", () => !chats.some(alive));
 		// Seperti prosesnya mati di antara tulisan pesan dan catatan asalnya di berkas chat.
 		const file = new Indeks({ sessions: serverPaths(r.b.data).sessions, store: "/dev/null" });
 		await file.scan();
