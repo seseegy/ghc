@@ -838,7 +838,7 @@ time.sleep(14)
 if ikon() != [".MainActivity"]:
     sys.exit("Ikonnya ditukar selagi app masih terbuka")
 adb("shell", "input", "keyevent", "3")
-tunggu_ikon(".IkonNgantuk", 90)
+tunggu_ikon(".IkonNgantuk", 30)
 print("HASIL| ikon menjadi Ngantuk setelah app ditinggalkan, dan tidak selagi app terbuka")
 foto("ikon-layar-utama")
 
@@ -917,7 +917,7 @@ ketuk(ke_suasana())
 tampil("Selama ini mati", "While this is off")
 time.sleep(2)
 adb("shell", "input", "keyevent", "3")
-tunggu_ikon(".MainActivity", 90)
+tunggu_ikon(".MainActivity", 30)
 print("HASIL| Pingsan setelah lebih dari seminggu, dan mematikannya mengembalikan Semangat")
 adb("shell", "am", "start", "-W", "-n", f"{ID}/.MainActivity")
 

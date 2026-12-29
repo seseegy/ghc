@@ -15,6 +15,8 @@ import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 import android.content.pm.PackageManager.DONT_KILL_APP
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 
 /**
  * Ikon app di layar utama HP. Yang mana dan kapan boleh berganti diputuskan sisi Dart (`keadaan/suasana.dart`). Di sini
@@ -29,6 +31,9 @@ object Ikon {
     /** Setelah sakelarnya ditekan: yang menekan sedang menunggu hasilnya. */
     private const val JEDA_SEGERA = 10_000L
     private const val JEDA_SIBUK = 5 * 60_000L
+
+    /** Hanya untuk [JEDA_SEGERA]: pekerjaan sesingkat itu ditunda Android sampai lebih dari semenit. */
+    private val jam = Handler(Looper.getMainLooper())
 
     /** Nama dari sisi Dart, dan nama ikonnya di AndroidManifest.xml. */
     private val semua = linkedMapOf("semangat" to "MainActivity", "lesu" to "IkonLesu", "ngantuk" to "IkonNgantuk", "pingsan" to "IkonPingsan")
@@ -84,6 +89,11 @@ object Ikon {
     /** [tetap]: yang sudah menunggu tidak diundur lagi. */
     private fun jadwalkan(ctx: Context, tetap: Boolean, jeda: Long = if (simpan(ctx).getBoolean("segera", false)) JEDA_SEGERA else JEDA) {
         val j = ctx.getSystemService(JobScheduler::class.java)
+        if (jeda == JEDA_SEGERA) {
+            jam.removeCallbacksAndMessages(null)
+            jam.postDelayed({ waktunya(ctx) }, jeda)
+        }
+        // Tetap dipasang: prosesnya bisa dihentikan Android sebelum waktunya.
         if (tetap && j.allPendingJobs.any { it.id == PenukarIkon.NOMOR && it.minLatencyMillis <= jeda }) return
         j.schedule(JobInfo.Builder(PenukarIkon.NOMOR, ComponentName(ctx, PenukarIkon::class.java)).setMinimumLatency(jeda).setOverrideDeadline(jeda + 60_000).build())
     }
