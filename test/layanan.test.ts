@@ -78,7 +78,8 @@ suite("layanan", { concurrency: 3 }, () => {
 		await r.quiet(a, c);
 		await r.quiet(b, d);
 		assert.ok(!existsSync(join(r.b.project, "lama")));
-		assert.deepEqual(c.entries.map((e) => e.e), d.entries.map((e) => e.e));
+		// Biaya pastinya ditulis setelah giliran selesai, dan tiba di kedua HP tidak tepat bersamaan.
+		await r.until("entrinya sama", () => String(c.entries.map((e) => e.e)) === String(d.entries.map((e) => e.e)));
 		await r.until("ujungnya sama", () => a.rows.get(c.chat)!.tip === c.tip);
 		assert.deepEqual([a.rows.get(c.chat)!.title, a.rows.get(c.chat)!.line], ["hapus lama", "Sudah."]);
 		await r.until("biaya ikut", () => a.account!.today > 0);

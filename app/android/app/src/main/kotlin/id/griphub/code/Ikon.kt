@@ -60,7 +60,7 @@ object Ikon {
 
     private fun perlu(ctx: Context) = aktif(ctx) != listOf(mau(ctx))
 
-    /** App tidak lagi terlihat. */
+    /** App tidak lagi terlihat, atau agent yang ditunggu sudah selesai. */
     fun ditinggal(ctx: Context) {
         if (perlu(ctx)) jadwalkan(ctx, tetap = false)
     }

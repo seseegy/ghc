@@ -793,8 +793,14 @@ def tunggu_ikon(mau, detik):
         if len(ada) != 1:
             sys.exit(f"Ikon yang aktif tidak tepat satu: {ada}")
         time.sleep(0.5)
-    print(adb("shell", "dumpsys", "jobscheduler", ID)[:4000])
+    x = adb("shell", "dumpsys", "jobscheduler", ID)
+    print("\n".join(b for b in x.splitlines() if re.search(r"PenukarIkon|HitungIngat|/73|/72|JOB #|Minimum latency|Required constraints|Unsatisfied", b))[-5000:])
     print(adb("shell", "dumpsys", "activity", "services", ID)[-1500:])
+    adb("root")
+    time.sleep(4)
+    adb("wait-for-device")
+    print(adb("shell", "cat", f"/data/data/{ID}/shared_prefs/ikon.xml"))
+    print(adb("logcat", "-d", "-t", "1500", "-s", "ActivityManager:*", "ActivityTaskManager:*", "JobScheduler:*", "flutter:*", "AndroidRuntime:*")[-6000:])
     sys.exit(f"Ikon tidak menjadi {mau}: {ikon()}")
 
 
@@ -908,6 +914,7 @@ time.sleep(3)
 print("HASIL|", sekarang())
 tunggu_ikon(".IkonPingsan", 20)
 ketuk(ke_suasana())
+tampil("Selama ini mati", "While this is off")
 time.sleep(2)
 adb("shell", "input", "keyevent", "3")
 tunggu_ikon(".MainActivity", 90)

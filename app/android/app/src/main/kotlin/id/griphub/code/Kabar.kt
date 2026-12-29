@@ -191,6 +191,8 @@ class PenjagaKerja : Service() {
     override fun onDestroy() {
         if (kini === this) kini = null
         bangun?.let { if (it.isHeld) it.release() }
+        // Ikon yang tadi menunggu agent selesai tidak perlu menunggu pemeriksaan berikutnya.
+        if (kini == null && !Jembatan.tampak) Ikon.ditinggal(applicationContext)
         super.onDestroy()
     }
 
