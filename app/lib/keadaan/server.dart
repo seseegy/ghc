@@ -91,6 +91,18 @@ class Server extends ChangeNotifier {
   final ruang = <String, RuangChat>{};
   final keluar = <Pesanan>[];
 
+  /// Pesan dari app lama yang chatnya tidak pernah ada dan foldernya tidak tercatat, jadi tidak bisa dikirim. Tetap di
+  /// simpanan sampai [ambilTersangkut], supaya tulisannya tidak hilang walau app mati sebelum sempat dilihat.
+  final tersangkut = <Pesanan>[];
+  List<Pesanan> ambilTersangkut() {
+    final l = [...tersangkut];
+    tersangkut.clear();
+    for (final p in l) {
+      unawaited(simpanan?.hapusKeluar(p.ref));
+    }
+    return l;
+  }
+
   /// Gambar di kolom tulis beranda, untuk chat yang belum dibuat.
   List<Foto> fotoBaru = const [];
 
@@ -203,7 +215,7 @@ class Server extends ChangeNotifier {
       }
     }
     _semua();
-    if (fase == FaseSambung.dicabut) saatDicabut?.call([for (final p in keluar) if (!p.diterima && !p.lanjut) p], k.teks);
+    if (fase == FaseSambung.dicabut) saatDicabut?.call([for (final p in [...keluar, ...tersangkut]) if (!p.diterima && !p.lanjut) p], k.teks);
   }
 
   void _semua() {
@@ -451,7 +463,7 @@ class Server extends ChangeNotifier {
       final induk = kunci.substring(5);
       if (keluar.any((x) => x.ref == induk)) return;
       final ganti = _lepasDariInduk(p, asal: ruang[kunci]?.pertama);
-      if (ganti == null) return;
+      if (ganti == null) return notifyListeners();
       p = ganti;
       chat = p.chat;
     }
@@ -482,7 +494,8 @@ class Server extends ChangeNotifier {
   }
 
   /// Melepas pesan dari kelompok chat baru yang pesan pembukanya sudah tidak ada. Mengembalikan penggantinya, atau null
-  /// bila pesan itu dibuang. Pesan seperti ini tidak akan pernah dikirim dan dulu menahan penjaga sambungan selamanya.
+  /// bila pesan itu menunggu dikembalikan ke kolom tulis ([tersangkut]). Pesan seperti ini tidak akan pernah dikirim dan
+  /// dulu menahan penjaga sambungan selamanya.
   Pesanan? _lepasDariInduk(Pesanan p, {Pesanan? asal}) {
     final chat = p.chat;
     if (chat == null || !chat.startsWith('baru:')) return p;
@@ -510,7 +523,12 @@ class Server extends ChangeNotifier {
       if (i >= 0) keluar[i] = ganti;
       unawaited(simpanan?.simpanKeluar(ganti));
     } else {
-      _buang(p, foto: false);
+      if (p.teks.isEmpty && p.foto.isEmpty) {
+        _buang(p);
+      } else {
+        keluar.remove(p);
+        tersangkut.add(p);
+      }
       return null;
     }
     if (r != null) {
@@ -630,7 +648,7 @@ class Server extends ChangeNotifier {
   /// Berkas gambar yang tidak dipakai pesan lain dihapus dari HP.
   void buangFoto(Iterable<Foto> l) {
     for (final f in l) {
-      final dipakai = [for (final x in keluar) x.foto, for (final r in ruang.values) ...[r.foto, r.ditolak?.foto ?? const <Foto>[]], fotoBaru];
+      final dipakai = [for (final x in [...keluar, ...tersangkut]) x.foto, for (final r in ruang.values) ...[r.foto, r.ditolak?.foto ?? const <Foto>[]], fotoBaru];
       if (dipakai.any((l) => l.any((y) => y.sha == f.sha))) continue;
       File(f.jalur).delete().ignore();
     }

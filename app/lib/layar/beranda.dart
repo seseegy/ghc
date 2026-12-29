@@ -75,11 +75,38 @@ class _LayarBerandaState extends State<LayarBeranda> {
     super.initState();
     s
       ..addListener(_perluFolder)
+      ..addListener(_kembalikanTersangkut)
       ..addListener(_tawarkan);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _perluFolder();
+      _kembalikanTersangkut();
       _tawarkan();
     });
+  }
+
+  /// Pesan lama yang tidak bisa dikirim kembali ke kolom tulis. Hanya selagi app di depan: yang diambil di belakang bisa
+  /// hilang bersama prosesnya sebelum sempat dibaca.
+  void _kembalikanTersangkut() {
+    final di = WidgetsBinding.instance.lifecycleState;
+    if (!mounted || s.tersangkut.isEmpty || (di != null && di != AppLifecycleState.resumed)) return;
+    final a = Lingkup.baca(context), l = s.ambilTersangkut();
+    setState(() {
+      s.fotoBaru = a.tambahFoto(s.fotoBaru, [for (final p in l) ...p.foto]);
+      for (final p in l) {
+        if (p.teks.isNotEmpty) _tambahTulisan(p.teks);
+      }
+    });
+    a.beriTahu(context.t.pesanTersangkut);
+  }
+
+  /// Yang sudah ditulis di sini tidak dihapus.
+  void _tambahTulisan(String x) {
+    if (x.length >= tempelanPanjang) {
+      _tempelan = [..._tempelan, x];
+      return;
+    }
+    final isi = _tulis.text.trim().isEmpty ? x : '${_tulis.text.trimRight()}\n$x';
+    _tulis.value = TextEditingValue(text: isi, selection: TextSelection.collapsed(offset: isi.length));
   }
 
   bool _menawarkan = false;
@@ -116,6 +143,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
   void dispose() {
     s
       ..removeListener(_perluFolder)
+      ..removeListener(_kembalikanTersangkut)
       ..removeListener(_tawarkan);
     _tungguDepan?.dispose();
     _tulis.dispose();
@@ -174,13 +202,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
     final a = Lingkup.of(context), t = context.t;
     if (a.titipan case final x?) {
       a.titipan = null;
-      // Yang sudah ditulis di sini tidak dihapus.
-      if (x.length >= tempelanPanjang) {
-        _tempelan = [..._tempelan, x];
-      } else {
-        final isi = _tulis.text.trim().isEmpty ? x : '${_tulis.text.trimRight()}\n$x';
-        _tulis.value = TextEditingValue(text: isi, selection: TextSelection.collapsed(offset: isi.length));
-      }
+      _tambahTulisan(x);
     }
     final kosong = s.dimuat && s.baris.isEmpty && s.keluar.isEmpty;
     final folder = _pilihan(a);

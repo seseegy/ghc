@@ -162,6 +162,28 @@ void main() {
     expect(await sampaiKeAgent('pembuka-ditarik'), 0);
   });
 
+  test('pesan tersangkut dari app lama, tanpa folder: tidak pernah hilang diam-diam', () async {
+    await hp.matikan();
+    await hp.nyala(sambung: false);
+    // Ditulis app lama setelah pembukanya ditarik: menunjuk chat yang tidak pernah ada, tanpa folder.
+    await hp.simpanan.simpanKeluar(Pesanan(ref: 'h_yatim', chat: 'baru:h_hilang', teks: 'teks-tersangkut', dibuat: 1));
+    // Dibuka dua kali tanpa pernah dilihat, misalnya oleh pengingat di belakang.
+    for (var i = 0; i < 2; i++) {
+      await hp.matikan();
+      await hp.nyala();
+      await hp.tersambung();
+      expect(hp.s.keluar, isEmpty, reason: 'tidak menahan penjaga sambungan');
+      expect([for (final x in hp.s.tersangkut) x.teks], ['teks-tersangkut']);
+    }
+    expect([for (final x in hp.s.ambilTersangkut()) x.teks], ['teks-tersangkut']);
+    expect(hp.s.tersangkut, isEmpty);
+    await hp.matikan();
+    await hp.nyala();
+    await hp.tersambung();
+    expect(hp.s.tersangkut, isEmpty, reason: 'sudah kembali ke kolom tulis');
+    expect(await sampaiKeAgent('teks-tersangkut'), 0, reason: 'tidak terkirim sendiri');
+  });
+
   test('folder dipakai chat lain: ditolak, lalu diteruskan atas izin pengguna', () async {
     await p.naskah([('lama-sekali', [{'text': 'pelan-pelan saja ' * 40, 'paceMs': 60}])]);
     final a = await hp.baru('lama-sekali');

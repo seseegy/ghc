@@ -187,6 +187,7 @@ class Teks {
   String get pesanMenyusul => _('Menyusul, dibaca di langkah berikutnya', 'Read at the next step');
   String get pesanAntre => _('Antre, setelah giliran ini selesai', 'Queued until this turn ends');
   String get pesanKembali => _('Belum sempat dibaca, jadi dikembalikan ke sini', 'Not read yet, so it is back here');
+  String get pesanTersangkut => _('Ada pesan lama yang belum terkirim. Tulisannya kembali ke kolom tulis di beranda', 'An old message was never sent. Its text is back in the box on the home screen');
   String get bacaSekarang => _('Baca sekarang', 'Read now');
   String get ubah => _('Ubah', 'Edit');
   String get hapus => _('Hapus', 'Delete');

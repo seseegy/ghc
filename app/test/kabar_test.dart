@@ -8,6 +8,7 @@ import 'package:griphub_code/bagian/barang.dart' show Berjalan;
 import 'package:griphub_code/bahasa/teks.dart';
 import 'package:griphub_code/data/simpanan.dart';
 import 'package:griphub_code/keadaan/pengabar.dart';
+import 'package:griphub_code/layar/beranda.dart';
 import 'package:griphub_code/layar/chat.dart';
 import 'package:griphub_code/layar/pengaturan.dart';
 import 'package:griphub_code/protokol/pesan.dart';
@@ -114,6 +115,21 @@ void main() {
     await t.pump();
     expect(p.hp.penjaga.where((x) => x.$1), isEmpty);
     await usai(t);
+  });
+
+  testWidgets('pesan tersangkut kembali ke kolom tulis beranda, di belakang yang sudah ditulis', (t) async {
+    final p = Panggung()..sapa(const []);
+    p.pesan(beranda);
+    await pasang(t, p, LayarBeranda(server: p.server));
+    await t.enterText(find.byType(EditableText).first, 'sedang ditulis');
+    p.server.tersangkut.add(Pesanan(ref: 'r3', chat: 'baru:hilang', teks: 'nyangkut', dibuat: 1));
+    p.app.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    p.pesan(beranda);
+    await t.pump(const Duration(milliseconds: 50));
+    expect(t.widget<EditableText>(find.byType(EditableText).first).controller.text, 'sedang ditulis\nnyangkut');
+    expect(p.server.tersangkut, isEmpty);
+    expect(p.app.kabar.value, t0.pesanTersangkut);
+    await bongkar(t);
   });
 
   testWidgets('di depan tidak ada notifikasi', (t) async {
