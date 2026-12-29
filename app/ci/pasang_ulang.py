@@ -788,7 +788,8 @@ def tunggu_ikon(mau, detik):
     while time.time() < batas:
         ada = ikon()
         if ada == [mau]:
-            return
+            # Sekitar satu detik setelah ditukar, Android masih menutup layar yang dibuka dari ikon lama.
+            return time.sleep(5)
         if len(ada) != 1:
             sys.exit(f"Ikon yang aktif tidak tepat satu: {ada}")
         time.sleep(0.5)
@@ -831,7 +832,6 @@ if ikon() != [".MainActivity"]:
 adb("shell", "input", "keyevent", "3")
 tunggu_ikon(".IkonNgantuk", 90)
 print("HASIL| ikon menjadi Ngantuk setelah app ditinggalkan, dan tidak selagi app terbuka")
-time.sleep(5)
 foto("ikon-layar-utama")
 
 # Pintasan pindah ke ikon yang baru, widget tetap membuka app, dan app yang dibuka dari ikon baru tidak tertutup sendiri.
