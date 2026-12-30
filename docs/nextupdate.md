@@ -1207,3 +1207,133 @@ Gambar di kolom tulis bisa dilihat penuh layar dan dicoret sebelum dikirim, misa
 - Urungkan menghapus satu goresan.
 - Keluar tanpa menyimpan tidak mengubah draft.
 - Hasilnya paling besar 2048 di sisi panjang dan tanpa EXIF.
+
+## Draf 15 — Dikte pesan di APK
+
+Bicara, teksnya muncul di kolom tulis, periksa, lalu kirim. Berguna saat memberi arahan sambil berjalan.
+
+### Keadaan sekarang
+
+- App tidak punya tombol mikrofon dan tidak meminta izin mikrofon. Yang bisa dipakai sekarang hanya dikte bawaan keyboard.
+- App Android OpenCode memakai `SpeechRecognizer` bawaan Android, mengutamakan pengenalan di HP (`DictationClient.kt` di `anomalyco/opencode-mobile`).
+
+### Yang mau ditambahkan
+
+- **Tombol mikrofon** di kolom tulis. Teks sementara tampil selagi bicara, dan ketuk lagi untuk berhenti.
+- Hasilnya **mengisi** kolom tulis di posisi kursor, tidak menimpa dan tidak terkirim sendiri.
+- Bahasa mengikuti bahasa app (Indonesia atau Inggris), bisa diganti di Pengaturan.
+
+### Aturan
+
+- Tanpa layanan suara berbayar dan tanpa API key.
+- Pengenalan di HP dipakai bila ada. Kalau tidak, layanan bawaan HP bisa mengirim rekaman ke penyedianya; itu disebut saat pertama memakai.
+- Rekaman tidak disimpan dan tidak dikirim ke server griphub.
+- Izin mikrofon diminta saat tombol pertama kali ditekan.
+- Rekaman berhenti saat app ditinggalkan.
+- HP tanpa layanan pengenal suara: tombolnya tidak tampil.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `app/android/app/src/main/AndroidManifest.xml` | `RECORD_AUDIO` dan `<queries>` untuk layanan pengenal suara |
+| Kotlin baru (misalnya `Dikte.kt`), `Jembatan.kt`, `app/lib/hp.dart` | Pengenal suara dan teks sementara |
+| `app/lib/bagian/kolom.dart` | Tombol dan keadaan merekam |
+| `app/lib/bahasa/teks.dart`, `docs/privasi.md` | Kalimat dan penjelasan privasi |
+
+### Yang belum diputuskan
+
+- Tahan untuk bicara, atau ketuk mulai dan ketuk berhenti.
+- Seberapa baik istilah teknis campuran Indonesia-Inggris dikenali. Perlu dicoba di HP asli sebelum dikerjakan penuh.
+
+### Uji yang perlu ada
+
+- Hasil dikte tidak pernah terkirim sendiri.
+- Teks yang sudah ada di kolom tidak hilang.
+- Izin ditolak memberi pesan, bukan galat diam.
+- Meninggalkan app menghentikan rekaman.
+
+## Draf 16 — Media sesi
+
+Satu layar berisi semua gambar, berkas, dan tautan dari satu chat, supaya tidak perlu menggulir riwayat.
+
+### Keadaan sekarang
+
+- Gambar tampil di tempatnya di chat, baik dari pengguna maupun dari hasil tool. Tidak ada daftar gabungannya.
+- App hanya memuat sebagian riwayat chat yang panjang (sisanya dimuat saat digulir ke atas), jadi daftarnya harus disusun server.
+
+### Yang mau ditambahkan
+
+- Menu chat **⋯ → Media**, dengan tiga tab: **Gambar**, **Berkas**, **Tautan**.
+- Gambar berupa petak, dibuka penuh layar dan bisa digeser antar gambar.
+- Berkas: yang dikirim pengguna dan yang diubah agent di chat itu.
+- Ketuk lama satu butir: lompat ke pesan asalnya, salin, atau bagikan.
+
+### Aturan
+
+- Dimuat bertahap; gambar kecil dulu (`small` di pesan `image`).
+- Berkas rahasia tidak bisa dibuka, sama seperti `file.read`.
+- Kiriman yang sudah dihapus dari server (setelah tujuh hari) ditandai, bukan galat.
+- Chat hasil ringkasan tetap menyertakan media lama selama masih ada di berkas chat.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/link/src/hp/pesan.ts`, `packages/server/src/chat.ts` | Pesan daftar media |
+| `app/lib/layar/` (baru `media.dart`), `app/lib/layar/urus_chat.dart` | Layar dan menu |
+| `app/lib/layar/gambar.dart` | Penampil penuh layar |
+
+### Yang belum diputuskan
+
+- Keluaran panjang dan diagram ikut ditampilkan atau tidak.
+
+### Uji yang perlu ada
+
+- Media dari bagian riwayat yang belum dimuat app ikut muncul.
+- Lompat ke pesan asal membuka tempat yang benar.
+- Server lama: menunya tidak muncul.
+
+## Draf 17 — Pratinjau tautan
+
+Tautan di bawah jawaban menunjukkan isinya dalam satu baris, misalnya judul PR dan statusnya.
+
+### Keadaan sekarang
+
+- Tautan tampil sebagai teks yang bisa diketuk.
+- Gambar dari situs lain baru dimuat setelah diketuk, supaya situs itu tidak tahu dibuka. Pratinjau tautan harus menjaga sikap yang sama.
+
+### Yang mau ditambahkan
+
+- Paling banyak tiga baris pratinjau di bawah jawaban, sisanya di balik **lainnya**.
+- **GitHub** lebih dulu: PR, issue, commit, dan repo, dengan judul serta status Open, Merged, atau Closed.
+- Tautan lain: judul halaman.
+- Ketuk lama: salin atau bagikan.
+
+### Aturan
+
+- Yang mengambil **server**, bukan HP, dan hasilnya disimpan sementara.
+- Bawaannya hanya GitHub dan alamat yang muncul di hasil pencarian atau disebut pengguna. Situs lain diambil setelah diketuk, karena model bisa menulis alamat yang membawa isi rahasia.
+- Alamat yang memuat sesuatu yang mirip kunci tidak diambil.
+- Alamat lokal dan jaringan privat ditolak, termasuk setelah pengalihan.
+- Judul diperlakukan sebagai data, dipotong, dan tidak pernah dikirim ke model.
+- Repo privat memakai `gh` di server bila sudah masuk; kalau tidak, tautannya tetap tampil biasa.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/server/src/` (baru, misalnya `tautan.ts`) | Mengambil judul dan status, dengan pagar alamat |
+| `packages/link/src/hp/pesan.ts` | Pesan minta pratinjau |
+| `app/lib/bagian/barang.dart`, `app/lib/layar/pengaturan.dart` | Baris pratinjau dan sakelar mati |
+
+### Yang belum diputuskan
+
+- Pratinjau menyala dari awal atau tidak.
+- Situs selain GitHub ikut atau tidak di tahap pertama.
+
+### Uji yang perlu ada
+
+- Situs di luar daftar tidak diambil sebelum diketuk.
+- Alamat privat, pengalihan ke alamat privat, dan alamat berisi kunci ditolak.
+- Gagal mengambil tetap menampilkan tautan biasa.
