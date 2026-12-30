@@ -636,7 +636,7 @@ tunggu_kabar("Tes malam beres", 90)
 buka_panel("Tes malam beres")
 foto("notifikasi-jadwal")
 ketuk(tampil("Tes malam beres"))
-tampil("Dikirim terjadwal", "Sent on schedule")
+tampil("Otomasi · ", "Automation · ")
 foto("dikirim-terjadwal")
 print("HASIL| pesan terjadwal dari tombol kirim, dijalankan server, dan dikabarkan setelah app dimatikan")
 
@@ -728,7 +728,7 @@ print("HASIL| ditimpa versi", versi(), "dan chatnya masih ada, tanpa pairing")
 
 # Yang dimatikan dari notifikasi tetap mati di versi berikutnya.
 ke_notifikasi()
-ke_baris(r"(Jadwal besar akan mulai|Large schedule about to start)(\n|$)", "Jadwal besar")
+ke_baris(r"(Otomasi besar akan mulai|Large automation about to start)(\n|$)", "Otomasi besar")
 adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
 nyala = {}
 for simpul in re.findall(r"<node [^>]*>", adb("exec-out", "cat", "/sdcard/u.xml")):
