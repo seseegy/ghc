@@ -1,8 +1,8 @@
 /** Pesan terjadwal: waktunya menurut WIB, tepat sekali, batasnya, izinnya, dan yang terjadi saat server mati. */
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { suite, type TestContext, test } from "node:test";
@@ -11,8 +11,10 @@ import { TermsMeter } from "../packages/cli/src/agent/terms.ts";
 import { scheduleBranch, slug } from "../packages/server/src/cabang.ts";
 import { type Draft, Jadwal, type JadwalHost, MAX_FAILS, readDraft, type Schedule } from "../packages/server/src/jadwal.ts";
 import type { Klien } from "../packages/server/src/klien.ts";
+import { BIN } from "./fixtures/griphub.ts";
 import { Rumah, wait } from "./fixtures/layanan.ts";
 import type { MockCall, MockReply } from "./fixtures/mock-router.ts";
+import { env, PRELOAD } from "./fixtures/proses-chat.ts";
 import { conversation } from "./fixtures/scenario.ts";
 
 const wib = (s: string) => Date.parse(`${s}:00+07:00`);
@@ -631,6 +633,71 @@ suite("pesan terjadwal di layanan", { concurrency: 3 }, () => {
 		await r.until("mode chatnya kembali", () => c.set?.mode === "bypass");
 		writeFileSync(join(r.b.data, "server", "atur.json"), "{}");
 		await assert.rejects(save(a, { chat: c.chat, perm: "bypass" }), { code: "not_allowed" });
+	});
+
+	/** Folder di luar proyek: di mode apa pun selain Bypass, menulis ke sana selalu ditanyakan. */
+	const nekat = (r: () => Rumah, tidur = 0) => (c: MockCall): MockReply => {
+		const { user, rounds } = conversation(c.body);
+		if (user !== "kerja malam") return { text: "Selesai lama.", delayMs: 2_500 };
+		if (tidur && rounds === 0) return { tool: call("bash", { command: `sleep ${tidur}` }) };
+		return rounds === (tidur ? 1 : 0) ? { tool: call("bash", { command: `touch ${join(r().b.root, "bukti.txt")}` }) } : { text: "Beres." };
+	};
+	const matikan = (r: Rumah) => assert.equal(spawnSync(process.execPath, [...PRELOAD, BIN, "server", "atur", "bypass", "mati"], { cwd: r.b.root, env: env(r.b), encoding: "utf8" }).status, 0);
+	const bukti = (r: Rumah) => existsSync(join(r.b.root, "bukti.txt"));
+
+	test("Bypass dimatikan selagi jadwal Bypass bekerja: perintah berikutnya sudah ditanyakan", async (t) => {
+		let r!: Rumah;
+		r = await rumah(t, nekat(() => r, 3), { limits: { bypass: true } as any });
+		const a = await r.phone();
+		const s = await save(a, { folder: r.b.project, perm: "bypass" });
+		await r.until("perintah pertama jalan", () => [...a.rows.values()].some((x) => /sleep/.test(x.line ?? "")));
+		matikan(r);
+		await r.until("bertanya", () => [...a.rows.values()].some((x) => x.state === "waiting"));
+		assert.equal(bukti(r), false);
+		const c = await a.open((await list(a))[0].last.chat);
+		assert.equal(c.question?.kind, "permission");
+		// Tetap bisa diteruskan dengan izin biasa, dan menyalakannya lagi tidak mengembalikan Bypass ke giliran ini.
+		await r.choose(a, c, "permission", "once");
+		await done(r, a, s.id, "ok");
+		assert.equal(bukti(r), true);
+	});
+
+	test("Bypass dimatikan selagi jadwal Bypass masih mengantre, atau selagi layanannya mati: giliran itu bertanya", async (t) => {
+		for (const mati of [false, true]) {
+			let r!: Rumah;
+			// Tanpa pemeriksaan berkala: izinnya harus sudah turun saat pesannya diserahkan, bukan beberapa detik kemudian.
+			r = await rumah(t, nekat(() => r), { limits: { turns: 1, bypass: true } as any, rules: { watch: 60_000 } });
+			const lain = join(r.b.root, "lain");
+			mkdirSync(lain, { recursive: true });
+			let a = await r.phone();
+			await a.send(null, { ref: "l1", text: "lama", folder: lain });
+			await save(a, { folder: r.b.project, perm: "bypass", when: soon(0) });
+			await r.until("mengantre", () => [...a.rows.values()].some((x) => x.state === "queued"));
+			if (mati) {
+				await r.down();
+				matikan(r);
+				await r.up();
+				a = await r.phone();
+			} else matikan(r);
+			await r.until("bertanya", () => [...a.rows.values()].some((x) => x.state === "waiting"));
+			assert.equal(bukti(r), false, mati ? "sesudah layanan menyala lagi" : "dari antrean");
+		}
+	});
+
+	test("layanan dimatikan selagi jadwal masih mengantre: dijalankan sekali setelah menyala lagi", async (t) => {
+		const r = await rumah(t, (c) => (conversation(c.body).user === "lama" ? { text: "Selesai lama.", delayMs: 2_500 } : talk(c)), { limits: { turns: 1 } as any });
+		const lain = join(r.b.root, "lain");
+		mkdirSync(lain, { recursive: true });
+		const a = await r.phone();
+		await a.send(null, { ref: "l1", text: "lama", folder: lain });
+		const s = await save(a, { folder: r.b.project, when: soon(0) });
+		await r.until("mengantre", () => [...a.rows.values()].some((x) => x.state === "queued"));
+		await r.down();
+		await r.up();
+		const b = await r.phone();
+		await done(r, b, s.id, "ok");
+		await wait(500);
+		assert.equal(users(r).filter((x) => x === "kerja malam").length, 1);
 	});
 
 	test("chat yang sedang jalan tidak disela; pesan jadwal menunggu lalu menjadi giliran sendiri", async (t) => {

@@ -477,10 +477,21 @@ export class Layanan {
 		}
 	}
 
-	/** Mode Bypass dimatikan di server: chat yang memakainya bertanya lagi, juga yang sedang bekerja. */
+	/**
+	 * Mode Bypass dimatikan di server: chat yang memakainya bertanya lagi, juga yang sedang bekerja. Semua proses diberi tahu,
+	 * karena jadwal membawa izinnya sendiri dan mode chatnya tidak menyebutnya. Yang tidak memakainya mengabaikan kabar ini.
+	 */
 	private checkBypass(): void {
 		if (readBypass(this.p)) return;
-		for (const c of this.chats.values()) if (c.pick.mode === "bypass") c.proc ? this.tell(c.proc, { t: "no_bypass" }) : this.noBypass(c);
+		for (const c of this.chats.values()) {
+			if (c.proc) this.tell(c.proc, { t: "no_bypass" });
+			else if (c.pick.mode === "bypass") this.noBypass(c);
+		}
+	}
+
+	/** Pesan jadwal yang tersimpan sejak Bypass masih diizinkan tidak membawanya lagi setelah dimatikan. */
+	private lawful(m: Masuk): Masuk {
+		return m.job?.perm === "bypass" && !readBypass(this.p) ? { ...m, job: { ...m.job, perm: "ask" } } : m;
 	}
 
 	private noBypass(c: Chat): void {
@@ -517,7 +528,7 @@ export class Layanan {
 		if (c.pick.mode === "bypass" && !readBypass(this.p)) this.noBypass(c);
 		const waiting = new Set(c.outbox.flatMap((m) => (m.t === "prompt" ? [m.item.ref] : [])));
 		this.tell(a, {
-			t: "start", chat: c.id, folder: c.folder, file: this.index.path(c.id), pick: c.pick, left: c.inbox.unread().filter((m) => !waiting.has(m.ref)), cut: c.cut,
+			t: "start", chat: c.id, folder: c.folder, file: this.index.path(c.id), pick: c.pick, left: c.inbox.unread().filter((m) => !waiting.has(m.ref)).map((m) => this.lawful(m)), cut: c.cut,
 			mark: randomBytes(3).toString("hex"), lang: this.s.lang, images: this.p.images, daily: this.daily(),
 		});
 		const asked = new Set(c.outbox.flatMap((m) => (m.t === "open" ? [m.v] : [])));
@@ -528,7 +539,7 @@ export class Layanan {
 				this.later.delete(m.n);
 				a.asks.set(m.n, x);
 			}
-			this.tell(a, m);
+			this.tell(a, m.t === "prompt" ? { ...m, item: this.lawful(m.item) } : m);
 		}
 		// Penonton yang sudah ada menyusul dari entri terakhir yang mereka punya.
 		for (const v of c.viewers.values()) if (!asked.has(v.s.id)) this.show(c, v);

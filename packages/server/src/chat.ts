@@ -171,6 +171,8 @@ export class Obrolan {
 		this.look.unref();
 		this.send({ t: "ready" });
 		this.report();
+		// Pesan jadwal yang belum sempat dibaca sebelum layanan atau proses ini mati. Tidak ada yang akan menekan Lanjutkan.
+		if (this.waiting.some((m) => m.job)) setImmediate(() => this.kick());
 	}
 
 	// --- keadaan --------------------------------------------------------------------------------------------------------
@@ -1234,6 +1236,8 @@ export class Obrolan {
 
 	/** Dimatikan di server: tool berikutnya sudah ditanyakan lagi, juga di giliran yang sedang jalan. */
 	private noBypass(): void {
+		// Yang masih mengantre membawa izinnya sendiri, dan baru dibaca saat gilirannya mulai.
+		for (const m of this.waiting) if (m.job?.perm === "bypass") m.job.perm = "ask";
 		if (this.pick.mode !== "bypass" && this.engine?.mode !== "bypass" && this.engine?.acting !== "bypass") return;
 		this.engine?.dropBypass();
 		if (this.pick.mode === "bypass" || this.engine?.mode === "bypass") this.pick = { ...this.pick, mode: this.asking() };
