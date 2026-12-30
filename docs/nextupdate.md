@@ -1051,3 +1051,290 @@ Masing-masing bisa diisi model sesi, termurah yang sanggup, atau model tertentu.
 - Mengetik menghapus saran; membuka chat lain tidak membawa saran chat sebelumnya.
 - Saran tidak tampil saat kartu `ask` terbuka dan di mode skrip.
 - Saran berisi rahasia dibuang.
+
+## Draf 12 — Integrasi dan pratinjau web (Vercel, Cloudflare, Figma)
+
+Sambungkan akun sekali, lalu hasil kerja agent bisa dilihat di HP sebagai website yang sudah jalan. Ditulis di `griphub` 0.13.0 dan app 0.14.0.
+
+### Keadaan sekarang
+
+- Server MCP ditambahkan sendiri dengan `griphub mcp add`. Klien MCP mendukung program lokal dan HTTP dengan header. Login OAuth belum didukung (`needsLogin` di `packages/cli/src/text-p2.ts`).
+- Gambar di hasil tool sudah tampil di chat app (`DeretGambar`, gambar uji `45-gambar-agent.png`).
+- Agent sudah bisa deploy lewat CLI dengan `bash`, tetapi tokennya diurus sendiri dan alamat pratinjaunya hanya berupa teks di jawaban.
+
+### Yang mau ditambahkan
+
+**Layar Integrasi** (di app dan `/settings`), satu kartu per layanan: sambungkan, uji, putuskan. Pengguna tidak perlu tahu mana yang MCP dan mana yang CLI.
+
+| Layanan | Cara | Catatan |
+|---|---|---|
+| Vercel | CLI dengan access token | Server MCP-nya memakai OAuth, jadi tidak dipakai dulu |
+| Cloudflare | MCP `https://mcp.cloudflare.com/mcp` dengan API token di header | Belum dicoba dengan griphub |
+| Figma | REST API dengan personal access token, untuk mengambil gambar frame dan keterangannya | Server MCP jarak jauhnya dilaporkan hanya menerima klien yang terdaftar di katalog Figma |
+
+**Kartu "Pratinjau siap"** di bawah jawaban setelah deploy berhasil: alamat, layanan, proyek, tombol **Buka** (browser HP), **Salin**, dan **Terbitkan** bila masih pratinjau.
+
+### Aturan
+
+- Token disimpan di server seperti kunci API (keychain atau berkas 0600). Tidak dikirim ke HP setelah disimpan, tidak masuk chat, log, cadangan tanpa `--with-keys`, atau environment perintah agent yang tidak memerlukannya.
+- Deploy bawaannya pratinjau. Terbit ke produksi selalu ditanyakan dengan tombol tahan, di mode mana pun selain Bypass.
+- Token diminta dengan izin sesempit mungkin. Tool `execute` Cloudflare bisa memanggil seluruh API akun, jadi kartu izinnya menampilkan kode yang akan dijalankan.
+- Alamat pratinjau bisa dibuka siapa saja yang mengetahuinya, kecuali layanannya melindungi. Kartunya menyebut itu.
+- Alamat di kartu hanya diambil dari keluaran tool deploy dan domain layanannya, bukan dari teks jawaban model.
+
+### Urutan yang disarankan
+
+1. Token dan kartu pratinjau untuk satu layanan (Vercel atau Cloudflare).
+2. Layanan kedua.
+3. Figma.
+4. Login OAuth di klien MCP, kalau nanti mau menyambung server lain.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/core/src/` (modul baru, misalnya `integrasi.ts`) | Simpanan token dan daftar layanan |
+| `packages/cli/src/agent/` | Alat deploy, penanda hasil pratinjau, izin terbit |
+| `packages/server/src/`, `packages/link/src/hp/pesan.ts` | Pesan protokol integrasi dan kartu pratinjau |
+| `app/lib/layar/` (baru `integrasi.dart`), `app/lib/bagian/barang.dart` | Layar dan kartu |
+
+### Yang belum diputuskan
+
+- Layanan pertama: Vercel atau Cloudflare.
+- Token per server atau per proyek.
+- Token diisi dari HP (lewat sambungan SSH) atau hanya dari terminal server.
+
+### Uji yang perlu ada
+
+- Token tidak muncul di chat, log, ekspor, maupun pesan ke HP.
+- Terbit ke produksi selalu memunculkan kartu izin.
+- Deploy gagal tidak menghasilkan kartu pratinjau.
+- Alamat palsu di jawaban model tidak menjadi tombol **Buka**.
+- Token salah atau dicabut memberi pesan yang menyebut layanannya.
+
+## Draf 13 — Pasang APK dari chat
+
+Untuk proyek Android: agent membangun APK, pengguna mengetuk **Pasang** di HP dan mencobanya.
+
+### Keadaan sekarang
+
+- Agent bisa membangun APK bila server punya alatnya.
+- `file.read` hanya mengirim teks dan gambar. Berkas biner seperti APK dibalas `binary: true` (`packages/server/src/isi.ts`), jadi belum bisa diambil dari HP.
+
+### Yang mau ditambahkan
+
+- **Kartu APK** di bawah jawaban bila giliran itu menghasilkan APK: nama app, id paket, versi, ukuran, tombol **Unduh dan pasang**.
+- Unduhan per potongan lewat sambungan SSH yang sudah ada, dengan kemajuan, bisa dilanjutkan setelah sinyal putus, dan dicocokkan sha256-nya.
+- Pemasangan memakai pemasang bawaan Android, yang tetap meminta persetujuan. App tidak pernah memasang sendiri.
+
+### Aturan
+
+- Hanya berkas `.apk` di dalam folder proyek chat itu.
+- Izin Android `REQUEST_INSTALL_PACKAGES` diminta saat pertama kali memasang, bukan saat app dibuka.
+- Kartu menyebut bahwa APK ini buatan agent dan belum diperiksa siapa pun.
+- APK yang tanda tangannya beda dari yang sudah terpasang ditolak Android. Pesannya menjelaskan bahwa app lama harus dihapus dulu, beserta datanya.
+- Unduhan di data seluler ditanyakan dulu bila besar. Berkas di HP dihapus setelah dipasang atau sesudah tujuh hari.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/link/src/hp/pesan.ts`, `packages/server/src/isi.ts` | Pesan unduh berkas biner per potongan |
+| `app/android/app/src/main/AndroidManifest.xml`, `Berkas.kt` | Izin dan memanggil pemasang |
+| `app/lib/bagian/barang.dart`, `app/lib/hp.dart` | Kartu dan unduhan |
+
+### Yang belum diputuskan
+
+- Batas ukuran APK.
+- Ikut menerima AAB (tidak bisa dipasang langsung) atau APK saja.
+- griphub membantu menyiapkan Android SDK di server atau tidak. Ukurannya besar, dan dukungan server arm64 belum dicek.
+
+### Uji yang perlu ada
+
+- Berkas di luar proyek, dan yang bukan APK, ditolak.
+- Unduhan yang terputus dilanjutkan, dan sha256 yang tidak cocok dibuang.
+- Pemasang tidak pernah dibuka tanpa ketukan pengguna.
+- Server lama: kartu tidak muncul, tanpa galat.
+
+## Draf 14 — Lihat dan coret gambar lampiran di APK
+
+Gambar di kolom tulis bisa dilihat penuh layar dan dicoret sebelum dikirim, misalnya melingkari bagian tangkapan layar yang salah.
+
+### Keadaan sekarang
+
+- Seluruh thumbnail di draft adalah satu tombol hapus (`DeretFoto` di `app/lib/bagian/kolom.dart`). Mengetuk gambarnya menghapusnya, dan tanda ✕ hanya gambar. Lampiran berkas sama.
+- Gambar tidak bisa dilihat lebih besar atau diedit sebelum dikirim. `LayarGambar` (`app/lib/layar/gambar.dart`) hanya untuk gambar yang diambil dari server.
+- Sebagai pembanding, app Android OpenCode (`anomalyco/opencode-mobile`) membuka foto draft penuh layar, dan punya pena bebas 6 warna dengan urungkan (`feature/media/.../ImageDrawingEditor.kt`). Hasilnya ditambahkan sebagai salinan. Dibaca dari kodenya, belum dijalankan.
+
+### Yang mau ditambahkan
+
+- **Ketuk gambar:** penuh layar, bisa diperbesar, geser untuk pindah antar gambar draft.
+- **✕ jadi tombol sendiri** untuk menghapus, dengan area sentuh 48 dp.
+- **Coret:** pena bebas, beberapa warna, urungkan, dan zoom dengan dua jari.
+- **Selesai:** gambar yang sudah dicoret **menggantikan** yang di draft, supaya tidak terkirim dua gambar tanpa sengaja.
+
+### Aturan
+
+- Hasilnya tetap JPEG dengan sisi paling panjang 2048, tanpa EXIF/lokasi, seperti lampiran lain.
+- Coretan digambar pada ukuran piksel gambar, bukan ukuran layar, jadi letaknya tetap setelah diputar atau diperbesar.
+- Keluar dengan coretan yang belum disimpan ditanyakan dulu.
+- Tanpa plugin baru (`CustomPaint`), jadi batas APK 30 MB aman.
+
+### Urutan yang disarankan
+
+1. Ketuk untuk melihat dan tombol ✕ terpisah. Ini memperbaiki gambar yang terhapus tanpa sengaja.
+2. Pena, warna, dan urungkan.
+3. Potong, kotak, dan panah bila masih terasa perlu.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `app/lib/bagian/kolom.dart` | Pisahkan ketuk gambar dan tombol hapus |
+| `app/lib/layar/gambar.dart` | Menampilkan berkas yang masih ada di HP |
+| `app/lib/layar/` (baru `coret.dart`) | Editor coretan dan menyimpan hasilnya |
+| `app/lib/bahasa/teks.dart` | Kalimat Indonesia dan Inggris |
+| `app/test/` | Uji layar dan gambar acuan |
+
+### Yang belum diputuskan
+
+- Jumlah warna.
+- Coret juga untuk gambar di riwayat chat, lalu dilampirkan ke draft.
+
+### Uji yang perlu ada
+
+- Mengetuk gambar tidak menghapusnya; hanya ✕ yang menghapus.
+- Gambar setelah dicoret menggantikan yang lama, dan jumlah lampiran tetap.
+- Urungkan menghapus satu goresan.
+- Keluar tanpa menyimpan tidak mengubah draft.
+- Hasilnya paling besar 2048 di sisi panjang dan tanpa EXIF.
+
+## Draf 15 — Dikte pesan di APK
+
+Bicara, teksnya muncul di kolom tulis, periksa, lalu kirim. Berguna saat memberi arahan sambil berjalan.
+
+### Keadaan sekarang
+
+- App tidak punya tombol mikrofon dan tidak meminta izin mikrofon. Yang bisa dipakai sekarang hanya dikte bawaan keyboard.
+- App Android OpenCode memakai `SpeechRecognizer` bawaan Android, mengutamakan pengenalan di HP (`DictationClient.kt` di `anomalyco/opencode-mobile`).
+
+### Yang mau ditambahkan
+
+- **Tombol mikrofon** di kolom tulis. Teks sementara tampil selagi bicara, dan ketuk lagi untuk berhenti.
+- Hasilnya **mengisi** kolom tulis di posisi kursor, tidak menimpa dan tidak terkirim sendiri.
+- Bahasa mengikuti bahasa app (Indonesia atau Inggris), bisa diganti di Pengaturan.
+
+### Aturan
+
+- Tanpa layanan suara berbayar dan tanpa API key.
+- Pengenalan di HP dipakai bila ada. Kalau tidak, layanan bawaan HP bisa mengirim rekaman ke penyedianya; itu disebut saat pertama memakai.
+- Rekaman tidak disimpan dan tidak dikirim ke server griphub.
+- Izin mikrofon diminta saat tombol pertama kali ditekan.
+- Rekaman berhenti saat app ditinggalkan.
+- HP tanpa layanan pengenal suara: tombolnya tidak tampil.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `app/android/app/src/main/AndroidManifest.xml` | `RECORD_AUDIO` dan `<queries>` untuk layanan pengenal suara |
+| Kotlin baru (misalnya `Dikte.kt`), `Jembatan.kt`, `app/lib/hp.dart` | Pengenal suara dan teks sementara |
+| `app/lib/bagian/kolom.dart` | Tombol dan keadaan merekam |
+| `app/lib/bahasa/teks.dart`, `docs/privasi.md` | Kalimat dan penjelasan privasi |
+
+### Yang belum diputuskan
+
+- Tahan untuk bicara, atau ketuk mulai dan ketuk berhenti.
+- Seberapa baik istilah teknis campuran Indonesia-Inggris dikenali. Perlu dicoba di HP asli sebelum dikerjakan penuh.
+
+### Uji yang perlu ada
+
+- Hasil dikte tidak pernah terkirim sendiri.
+- Teks yang sudah ada di kolom tidak hilang.
+- Izin ditolak memberi pesan, bukan galat diam.
+- Meninggalkan app menghentikan rekaman.
+
+## Draf 16 — Media sesi
+
+Satu layar berisi semua gambar, berkas, dan tautan dari satu chat, supaya tidak perlu menggulir riwayat.
+
+### Keadaan sekarang
+
+- Gambar tampil di tempatnya di chat, baik dari pengguna maupun dari hasil tool. Tidak ada daftar gabungannya.
+- App hanya memuat sebagian riwayat chat yang panjang (sisanya dimuat saat digulir ke atas), jadi daftarnya harus disusun server.
+
+### Yang mau ditambahkan
+
+- Menu chat **⋯ → Media**, dengan tiga tab: **Gambar**, **Berkas**, **Tautan**.
+- Gambar berupa petak, dibuka penuh layar dan bisa digeser antar gambar.
+- Berkas: yang dikirim pengguna dan yang diubah agent di chat itu.
+- Ketuk lama satu butir: lompat ke pesan asalnya, salin, atau bagikan.
+
+### Aturan
+
+- Dimuat bertahap; gambar kecil dulu (`small` di pesan `image`).
+- Berkas rahasia tidak bisa dibuka, sama seperti `file.read`.
+- Kiriman yang sudah dihapus dari server (setelah tujuh hari) ditandai, bukan galat.
+- Chat hasil ringkasan tetap menyertakan media lama selama masih ada di berkas chat.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/link/src/hp/pesan.ts`, `packages/server/src/chat.ts` | Pesan daftar media |
+| `app/lib/layar/` (baru `media.dart`), `app/lib/layar/urus_chat.dart` | Layar dan menu |
+| `app/lib/layar/gambar.dart` | Penampil penuh layar |
+
+### Yang belum diputuskan
+
+- Keluaran panjang dan diagram ikut ditampilkan atau tidak.
+
+### Uji yang perlu ada
+
+- Media dari bagian riwayat yang belum dimuat app ikut muncul.
+- Lompat ke pesan asal membuka tempat yang benar.
+- Server lama: menunya tidak muncul.
+
+## Draf 17 — Pratinjau tautan
+
+Tautan di bawah jawaban menunjukkan isinya dalam satu baris, misalnya judul PR dan statusnya.
+
+### Keadaan sekarang
+
+- Tautan tampil sebagai teks yang bisa diketuk.
+- Gambar dari situs lain baru dimuat setelah diketuk, supaya situs itu tidak tahu dibuka. Pratinjau tautan harus menjaga sikap yang sama.
+
+### Yang mau ditambahkan
+
+- Paling banyak tiga baris pratinjau di bawah jawaban, sisanya di balik **lainnya**.
+- **GitHub** lebih dulu: PR, issue, commit, dan repo, dengan judul serta status Open, Merged, atau Closed.
+- Tautan lain: judul halaman.
+- Ketuk lama: salin atau bagikan.
+
+### Aturan
+
+- Yang mengambil **server**, bukan HP, dan hasilnya disimpan sementara.
+- Bawaannya hanya GitHub dan alamat yang muncul di hasil pencarian atau disebut pengguna. Situs lain diambil setelah diketuk, karena model bisa menulis alamat yang membawa isi rahasia.
+- Alamat yang memuat sesuatu yang mirip kunci tidak diambil.
+- Alamat lokal dan jaringan privat ditolak, termasuk setelah pengalihan.
+- Judul diperlakukan sebagai data, dipotong, dan tidak pernah dikirim ke model.
+- Repo privat memakai `gh` di server bila sudah masuk; kalau tidak, tautannya tetap tampil biasa.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/server/src/` (baru, misalnya `tautan.ts`) | Mengambil judul dan status, dengan pagar alamat |
+| `packages/link/src/hp/pesan.ts` | Pesan minta pratinjau |
+| `app/lib/bagian/barang.dart`, `app/lib/layar/pengaturan.dart` | Baris pratinjau dan sakelar mati |
+
+### Yang belum diputuskan
+
+- Pratinjau menyala dari awal atau tidak.
+- Situs selain GitHub ikut atau tidak di tahap pertama.
+
+### Uji yang perlu ada
+
+- Situs di luar daftar tidak diambil sebelum diketuk.
+- Alamat privat, pengalihan ke alamat privat, dan alamat berisi kunci ditolak.
+- Gagal mengambil tetap menampilkan tautan biasa.
