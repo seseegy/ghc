@@ -44,13 +44,47 @@ export type Jawab = { t: "approved"; approval: Setuju } | { t: "no"; why: Tolak 
 
 // --- izin -------------------------------------------------------------------------------------------------------------
 
+const CODE = /\.(?:[cm]?[jt]sx?|py|rb|go|sh|bash|zsh|fish|ps1|pl|php|lua|r|jl|exs?|clj|groovy|gradle|kts|java|scala|swift|dart|cr|nim|sql)$/i;
+/** Menjalankan program dari proyek atau dari paket, yang belum tentu dikenal pemeriksa perintah. */
+const RUNS = new Set(["runs_project", "installs", "unknown_command"]);
+/** Perantara di depan alat yang sebenarnya. */
+const VIA = new Set(["npx", "bunx", "pnpx", "uvx", "npm", "pnpm", "yarn", "bun", "uv", "poetry", "pipenv", "bundle", "exec", "dlx", "x", "run", "python", "python3", "-m", "-y", "--yes"]);
+/** Alat yang membaca berkas yang disebut tanpa menjalankannya. Berkas itu memang diharapkan berubah. */
+const READS = new Set(["eslint", "prettier", "tsc", "vue-tsc", "biome", "oxlint", "stylelint", "ruff", "black", "isort", "mypy", "pyright", "flake8", "pylint", "rubocop", "shellcheck", "shfmt", "gofmt"]);
+/** Pilihan alat itu yang isinya kode yang ikut dijalankan. */
+const LOADS = /^(?:-[cfr]|--(?:config|format|formatter|require|import|plugin|rulesdir))$/;
+
+/** `node ./cek`, `node .`, dan `python -m alat.cek` tidak menyebut nama berkasnya dengan lengkap. */
+const GUESS = [".js", ".ts", ".mjs", ".cjs", ".py", "/index.js", "/index.ts", "/__main__.py"];
+
+/** Kata-kata satu perintah yang bisa menyebut kode yang dijalankannya. */
+function runs(u: Unit): string[] {
+	const argv = u.argv ?? [];
+	const short = (w: string) => GUESS.map((x) => w + x);
+	if (u.findings.some((f) => f.reason === "runs_script")) return argv.flatMap((w) => [w, ...(w.startsWith("-") ? [] : short(w))]);
+	if (!u.findings.some((f) => RUNS.has(f.reason))) return [];
+	// `--config=./a.js`, `tes/a.py::test_satu`, dan `tes/a.spec.ts:12`.
+	const words = argv.flatMap((w, i) => {
+		const [, option, value] = /^(--?[\w-]+)=(.+)$/s.exec(w) ?? [];
+		return [{ option: option ?? (argv[i - 1] ?? ""), word: (value ?? w).replace(/::.*$|(?::\d+)+$/s, "") }];
+	});
+	// Pilihan lain di depan alatnya bisa mengganti apa yang dijalankan, jadi alatnya tidak lagi dianggap pasti.
+	const tool = argv.find((w) => !VIA.has(w)) ?? "";
+	const reads = READS.has(tool.replace(/(?<=.)@[^/]*$/, ""));
+	return words.flatMap(({ option, word }) => {
+		if (reads && !LOADS.test(option)) return [];
+		if (CODE.test(word)) return [word];
+		return option === "-m" ? short(word.replaceAll(".", "/")) : /^\.?\.?\//.test(word) ? short(word) : [];
+	});
+}
+
 /** Aturan "Selalu" hanya melihat nama berkas skripnya; di sini isinya ikut, karena tidak ada yang melihatnya jalan. */
 function sealOf(units: Unit[], folder: string): string {
 	const root = realTarget(folder) ?? folder;
 	const hash = createHash("sha256");
 	let any = false;
 	for (const u of units) {
-		for (const word of u.findings.some((f) => f.reason === "runs_script") ? (u.argv ?? []) : []) {
+		for (const word of runs(u)) {
 			const file = realTarget(resolve(join(root, u.at ?? ""), word));
 			try {
 				if (!file || !statSync(file).isFile() || statSync(file).size > 4 * 1024 * 1024) continue;

@@ -51,7 +51,7 @@ Perlu `git` yang sudah bisa mengirim ke GitHub, dan `gh` untuk mengenali akunmu 
 - Isinya selalu dikunci sebelum dikirim. Repo publik ditolak.
 - Repo itu khusus untuk cadangan. Riwayatnya satu commit yang selalu diganti supaya tidak membesar, jadi repo yang berisi hal lain ditolak.
 - Tujuh cadangan terakhir dari setiap mesin disimpan.
-- `--daily` mengulanginya setiap hari selama `griphub server` jalan, dan melewati hari tanpa perubahan. Passphrase-nya disimpan di mesin itu, di berkas yang hanya bisa dibaca akunmu. `--daily=off` menghentikannya dan menghapus passphrase-nya.
+- `--daily` mengulanginya setiap hari selama `griphub server` jalan, dan melewati hari tanpa perubahan. Pilihan `--keys`, `--checkpoints`, dan `--mask` dari perintah itu ikut dipakai setiap hari. Passphrase-nya disimpan di mesin itu, di berkas yang hanya bisa dibaca akunmu. `--daily=off` menghentikannya dan menghapus passphrase-nya.
 - Mengambilnya di mesin lain: `griphub restore --github`.
 
 ## Pindah mesin lewat SSH

@@ -40,6 +40,8 @@ export interface GithubState {
 	digest?: string;
 	keys?: boolean;
 	checkpoints?: boolean;
+	/** Rahasia di chat disamarkan, juga di cadangan harian. */
+	mask?: boolean;
 }
 
 const stateFile = (root: string) => join(root, "backup", "github.json");
@@ -162,9 +164,9 @@ export async function pushBackup(c: Run, p: PushOptions): Promise<number> {
 		return 0;
 	}
 	const kept = readGithub(root);
-	const what: What = p.scheduled ? { ...p, keys: kept.keys === true, checkpoints: kept.checkpoints === true } : p;
+	const what: What = p.scheduled ? { ...p, keys: kept.keys === true, checkpoints: kept.checkpoints === true, mask: kept.mask === true } : p;
 	if (p.scheduled) save(root, { tried: Date.now() });
-	const o = options(c, what, p.mask ? "mask" : "own");
+	const o = options(c, what, what.mask ? "mask" : "own");
 	const got = await ui.step(ui.t.collecting, async () => collect(o));
 	if (!got.manifest.files.length) {
 		ui.say(ui.t.empty);
@@ -214,7 +216,7 @@ export async function pushBackup(c: Run, p: PushOptions): Promise<number> {
 		return 1;
 	}
 	const now = Date.now();
-	save(root, { repo: at.repo, last: now, tried: now, digest, ...(p.daily === "on" && { daily: true, keys: p.keys, checkpoints: p.checkpoints }) });
+	save(root, { repo: at.repo, last: now, tried: now, digest, ...(p.daily === "on" && { daily: true, keys: p.keys, checkpoints: p.checkpoints, mask: p.mask }) });
 	ui.ok(t.pushed(at.repo, bytes(size)));
 	summary(ui, got, what);
 	ui.say(`  ${t.keeps}`);

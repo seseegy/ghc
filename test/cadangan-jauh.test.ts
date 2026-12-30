@@ -218,6 +218,26 @@ suite("cadangan keluar mesin", { concurrency: 3, skip: SKIP }, () => {
 		assert.equal(backupDue(m.root, Date.now() + 99 * 3_600_000), false);
 	});
 
+	test("rahasia yang disamarkan di cadangan pertama tetap disamarkan di cadangan hariannya", (t) => {
+		const hub = github(t);
+		const repo = hub.at("griphub-backup");
+		bare(repo);
+		hub.say("true");
+		const m = new Mesin(t, "samar", hub.vars);
+		const token = `ghp_${"aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dF3hJ5"}`;
+		m.chat("toko", `kuncinya ${token}`);
+		const on = m.run(["backup", "--github", "--daily", "--mask", "--repo", `file://${repo}`], { GRIPHUB_BACKUP_PASSPHRASE: PASS });
+		assert.equal(on.code, 0, on.out);
+		m.chat("gudang", `masih ${token}`);
+		const lagi = m.run(["backup", "--github", "--scheduled"]);
+		assert.equal(lagi.code, 0, lagi.out);
+		const lain = new Mesin(t, "samar-dua", hub.vars);
+		const back = lain.run(["restore", "--github", "--repo", `file://${repo}`, "--ya"], { GRIPHUB_BACKUP_PASSPHRASE: PASS });
+		assert.equal(back.code, 0, back.out);
+		assert.match(lain.chats(), /kuncinya[\s\S]*masih|masih[\s\S]*kuncinya/);
+		assert.ok(!lain.chats().includes(token));
+	});
+
 	test("pindah mesin lewat SSH: terkirim terkunci, dipulihkan di sana, dan yang sudah ada di sana tidak ditimpa", { skip: canRunSshd() ? false : "tidak ada sshd" }, async (t) => {
 		const m = new Mesin(t, "ssh");
 		m.chat("toko", "dari laptop");
