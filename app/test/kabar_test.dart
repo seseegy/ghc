@@ -366,6 +366,20 @@ void main() {
       }
     }
 
+    testWidgets('yang dilewati sudah dititipkan ke Android sebelum app dilepas lagi', (t) async {
+      await siapJadwal(t, []);
+      jadwal = [satu(hasil: 'skipped')..['last'] = {'at': kini() - 60000, 'over': 'skipped'}];
+      p.app.pengabar.periksaJadwal().ignore();
+      // Android boleh mematikan app begitu dikabari selesai, jadi dilihat tepat saat itu.
+      final usainya = p.hp.usaiPeriksa;
+      for (var i = 0; i < 100 && p.hp.usaiPeriksa == usainya; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(p.hp.usaiPeriksa, greaterThan(usainya));
+      expect(p.hp.ingatSiap.map((x) => x['jenis']), contains('jadwal'));
+      await usai(t);
+    });
+
     testWidgets('app dibangunkan setelah yang terdekat, dan tidak sama sekali kalau tidak ada', (t) async {
       final jam2 = kini() + 5 * 3600000;
       await siapJadwal(t, [satu(berikut: jam2 + 3600000), satu(berikut: jam2)..['id'] = 'j_2', satu(nyala: false, berikut: kini() + 1000)..['id'] = 'j_3']);
