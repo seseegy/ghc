@@ -22,15 +22,18 @@ class ServerKenal {
 
 /// Gambar atau berkas yang akan dikirim. Salinannya milik app sampai pesannya diterima server.
 class Foto {
-  const Foto({required this.sha, required this.mime, required this.ukuran, required this.jalur, this.nama});
-  Foto.dari(Map<String, Object?> j) : sha = j['sha']! as String, mime = j['mime']! as String, ukuran = j['size']! as int, jalur = j['path']! as String, nama = j['name'] as String?;
+  const Foto({required this.sha, required this.mime, required this.ukuran, required this.jalur, this.nama, this.dicoret = false});
+  Foto.dari(Map<String, Object?> j) : sha = j['sha']! as String, mime = j['mime']! as String, ukuran = j['size']! as int, jalur = j['path']! as String, nama = j['name'] as String?, dicoret = j['drawn'] == true;
   final String sha, mime, jalur;
   final int ukuran;
 
   /// Hanya untuk berkas yang bukan gambar.
   final String? nama;
   bool get berkas => nama != null;
-  Isi toJson() => {'sha': sha, 'mime': mime, 'size': ukuran, 'path': jalur, 'name': ?nama};
+
+  /// Sudah dicoret di app ini, untuk tandanya di kolom tulis.
+  final bool dicoret;
+  Isi toJson() => {'sha': sha, 'mime': mime, 'size': ukuran, 'path': jalur, 'name': ?nama, if (dicoret) 'drawn': true};
 }
 
 /// Pesan yang ditulis di HP ini. Disimpan sebelum dikirim, dan baru dihapus setelah server menyatakan menyimpannya.

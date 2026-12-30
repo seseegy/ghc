@@ -1,6 +1,6 @@
 # Rencana pengerjaan Draf 12–17
 
-Ditulis 30 Desember 2026 dari kode `griphub` 0.14.0 dan app 0.15.0. Isi fiturnya ada di [nextupdate.md](nextupdate.md); halaman ini urutan kerja, keputusan, dan cara membuktikannya. **Status: menunggu tinjauan desain. Belum ada kode yang ditulis.**
+Ditulis 30 Desember 2026 dari kode `griphub` 0.14.0 dan app 0.15.0. Isi fiturnya ada di [nextupdate.md](nextupdate.md); halaman ini urutan kerja, keputusan, dan cara membuktikannya. **Status: desainnya disetujui 30 Desember 2026. Tahap A dan B selesai di app 0.16.0.**
 
 **Isi:** [Aturan main](#aturan-main) · [Temuan](#temuan-yang-mengubah-draf) · [Urutan](#urutan) · [Tahap A–G](#tahap-a--lihat-gambar-lampiran-draf-14) · [Keputusan](#keputusan-yang-perlu-disetujui) · [Risiko](#risiko)
 
@@ -32,20 +32,20 @@ Perilaku Vercel dan Figma di atas dibaca dari hasil pencarian, belum dicoba. Ked
 
 | Tahap | Isi | Yang disentuh | Ukuran | Versi |
 |---|---|---|---|---|
-| A | Lihat gambar lampiran, ✕ terpisah (14) | App | Kecil | app 0.16.0 |
-| B | Coret gambar (14) | App | Sedang | app 0.17.0 |
-| C | Media sesi (16) | Server, app | Sedang | griphub 0.15.0, app 0.18.0 |
-| D | Pratinjau tautan GitHub (17) | Server, app | Sedang | griphub 0.16.0, app 0.19.0 |
-| E | Pasang APK dari chat (13) | Server, app, Android | Besar | griphub 0.17.0, app 0.20.0 |
-| F | Dikte (15) | App, Android | Sedang | app 0.21.0 |
-| G | Integrasi Vercel, lalu Cloudflare dan Figma (12) | Core, CLI, server, app | Paling besar | griphub 0.18.0, app 0.22.0 |
+| A | Lihat gambar lampiran, ✕ terpisah (14) | App | Kecil | app 0.16.0, selesai |
+| B | Coret gambar (14) | App | Sedang | app 0.16.0, selesai |
+| C | Media sesi (16) | Server, app | Sedang | griphub 0.15.0, app 0.17.0 |
+| D | Pratinjau tautan GitHub (17) | Server, app | Sedang | griphub 0.16.0, app 0.18.0 |
+| E | Pasang APK dari chat (13) | Server, app, Android | Besar | griphub 0.17.0, app 0.19.0 |
+| F | Dikte (15) | App, Android | Sedang | app 0.20.0 |
+| G | Integrasi Vercel, lalu Cloudflare dan Figma (12) | Core, CLI, server, app | Paling besar | griphub 0.18.0, app 0.21.0 |
 
 A lebih dulu karena memperbaiki gambar yang terhapus tanpa sengaja. G terakhir karena menyimpan token akun dan bisa menerbitkan ke produksi.
 
 ## Tahap A — Lihat gambar lampiran (Draf 14)
 
-1. `DeretFoto` (`app/lib/bagian/kolom.dart`): ketukan di gambar membuka penampil, dan ✕ menjadi tombol sendiri. Thumbnail 84, area sentuh ✕ 48 x 48 yang menjorok 6 ke luar sudut, jadi sisa gambarnya tetap mudah diketuk.
-2. `LayarGambar`: menerima dok sendiri. Untuk draft isinya **Hapus** dan **Coret**; untuk gambar chat tetap **Simpan** dan **Bagikan**.
+1. `DeretFoto` (`app/lib/bagian/kolom.dart`): ketukan di gambar membuka penampil, dan ✕ menjadi tombol sendiri. Thumbnail 84, area sentuh ✕ 48 x 48 yang menjorok 8 ke luar sudut, jadi sisa gambarnya tetap mudah diketuk.
+2. `LayarGambarDraft` (baru) berisi **Hapus** dan **Coret**. Penampilnya dipakai bersama `LayarGambar` lewat `app/lib/bagian/penampil.dart`; untuk gambar chat tombolnya tetap **Simpan** dan **Bagikan**.
 3. Lampiran berkas: ✕ juga terpisah. Mengetuk berkasnya tidak melakukan apa-apa, dan tidak menghapus.
 
 **Uji:** ketuk gambar tidak mengubah lampiran; ✕ menghapus yang benar; hapus dari penampil pindah ke gambar berikutnya, dan menutup layar bila habis; label pembaca layar untuk keduanya.
@@ -129,7 +129,7 @@ Yang dipakai di desain, kecuali kamu memilih yang lain:
 
 | Risiko | Yang dilakukan |
 |---|---|
-| PR #10, #13, dan #14 belum masuk `main`, dan tahap ini bertumpuk di atasnya | Cabang dimulai dari `searxng-dan-perbaikan-notifikasi`. Lebih aman bila ketiganya digabung dulu |
-| PR #13 mengubah `chat.dart` dan `isi_dok.dart`, yang juga disentuh Tahap A dan C | #13 digabung dulu, atau ikut ditarik ke cabang kerja sebelum Tahap A |
+| PR #10, #13, dan #14 belum masuk `main`, dan tahap ini bertumpuk di atasnya | Cabang kerjanya dimulai dari `searxng-dan-perbaikan-notifikasi` dan sudah memuat isi #13 dan #14 |
+| PR #13 mengubah `chat.dart` dan `isi_dok.dart`, yang juga disentuh Tahap A dan C | Isi #13 sudah ditarik ke cabang kerja sebelum Tahap A |
 | Google Play membatasi app dengan `REQUEST_INSTALL_PACKAGES` | App ini dibagikan lewat GitHub. Kalau nanti masuk Play, fitur ini perlu dipisah |
 | Token bocor lewat keluaran CLI | Keluaran disaring `findSecrets` dan token yang dikenal sebelum masuk chat |

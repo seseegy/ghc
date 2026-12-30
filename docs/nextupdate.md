@@ -1,6 +1,6 @@
 # Rencana pembaruan berikutnya
 
-Dibuat 27 Desember 2026. Isinya rencana yang belum dikerjakan, ditulis sebagai draf: belum tentu jadi, dan urutannya bisa berubah. Setiap butir berdiri sendiri, jadi satu butir bisa dikerjakan tanpa menunggu yang lain.
+Dibuat 27 Desember 2026. Setiap draf ditulis sebelum dikerjakan. Yang sudah selesai ditandai **Sudah dikerjakan** di awalnya; sisanya belum tentu jadi, dan urutannya ada di [rencana Draf 12–17](rencana-draf-12-17.md). Setiap butir berdiri sendiri, jadi satu butir bisa dikerjakan tanpa menunggu yang lain.
 
 Keadaan terakhir sebelum draf ini ditulis: `griphub` 0.5.1 dan app Android 0.3.0.
 
@@ -1159,6 +1159,12 @@ Untuk proyek Android: agent membangun APK, pengguna mengetuk **Pasang** di HP da
 ## Draf 14 — Lihat dan coret gambar lampiran di APK
 
 Gambar di kolom tulis bisa dilihat penuh layar dan dicoret sebelum dikirim, misalnya melingkari bagian tangkapan layar yang salah.
+
+**Sudah dikerjakan** di app 0.16.0. Yang tadinya belum diputuskan:
+
+- Enam warna dan tiga ketebalan. Tebalnya mengikuti ukuran gambar, bukan perbesaran layar.
+- Gambar di riwayat chat belum bisa dicoret. Potong, kotak, dan panah juga belum ada.
+- Gerak kembali dan Batal bertanya dulu kalau sudah ada coretan. Di layar coret tidak ada geser turun untuk menutup, karena satu jari dipakai mencoret.
 
 ### Keadaan sekarang
 

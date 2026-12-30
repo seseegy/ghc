@@ -1,5 +1,11 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.16.0**
+
+- Gambar di kolom tulis dibuka sebesar layar saat diketuk. Sebelumnya mengetuknya langsung menghapusnya; sekarang hanya tanda silang di sudutnya yang menghapus.
+- **Coret** gambar sebelum dikirim: enam warna, tiga ketebalan, urungkan dan ulangi, dan dua jari untuk memperbesar.
+- Hasilnya mengganti gambar di pesanmu, bukan menambah satu lagi, dan tetap tanpa lokasi.
+
 **Yang baru di 0.15.0**
 
 - Otomasi dengan **Selang** (paling rapat 5 menit), dan **Pilih hari** untuk beberapa hari dan jam sekaligus.

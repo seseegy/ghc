@@ -3,6 +3,19 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.16.0',
+    id: [
+      'Mengetuk gambar di kolom tulis sekarang **membukanya sebesar layar**, bukan menghapusnya. Yang menghapus hanya tanda silang di sudutnya.',
+      '**Coret** gambar sebelum dikirim, misalnya melingkari angka yang salah. Satu jari mencoret, dua jari memperbesar.',
+      'Gambar yang dicoret menggantikan yang lama di pesanmu, jadi tidak terkirim dua kali.',
+    ],
+    en: [
+      'Tapping a picture in the message box now **opens it full screen** instead of removing it. Only the cross in its corner removes it.',
+      '**Draw** on a picture before sending it, for example to circle a wrong number. One finger draws, two fingers zoom.',
+      'The picture you drew on replaces the old one in your message, so it is not sent twice.',
+    ],
+  ),
+  (
     versi: '0.15.0',
     id: [
       'Otomasi bisa berulang dengan **Selang**, paling rapat 5 menit, dan di antara dua jam saja. **Pilih hari** menerima beberapa hari dan beberapa jam sekaligus.',

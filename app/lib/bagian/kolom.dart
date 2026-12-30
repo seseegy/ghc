@@ -12,6 +12,7 @@ import '../data/simpanan.dart' show Foto;
 import '../hp.dart' show Hp;
 import '../keadaan/chat.dart' show gabungTempelan, tempelanPanjang;
 import '../layar/dok_sambungan.dart' show bukaPilihan;
+import '../layar/gambar_draft.dart';
 import '../layar/pilih_teks.dart';
 import '../layar/rute.dart';
 import '../protokol/pesan.dart' show Batas;
@@ -109,11 +110,30 @@ class KolomTulisState extends State<KolomTulis> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (foto.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: DeretFoto(foto, onHapus: (f) => widget.onFoto!([for (final x in foto) if (x.sha != f.sha) x]))),
+        if (foto.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: DeretFoto(foto, onHapus: _tanpa, onBuka: (f) => _lihat(context, f))),
         for (final (i, x) in tempelan.indexed) Padding(padding: const EdgeInsets.only(bottom: 8), child: _KartuTempelan(x, onHapus: () => _hapusTempelan(i), onTap: () => _bukaTempelan(context, i))),
         _BerbingkaiFokus(fokus: widget.fokus, batas: const BoxConstraints(minHeight: 54, maxHeight: 160), child: baris),
       ],
     );
+  }
+
+  void _tanpa(Foto f) => widget.onFoto!([for (final x in foto) if (x.sha != f.sha) x]);
+
+  /// Kolom ini bisa hilang selagi gambarnya dilihat atau dicoret, misalnya karena agent bertanya. Perubahannya tetap masuk
+  /// ke draft yang sama, dihitung dari keadaan terakhir yang diketahui.
+  void _lihat(BuildContext context, Foto f) {
+    final onFoto = widget.onFoto!;
+    var kini = foto;
+    void ubah(List<Foto> Function(List<Foto> semula) jadi) => onFoto(kini = jadi(mounted ? foto : kini));
+
+    final gambar = [for (final x in foto) if (!x.berkas) x];
+    unawaited(buka(context, LayarGambarDraft(
+      foto: gambar,
+      awal: gambar.indexWhere((x) => x.sha == f.sha),
+      onHapus: (x) => ubah((l) => [for (final y in l) if (y.sha != x.sha) y]),
+      // Kalau yang lama sudah tidak ada di draft, coretannya tetap dilampirkan, bukan hilang.
+      onGanti: (lama, baru) => ubah((l) => l.any((y) => y.sha == lama.sha) ? [for (final y in l) y.sha == lama.sha ? baru : y] : [...l, baru].take(Batas.gambarSekali).toList()),
+    )));
   }
 
   void _hapusTempelan(int i) => widget.onTempelan!([for (final (n, x) in tempelan.indexed) if (n != i) x]);
@@ -265,40 +285,65 @@ class _KartuTempelan extends StatelessWidget {
   }
 }
 
-/// Gambar kecil yang akan dikirim, masing-masing dengan tombol hapus.
+/// Lampiran yang akan dikirim. Gambarnya ditekan untuk dilihat; menghapus hanya lewat tandanya sendiri di sudut.
 class DeretFoto extends StatelessWidget {
-  const DeretFoto(this.foto, {super.key, required this.onHapus});
+  const DeretFoto(this.foto, {super.key, required this.onHapus, required this.onBuka});
   final List<Foto> foto;
-  final ValueChanged<Foto> onHapus;
+  final ValueChanged<Foto> onHapus, onBuka;
+
+  /// Tombol hapusnya menjorok sejauh ini ke luar sudut, supaya area sentuhnya 48 dan gambarnya tetap mudah ditekan.
+  static const _sisi = 84.0, _jorok = 8.0, _sentuh = 48.0;
+
   @override
   Widget build(BuildContext context) {
-    final w = context.w, t = context.t;
+    final w = context.w, t = context.t, banyak = foto.where((x) => !x.berkas).length;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
           for (final (i, f) in foto.indexed)
-            Padding(
-              padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
-              child: Tekan(
-                onTap: () => onHapus(f),
-                label: f.nama == null ? t.hapusGambar(foto.take(i + 1).where((x) => !x.berkas).length) : t.hapusBerkas(f.nama!),
-                child: SizedBox(
-                  width: f.berkas ? 168 : 72,
-                  height: 72,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: f.nama != null ? _berkas(context, f) : ColoredBox(color: w.tombol, child: Image.file(File(f.jalur), fit: BoxFit.cover, cacheWidth: 216, errorBuilder: (_, _, _) => const Center(child: GambarIkon(Ikon.gambar, ukuran: 22)))),
+            SizedBox(
+              key: ValueKey(f.sha),
+              width: (f.berkas ? 168 : _sisi) + _jorok,
+              height: _sisi + _jorok,
+              child: Stack(
+                children: [
+                  Positioned(left: 0, right: _jorok, top: _jorok, bottom: 0, child: _isi(context, f, foto.take(i + 1).where((x) => !x.berkas).length, banyak)),
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Tekan(
+                      onTap: () => onHapus(f),
+                      label: f.nama == null ? t.hapusGambar(foto.take(i + 1).where((x) => !x.berkas).length) : t.hapusBerkas(f.nama!),
+                      child: SizedBox.square(
+                        dimension: _sentuh,
+                        child: Center(child: Container(width: 26, height: 26, decoration: BoxDecoration(color: w.latar.withValues(alpha: .88), shape: BoxShape.circle), child: Center(child: GambarIkon(Ikon.silang, ukuran: 14, warna: w.teks, tebal: 2.6)))),
                       ),
-                      Positioned(right: 5, top: 5, child: Container(width: 24, height: 24, decoration: BoxDecoration(color: w.latar.withValues(alpha: .8), shape: BoxShape.circle), child: Center(child: GambarIkon(Ikon.silang, ukuran: 13, warna: w.teks, tebal: 2.6)))),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _isi(BuildContext context, Foto f, int ke, int banyak) {
+    final w = context.w, t = context.t;
+    final isi = ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: f.berkas ? _berkas(context, f) : ColoredBox(color: w.tombol, child: Image.file(File(f.jalur), fit: BoxFit.cover, cacheWidth: 252, errorBuilder: (_, _, _) => const Center(child: GambarIkon(Ikon.gambar, ukuran: 22)))),
+    );
+    if (f.berkas) return isi;
+    return Tekan(
+      onTap: () => onBuka(f),
+      label: [t.bukaGambar(ke, banyak), if (f.dicoret) t.dicoret].join(', '),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          isi,
+          if (f.dicoret) Positioned(left: 5, bottom: 5, child: Container(width: 22, height: 22, decoration: BoxDecoration(color: w.aksi, shape: BoxShape.circle), child: Center(child: GambarIkon(Ikon.pensil, ukuran: 12, warna: w.diAksi, tebal: 2.4)))),
         ],
       ),
     );

@@ -553,6 +553,20 @@ class Teks {
   String get bagikanBelum => _('Sambungkan server dulu, lalu bagikan lagi', 'Connect a server first, then share again');
   String get gambarHilang => _('Lampirannya sudah tidak ada di HP ini. Lampirkan lagi.', 'The attachment is no longer on this phone. Attach it again.');
 
+  // --- coret ---
+  String get coret => _('Coret', 'Draw');
+  String get dicoret => _('sudah dicoret', 'drawn on');
+  String get coretUrungkan => _('Urungkan coretan', 'Undo stroke');
+  String get coretUlangi => _('Ulangi coretan', 'Redo stroke');
+  String warnaCoret(int i) => _(const ['Merah', 'Kuning', 'Hijau', 'Biru', 'Putih', 'Hitam'][i], const ['Red', 'Yellow', 'Green', 'Blue', 'White', 'Black'][i]);
+  String tebalCoret(int i) => _(const ['Tipis', 'Sedang', 'Tebal'][i], const ['Thin', 'Medium', 'Thick'][i]);
+  String coretUtuh(int persen) => _('Diperbesar $persen%. Kembali ke gambar utuh', 'Zoomed to $persen%. Show the whole image');
+  String get coretBuang => _('Buang coretan?', 'Discard drawing?');
+  String get coretBuangIsi => _('Gambar aslinya tetap terlampir.', 'The original image stays attached.');
+  String get buang => _('Buang', 'Discard');
+  String get coretLanjut => _('Lanjut mencoret', 'Keep drawing');
+  String get coretGagal => _('Coretannya tidak bisa disimpan. Coba lagi.', 'The drawing could not be saved. Try again.');
+
   String bukaGambar(int n, int dari) => dari == 1 ? _('Buka gambar', 'Open image') : _('Buka gambar $n dari $dari', 'Open image $n of $dari');
   String get gambarTiada => _('Gambarnya tidak ada lagi di server', 'The image is no longer on the server');
   String get gambarTersimpan => _('Gambar tersimpan', 'Image saved');
