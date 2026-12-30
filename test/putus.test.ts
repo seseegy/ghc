@@ -64,7 +64,7 @@ test("1.000 kali putus acak: setiap pesan masuk tepat sekali, dan layar HP sama 
 	assert.deepEqual(failed, []);
 	assert.equal(k.outbox.size, 0);
 	// Yang tersisa dari sebelum layanan atau prosesnya mati menunggu tombol Lanjutkan.
-	const index = new Indeks({ sessions: serverPaths(r.b.data).sessions, store: "/dev/null" });
+	const index = new Indeks({ sessions: serverPaths(r.b.data).sessions, store: join(r.b.root, "indeks-uji.json") });
 	const read = (c: Cermin) => c.entries.flatMap((e) => e.v.flatMap((v) => (v.k === "user" && v.ref ? [v.ref] : [])));
 	/** Tahap terakhir yang tertulis di kotak masuk server. */
 	const stored = (chat: string, ref: string): string | undefined => {

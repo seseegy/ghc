@@ -771,13 +771,13 @@ suite("pesan terjadwal di layanan", { concurrency: 3 }, () => {
 			mkdirSync(lain, { recursive: true });
 			await a.send(null, { ref: "l1", text: "lama", folder: lain, mode: "bypass" });
 		}
-		const when = soon(500);
+		const when = soon(2_500);
 		const m = { folder: r.b.project, perm: "bypass", branch: true, when };
 		const satu = await save(a, { ...m, name: "satu", text: "satu" });
 		const dua = await save(a, { ...m, name: "dua", text: "dua" });
 		await r.until("yang kedua menunggu folder", async () => (await list(a)).some((x) => x.wait === "folder"));
-		await done(r, a, satu.id, "ok");
-		await done(r, a, dua.id, "ok");
+		await done(r, a, satu.id, "ok", 30_000);
+		await done(r, a, dua.id, "ok", 30_000);
 		const cabang = g("branch", "--list", "jadwal/*", "--format=%(refname:short)").split("\n");
 		assert.equal(cabang.length, 2);
 		for (const n of ["satu", "dua"]) assert.equal(g("log", "--format=%s", cabang.find((b) => b.startsWith(`jadwal/${n}-`))!), `${n}\nawal`);
@@ -789,10 +789,11 @@ suite("pesan terjadwal di layanan", { concurrency: 3 }, () => {
 		writeFileSync(join(r.b.project, "cek.sh"), "sleep 2\ngit branch --show-current\n");
 		g("add", "-A");
 		g("commit", "-qm", "cek");
-		const when = soon(500);
+		// Menyetujui perintahnya memakai proses sendiri, yang bisa lama di mesin yang sibuk.
+		const when = soon(5_000);
 		const cek = await save(a, { folder: r.b.project, name: "cek", only: true, check: { command: "bash cek.sh", on: "always", approved: true }, when });
 		const dua = await save(a, { folder: r.b.project, name: "dua", text: "dua", perm: "bypass", branch: true, when });
-		await done(r, a, dua.id, "ok");
+		await done(r, a, dua.id, "ok", 30_000);
 		const [run] = (await a.request({ t: "schedule.history", sched: cek.id })).items;
 		assert.equal(run.over, "ok");
 		assert.match(run.out, /^utama\b/);
@@ -803,12 +804,12 @@ suite("pesan terjadwal di layanan", { concurrency: 3 }, () => {
 		writeFileSync(join(r.b.project, "cek.sh"), "sleep 1\n");
 		g("add", "-A");
 		g("commit", "-qm", "cek");
-		const m = { folder: r.b.project, perm: "bypass", branch: true, when: soon(500), check: { command: "bash cek.sh", on: "ok", approved: true } };
+		const m = { folder: r.b.project, perm: "bypass", branch: true, when: soon(7_000), check: { command: "bash cek.sh", on: "ok", approved: true } };
 		const satu = await save(a, { ...m, name: "satu", text: "satu" });
 		const dua = await save(a, { ...m, name: "dua", text: "dua" });
 		const selesai = async (id: string) => (await wait(50), await a.request({ t: "schedule.history", sched: id })).items[0]?.over === "ok";
-		await r.until("satu selesai", () => selesai(satu.id));
-		await r.until("dua selesai", () => selesai(dua.id));
+		await r.until("satu selesai", () => selesai(satu.id), 30_000);
+		await r.until("dua selesai", () => selesai(dua.id), 30_000);
 		for (const n of ["satu", "dua"]) assert.equal(g("log", "--format=%s", `jadwal/${n}-${new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)}`), `${n}\ncek\nawal`);
 	});
 

@@ -253,7 +253,7 @@ suite("layanan", { concurrency: 3 }, () => {
 		};
 		await r.until("proses chatnya berhenti", () => !chats.some(alive));
 		// Seperti prosesnya mati di antara tulisan pesan dan catatan asalnya di berkas chat.
-		const file = new Indeks({ sessions: serverPaths(r.b.data).sessions, store: "/dev/null" });
+		const file = new Indeks({ sessions: serverPaths(r.b.data).sessions, store: join(r.b.root, "indeks-uji.json") });
 		await file.scan();
 		new BerkasChat(file.path(c.chat)!).append({ type: "message", message: { role: "user", content: [{ type: "text", text: "yang mengarahkan" }], timestamp: Date.now() } });
 		const box = new KotakMasuk(join(r.b.data, "server", "chat", c.chat));
