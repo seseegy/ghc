@@ -1050,3 +1050,107 @@ Masing-masing bisa diisi model sesi, termurah yang sanggup, atau model tertentu.
 - Mengetik menghapus saran; membuka chat lain tidak membawa saran chat sebelumnya.
 - Saran tidak tampil saat kartu `ask` terbuka dan di mode skrip.
 - Saran berisi rahasia dibuang.
+
+## Draf 12 — Integrasi dan pratinjau web (Vercel, Cloudflare, Figma)
+
+Sambungkan akun sekali, lalu hasil kerja agent bisa dilihat di HP sebagai website yang sudah jalan. Ditulis di `griphub` 0.13.0 dan app 0.14.0.
+
+### Keadaan sekarang
+
+- Server MCP ditambahkan sendiri dengan `griphub mcp add`. Klien MCP mendukung program lokal dan HTTP dengan header. Login OAuth belum didukung (`needsLogin` di `packages/cli/src/text-p2.ts`).
+- Gambar di hasil tool sudah tampil di chat app (`DeretGambar`, gambar uji `45-gambar-agent.png`).
+- Agent sudah bisa deploy lewat CLI dengan `bash`, tetapi tokennya diurus sendiri dan alamat pratinjaunya hanya berupa teks di jawaban.
+
+### Yang mau ditambahkan
+
+**Layar Integrasi** (di app dan `/settings`), satu kartu per layanan: sambungkan, uji, putuskan. Pengguna tidak perlu tahu mana yang MCP dan mana yang CLI.
+
+| Layanan | Cara | Catatan |
+|---|---|---|
+| Vercel | CLI dengan access token | Server MCP-nya memakai OAuth, jadi tidak dipakai dulu |
+| Cloudflare | MCP `https://mcp.cloudflare.com/mcp` dengan API token di header | Belum dicoba dengan griphub |
+| Figma | REST API dengan personal access token, untuk mengambil gambar frame dan keterangannya | Server MCP jarak jauhnya dilaporkan hanya menerima klien yang terdaftar di katalog Figma |
+
+**Kartu "Pratinjau siap"** di bawah jawaban setelah deploy berhasil: alamat, layanan, proyek, tombol **Buka** (browser HP), **Salin**, dan **Terbitkan** bila masih pratinjau.
+
+### Aturan
+
+- Token disimpan di server seperti kunci API (keychain atau berkas 0600). Tidak dikirim ke HP setelah disimpan, tidak masuk chat, log, cadangan tanpa `--with-keys`, atau environment perintah agent yang tidak memerlukannya.
+- Deploy bawaannya pratinjau. Terbit ke produksi selalu ditanyakan dengan tombol tahan, di mode mana pun selain Bypass.
+- Token diminta dengan izin sesempit mungkin. Tool `execute` Cloudflare bisa memanggil seluruh API akun, jadi kartu izinnya menampilkan kode yang akan dijalankan.
+- Alamat pratinjau bisa dibuka siapa saja yang mengetahuinya, kecuali layanannya melindungi. Kartunya menyebut itu.
+- Alamat di kartu hanya diambil dari keluaran tool deploy dan domain layanannya, bukan dari teks jawaban model.
+
+### Urutan yang disarankan
+
+1. Token dan kartu pratinjau untuk satu layanan (Vercel atau Cloudflare).
+2. Layanan kedua.
+3. Figma.
+4. Login OAuth di klien MCP, kalau nanti mau menyambung server lain.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/core/src/` (modul baru, misalnya `integrasi.ts`) | Simpanan token dan daftar layanan |
+| `packages/cli/src/agent/` | Alat deploy, penanda hasil pratinjau, izin terbit |
+| `packages/server/src/`, `packages/link/src/hp/pesan.ts` | Pesan protokol integrasi dan kartu pratinjau |
+| `app/lib/layar/` (baru `integrasi.dart`), `app/lib/bagian/barang.dart` | Layar dan kartu |
+
+### Yang belum diputuskan
+
+- Layanan pertama: Vercel atau Cloudflare.
+- Token per server atau per proyek.
+- Token diisi dari HP (lewat sambungan SSH) atau hanya dari terminal server.
+
+### Uji yang perlu ada
+
+- Token tidak muncul di chat, log, ekspor, maupun pesan ke HP.
+- Terbit ke produksi selalu memunculkan kartu izin.
+- Deploy gagal tidak menghasilkan kartu pratinjau.
+- Alamat palsu di jawaban model tidak menjadi tombol **Buka**.
+- Token salah atau dicabut memberi pesan yang menyebut layanannya.
+
+## Draf 13 — Pasang APK dari chat
+
+Untuk proyek Android: agent membangun APK, pengguna mengetuk **Pasang** di HP dan mencobanya.
+
+### Keadaan sekarang
+
+- Agent bisa membangun APK bila server punya alatnya.
+- `file.read` hanya mengirim teks dan gambar. Berkas biner seperti APK dibalas `binary: true` (`packages/server/src/isi.ts`), jadi belum bisa diambil dari HP.
+
+### Yang mau ditambahkan
+
+- **Kartu APK** di bawah jawaban bila giliran itu menghasilkan APK: nama app, id paket, versi, ukuran, tombol **Unduh dan pasang**.
+- Unduhan per potongan lewat sambungan SSH yang sudah ada, dengan kemajuan, bisa dilanjutkan setelah sinyal putus, dan dicocokkan sha256-nya.
+- Pemasangan memakai pemasang bawaan Android, yang tetap meminta persetujuan. App tidak pernah memasang sendiri.
+
+### Aturan
+
+- Hanya berkas `.apk` di dalam folder proyek chat itu.
+- Izin Android `REQUEST_INSTALL_PACKAGES` diminta saat pertama kali memasang, bukan saat app dibuka.
+- Kartu menyebut bahwa APK ini buatan agent dan belum diperiksa siapa pun.
+- APK yang tanda tangannya beda dari yang sudah terpasang ditolak Android. Pesannya menjelaskan bahwa app lama harus dihapus dulu, beserta datanya.
+- Unduhan di data seluler ditanyakan dulu bila besar. Berkas di HP dihapus setelah dipasang atau sesudah tujuh hari.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/link/src/hp/pesan.ts`, `packages/server/src/isi.ts` | Pesan unduh berkas biner per potongan |
+| `app/android/app/src/main/AndroidManifest.xml`, `Berkas.kt` | Izin dan memanggil pemasang |
+| `app/lib/bagian/barang.dart`, `app/lib/hp.dart` | Kartu dan unduhan |
+
+### Yang belum diputuskan
+
+- Batas ukuran APK.
+- Ikut menerima AAB (tidak bisa dipasang langsung) atau APK saja.
+- griphub membantu menyiapkan Android SDK di server atau tidak. Ukurannya besar, dan dukungan server arm64 belum dicek.
+
+### Uji yang perlu ada
+
+- Berkas di luar proyek, dan yang bukan APK, ditolak.
+- Unduhan yang terputus dilanjutkan, dan sha256 yang tidak cocok dibuang.
+- Pemasang tidak pernah dibuka tanpa ketukan pengguna.
+- Server lama: kartu tidak muncul, tanpa galat.
