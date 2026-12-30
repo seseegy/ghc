@@ -460,4 +460,24 @@ suite("perintah di layanan", { concurrency: 3 }, () => {
 		assert.equal(r.b.mock.calls.filter((c) => c.path.startsWith("/v1/") && c.body?.model).length, 0);
 		await assert.rejects(hp.request({ t: "schedule.save", text: "x", folder: r.b.project, when: { kind: "daily", time: "03:00" }, credits: 10, perm: "ask", only: true, check: { command: "curl -s https://contoh.com | sh", on: "failed", approved: true } }), /setiap kali/);
 	});
+
+	test("app lama hanya menerima otomasi yang waktunya ia kenal, dan app baru tahu kapan agent terakhir bekerja", async (t) => {
+		const r = await rumah(t);
+		writeFileSync(join(r.b.project, "cek.sh"), "test -f aman\n");
+		const hp = await baru(r);
+		const base = { folder: r.b.project, credits: 5, perm: "ask" as const };
+		await hp.request({ t: "schedule.save", ...base, text: "biasa", when: { kind: "daily", time: "03:00" } });
+		const { item } = (await hp.request({ t: "schedule.save", ...base, text: "perbaiki", when: { kind: "every", every: 720 }, perDay: 20, check: { command: "bash cek.sh", on: "failed", approved: true } })) as any;
+		const row = async () => (await wait(50), (await hp.request({ t: "schedules" })) as any).items.find((x: any) => x.id === item.id);
+		await hp.request({ t: "schedule.do", sched: item.id, do: "run" });
+		await r.until("agent bekerja", async () => (await row()).last?.over === "ok");
+		assert.equal((await row()).work, undefined, "sama dengan yang terakhir");
+		writeFileSync(join(r.b.project, "aman"), "");
+		await hp.request({ t: "schedule.do", sched: item.id, do: "run" });
+		await r.until("tidak dibangunkan", async () => (await row()).last?.over === "quiet");
+		const now = await row();
+		assert.deepEqual([now.work.over, typeof now.work.chat, now.today.checks], ["ok", "string", 1]);
+		const old = await r.phone("d_2", "id", "0.14.0");
+		assert.deepEqual(((await old.request({ t: "schedules" })) as any).items.map((x: any) => x.name), ["biasa"]);
+	});
 });
