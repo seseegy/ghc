@@ -1445,6 +1445,7 @@ class Teks {
   String get ingatIzin => _('Agent masih menunggu jawabanmu', 'The agent is still waiting for you');
   String ingatPukul(String jam) => _('Pengingat pukul $jam', 'Reminder for $jam');
   String ingatJadwal(String nama, String jam) => _('Jadwal "$nama" mulai pukul $jam', 'Schedule "$nama" starts at $jam');
+  String ingatJadwalLuput(String nama, {required bool dilewati}) => dilewati ? _('Jadwal "$nama" dilewati', 'Schedule "$nama" was skipped') : _('Jadwal "$nama" gagal dijalankan', 'Schedule "$nama" could not run');
   String ingatJadwalIsi(bool khusus, PesanTerjadwal x) => [khusus ? _('sampai ${x.menit} menit', 'up to ${x.menit} minutes') : _('sampai ${angka(x.kredit)} kredit', 'up to ${angka(x.kredit)} credits'), if (x.izin == 'bypass') _('tanpa bertanya', 'without asking')].join(', ');
   String jenisKunci(String k) => switch (k) {
         'private_key' => _('kunci privat', 'private key'),

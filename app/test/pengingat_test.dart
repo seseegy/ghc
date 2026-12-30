@@ -173,6 +173,22 @@ void main() {
     expect(isi.isi, contains('Rapikan checkout'));
   });
 
+  test('jadwal yang luput tanpa chat dikabarkan sekali; yang punya chat dikabarkan lewat chatnya', () {
+    final n = pukul('12:00');
+    PesanTerjadwal j(String hasil, {String? chat}) => PesanTerjadwal({'id': 'j_1', 'name': 'Tes malam', 'text': 'x', 'chat': null, 'folder': '/x/toko', 'when': {'kind': 'daily', 'time': '02:00'}, 'credits': 10, 'minutes': 30, 'perm': 'ask', 'allow': <String>[], 'answer': null, 'late': 'skip', 'branch': false, 'on': true, 'next': pukul('02:00', 1), 'fails': 0, 'last': {'at': pukul('02:00'), 'over': hasil, 'chat': ?chat}});
+    for (final hasil in ['skipped', 'failed']) {
+      final x = putus(server(n, jadwal: [j(hasil)]), n).kini.single;
+      expect(x.jenis, JenisIngat.jadwal);
+      expect(x.tujuan, 'jadwal');
+      expect(x.isi(t0, n).judul, t0.ingatJadwalLuput('Tes malam', dilewati: hasil == 'skipped'));
+      final c = CatatanIngat()..kirim(x.kunci, n);
+      expect(putus(server(n, jadwal: [j(hasil)]), n + jaman, c: c).kini, isEmpty);
+    }
+    expect(putus(server(n, jadwal: [j('failed', chat: 'c1')]), n).kini, isEmpty);
+    expect(putus(server(n, jadwal: [j('ok')]), n).kini, isEmpty);
+    expect(putus(server(n + 8 * harian, jadwal: [j('skipped')]), n + 8 * harian).kini, isEmpty);
+  });
+
   test('jadwal besar diberi tahu 10 menit sebelumnya, yang biasa tidak', () {
     final n = pukul('14:00');
     PesanTerjadwal j({num kredit = 10, String izin = 'ask'}) => PesanTerjadwal({'id': 'j_1', 'name': 'Tes malam', 'text': 'x', 'chat': null, 'folder': '/x', 'when': {'kind': 'daily', 'time': '14:20'}, 'credits': kredit, 'minutes': 30, 'perm': izin, 'allow': <String>[], 'answer': null, 'late': 'skip', 'branch': false, 'on': true, 'next': pukul('14:20'), 'fails': 0});

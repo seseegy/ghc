@@ -489,6 +489,8 @@ class Pengabar {
         semua = await s.ambilJadwal() && semua;
         if (_belakang) _kabariJadwal(s);
       }
+      // Yang tidak punya chat dikabarkan lewat pengingat. Dipasang sekarang, karena Android boleh mematikan app sesudah ini.
+      if (_belakang) await app.ingat.atur();
     } finally {
       _tulisanJaga = '';
       app.papan.tulis(paksa: true);

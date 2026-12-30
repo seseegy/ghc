@@ -622,7 +622,8 @@ class _LayarChatState extends State<LayarChat> {
               s.buangFoto([for (final f in lama) if (!x.any((y) => y.sha == f.sha)) f]);
             },
           ),
-          KalauMuat(Padding(
+          // Di HP pendek, deret cip memberi tempatnya kepada isi chat selama papan ketik terbuka.
+          KalauMuat(sisa: _sisaLega, Padding(
             padding: const EdgeInsets.only(top: 8),
             child: DeretCip([
               if (k.bekerja) Cip(r.cara == 'steer' ? t.cipArahkan : t.cipAntre, ikon: r.cara == 'steer' ? Ikon.bawah : Ikon.jam, onTap: () {
@@ -644,15 +645,22 @@ class _LayarChatState extends State<LayarChat> {
   }
 }
 
+/// Tinggi di atas papan ketik yang di bawahnya isi chat hampir tidak kebagian tempat.
+const _sisaLega = 450.0;
+
+/// Papan ketik terbuka dan yang tersisa di atasnya kurang dari [sisa].
+bool _sempit(BuildContext context, double sisa) {
+  final papan = MediaQuery.viewInsetsOf(context).bottom;
+  return papan > 0 && MediaQuery.sizeOf(context).height - papan < sisa;
+}
+
 /// Hilang kalau papan ketik hanya menyisakan sedikit tempat. Terpisah, supaya papan ketik yang naik tidak membangun ulang seluruh layar.
 class KalauMuat extends StatelessWidget {
-  const KalauMuat(this.child, {super.key});
+  const KalauMuat(this.child, {super.key, this.sisa = 300});
   final Widget child;
+  final double sisa;
   @override
-  Widget build(BuildContext context) {
-    final papan = MediaQuery.viewInsetsOf(context).bottom;
-    return papan > 0 && MediaQuery.sizeOf(context).height - papan < 300 ? const SizedBox.shrink() : child;
-  }
+  Widget build(BuildContext context) => _sempit(context, sisa) ? const SizedBox.shrink() : child;
 }
 
 /// Apa yang sedang dikerjakan, sudah berapa lama, dan tombol berhenti.
@@ -681,6 +689,7 @@ class _KepalaKerja extends StatelessWidget {
       final biaya = h.kredit > 0 ? t.perkiraan(t.angka(h.kredit)) : null;
       sub = h.sejak == null ? Text([?awal, ?biaya].join(' · ')) : Berjalan(h.sejak!, (ms) => Text([?awal, t.hitungan(ms), ?biaya].join(' · ')));
     }
-    return KepalaDok(judul: judul, sub: sub, kanan: TombolHenti(label: h.fase == 'tests' ? t.hentikanTes : null, onTap: bisa ? r.henti : null));
+    // Di tempat yang sempit cukup judulnya. Hitungan mundur mencoba lagi tetap tampil.
+    return KepalaDok(judul: judul, sub: h.coba == null && _sempit(context, _sisaLega) ? null : sub, kanan: TombolHenti(label: h.fase == 'tests' ? t.hentikanTes : null, onTap: bisa ? r.henti : null));
   }
 }
