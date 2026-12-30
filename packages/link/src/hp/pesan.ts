@@ -108,6 +108,16 @@ export const fromPhone = kinds("t", {
 	 * dilanjutkan.
 	 */
 	"agent.send": { id: rid, chat, which: str(200, 1), text: opt(str(20_000, 1)) },
+	/** Memberi tugas langsung ke satu subagent bernama. Tanpa `task` hanya untuk peninjau: ia memeriksa perubahan di folder itu. */
+	"agent.start": { id: rid, chat, kind: str(40, 1), task: opt(str(20_000, 1)) },
+	/** Subagent bernama untuk satu chat atau folder; tanpa keduanya hanya yang bawaan dan buatan sendiri. */
+	"agent.kinds": { id: rid, chat: opt(chat), folder: opt(path) },
+	/** Menyimpan subagent buatan sendiri. `old`: yang diubah. `folder`: ditulis di folder itu, bukan untuk semua proyek. */
+	"agent.save": {
+		id: rid, folder: opt(path), old: opt(str(40, 1)), name: str(200, 1), about: str(2_000, 1), profile: one("read", "full"), model: str(200, 1),
+		commands: list(str(1_000, 1), 50), paths: list(str(1_000, 1), 50), credits: opt(num(0, 1_000_000)), minutes: opt(int(1, 1_440)), text: str(20_000),
+	},
+	"agent.erase": { id: rid, folder: opt(path), kind: str(40, 1) },
 	"job.log": { id: rid, chat, job: int(), from: opt(int()) },
 	/** Mengembalikan satu berkas ke keadaan sebelum chat ini. Tanpa `plan`: menghitung dulu. */
 	"undo.file": { id: rid, chat, path, plan: opt(id()) },
@@ -286,7 +296,7 @@ export type Queued = Of<typeof queued>;
 const settings = obj({ model: str(200), thinking: one(...THINKING), mode: str(20), context: opt(nullable(num(0, 1))) });
 export type ChatSettings = Of<typeof settings>;
 
-const agent = obj({ id: str(200), title: str(500), profile: str(20), state: str(20), model: opt(str(200)), ms: int(), credits: num(0), calls: int(), last: opt(str(2_000)), no: opt(int()), back: opt(bool), by: opt(str(20)) });
+const agent = obj({ id: str(200), title: str(500), profile: str(20), state: str(20), model: opt(str(200)), ms: int(), credits: num(0), calls: int(), last: opt(str(2_000)), no: opt(int()), back: opt(bool), by: opt(str(20)), as: opt(str(200)) });
 export type AgentLine = Of<typeof agent>;
 const job = obj({ id: int(), title: str(500), state: str(20), code: nullable(int(-1_000, 1_000)), started: int(), ended: opt(int()), tail: opt(str(4_096)) });
 export type JobLine = Of<typeof job>;

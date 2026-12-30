@@ -242,6 +242,8 @@ export interface AgentCall {
 	/** Melanjutkan subagent dengan nomor ini. */
 	id?: number;
 	background?: boolean;
+	/** Subagent bernama; menentukan sendiri profil, model, dan batasnya. */
+	agent?: string;
 }
 
 /** [background]: hanya di layar interaktif; mode skrip selesai bersama jawabannya, jadi tidak ada yang menerima laporannya. */
@@ -250,7 +252,8 @@ export function subagentTool(run: (id: string, o: AgentCall, signal: AbortSignal
 		{
 			title: str("What it does, in at most six words, in the user's language"),
 			task: str("The whole task. The subagent sees nothing of this chat, so include every fact, path and constraint it needs, and say what the report must contain. With id: only the new question or step"),
-			profile: { type: "string", enum: ["read", "full"], description: "read (default): only looks, on a cheap model. full: may also change files and run commands, with the same approvals as you. Ignored with id" },
+			profile: { type: "string", enum: ["read", "full"], description: "read (default): only looks, on a cheap model. full: may also change files and run commands, with the same approvals as you. Ignored with id or agent" },
+			agent: { type: "string", description: "Name of a prepared subagent from the list in your instructions; it brings its own role, profile and limits. Ignored with id" },
 			id: { type: "number", description: "The number at the end of an earlier report: continue that subagent, also after it was interrupted" },
 			...(background && { background: { type: "boolean", description: "true: do not wait; you are called with its report. Only with the read profile" } }),
 		},
@@ -264,7 +267,7 @@ export function subagentTool(run: (id: string, o: AgentCall, signal: AbortSignal
 		prepareArguments: (a: unknown) => lenient(a, parameters),
 		async execute(id, p: any, signal) {
 			const title = plainText(String(p.title ?? "")).replace(/\s+/g, " ").trim().slice(0, 80) || "subagent";
-			const r = await run(id, { title, profile: p.profile === "full" ? "full" : "read", task: String(p.task), ...(p.id !== undefined && p.id !== null && { id: Number(p.id) }), ...(background && p.background === true && { background: true }) }, signal);
+			const r = await run(id, { title, profile: p.profile === "full" ? "full" : "read", task: String(p.task), ...(p.id !== undefined && p.id !== null && { id: Number(p.id) }), ...(background && p.background === true && { background: true }), ...(typeof p.agent === "string" && p.agent.trim() && { agent: p.agent.trim().toLowerCase() }) }, signal);
 			return { content: text(r.text), details: r.view ?? undefined, isError: r.view === null || r.view.state === "failed" };
 		},
 	};

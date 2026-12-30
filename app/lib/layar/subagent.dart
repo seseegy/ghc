@@ -93,7 +93,7 @@ class _LayarSubagentState extends State<LayarSubagent> {
     final jalan = hidup(d['state']), langkah = (d['steps']! as List).cast<Isi>(), laporan = d['report'] as String? ?? '', tugas = d['task'] as String? ?? '';
     final biaya = d['credits']! as num;
     return Kerangka(
-      kepala: Kepala(judul: d['title']! as String, sub: [t.keadaanAgent(d['state']! as String), t.lama(d['ms']! as int), if (biaya > 0) t.biaya(t.angka(biaya), true)].join(' · ')),
+      kepala: Kepala(judul: d['title']! as String, sub: [?d['as'], t.keadaanAgent(d['state']! as String), t.lama(d['ms']! as int), if (biaya > 0) t.biaya(t.angka(biaya), true)].join(' · ')),
       isi: ListView(
         padding: const EdgeInsets.only(top: 8, bottom: Kerangka.balik + Kerangka.ruangNempel),
         children: [

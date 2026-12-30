@@ -15,6 +15,7 @@ import { LONGEST_WAIT_MS, type TermsMeter, type TurnTerms } from "../../cli/src/
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
 import { chosenInstructions, cleanInstructions, MAX_INSTRUCTIONS } from "../../cli/src/agent/entries.ts";
 import { loadPi, type Pi } from "../../cli/src/agent/pi.ts";
+import { reviewTask } from "../../cli/src/kinds.ts";
 import { attach } from "../../cli/src/attach.ts";
 import { firstChoice, isSecretChange, secretsIn } from "../../cli/src/committing.ts";
 import { openFolder } from "../../cli/src/folder.ts";
@@ -365,7 +366,7 @@ export class Obrolan {
 		this.settings = trust.settings;
 		const engine = new Engine({
 			project: folder, services: this.s, settings: this.settings, mode: this.pick.mode ?? this.settings.mode, place: "server",
-			skillDirs: trust.skillDirs, mcpFiles: trust.mcpFiles, host: this.host(),
+			skillDirs: trust.skillDirs, mcpFiles: trust.mcpFiles, kinds: trust.kinds, host: this.host(),
 			...(this.tune.pace !== undefined && { pace: this.tune.pace }),
 			...(this.tune.settleDelays && { settleDelays: this.tune.settleDelays }),
 		});
@@ -961,7 +962,7 @@ export class Obrolan {
 			case "agents": {
 				const rounds = this.engine?.isOpen ? null : pastAgents(this.branch(), undefined, this.s.paths.agent);
 				const g = new Gambar(lang, this.o.folder);
-				if (m.which === undefined) return { agents: (rounds ? grouped(rounds).reverse() : this.engine!.agentRecords()).map(({ view: v }) => ({ id: v.id, title: visible(v.title), state: v.state, ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls, ...(v.no !== undefined && { no: v.no }), ...(v.back && { back: true }) })) };
+				if (m.which === undefined) return { agents: (rounds ? grouped(rounds).reverse() : this.engine!.agentRecords()).map(({ view: v }) => ({ id: v.id, title: visible(v.title), state: v.state, ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls, ...(v.no !== undefined && { no: v.no }), ...(v.back && { back: true }), ...(v.as && { as: visible(v.as) }) })) };
 				const a = rounds ? pickAgent(rounds, m.which, this.s.paths.agent) : this.engine!.agentRecord(m.which);
 				if (!a) throw new Galat("no_chat", "no_output");
 				return agentPage(a, g);
@@ -973,11 +974,19 @@ export class Obrolan {
 				try {
 					return { state: engine.sendAgent(m.which, m.text?.trim() ? m.text : null) };
 				} catch (e) {
-					if (!(e instanceof EngineError)) throw e;
-					if (e.code === "agent_busy") throw new Galat("running", "agent_busy");
-					if (e.code === "agent_closing") throw new Galat("closed", "agent_closing");
-					if (e.code === "agent_gone") throw new Galat("no_chat", "agent_gone");
-					throw e;
+					throw agentRefusal(e, "agent_gone");
+				}
+			}
+			case "agent.start": {
+				const key = this.s.key();
+				if (key && m.task?.includes(key)) throw new Galat("not_allowed", "key");
+				const engine = await this.need(false);
+				const task = m.task?.trim() || (m.kind === "reviewer" ? await reviewTask(engine, lang) : "");
+				if (!task) throw new Galat("bad_message", "bad_message");
+				try {
+					return { which: engine.startAgent(m.kind, task) };
+				} catch (e) {
+					throw agentRefusal(e, "kind_gone");
 				}
 			}
 			case "job.log": {
@@ -1433,4 +1442,13 @@ export function unfinished(branch: any[]): boolean {
 		if (e.type === "custom" && e.customType === ENTRY.result) return e.data?.summary?.aborted === true;
 	}
 	return false;
+}
+
+/** Kenapa satu subagent tidak bisa dimulai atau dilanjutkan, sebagai galat untuk HP. */
+function agentRefusal(e: unknown, gone: "agent_gone" | "kind_gone"): unknown {
+	if (!(e instanceof EngineError)) return e;
+	if (e.code === "agent_busy") return new Galat("running", "agent_busy");
+	if (e.code === "agent_closing") return new Galat("closed", "agent_closing");
+	if (e.code === "agent_planned") return new Galat("not_allowed", "agent_planned");
+	return e.code === "agent_gone" ? new Galat("no_chat", gone) : e;
 }

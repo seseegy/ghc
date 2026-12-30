@@ -841,6 +841,58 @@ class Teks {
   String get belumDibacaSubagent => _('Dibaca sebelum langkah berikutnya', 'Read before its next step');
   String get dariAgentUtama => _('Dari agent utama', 'From the main agent');
   String get lanjutkanSubagent => _('Lanjutkan', 'Continue');
+  String get aturSubagent => _('Atur subagent', 'Manage subagents');
+  String get subagentSub => _('Buatan sendiri, dengan peran dan batasnya', 'Your own, with a role and limits');
+  String get subagentBaru => _('Subagent baru', 'New subagent');
+  String asalSubagent(String dari, String folder) => switch (dari) { 'mine' => _('Buatanmu, di semua proyek', 'Yours, in every project'), 'folder' => _('Dari folder $folder', 'From the folder $folder'), _ => _('Bawaan', 'Built in') };
+  String modelSubagent(String m) => switch (m) { 'chat' => _('Ikut chat', 'Same as chat'), 'hemat' => _('Hemat', 'Saver'), 'pintar' => _('Pintar', 'Smart'), _ => m };
+  String modelSubagentKet(String m) => switch (m) {
+        'chat' => _('Model yang sedang dipakai chatnya.', 'The model the chat is using.'),
+        'hemat' => _('Termurah yang sanggup.', 'The cheapest one that can.'),
+        'pintar' => _('Dipilih Router Pintar menurut tugasnya.', 'Picked by the Smart Router for each task.'),
+        _ => _('Selalu model ini. Kalau sedang tidak bisa dipakai, model chatnya yang bekerja.', 'Always this model. When it is not available, the chat model does the work.'),
+      };
+  String bolehSubagent(bool ubah) => ubah ? _('Mengubah berkas', 'Change files') : _('Hanya baca', 'Read only');
+  String nPerintahSaja(int n) => _('$n perintah saja', '$n ${n == 1 ? 'command' : 'commands'} only');
+  String hanyaDi(String x) => _('hanya di $x', 'only in $x');
+  String get namaSubagent => _('Nama', 'Name');
+  String get namaSubagentContoh => _('Misalnya Penerjemah', 'For example Translator');
+  String get kapanDipakai => _('Kapan dipakai', 'When to use it');
+  String get kapanDipakaiContoh => _('Misalnya menerjemahkan teks app ke bahasa Inggris', 'For example translating the app text into English');
+  String get arahanSubagent => _('Arahan', 'Instructions');
+  String get arahanSubagentContoh => _('Cara kerjanya, dan apa yang harus dilaporkan', 'How it works, and what it should report');
+  String get bolehApa => _('Boleh', 'Allowed');
+  String get perintahSubagent => _('Perintah yang diizinkan', 'Allowed commands');
+  String get perintahSubagentKet => _('Satu per baris, selain perintah yang hanya membaca. Setiap perintah tetap mengikuti izin chat.', 'One per line, besides commands that only read. Every command still follows the chat permissions.');
+  String perintahKosong(bool ubah) => ubah ? _('Semua, mengikuti izin chat', 'All, following the chat permissions') : _('Hanya yang membaca', 'Only commands that read');
+  String get berkasSubagent => _('Berkas yang boleh diubah', 'Files it may change');
+  String get berkasSubagentKet => _('Satu folder atau berkas per baris, dihitung dari folder proyek. Misalnya docs atau src/lib.', 'One folder or file per line, counted from the project folder. For example docs or src/lib.');
+  String get berkasSubagentKosong => _('Semua di folder proyek', 'Everything in the project folder');
+  String get batasSubagent => _('Batas kredit dan menit', 'Limit in credits and minutes');
+  String get batasSubagentKet => _('Kosongkan untuk ikut setelan server.', 'Leave empty to follow the server settings.');
+  String get kreditSatuan => _('kredit', 'credits');
+  String get menitSatuan => _('menit', 'minutes');
+  String get mempersempit => _('Subagent hanya bisa mempersempit izin chat, tidak pernah melonggarkannya.', 'A subagent can only narrow what the chat allows, never widen it.');
+  String get dipakaiDi => _('Dipakai di', 'Used in');
+  String get folderIniSaja => _('Folder ini saja', 'This folder only');
+  String get tersimpanDiRepo => _('Tersimpan di repo, jadi ikut terbawa ke orang lain yang memakainya.', 'Saved in the repo, so others who use it get it too.');
+  String get beriTugas => _('Beri tugas', 'Give a task');
+  String tugasUntuk(String x) => _('Tugas untuk $x', 'Task for $x');
+  String get subagentTidakLihat => _('Subagent tidak melihat isi chat ini, jadi jelaskan tugasnya dengan lengkap.', 'The subagent does not see this chat, so explain the task fully.');
+  String get tulisTugas => _('Tulis tugasnya', 'Write the task');
+  String get periksaPerubahan => _('Periksa perubahan sekarang', 'Check the changes now');
+  String get periksaPerubahanKet => _('Yang diperiksa adalah perubahan yang belum di-commit. Atau tulis apa yang harus diperiksa.', 'It checks the uncommitted changes. Or write what it should check.');
+  String get subagentBelumDisetujui => _('Folder ini membawa subagent yang belum kamu setujui', 'This folder brings subagents you have not approved');
+  String get subagentBelumDisetujuiKet => _('Kamu akan ditanya saat memulai chat baru di folder ini.', 'You will be asked when you start a new chat in this folder.');
+  String get subagentFolderDitolak => _('Subagent dari folder ini tidak dipakai', 'The subagents from this folder are not used');
+  String get subagentFolderDitolakKet => _('Foldernya tidak kamu percaya.', 'You did not trust the folder.');
+  String berkasTidakDipakai(String x) => _('$x.md tidak dipakai', '$x.md is not used');
+  String get kalahNama => _('Tidak dipakai, namanya sama dengan buatanmu', 'Not used, one of yours has the same name');
+  String get hapusSubagent => _('Hapus subagent', 'Delete subagent');
+  String hapusSubagentTanya(String x) => _('Hapus $x?', 'Delete $x?');
+  String get hapusSubagentIsi => _('Percakapan lamanya masih bisa dibaca, tetapi tidak bisa dilanjutkan.', 'Its earlier conversations stay readable, but cannot be continued.');
+  String subagentDisimpan(String x) => _('$x disimpan', '$x saved');
+  String subagentDihapus(String x) => _('$x dihapus', '$x deleted');
   String get mintaLaporanSingkat => _('Minta laporan', 'Ask for a report');
   String get tidakAdaJalan => _('Tidak ada yang sedang jalan', 'Nothing is running');
   String berhentiKode(int? k) => k == null ? _('berhenti', 'stopped') : _('berhenti, kode $k', 'stopped, code $k');

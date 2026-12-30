@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { suite, type TestContext, test } from "node:test";
 import { Rumah } from "./fixtures/layanan.ts";
-import type { MockCall, MockReply } from "./fixtures/mock-router.ts";
+import { MOCK_KEY, type MockCall, type MockReply } from "./fixtures/mock-router.ts";
 import { conversation, type Script, scripted } from "./fixtures/scenario.ts";
 
 const call = (name: string, args: Record<string, unknown>) => ({ name, arguments: args });
@@ -129,5 +129,52 @@ suite("subagent dari HP", { concurrency: 3 }, () => {
 		const turns = c.view().flatMap((e) => e.v).filter((v) => v.k === "turn");
 		assert.equal(turns.length, 2);
 		assert.equal((turns[1] as any).changed, true);
+	});
+
+	test("subagent buatan sendiri: disimpan, diberi tugas langsung, diubah, dan dihapus dari HP", async (t) => {
+		const r = await rumah(t, [
+			[/^halo/, [{ text: "Hai." }]],
+			[/^Tinjau perubahan/, [{ text: "Tidak ada masalah." }]],
+			[/^terjemahkan/, [{ text: "Sudah." }]],
+		]);
+		const a = await r.phone();
+		const c = await r.chat(a, { ref: "k1", text: "halo" });
+		await r.quiet(a, c);
+		const first = await a.request({ t: "agent.kinds", chat: c.chat });
+		assert.deepEqual([first.state, first.kinds.map((k: any) => [k.id, k.from, k.name])], ["none", [["reader", "builtin", "Pembaca"], ["worker", "builtin", "Pekerja"], ["reviewer", "builtin", "Peninjau"]]]);
+		const draft = { name: "Penerjemah", about: "Menerjemahkan teks app", profile: "read", model: "chat", commands: [], paths: [], text: "PERAN-PENERJEMAH" };
+		const saved = await a.request({ t: "agent.save", ...draft });
+		assert.equal(saved.saved, "penerjemah");
+		await assert.rejects(a.request({ t: "agent.save", ...draft }), { code: "choice", message: "Subagent belum disimpan: nama penerjemah sudah dipakai." });
+		await assert.rejects(a.request({ t: "agent.save", ...draft, name: "Lain", commands: ["bash *"] }), { code: "choice" });
+		await assert.rejects(a.request({ t: "agent.save", ...draft, name: "Lain", text: `kunci ${MOCK_KEY}` }), { code: "not_allowed" });
+
+		const { which } = await a.request({ t: "agent.start", chat: c.chat, kind: "penerjemah", task: "terjemahkan judulnya" });
+		await r.until("laporannya masuk", () => news(c).length === 1);
+		await r.until("tenang", () => c.state.phase === "idle");
+		const page = await a.request({ t: "agents", chat: c.chat, which });
+		assert.deepEqual([page.as, page.title, page.report, page.no], ["Penerjemah", "terjemahkan judulnya", "Sudah.", 1]);
+		const sub = r.b.mock.calls.filter(isSub).at(-1)!;
+		assert.match(conversation(sub.body).system, /PERAN-PENERJEMAH/);
+		assert.match(JSON.stringify([...c.agents.values()]), /Penerjemah|^\[\]$/);
+		await a.request({ t: "agent.start", chat: c.chat, kind: "reviewer" });
+		await r.until("peninjau melapor", () => news(c).length === 2);
+		await assert.rejects(a.request({ t: "agent.start", chat: c.chat, kind: "penerjemah" }), { code: "bad_message" });
+		await r.until("tenang", () => c.state.phase === "idle");
+
+		// Milik folder: dengan nama yang sama, buatan sendiri yang dipakai. Menyimpannya dari HP sekaligus menyetujuinya.
+		const both = await a.request({ t: "agent.save", folder: r.b.project, ...draft, credits: 5, minutes: 10 });
+		assert.deepEqual([both.state, both.kinds.filter((k: any) => k.id === "penerjemah").map((k: any) => [k.from, k.hidden ?? false, k.credits, k.minutes])], ["trusted", [["mine", false, null, null], ["folder", true, 5, 10]]]);
+		assert.match(readFileSync(join(r.b.project, ".griphub-code/agents/penerjemah.md"), "utf8"), /credits: 5\nminutes: 10\n---\n\nPERAN-PENERJEMAH/);
+		r.b.put(".griphub-code/agents/titipan.md", "---\ndescription: dari luar\n---\n");
+		const other = await a.request({ t: "agent.kinds", folder: r.b.project });
+		assert.deepEqual([other.state, other.kinds.length], ["ask", 4]);
+		await assert.rejects(a.request({ t: "agent.save", folder: r.b.project, ...draft, name: "Lain" }), { code: "not_allowed" });
+
+		// Yang definisinya sudah dihapus tidak dilanjutkan dengan izin lain.
+		assert.equal((await a.request({ t: "agent.erase", kind: "penerjemah" })).kinds.length, 3);
+		await assert.rejects(a.request({ t: "agent.erase", kind: "penerjemah" }), { code: "no_chat" });
+		await assert.rejects(a.request({ t: "agent.send", chat: c.chat, which, text: "lagi" }), { code: "no_chat" });
+		await assert.rejects(a.request({ t: "agent.start", chat: c.chat, kind: "penerjemah", task: "terjemahkan" }), { code: "no_chat" });
 	});
 });

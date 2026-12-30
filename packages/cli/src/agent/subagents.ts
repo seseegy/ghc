@@ -9,7 +9,7 @@
  */
 
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
-import { headTail, plainText, RunGuard } from "@griphub-code/core";
+import { type AgentKind, headTail, plainText, RunGuard } from "@griphub-code/core";
 
 export type AgentProfile = "read" | "full";
 /** `cut`: griphub mati sebelum selesai. `sent`: hanya di hasil tool, saat pekerjaannya diserahkan ke latar. */
@@ -55,6 +55,9 @@ export interface AgentView {
 	back?: true;
 	/** Putaran ini diminta pengguna langsung, bukan oleh agent utama. */
 	by?: "user";
+	/** Subagent bernama: id dan asal berkasnya, dan namanya untuk layar. */
+	kind?: { id: string; from: AgentKind["from"] };
+	as?: string;
 }
 
 export const isLive = (v: { state: AgentState }): boolean => v.state === "waiting" || v.state === "running" || v.state === "closing";
@@ -89,6 +92,8 @@ export interface AgentOrder {
 	file: string | null;
 	back?: true;
 	by?: "user";
+	/** Subagent bernama, dengan isinya saat putaran ini dimulai. */
+	kind?: AgentKind;
 	/** Putaran sebelumnya dari subagent yang sama, terlama lebih dulu. */
 	past?: AgentRecord[];
 }
@@ -113,7 +118,7 @@ export interface SubagentHost {
 	/** Membuka percakapannya dengan tool menurut profilnya, dan mengembalikan pesan pertamanya. */
 	open(a: Subagent): Promise<{ session: AgentSession; text: string }>;
 	closed(a: Subagent): void;
-	limits(): AgentLimits;
+	limits(a: Subagent): AgentLimits;
 	changed(v: AgentView): void;
 }
 
@@ -317,9 +322,10 @@ export class Subagents {
 	/** Sebelum satu permintaan ke model: `close` berarti sesudah ini hanya tersisa ruang untuk laporan, `stop` berarti habis. */
 	room(id: string, next: number, full: boolean): "ok" | "stop" {
 		const a = this.all.get(id);
-		const limit = this.h.limits().credits;
-		if (a && full) this.wrapUp(a, "calls");
-		if (!a || limit <= 0) return "ok";
+		if (!a) return "ok";
+		const limit = this.h.limits(a).credits;
+		if (full) this.wrapUp(a, "calls");
+		if (limit <= 0) return "ok";
 		const used = a.view.credits;
 		if (used + next > limit) {
 			a.view.why = "credits";
@@ -337,7 +343,7 @@ export class Subagents {
 
 	private async work(id: string, o: AgentOrder, signal: AbortSignal | undefined): Promise<{ text: string; view: AgentView }> {
 		const a: Subagent = {
-			view: { id, title: o.title, profile: o.profile, state: "waiting", model: "", ms: 0, credits: 0, estimated: false, calls: 0, now: null, steps: [], no: o.no, round: o.round, ...(o.back && { back: true as const }), ...(o.by && { by: o.by }) },
+			view: { id, title: o.title, profile: o.profile, state: "waiting", model: "", ms: 0, credits: 0, estimated: false, calls: 0, now: null, steps: [], no: o.no, round: o.round, ...(o.back && { back: true as const }), ...(o.by && { by: o.by }), ...(o.kind && { kind: { id: o.kind.id, from: o.kind.from }, as: o.kind.name }) },
 			task: plainText(o.task), report: "", outputs: new Map(), file: o.file, leaf: null,
 			session: null, guard: new RunGuard(MAX_AGENT_CALLS), files: new Set(), started: 0, abort: new AbortController(), order: o, said: [],
 		};
@@ -357,7 +363,7 @@ export class Subagents {
 				const { session, text } = await this.h.open(a);
 				a.session = session;
 				before = session.messages.length;
-				const { minutes } = this.h.limits();
+				const { minutes } = this.h.limits(a);
 				if (minutes > 0) timers.push(setTimeout(() => this.wrapUp(a, "time"), minutes * 54_000), setTimeout(() => ((a.view.why = "time"), a.abort.abort()), minutes * 60_000));
 				a.abort.signal.addEventListener("abort", () => void session.abort(), { once: true });
 				const open = new Map<string, OpenStep>();

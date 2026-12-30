@@ -17,9 +17,11 @@ import { ago, credits, plain, tokens } from "../format.ts";
 import { allModels, canOpenBrowser, healthWord, modelFacts, openBrowser, orderModels, type SortBy, sortModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
 import { balanceText, raisedLimit, raiseLabel } from "../messages.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
+import { agentLines, onlyAgents } from "../kinds.ts";
 import { TEXT } from "../text.ts";
 import type { App } from "./app.ts";
 import type { Option } from "./card.ts";
+import { manageKinds } from "./kinds.ts";
 import { makeMarkdown } from "./markdown.ts";
 import { job, jobFacts, readMarks } from "./more.ts";
 import { lastTyped } from "./history.ts";
@@ -91,13 +93,14 @@ export async function permission(app: App, r: PermissionRequest, signal: AbortSi
 
 export async function trust(app: App, content: TrustContent, changed: boolean): Promise<boolean | null> {
 	const t = app.t.trust;
+	const only = onlyAgents(content);
 	const yes = await app.card<boolean>({
-		title: changed ? t.changed : t.title,
+		title: changed ? t.changed : only ? t.agents(only, visible(basename(app.project))) : t.title,
 		tone: "warn",
-		body: (width, s) => [...wrap(t.body, width), "", ...content.items.flatMap((i) => [`  ${visible(i.path)}  ${s.dim(t.kind[i.kind])}`, ...(i.detail ? wrap(`$ ${visible(i.detail)}`, width - 4).map((l) => `    ${l}`) : []), ...(i.variables?.length ? wrap(s.dim(t.variables(i.variables.map(visible).join(", "))), width - 4).map((l) => `    ${l}`) : [])])],
+		body: (width, s) => [...wrap(only ? t.agentsBody : t.body, width), "", ...content.items.flatMap((i) => [`  ${visible(i.path)}  ${s.dim(t.kind[i.kind])}`, ...agentLines(i, app.lang).flatMap((x) => wrap(x.dim ? s.dim(x.text) : x.text, width - 4).map((l) => `    ${l}`)), ...(i.detail ? wrap(`$ ${visible(i.detail)}`, width - 4).map((l) => `    ${l}`) : []), ...(i.variables?.length ? wrap(s.dim(t.variables(i.variables.map(visible).join(", "))), width - 4).map((l) => `    ${l}`) : [])])],
 		options: [
 			{ label: t.no, detail: t.noDetail, value: false },
-			{ label: t.yes, detail: t.yesDetail, value: true },
+			{ label: only ? t.agentsYes : t.yes, detail: t.yesDetail, value: true },
 		],
 	});
 	return yes;
@@ -426,9 +429,9 @@ export async function agents(app: App, args = ""): Promise<void> {
 			// Yang masih bekerja tetap di urutan mulainya, supaya nomornya tidak berpindah saat ada yang baru.
 			const all = [...[0, 1].flatMap((n) => records.filter((x) => rank(x) === n).reverse()), ...[2, 3].flatMap((n) => records.filter((x) => rank(x) === n))].slice(0, 30);
 			const jobs = [...app.engine.jobs.all].reverse().slice(0, 20);
-			if (!all.length && !jobs.length) return app.say(t.none, 6_000);
-			const pick = await app.card<{ agent: AgentRecord } | { job: Job } | "again">({
+			const pick = await app.card<{ agent: AgentRecord } | { job: Job } | "again" | "kinds">({
 				title: t.title,
+				...(!all.length && !jobs.length && { body: (width: number, s: Style) => wrap(s.dim(t.none), width) }),
 				yields: "again",
 				key: close,
 				options: [
@@ -447,10 +450,15 @@ export async function agents(app: App, args = ""): Promise<void> {
 						},
 						value: { agent: x },
 					})),
+					{ label: app.t.kinds.manage, value: "kinds" },
 				],
 			});
 			if (!pick) return;
 			if (pick === "again") continue;
+			if (pick === "kinds") {
+				await manageKinds(app);
+				continue;
+			}
 			if ("job" in pick) {
 				if ((await job(app, pick.job)) === "close") return;
 				continue;
@@ -474,7 +482,7 @@ export async function agents(app: App, args = ""): Promise<void> {
 			pinned: (width, s) => {
 				const v = fresh(a);
 				const facts = agentFacts(v, app.t, app.lang, s);
-				return wrap([v.state === "running" ? s.accent2(t.working) : "", facts, s.dim(t.kind[v.profile]), v.model ? s.accent(v.model) : "", s.dim(t.calls(v.calls))].filter(Boolean).join(s.dim(` ${s.sym.dot} `)), width);
+				return wrap([v.state === "running" ? s.accent2(t.working) : "", facts, v.as ? visible(v.as) : s.dim(t.kind[v.profile]), v.model ? s.accent(v.model) : "", s.dim(t.calls(v.calls))].filter(Boolean).join(s.dim(` ${s.sym.dot} `)), width);
 			},
 			body: (width, s) => agentWork(app, { ...a, report: said() }, fresh(a), width, s, report),
 			get options() {

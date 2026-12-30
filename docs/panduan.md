@@ -74,9 +74,9 @@ Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRI
 
 ## Verifikasi, subagent, dan pekerjaan latar
 
-- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, Flutter, Gradle, Cargo, Go, pytest, Makefile, dan lainnya), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
-- Tes yang dilemahkan agent (dihapus, dilewati, atau pemeriksaannya berkurang) disebutkan.
-- Subagent mengerjakan tugas kecil di percakapan sendiri, paling banyak 3 bersamaan, 30 menit dan 10 kredit (`/settings`). Tersimpan bersama chat dan bisa dilanjutkan dari `/agents`.
+- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, Flutter, Gradle, Cargo, Go, pytest, dan lainnya), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
+- Tes yang dilemahkan agent disebutkan.
+- Subagent mengerjakan tugas kecil di percakapan sendiri: 3 bersamaan, 30 menit, 10 kredit (`/settings`). Bisa dilanjutkan dari `/agents`. Buatan sendiri: `/agents` > Atur subagent, atau `~/.griphub-code/agents/<nama>.md`; isinya di `docs/subagent.md`.
 - Pekerjaan latar untuk perintah panjang: paling banyak 3 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 5 kali beruntun tanpa pesanmu. Berhenti saat chat ditutup.
 
 ## Ingatan dan aturan proyek

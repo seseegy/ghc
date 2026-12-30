@@ -36,9 +36,9 @@ Perilaku Vercel dan Figma di atas dibaca dari hasil pencarian, belum dicoba. Ked
 | B | Coret gambar (14) | App | Sedang | app 0.16.0, selesai |
 | C | Media sesi (16) | Server, app | Sedang | griphub 0.15.0, app 0.17.0, selesai |
 | D | Pratinjau tautan GitHub (17) | Server, app | Sedang | griphub 0.16.0, app 0.18.0, selesai |
-| E | Pasang APK dari chat (13) | Server, app, Android | Besar | griphub 0.18.0, app 0.20.0 |
-| F | Dikte (15) | App, Android | Sedang | app 0.21.0 |
-| G | Integrasi Vercel, lalu Cloudflare dan Figma (12) | Core, CLI, server, app | Paling besar | griphub 0.19.0, app 0.22.0 |
+| E | Pasang APK dari chat (13) | Server, app, Android | Besar | griphub 0.19.0, app 0.21.0 |
+| F | Dikte (15) | App, Android | Sedang | app 0.22.0 |
+| G | Integrasi Vercel, lalu Cloudflare dan Figma (12) | Core, CLI, server, app | Paling besar | griphub 0.20.0, app 0.23.0 |
 
 A lebih dulu karena memperbaiki gambar yang terhapus tanpa sengaja. G terakhir karena menyimpan token akun dan bisa menerbitkan ke produksi.
 

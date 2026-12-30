@@ -70,7 +70,7 @@ export function toolTitle(c: { name: string; args: any; details?: any }, text: T
 		case "remind":
 			return `${text.remind.name} · ${n(visible(String(a.text ?? "")))}`;
 		case "subagent":
-			return `${text.agents.name} · ${n(visible(String(a.title ?? c.details?.title ?? "")))}`;
+			return `${n(visible(String(c.details?.as ?? text.agents.name)))} · ${n(visible(String(a.title ?? c.details?.title ?? "")))}`;
 		default: {
 			const m = /^mcp__(.+?)__(.+)$/.exec(c.name);
 			return m ? `${visible(c.details?.server ?? m[1])} · ${n(visible(c.details?.tool ?? m[2]))}` : t.other(n(visible(c.name)));

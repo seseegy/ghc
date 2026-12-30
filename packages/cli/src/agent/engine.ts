@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
-	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, freeBook, ROUTER_ORIGIN, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, repoState, type ReviewItem,
+	type AgentKind, checkCommand, isInside, toolPaths, analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, freeBook, ROUTER_ORIGIN, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, repoState, type ReviewItem,
 	type FolderRisk, folderRisk, isLight, type Level, isSecretLine, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, parseRule, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling, type PriceBook,
 	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, VALID, type Verdict, nextOf, type When, wibWeekday,
 } from "@griphub-code/core";
@@ -24,7 +24,7 @@ import { type Next, NEXT_NOTE, NEXT_PROMPT, NEXT_SECTION, type NextRule, orderNe
 import { atOnce, Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag, type Written } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
-import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, INSTRUCTIONS, scriptLimits, sessionInstructions, PLAN_NOTE, PLAN_OFF_NOTE, projectsNote, systemPrompt } from "./prompt.ts";
+import { AGENT_PROMPT, KINDS, kindsSection, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, INSTRUCTIONS, scriptLimits, sessionInstructions, PLAN_NOTE, PLAN_OFF_NOTE, projectsNote, systemPrompt } from "./prompt.ts";
 import { type AgentCall, agentTools, askTool, type JobCall, jobTool, rememberTool, remindTool, runShell, type Step, subagentTool } from "./tools.ts";
 import { type AgentOrder, type AgentRecord, type AgentState, type AgentView, MAX_BACKGROUND, type Subagent, Subagents } from "./subagents.ts";
 import { AGENT_NEWS, type AgentEnd, type AgentNews, agentPath, type AgentStart, chatIdOf, eraseAgents, grouped, nextNo, ownFile, pastAgents, pickAgent, sweepAgents } from "./agent-log.ts";
@@ -252,6 +252,8 @@ export interface EngineOptions {
 	host: EngineHost;
 	mode: Mode;
 	script?: boolean;
+	/** Subagent bernama yang boleh dipakai sekarang; dibaca lagi di awal setiap giliran. */
+	kinds?: () => AgentKind[];
 	/** Folder skill proyek yang sudah dipercaya. */
 	skillDirs?: string[];
 	/** Berkas konfigurasi MCP; yang dari proyek hanya bila foldernya dipercaya. */
@@ -325,6 +327,11 @@ interface News {
 /** Laporan ditahan selama ini bila subagent latar lain masih bekerja, supaya digabung dalam satu giliran. */
 const GATHER_MS = 15_000;
 const ALONE = "Refused: a background subagent has nobody to ask, and this needs the user's approval. Go on without it, and say in the report what was skipped.";
+const READ_ONLY = "Refused: this subagent may only read. Report what should be changed instead.";
+/** Pembaca dan Pekerja adalah profil biasa yang diberi nama supaya bisa dipilih pengguna. */
+const plainKind = (k: AgentKind | undefined): boolean => k?.from === "builtin" && !k.text;
+/** Batas yang lebih ketat; nol di setelan berarti tanpa batas. */
+const tighter = (setting: number, own: number | null | undefined): number => (own ? (setting > 0 ? Math.min(setting, own) : own) : setting);
 const GO_ON = "You were interrupted. Go on with the task from where you stopped, and finish with the report.";
 
 export interface QueuedMessage {
@@ -342,7 +349,7 @@ const APP_GUIDE = guide("app.md");
 
 /** Galat dari mesin sendiri, dengan kode yang tetap. */
 export class EngineError extends Error {
-	readonly code: "no_model" | "unknown_model" | "agent_gone" | "agent_closing" | "agent_busy";
+	readonly code: "no_model" | "unknown_model" | "agent_gone" | "agent_closing" | "agent_busy" | "agent_planned";
 	constructor(code: EngineError["code"], message: string) {
 		super(message);
 		this.name = "EngineError";
@@ -554,7 +561,8 @@ export class Engine {
 				if (a.session) this.owners.delete(a.session.sessionId);
 				a.session?.dispose();
 			},
-			limits: () => ({ minutes: this.settings.agentMinutes, credits: this.settings.agentCredits }),
+			// Batas milik subagent-nya hanya bisa memperketat setelan.
+			limits: (a) => ({ minutes: tighter(this.settings.agentMinutes, a.order.kind?.minutes), credits: tighter(this.settings.agentCredits, a.order.kind?.credits) }),
 			changed: (agent) => this.host.event({ type: "agent", agent }),
 		});
 		this.verifier = new Verifier({
@@ -908,7 +916,7 @@ export class Engine {
 		return this.agents.background.length + this.reports.length;
 	}
 
-	private order(o: Pick<AgentOrder, "title" | "profile" | "task" | "back" | "by">, past: AgentRecord[]): AgentOrder {
+	private order(o: Pick<AgentOrder, "title" | "profile" | "task" | "back" | "by" | "kind">, past: AgentRecord[]): AgentOrder {
 		const sm = this.session.sessionManager;
 		const no = past[0]?.view.no ?? nextNo(sm.getEntries() as any[]);
 		return { ...o, no, round: past.length + 1, file: sm.getSessionFile() ? `${sm.getSessionId()}/${no}.jsonl` : null, ...(past.length && { past }) };
@@ -930,17 +938,29 @@ export class Engine {
 				return { text: `Subagent ${p.id} is still working and gets this now. The answer is part of its report.`, view: { ...this.agents.view(live), id: call, title: p.title, state: "sent", steps: [] } };
 			}
 		}
-		const profile = past.at(-1)?.view.profile ?? p.profile;
+		let kind: AgentKind | undefined;
+		if (past.length) {
+			const had = this.sameKind(past);
+			if (had === null) return { text: `Subagent ${p.id} was a "${past.at(-1)!.view.as ?? past.at(-1)!.view.kind!.id}", and that one is no longer available, so it cannot go on. Start a new subagent if this is still needed.`, view: null };
+			kind = had;
+		} else if (p.agent) {
+			const all = this.kinds();
+			kind = all.find((k) => k.id === p.agent);
+			if (!kind) return { text: `There is no prepared subagent called ${JSON.stringify(p.agent.slice(0, 60))}. Known: ${all.map((k) => k.id).join(", ")}. Call subagent without agent for anything else.`, view: null };
+		}
+		const profile = kind?.profile ?? past.at(-1)?.view.profile ?? p.profile;
+		if (plainKind(kind)) kind = undefined;
 		// Automasi berakhir bersama gilirannya, dan yang mengubah berkas harus tercakup oleh titik simpan giliran ini.
-		const back = p.background === true && profile === "read" && !this.meter;
+		const reads = profile === "read" && !kind?.commands.length;
+		const back = p.background === true && reads && !this.meter;
 		if (back && this.agents.background.length >= MAX_BACKGROUND) return { text: `Refused: ${MAX_BACKGROUND} background subagents are already working. Wait for their reports.`, view: null };
-		const order = this.order({ title: p.title, profile, task: p.task, ...(back && { back: true as const }) }, past);
+		const order = this.order({ title: p.title, profile, task: p.task, ...(back && { back: true as const }), ...(kind && { kind }) }, past);
 		if (back) {
 			this.setLoose(call, order);
-			return { text: `Subagent ${order.no} works in the background. You are called with its report; go on with your other work, or end your turn.`, view: { id: call, title: p.title, profile, state: "sent", model: "", ms: 0, credits: 0, estimated: false, calls: 0, now: null, steps: [], no: order.no, round: order.round, back: true } };
+			return { text: `Subagent ${order.no} works in the background. You are called with its report; go on with your other work, or end your turn.`, view: { id: call, title: p.title, profile, state: "sent", model: "", ms: 0, credits: 0, estimated: false, calls: 0, now: null, steps: [], no: order.no, round: order.round, back: true, ...(kind && { kind: { id: kind.id, from: kind.from }, as: kind.name }) } };
 		}
 		const r = await this.agents.run(call, order, signal);
-		return { text: `${r.text}\n\n${p.background && profile === "full" ? "[This ran in the foreground: only the read profile can work in the background.]\n" : ""}[subagent ${order.no}]`, view: r.view };
+		return { text: `${r.text}\n\n${p.background && !reads ? "[This ran in the foreground: only subagents that just read can work in the background.]\n" : ""}[subagent ${order.no}]`, view: r.view };
 	}
 
 	/**
@@ -959,11 +979,39 @@ export class Engine {
 			throw new EngineError("agent_closing", "the subagent is writing its report");
 		}
 		const past = rounds.filter((r) => r.view.no === no);
-		const { profile } = past.at(-1)!.view;
-		if (profile === "full" && this.busy) throw new EngineError("agent_busy", "the chat is working");
-		const order = this.order({ title: past[0]!.view.title, profile, task: said || GO_ON, by: "user", ...(profile === "read" && { back: true as const }) }, past);
+		const kind = this.sameKind(past);
+		if (kind === null) throw new EngineError("agent_gone", "the definition of this subagent is gone");
+		this.launch(past[0]!.view.title, kind?.profile ?? past.at(-1)!.view.profile, said || GO_ON, kind, past);
+		return "started";
+	}
+
+	/** Subagent bernama yang bisa dipakai sekarang. */
+	kinds(): AgentKind[] {
+		return this.o.kinds?.() ?? [];
+	}
+
+	/** Definisi subagent ini sekarang; undefined bila ia tidak bernama, null bila definisinya sudah tidak ada. */
+	private sameKind(past: AgentRecord[]): AgentKind | undefined | null {
+		const had = past.at(-1)?.view.kind;
+		return had && (this.kinds().find((k) => k.id === had.id && k.from === had.from) ?? null);
+	}
+
+	/** Pengguna memberi tugas langsung ke satu subagent bernama. Mengembalikan id putarannya. */
+	startAgent(id: string, text: string): string {
+		const kind = this.kinds().find((k) => k.id === id);
+		if (!kind) throw new EngineError("agent_gone", `no subagent called ${id}`);
+		if (kind.profile === "full" && this._mode === "plan") throw new EngineError("agent_planned", "plan mode only reads");
+		const task = plainText(text).trim();
+		return this.launch(shorten(task.replace(/\s+/g, " "), 60), kind.profile, task, plainKind(kind) ? undefined : kind, []);
+	}
+
+	/** Satu putaran atas permintaan pengguna. Yang hanya membaca berjalan di luar giliran, yang lain menjadi giliran sendiri. */
+	private launch(title: string, profile: AgentOrder["profile"], task: string, kind: AgentKind | undefined, past: AgentRecord[]): string {
+		const reads = profile === "read" && !kind?.commands.length;
+		if (!reads && this.busy) throw new EngineError("agent_busy", "the chat is working");
+		const order = this.order({ title, profile, task, by: "user", ...(reads && { back: true as const }), ...(kind && { kind }) }, past);
 		const call = `u_${randomUUID()}`;
-		if (profile === "read") this.setLoose(call, order);
+		if (reads) this.setLoose(call, order);
 		else {
 			this.meter = null;
 			this.autoTurns = 0;
@@ -976,7 +1024,7 @@ export class Engine {
 				if (this.recorded(a)) await session.sendCustomMessage(this.agentNews([{ a, text: r.text }]));
 			}).catch((e) => this.s.log("agent", e));
 		}
-		return "started";
+		return call;
 	}
 
 	/** Menjalankan satu putaran di luar giliran, lalu mengabarkan laporannya. */
@@ -1028,7 +1076,7 @@ export class Engine {
 		const { no, past, round, file, back, by } = a.order;
 		const from = past?.at(-1)?.leaf ?? null;
 		// Tugasnya sudah ada di panggilan tool-nya, kecuali bila pengguna yang memberikannya.
-		a.entry = this.session.sessionManager.appendCustomEntry(ENTRY.agent, { v: 1, no, call: a.view.id, title: a.view.title, profile: a.view.profile, task: by ? a.task : "", file, from, round, ...(back && { back }), ...(by && { by }) } satisfies AgentStart);
+		a.entry = this.session.sessionManager.appendCustomEntry(ENTRY.agent, { v: 1, no, call: a.view.id, title: a.view.title, profile: a.view.profile, task: by ? a.task : "", file, from, round, ...(back && { back }), ...(by && { by }), ...(a.view.kind && { kind: a.view.kind, as: a.view.as }) } satisfies AgentStart);
 	}
 
 	/** Awal putaran ini masih ada di cabang yang aktif, jadi belum dibuang oleh `/undo`. */
@@ -1093,6 +1141,44 @@ export class Engine {
 		}
 	}
 
+	/** Model untuk subagent menurut pilihannya. Model yang disebut namanya tetapi sedang tidak bisa dipakai diganti model chat. */
+	private agentModel(want: string, task: string): string {
+		if (want === "hemat") return this.cheapest(30_000);
+		if (want === "pintar") {
+			const signals = { text: task, images: 0, contextTokens: 30_000 };
+			const found = select(this.catalog(), this.need(32_000, false), Math.min(classify(signals).level, this.settings.smartMax) as Level, this.priceBook(), this.ledger);
+			if (found.ok) return found.choice.model.id;
+		} else if (want !== "chat" && !this.notAllowed.has(want) && !this.settings.blockedModels.includes(want) && this.catalog().some((m) => m.id === want && !m.down && m.endpoint !== "images")) return want;
+		return this.isAuto && !this.route ? this.cheapest(30_000) : this.currentModel();
+	}
+
+	/** Alasan menolak menurut batas milik subagent-nya sendiri, di atas izin chat. Hanya bisa mempersempit. */
+	private narrowed(a: Subagent, tool: string, input: Record<string, unknown>): string | null {
+		const ctx = { project: this.project, home: homedir(), dataDir: this.s.paths.dir };
+		const { kind } = a.order;
+		const read = a.view.profile === "read";
+		if (!read && !kind?.commands.length && !kind?.paths.length) return null;
+		if (tool === "edit" || tool === "write") {
+			if (read) return READ_ONLY;
+			if (!kind!.paths.length) return null;
+			const root = realTarget(this.project);
+			// Setiap ejaan yang mungkin dibuka tool-nya harus berada di dalam.
+			const inside = toolPaths(input.path, homedir()).every((x) => {
+				const to = realTarget(resolve(this.project, x));
+				return to !== null && root !== null && kind!.paths.some((p) => isInside(to, join(root, p)));
+			});
+			return inside ? null : `Refused: this subagent may only change files in ${kind!.paths.join(", ")}. Describe the other change in the report.`;
+		}
+		// Di atas aturan mode chat, yang lebih ketat selalu menang: di sini hanya yang membaca, dan yang disebut satu per satu.
+		if (checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, "plan", this.rules).decision !== "deny") return null;
+		if (tool === "bash" && kind?.commands.length) {
+			const named = kind.commands.map((c) => parseRule(c, this.project)).filter((r): r is PolicyRule => typeof r === "object");
+			if (checkCommand(String(input.command ?? ""), ctx, "ask_all", [], named).decision === "allow") return null;
+			return `Refused: besides read-only commands, this subagent may only run: ${kind.commands.join("; ")}. Go on without it, and say in the report what was skipped.`;
+		}
+		return read ? READ_ONLY : "Refused: this subagent may only change files in its own folders with edit and write, and run read-only commands. Say in the report what was skipped.";
+	}
+
 	/** Percakapan subagent: tanpa skill, dengan penjaga izin yang sama dan tool yang lebih sedikit. */
 	private async openAgent(a: Subagent): Promise<{ session: AgentSession; text: string }> {
 		const pi = this.pi;
@@ -1102,7 +1188,8 @@ export class Engine {
 		// Putaran berikutnya memakai model yang sama selama masih boleh, supaya cache dan caranya berpikir tidak terbuang.
 		const same = past.at(-1)?.view.model;
 		const usable = same && !this.notAllowed.has(same) && !this.settings.blockedModels.includes(same) && this.catalog().some((m) => m.id === same && !m.down) ? same : null;
-		const id = usable ?? (read ? this.cheapest(30_000) : this.isAuto && !this.route ? this.cheapest(30_000) : this.currentModel());
+		const { kind } = a.order;
+		const id = usable ?? this.agentModel(kind?.model ?? (read ? "hemat" : "chat"), a.order.task);
 		const model = this.runtime.getPhysicalModel(PROVIDER, id);
 		if (!model) throw new EngineError("unknown_model", `unknown model ${id}`);
 		const store = this.agentStore(a);
@@ -1125,7 +1212,7 @@ export class Engine {
 			noPromptTemplates: true,
 			noThemes: true,
 			noSkills: true,
-			systemPrompt: AGENT_PROMPT(a.view.profile, this.o.script ? scriptLimits(this.allowedAlways()) : ""),
+			systemPrompt: AGENT_PROMPT(a.view.profile, this.o.script ? scriptLimits(this.allowedAlways()) : "", kind),
 			appendSystemPrompt: [],
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.guardTools(api, actor) } as any],
 		});
@@ -1133,7 +1220,7 @@ export class Engine {
 		const names = new Set(["read", "grep", "find", "bash", "web_search", "web_fetch", ...(read ? [] : ["edit", "write"])]);
 		const customTools = [...this.tools(), ...this.web.tools()].filter((t) => names.has(t.name));
 		const { session } = await pi.createAgentSession({
-			cwd: this.project, agentDir: this.s.paths.agent, modelRuntime: this.runtime, model, thinkingLevel: read ? "low" : this.session.thinkingLevel,
+			cwd: this.project, agentDir: this.s.paths.agent, modelRuntime: this.runtime, model, thinkingLevel: (kind ? kind.model === "hemat" : read) ? "low" : this.session.thinkingLevel,
 			tools: customTools.map((t) => t.name), customTools, resourceLoader, sessionManager: sm, settingsManager,
 		});
 		a.session = session;
@@ -1365,6 +1452,8 @@ export class Engine {
 			const own = this.instructions;
 			if (own) event.systemPromptOptions.sections[INSTRUCTIONS] = sessionInstructions(own);
 			if (!this.o.script && this.settings.suggest === "session") event.systemPromptOptions.sections[NEXT_SECTION] = NEXT_NOTE;
+			const kinds = this.kinds().filter((k) => !plainKind(k));
+			if (kinds.length) event.systemPromptOptions.sections[KINDS] = kindsSection(kinds);
 			const content = this.planNote;
 			if (!content) return undefined;
 			// Mode rencana diingatkan di setiap pesan; catatan "selesai" cukup sekali.
@@ -1481,7 +1570,7 @@ export class Engine {
 		const run = this.run;
 		const agent = who.agent;
 		const id = agent?.view.id ?? call;
-		if (tool === "subagent") return this.acting === "plan" && (Number(input.id) > 0 ? this.agentRounds().findLast((r) => r.view.no === Number(input.id))?.view.profile : input.profile) === "full" ? { block: true, reason: "Plan mode only allows subagents with the read profile." } : undefined;
+		if (tool === "subagent") return this.acting === "plan" && (Number(input.id) > 0 ? this.agentRounds().findLast((r) => r.view.no === Number(input.id))?.view.profile : typeof input.agent === "string" && input.agent.trim() ? this.kinds().find((k) => k.id === String(input.agent).trim().toLowerCase())?.profile : input.profile) === "full" ? { block: true, reason: "Plan mode only allows subagents with the read profile." } : undefined;
 		if (tool === "web_search" || tool === "web_fetch") return this.gateWeb(who, call, tool, input, signal);
 		if (tool.startsWith("mcp__")) return this.gateMcp(call, tool, input, signal);
 		if (tool === "present_plan") return this.acting === "plan" ? undefined : { block: true, reason: "Plan mode is off. Continue with the work directly." };
@@ -1489,8 +1578,8 @@ export class Engine {
 		// Tool pencarian ghc melewati berkas rahasia sendiri, jadi yang dinilai hanya letaknya.
 		const verdict = checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, this.acting, this.rules, this.meter?.terms.rules);
 		let asked = false;
-		// Profil baca memakai aturan mode rencana, di atas aturan mode chat; yang lebih ketat selalu menang.
-		if (agent?.view.profile === "read" && checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, "plan", this.rules).decision === "deny") return { block: true, reason: "Refused: this subagent may only read. Report what should be changed instead." };
+		const narrow = agent && this.narrowed(agent, tool, input);
+		if (narrow) return { block: true, reason: narrow };
 		if (verdict.decision === "deny") {
 			this.denied.push(verdict);
 			if (!agent) this.host.event({ type: "decision", id, verdict, answer: "auto-denied" });

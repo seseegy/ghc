@@ -93,6 +93,13 @@ final dariHp = Jenis('t', {
   'chat.export': {'id': _nomor, 'chat': _chat},
   'agents': {'id': _nomor, 'chat': _chat, 'which': boleh(teks(200, 1))},
   'agent.send': {'id': _nomor, 'chat': _chat, 'which': teks(200, 1), 'text': boleh(teks(20000, 1))},
+  'agent.start': {'id': _nomor, 'chat': _chat, 'kind': teks(40, 1), 'task': boleh(teks(20000, 1))},
+  'agent.kinds': {'id': _nomor, 'chat': boleh(_chat), 'folder': boleh(_path)},
+  'agent.save': {
+    'id': _nomor, 'folder': boleh(_path), 'old': boleh(teks(40, 1)), 'name': teks(200, 1), 'about': teks(2000, 1), 'profile': salahSatu(['read', 'full']), 'model': teks(200, 1), //
+    'commands': daftar(teks(1000, 1), 50), 'paths': daftar(teks(1000, 1), 50), 'credits': boleh(angka(0, 1000000)), 'minutes': boleh(bulat(1, 1440)), 'text': teks(20000),
+  },
+  'agent.erase': {'id': _nomor, 'folder': boleh(_path), 'kind': teks(40, 1)},
   'job.log': {'id': _nomor, 'chat': _chat, 'job': bulat(), 'from': boleh(bulat())},
   'undo.file': {'id': _nomor, 'chat': _chat, 'path': _path, 'plan': boleh(id())},
   'test': {'id': _nomor, 'chat': _chat, 'again': boleh(yaTidak)},
@@ -255,7 +262,7 @@ final _setelan = benda({'model': teks(200), 'thinking': salahSatu(tingkatBerpiki
 final _agent = benda({
   'id': teks(200), 'title': teks(500), 'profile': teks(20), 'state': teks(20), 'model': boleh(teks(200)), //
   'ms': bulat(), 'credits': angka(0), 'calls': bulat(), 'last': boleh(teks(2000)), //
-  'no': boleh(bulat()), 'back': boleh(yaTidak), 'by': boleh(teks(20)),
+  'no': boleh(bulat()), 'back': boleh(yaTidak), 'by': boleh(teks(20)), 'as': boleh(teks(200)),
 });
 final _latar = benda({'id': bulat(), 'title': teks(500), 'state': teks(20), 'code': kosong(bulat(-1000, 1000)), 'started': bulat(), 'ended': boleh(bulat()), 'tail': boleh(teks(4096))});
 final _buka = benda({'call': teks(200), 'title': teks(4000), 'tool': teks(200), 'at': bulat(), 'out': boleh(teks(8192))});
@@ -540,6 +547,9 @@ extension type const Subagent(Isi j) implements Object {
 
   /// Tidak ditunggu agent utama.
   bool get diLatar => j['back'] == true;
+
+  /// Nama subagent buatan sendiri, kalau yang bekerja memang itu.
+  String? get sebagai => j['as'] as String?;
   bool get hidup => const {'waiting', 'running', 'closing'}.contains(keadaan);
 }
 

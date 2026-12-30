@@ -4,7 +4,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.19.0 dengan `griphub` 0.17.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.20.0 dengan `griphub` 0.18.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Otomasi](#otomasi) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Ikon](#ikon-ikut-suasana) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Contoh alur kerja](#contoh-alur-kerja) · [Perintah](#perintah) · [Subagent dan tes](#subagent-kerja-latar-dan-tes) · [Instruksi dan ingatan](#instruksi-ingatan-skill-dan-mcp) · [Pencarian web](#pencarian-web) · [Pindah dari OpenCode](#pindah-dari-opencode) · [Endpoint sendiri](#endpoint-sendiri) · [Keamanan](#keamanan-dan-privasi) · [Memperbarui](#memperbarui-app-dan-server) · [Gestur](#gestur-dan-tanda) · [Pertanyaan umum](#pertanyaan-yang-sering-muncul) · [Istilah](#istilah) · [Masalah](#kalau-ada-masalah)
 
@@ -284,9 +284,11 @@ Paket yang sudah dipasang, folder build, database, commit, dan yang sudah dikiri
 - **Tugas susulan:** tulis di kolom yang sama setelah ia selesai. Ia melanjutkan percakapannya sendiri, jadi masih ingat yang sudah dibaca, dan laporannya diteruskan ke agent utama.
 - **Di latar:** agent bisa menaruh subagent baca saja di latar dan melanjutkan yang lain. Laporan yang datang berdekatan digabung dalam satu kartu; ketuk barisnya untuk membuka isinya.
 - **Terputus:** kalau server mati di tengah jalan, subagent-nya ditandai terputus dan tidak diulang sendiri. Ketuk **Lanjutkan** untuk meneruskannya.
+- **Subagent buatan sendiri:** ketuk **Atur subagent** di layar yang sama, atau **Pengaturan > Subagent**. Tulis kapan dipakai dan arahannya, lalu pilih model, perintah, folder, dan batasnya. Isinya hanya bisa mempersempit izin chat. Yang dari folder proyek dipakai setelah kamu setujui.
+- **Memberi tugas langsung:** ketuk subagent-nya di **Atur subagent**, lalu tulis tugasnya. **Peninjau** boleh tanpa tugas: ia memeriksa perubahan yang belum di-commit, dan hanya membaca.
 - **Undo** mencakup perubahan dari tugas susulan, tetapi tidak yang dibuat kerja latar.
 
-Percakapan subagent tersimpan di server bersama chatnya, ikut saat dicadangkan, dan terhapus bersama chatnya. Pesan, tugas susulan, dan **Lanjutkan** perlu `griphub` 0.17.0 di server.
+Percakapan subagent tersimpan di server bersama chatnya, ikut saat dicadangkan, dan terhapus bersama chatnya. Pesan, tugas susulan, dan **Lanjutkan** perlu `griphub` 0.17.0 di server; subagent buatan sendiri dan Peninjau perlu 0.18.0.
 
 **Tes proyek** dijalankan sendiri setelah agent mengubah kode, kalau perintahnya dikenali. Kalau gagal, agent mencoba memperbaiki sampai tiga putaran. Tes yang dihapus, dilewati, atau dilemahkan agent disebutkan di hasilnya.
 

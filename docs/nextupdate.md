@@ -1371,4 +1371,9 @@ Subagent menyimpan percakapannya, jadi bisa dilanjutkan, bukan diulang dari awal
 - Yang terputus saat prosesnya mati ditandai, dan jalan lagi hanya bila dilanjutkan.
 - Tetap satu tingkat, 3 bersamaan, 30 menit, dan 10 kredit setiap kali bekerja.
 
-Belum dikerjakan: subagent buatan sendiri, folder kerja terpisah, dan usulan otomasi dari agent.
+**Sudah dikerjakan** di `griphub` 0.18.0 dan app 0.20.0:
+
+- [Subagent buatan sendiri](subagent.md): peran, model, perintah, folder, dan batasnya di satu berkas Markdown, untuk semua proyek atau satu folder. Isinya hanya mempersempit izin chat.
+- Peninjau bawaan yang memeriksa perubahan bila diminta, dan tugas langsung dari pengguna ke satu subagent.
+
+Belum dikerjakan: folder kerja terpisah, dan usulan otomasi dari agent.

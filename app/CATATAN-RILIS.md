@@ -1,5 +1,12 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.20.0**
+
+- **Subagent buatan sendiri**: beri peran, model, perintah, folder, dan batasnya sekali, lalu agent utama memakainya saat cocok. Isinya hanya bisa mempersempit izin chat.
+- **Peninjau** memeriksa perubahan yang belum di-commit bila kamu minta. Ia hanya membaca.
+- Setiap subagent bisa kamu beri tugas langsung, tanpa lewat agent utama.
+- Perlu `griphub` 0.18.0 di server.
+
 **Yang baru di 0.19.0**
 
 - Subagent bisa **diberi pesan selagi bekerja**, dan diberi **tugas susulan** setelah selesai. Ia masih ingat yang sudah dibacanya.

@@ -13,10 +13,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { CUSTOM_KEY_ENV, dataPaths, findSecrets, isObject, KEY_ENV, loadKey, looksRandom, maskSecrets, type SecretHit, type SecretKind, systemKeychain } from "@griphub-code/core";
 import { identify } from "@griphub-code/link";
-import { type FileRow, FORMAT, type Manifest, MAX_FILE, sha256, writeArchive } from "./archive.ts";
+import { type FileRow, type Manifest, MAX_FILE, sha256, writeArchive } from "./archive.ts";
 import { BackupError } from "./error.ts";
 
-export type Part = "chat" | "agent" | "inbox" | "memory" | "settings" | "keys" | "checkpoint";
+export type Part = "chat" | "agent" | "kind" | "inbox" | "memory" | "settings" | "keys" | "checkpoint";
 
 /** Setelan dan catatan kecil, semuanya berversi kecuali `mcp.json`. */
 export const STORES = ["settings.json", "permissions.json", "trust.json", "mcp.json", "mcp-allowed.json", "tests.json", "chats.json"] as const;
@@ -26,6 +26,8 @@ const SHAPES: [Part, RegExp][] = [
 	["chat", /^agent\/sessions\/[^/]+\/[^/]+\.jsonl$/],
 	/** Percakapan subagent, satu folder per chat. */
 	["agent", /^agent\/subagents\/[\w-]{1,100}\/[1-9]\d{0,5}\.jsonl$/],
+	/** Subagent buatan sendiri. */
+	["kind", /^agents\/[a-z0-9][a-z0-9-]{0,39}\.md$/],
 	["inbox", /^server\/chat\/[\w-]+\/kotak-masuk\.jsonl$/],
 	["memory", /^memory\/(?:proyek\/)?[^/]+\.md$/],
 	["settings", new RegExp(`^(?:${STORES.join("|").replaceAll(".", "\\.")})$`)],
@@ -57,7 +59,7 @@ function walk(root: string, dir: string, out: string[] = []): string[] {
 export function dataFiles(root: string, o: { keys?: boolean; checkpoints?: boolean } = {}): string[] {
 	const small = STORES.filter((f) => exists(join(root, f)));
 	const keys = o.keys && existsSync(root) ? [...readdirSync(root).filter((f) => partOf(f) === "keys"), ...(exists(join(root, "agent", "auth.json")) ? ["agent/auth.json"] : [])] : [];
-	const all = [...small, ...keys, ...walk(root, "memory"), ...walk(root, "agent/sessions"), ...walk(root, "agent/subagents"), ...walk(root, "server/chat"), ...(o.checkpoints ? walk(root, "checkpoints") : [])];
+	const all = [...small, ...keys, ...walk(root, "memory"), ...walk(root, "agents"), ...walk(root, "agent/sessions"), ...walk(root, "agent/subagents"), ...walk(root, "server/chat"), ...(o.checkpoints ? walk(root, "checkpoints") : [])];
 	return all.filter((f) => partOf(f) !== null);
 }
 
@@ -315,7 +317,7 @@ function prepare(o: CollectOptions, mask: Masker, path: string, size: number, fo
 	const own = o.secrets === "own";
 	if (o.keys || part === "keys" || part === "checkpoint") return raw;
 	if (part === "chat" || part === "agent" || part === "inbox") return mask.lines(raw, found, own);
-	if (part === "memory") {
+	if (part === "memory" || part === "kind") {
 		const s = raw.toString("utf8");
 		const t = mask.text(s, found, own);
 		return t === s ? raw : Buffer.from(t, "utf8");
@@ -386,7 +388,7 @@ export function collect(o: CollectOptions): Collected {
 		} else if (part === "memory") facts += (data.toString("utf8").match(/^\s*[-*]\s+\S/gm) ?? []).length;
 	}
 	const manifest: Manifest = {
-		kind: "griphub-backup", format: files.some((f) => partOf(f.path) === "agent") ? FORMAT : 1, griphub: o.griphub, at: (o.now ?? new Date()).toISOString(), home: o.home ?? homedir(),
+		kind: "griphub-backup", format: files.some((f) => partOf(f.path) === "kind") ? 3 : files.some((f) => partOf(f.path) === "agent") ? 2 : 1, griphub: o.griphub, at: (o.now ?? new Date()).toISOString(), home: o.home ?? homedir(),
 		keys: o.keys === true, checkpoints: o.checkpoints === true, masked: found.count + tokens.count, projects: projectsIn(folders), files,
 	};
 	return { manifest, chats, facts, found, bytes, read: (row) => prepare(o, mask, row.path, sizes.get(row.path) ?? 0, none()) };

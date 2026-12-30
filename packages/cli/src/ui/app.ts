@@ -326,6 +326,7 @@ export class App {
 			mode: this.mode,
 			skillDirs: folder.skillDirs,
 			mcpFiles: folder.mcpFiles,
+			kinds: folder.kinds,
 			...(process.env.GRIPHUB_TEST_PACE && { pace: Number(process.env.GRIPHUB_TEST_PACE), settleDelays: [0, 50, 200] }),
 			host: {
 				permission: (r, signal) => this.permission(r, signal),

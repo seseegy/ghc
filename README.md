@@ -4,8 +4,8 @@ Agent coding untuk [GripHub Router](https://griphubrouter.web.id), di terminal d
 
 | Versi sekarang | |
 |---|---|
-| `griphub` (terminal dan server) | 0.17.0, untuk Linux, macOS, dan Windows lewat WSL |
-| App Android | 0.19.0, untuk Android 7.0 ke atas, arm64 |
+| `griphub` (terminal dan server) | 0.18.0, untuk Linux, macOS, dan Windows lewat WSL |
+| App Android | 0.20.0, untuk Android 7.0 ke atas, arm64 |
 
 <p>
   <img src="app/test/emas/01-beranda.png" width="190" alt="Beranda app: chat yang menunggu, sedang jalan, dan selesai">
@@ -66,7 +66,7 @@ Masuk ke folder proyek, lalu ketik `griphub`. Pertama kali, kunci API ditanyakan
 | `/schedule` | Mengirim pesan nanti atau secara rutin, dengan batas kreditnya sendiri. Di luar chat: `griphub schedule` |
 | `/limit 5` | Batas kredit chat ini: bertanya di 90%, berhenti di batasnya. `/limit 0` untuk tanpa batas |
 | `/test`, `/review`, `/explain`, `/fix` | Jalankan tes, dan permintaan siap pakai |
-| `/agents` | Subagent dan pekerjaan latar |
+| `/agents` | Subagent dan pekerjaan latar, juga [subagent buatan sendiri](docs/subagent.md) |
 | `/prompt`, `/memory`, `/init` | Instruksi untuk chat ini, yang diingat antar chat, dan aturan proyek di `AGENTS.md` |
 | `@berkas`, `@folder/`, `!perintah` | Lampirkan berkas atau daftar isi folder; jalankan perintah sendiri |
 | `?` | Semua perintah dan tombol |
@@ -111,6 +111,7 @@ Belum ada: Windows tanpa WSL, app iOS, paket npm, dan mode pembaca layar.
 |---|---|
 | [Panduan](docs/panduan.md) | Semua perintah, biaya, izin, dan layanan server |
 | [Panduan app](docs/app.md) | Memakai app Android dari pairing sampai commit |
+| [Subagent buatan sendiri](docs/subagent.md) | Peran, model, dan batas yang kamu tulis sekali |
 | [Mode skrip](docs/skrip.md) | `griphub -p` untuk skrip dan CI: pilihan, keluaran JSON, kode keluar |
 | [Privasi](docs/privasi.md) | Ke mana kodemu dikirim, dan yang disimpan di perangkatmu |
 | [Batas keamanan](docs/keamanan.md) | Yang dijaga, dan yang tidak bisa dijamin |

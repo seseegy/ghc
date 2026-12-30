@@ -11,8 +11,10 @@ import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/chat.dart';
 import '../protokol/pesan.dart';
+import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
+import 'atur_subagent.dart';
 import 'beranda.dart' show BarisDaftar;
 import 'langkah.dart';
 import 'rute.dart';
@@ -67,6 +69,13 @@ class _LayarLatarState extends State<LayarLatar> {
     _berubah();
   }
 
+  Future<void> _atur() async {
+    await buka<void>(context, LayarAturSubagent(server: r.server, ruang: r, aksi: widget.aksi));
+    if (!mounted) return;
+    _tanda = null;
+    _berubah();
+  }
+
   void _bukaLog(KerjaLatar j) => unawaited(buka(
       context,
       LayarKeluaran(
@@ -107,7 +116,7 @@ class _LayarLatarState extends State<LayarLatar> {
                             BarisDaftar(
                               butir: a.hidup ? Butir.subagent : (a.keadaan == 'done' ? Butir.selesai : Butir.gagal),
                               judul: a.judul,
-                              sub: a.keadaan == 'waiting' ? t.menungguGiliran : (a.hidup && a.terakhir != null ? a.terakhir! : t.subagentIsi(a.profil, a.alat, t.angka(a.kredit))),
+                              sub: [?a.sebagai, a.keadaan == 'waiting' ? t.menungguGiliran : (a.hidup && a.terakhir != null ? a.terakhir! : t.subagentIsi(a.profil, a.alat, t.angka(a.kredit)))].join(' · '),
                               kanan: a.ms > 0 ? waktu(Text(t.lama(a.ms))) : null,
                               onTap: bisa ? () => _bukaAgent(a.id, a.judul) : (a.hidup ? () => setState(() => _pilih = 'a:${a.id}') : null),
                             ),
@@ -118,7 +127,7 @@ class _LayarLatarState extends State<LayarLatar> {
                         BarisDaftar(
                           butir: Butir.putus,
                           judul: a['title']! as String,
-                          sub: t.terputusDi(a['calls']! as int),
+                          sub: [?a['as'], t.terputusDi(a['calls']! as int)].join(' · '),
                           kanan: r.server.bisa.contains('agent.send') ? Cip(t.lanjutkanSubagent, onTap: r.server.tersambung ? () => unawaited(_lanjutkan(a['id']! as String)) : null) : null,
                           onTap: () => _bukaAgent(a['id']! as String, a['title']! as String),
                         ),
@@ -127,7 +136,7 @@ class _LayarLatarState extends State<LayarLatar> {
                         BarisDaftar(
                           butir: const {'done', 'partial'}.contains(a['state']) ? Butir.selesai : Butir.gagal,
                           judul: a['title']! as String,
-                          sub: [t.keadaanAgent(a['state']! as String), t.pemakaianAlat(a['calls']! as int), if ((a['credits']! as num) > 0) t.biaya(t.angka(a['credits']! as num), true)].join(' · '),
+                          sub: [?a['as'], t.keadaanAgent(a['state']! as String), t.pemakaianAlat(a['calls']! as int), if ((a['credits']! as num) > 0) t.biaya(t.angka(a['credits']! as num), true)].join(' · '),
                           kanan: waktu(Text(t.lama(a['ms']! as int))),
                           onTap: () => _bukaAgent(a['id']! as String, a['title']! as String),
                         ),
@@ -146,7 +155,7 @@ class _LayarLatarState extends State<LayarLatar> {
                     ],
                   ),
             dok: pilih == null || bisa
-                ? null
+                ? (r.server.bisa.contains('agent.kinds') && r.chat != null ? IsiDok('atur', Tombol(t.aturSubagent, ikon: Ikon.subagent, tinggi: 48, onTap: () => unawaited(_atur()))) : null)
                 : IsiDok(
                     'latar',
                     sikap: SikapNempel.bekerja,

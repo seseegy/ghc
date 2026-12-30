@@ -25,6 +25,8 @@ export interface AgentStart {
 	round: number;
 	back?: true;
 	by?: "user";
+	kind?: AgentView["kind"];
+	as?: string;
 }
 export interface AgentEnd {
 	v: 1;
@@ -176,7 +178,7 @@ export function pastAgents(branch: any[], skip: (id: string) => boolean = () => 
 			Object.assign(had, at);
 			continue;
 		}
-		const blank: AgentView = { id: call, no: s.no, round: s.round, title: String(s.title), profile: s.profile === "full" ? "full" : "read", state: end?.state ?? "cut", model: "", ms: 0, credits: 0, estimated: false, calls: 0, now: null, steps: [], ...(s.back && { back: true as const }), ...(s.by && { by: s.by }) };
+		const blank: AgentView = { id: call, no: s.no, round: s.round, title: String(s.title), profile: s.profile === "full" ? "full" : "read", state: end?.state ?? "cut", model: "", ms: 0, credits: 0, estimated: false, calls: 0, now: null, steps: [], ...(s.back && { back: true as const }), ...(s.by && { by: s.by }), ...(s.kind && { kind: s.kind }), ...(s.as && { as: String(s.as) }) };
 		const r: AgentRecord = { view: end?.view ? { ...end.view, steps: Array.isArray(end.view.steps) ? end.view.steps : [] } : blank, task: plainText(String(s.task ?? "")), report: plainText(String(end?.report ?? "")), outputs: new Map(), ...at };
 		if (!end?.view && agentDir !== undefined && !skip(call)) r.report = rebuild(agentPath(agentDir, s.file), r.view, r.outputs, null, at.from);
 		out.set(call, r);

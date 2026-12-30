@@ -562,6 +562,9 @@ class RuangChat extends ChangeNotifier {
   /// dilanjutkan. Salah kalau gagal; sebabnya sudah dikabarkan.
   Future<bool> kirimAgent(String id, [String? teks]) async => await _lakukan('agent.send', {'which': id, 'text': ?teks}) != null;
 
+  /// Memberi tugas langsung ke satu subagent bernama; mengembalikan id-nya. Tanpa [tugas], peninjau memeriksa perubahan.
+  Future<String?> mulaiAgent(String jenis, [String? tugas]) async => switch (await _lakukan('agent.start', {'kind': jenis, 'task': ?tugas})) { {'which': final String id} => id, _ => null };
+
   Future<void> atur({String? model, String? berpikir, String? mode}) => _lakukan('set', {'model': ?model, 'thinking': ?berpikir, 'mode': ?mode});
 
   /// Untuk pesan yang masih antre di server.

@@ -56,7 +56,7 @@ export type Cut = { at: number; why: "restart" | "crash" };
 export const CHAT_KINDS = [
 	"chat.older", "queue.change", "answer", "stop", "set", "output", "diff", "diff.mark", "undo.plan", "undo", "redo",
 	"commit.plan", "commit.title", "commit", "chat.name", "chat.fork", "chat.compact",
-	"image", "media", "link", "file.read", "chat.info", "chat.prompt", "chat.export", "agents", "agent.send", "job.log", "undo.file", "test", "memory", "skills", "mcp", "shell",
+	"image", "media", "link", "file.read", "chat.info", "chat.prompt", "chat.export", "agents", "agent.send", "agent.start", "job.log", "undo.file", "test", "memory", "skills", "mcp", "shell",
 ] as const satisfies readonly PhoneKind[];
 export type ChatKind = (typeof CHAT_KINDS)[number];
 

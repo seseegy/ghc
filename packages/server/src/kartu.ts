@@ -4,6 +4,7 @@
  */
 
 import { homedir } from "node:os";
+import { basename } from "node:path";
 import { type BudgetCheck, cleanFact, MAX_FACT, type MemoryScope, plainText, type Reason, type SecretKind, siteOf, type TestCommand, type TrustContent, type When } from "@griphub-code/core";
 import type { Card, CardLine, CardOption } from "@griphub-code/link/hp";
 import type { AskAnswer, AskPick, AskQuestion } from "../../cli/src/agent/ask.ts";
@@ -13,6 +14,7 @@ import { credits } from "../../cli/src/format.ts";
 import { balanceText, raisedLimit, raiseLabel } from "../../cli/src/messages.ts";
 import { reasons, ruleText, visible } from "../../cli/src/policy-check.ts";
 import { whenText } from "../../cli/src/schedule.ts";
+import { agentLines, onlyAgents } from "../../cli/src/kinds.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { TEKS } from "./teks.ts";
 
@@ -351,11 +353,12 @@ export function trust(content: TrustContent, changed: boolean, project: string):
 		answer: (choice) => choice === "yes",
 		card: (lang) => {
 			const t = TEXT[lang].trust;
-			const items = content.items.flatMap((i): CardLine[] => [{ path: visible(i.path) }, { dim: t.kind[i.kind] }, ...(i.detail ? rows(i.detail, "code") : []), ...(i.variables?.length ? [{ dim: t.variables(i.variables.map(visible).join(", ")) }] : [])]);
+			const only = onlyAgents(content);
+			const items = content.items.flatMap((i): CardLine[] => [{ path: visible(i.path) }, { dim: t.kind[i.kind] }, ...agentLines(i, lang).map((x): CardLine => (x.dim ? { dim: x.text } : { text: x.text })), ...(i.detail ? rows(i.detail, "code") : []), ...(i.variables?.length ? [{ dim: t.variables(i.variables.map(visible).join(", ")) }] : [])]);
 			return {
-				title: changed ? t.changed : t.title, tone: "warn",
-				body: [{ dim: home(project) }, { text: t.body }, ...whole(items, lang)],
-				options: [{ id: "no", label: t.no, detail: t.noDetail }, { id: "yes", label: t.yes, detail: t.yesDetail }],
+				title: changed ? t.changed : only ? t.agents(only, visible(basename(project))) : t.title, tone: "warn",
+				body: [{ dim: home(project) }, { text: only ? t.agentsBody : t.body }, ...whole(items, lang)],
+				options: [{ id: "no", label: t.no, detail: t.noDetail }, { id: "yes", label: only ? t.agentsYes : t.yes, detail: t.yesDetail }],
 			};
 		},
 	};

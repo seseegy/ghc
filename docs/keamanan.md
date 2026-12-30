@@ -43,6 +43,8 @@ Prompt buatanmu (`/prompt`, `--prompt`) ditambahkan ke prompt bawaan, tidak meng
 - Yang berjalan di latar hanya boleh membaca. Karena tidak ada yang menunggunya, langkah yang butuh izin ditolak dan disebut di laporannya, bukan ditanyakan.
 - Pesan yang kamu tulis ke subagent adalah arahan. Itu tidak menyetujui perintah: izin tetap ditanyakan seperti biasa.
 - Percakapannya disimpan di `~/.griphub-code/agent/subagents`, satu folder per chat, hanya bisa dibaca akunmu. Terhapus bersama chatnya, dan ikut `griphub backup` dengan penyaringan yang sama.
+- [Subagent buatan sendiri](subagent.md) hanya bisa mempersempit izin chat. Yang dari folder proyek dipakai setelah kamu menyetujui isinya, dan ditanyakan lagi bila berubah.
+- Batas `paths` menjaga tool untuk mengubah berkas. Program yang kamu sebut di `commands` tetap bisa menulis di mana pun yang dibolehkan sandbox.
 - Yang terputus saat prosesnya mati tidak pernah diulang sendiri, karena sebagian langkahnya mungkin sudah jalan.
 
 ## Sandbox

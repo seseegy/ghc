@@ -3,6 +3,21 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.20.0',
+    id: [
+      '**Subagent buatan sendiri**: beri peran, model, perintah, folder, dan batasnya sekali. Ada di menu chat, Subagent dan kerja latar, dan di Pengaturan.',
+      '**Peninjau** memeriksa perubahan yang belum di-commit bila kamu minta. Ia hanya membaca.',
+      'Setiap subagent bisa kamu beri tugas langsung, tanpa lewat agent utama.',
+      'Perlu griphub 0.18.0 di server.',
+    ],
+    en: [
+      '**Your own subagents**: set the role, model, commands, folders and limits once. Find them in the chat menu, Subagents and background work, and in Settings.',
+      'The **Reviewer** checks the uncommitted changes when you ask. It only reads.',
+      'You can give any subagent a task directly, without the main agent.',
+      'Needs griphub 0.18.0 on the server.',
+    ],
+  ),
+  (
     versi: '0.19.0',
     id: [
       'Subagent bisa **diberi pesan selagi bekerja**, dan diberi **tugas susulan** setelah selesai. Ia masih ingat yang sudah dibacanya.',

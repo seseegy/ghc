@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.18.0": {
+		id: [
+			"Buat subagent sendiri: /agents, lalu Atur subagent. Beri peran, model, perintah, folder, dan batasnya sekali, lalu agent memakainya saat cocok. Isinya hanya bisa mempersempit izin chat.",
+			"Peninjau, subagent bawaan baru, memeriksa perubahan yang belum di-commit bila kamu minta. Ia hanya membaca.",
+			"Subagent bisa ikut di repo, di .griphub-code/agents. Dipakai setelah kamu menyetujui isinya, dan ditanyakan lagi bila berubah.",
+		],
+		en: [
+			"Make your own subagents: /agents, then Manage subagents. Set the role, model, commands, folders and limits once, and the agent uses it when it fits. It can only narrow what the chat allows.",
+			"The Reviewer, a new built-in subagent, checks the uncommitted changes when you ask. It only reads.",
+			"Subagents can live in the repo, in .griphub-code/agents. They are used after you approve them, and you are asked again when they change.",
+		],
+	},
 	"0.17.0": {
 		id: [
 			"Subagent sekarang tersimpan bersama chatnya dan bisa dilanjutkan. Buka /agents, pilih subagent-nya, lalu tulis tugas susulan; ia masih ingat yang sudah dibacanya.",

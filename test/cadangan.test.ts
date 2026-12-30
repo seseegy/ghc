@@ -209,6 +209,28 @@ suite("backup dan restore", () => {
 		assert.ok(!kedua.text.includes(OWN) && !kedua.text.includes(TOKEN));
 	});
 
+	test("subagent buatan sendiri ikut, tersaring, dan yang bernama sama di sini tidak ditimpa", async (t) => {
+		const { m } = filled(t);
+		m.put("agents/penerjemah.md", "---\ndescription: Menerjemahkan\n---\nPeran.\n");
+		m.put("agents/Bukan Id.md", "x\n");
+		m.put("agents/catatan.txt", "x\n");
+		await m.run(["backup"]);
+		const [file] = m.backups();
+		const isi = await inside(file!);
+		assert.deepEqual(isi.paths.filter((p) => p.startsWith("agents/")), ["agents/penerjemah.md"]);
+		assert.match(isi.text, /"format":3/);
+		m.put("agents/penerjemah.md", "di sini\n");
+		assert.match((await m.run(["restore", file!, "--ya"])).out, /Semuanya sudah ada di sini/);
+		assert.equal(readFileSync(join(m.root, "agents/penerjemah.md"), "utf8"), "di sini\n");
+		rmSync(join(m.root, "agents/penerjemah.md"));
+		assert.match((await m.run(["restore", file!, "--ya"])).out, /1 subagent buatan sendiri ditambahkan/);
+		assert.match(readFileSync(join(m.root, "agents/penerjemah.md"), "utf8"), /Peran\./);
+		m.put("agents/penerjemah.md", `---\ndescription: x\n---\npakai ${TOKEN}\n`);
+		rmSync(file!);
+		assert.equal((await m.run(["backup", "--mask"])).code, 0);
+		assert.ok(!(await inside(m.backups()[0]!)).text.includes(TOKEN));
+	});
+
 	test("data yang sudah berisi: tidak ada yang ditimpa tanpa ditanya, dan yang diganti selalu disimpan dulu", async (t) => {
 		const { m, toko } = filled(t);
 		const long = m.chat(toko, ["satu", "dua", "tiga", "empat"]);
@@ -390,7 +412,7 @@ suite("backup dan restore", () => {
 		await refuse("f.tgz", readFileSync(join(m.home, "f.tgz")), /rusak, terpotong/);
 
 		const manifest = JSON.parse(readFileSync(join(work, "manifest.json"), "utf8"));
-		writeFileSync(join(work, "manifest.json"), JSON.stringify({ kind: "griphub-backup", format: 3, griphub: "12.0.0", baru: true }));
+		writeFileSync(join(work, "manifest.json"), JSON.stringify({ kind: "griphub-backup", format: 4, griphub: "12.0.0", baru: true }));
 		await refuse("g.tgz", pack("g.tgz"), /griphub yang lebih baru \(12\.0\.0\)/);
 		writeFileSync(join(work, "manifest.json"), JSON.stringify(manifest));
 	});

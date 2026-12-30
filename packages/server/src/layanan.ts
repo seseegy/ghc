@@ -9,9 +9,10 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFile
 import { createServer, type Server as NetServer } from "node:net";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
-import { Aktivitas, AUTO_MODEL, atomicWrite, firstDay, isObject, levels, listFiles, MEASURES, nextOf, RouterFailure, saveSettings, searchPaths, thinkingLevels, summarize, updateStore, VALID, valueOf, wibDay } from "@griphub-code/core";
+import { Aktivitas, AUTO_MODEL, atomicWrite, firstDay, isObject, KindError, levels, listFiles, MEASURES, nextOf, RouterFailure, saveSettings, searchPaths, thinkingLevels, summarize, updateStore, VALID, valueOf, wibDay } from "@griphub-code/core";
 import { BadShape, type ChatRow, type Code, type FromPhone, HP_VERSION, HpError, LIMITS, MIN_APP, olderThan, type Phone, type PhoneKind, readPhone, SERVER_CAN, type Server, TIMES } from "@griphub-code/link/hp";
 import { eraseAgents } from "../../cli/src/agent/agent-log.ts";
+import { dropKind, keepKind, listKinds, problemText, UntrustedFolder } from "../../cli/src/kinds.ts";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
 import { allModels, healthWord, modelFacts, orderModels, price, waitOf } from "../../cli/src/info.ts";
 import { marksStore, readMarks } from "../../cli/src/marks.ts";
@@ -1084,6 +1085,16 @@ export class Layanan {
 				return void this.after(s, m.id, () => this.mark(s, m));
 			case "files":
 				return void this.after(s, m.id, () => this.files(m));
+			case "agent.kinds":
+				return s.reply(m.id, this.kinds(m.chat !== undefined || m.folder !== undefined ? this.folderFor(m) : null, s.lang));
+			case "agent.save":
+				return void this.after(s, m.id, () => this.saveKind(m, s.lang));
+			case "agent.erase":
+				return void this.after(s, m.id, async () => {
+					const folder = m.folder === undefined ? null : this.folderFor(m);
+					if (!(await kindGuard(() => dropKind(this.s, kindPlace(folder), m.kind)))) throw new Galat("no_chat", "kind_gone");
+					return this.kinds(folder, s.lang);
+				});
 			case "folders":
 				return s.reply(m.id, this.folders(m));
 			case "modes":
@@ -1745,17 +1756,39 @@ export class Layanan {
 		};
 	}
 
-	/** Nama berkas dan folder untuk `@`. Isinya tidak pernah dibaca di sini. */
-	private async files(m: Phone<"files">): Promise<unknown> {
+	private folderFor(m: { chat?: string | undefined; folder?: string | undefined }): string {
 		const at = m.chat !== undefined ? this.find(m.chat).folder : m.folder;
-		let folder: string;
 		try {
 			if (at === undefined || !isAbsolute(at)) throw new Error("relative");
-			folder = realpathSync(at);
+			const folder = realpathSync(at);
 			if (!statSync(folder).isDirectory()) throw new Error("not a folder");
+			return folder;
 		} catch {
 			throw new Galat("no_folder", "no_folder");
 		}
+	}
+
+	private kinds(folder: string | null, lang: Lang): unknown {
+		const l = listKinds(this.s, folder, lang);
+		return {
+			state: l.folder, ...(folder !== null && { folder }),
+			kinds: l.kinds.map((k) => ({ id: k.id, from: k.from, name: visible(k.name), about: visible(k.about), profile: k.profile, model: k.model, commands: k.commands.map(visible), paths: k.paths.map(visible), credits: k.credits, minutes: k.minutes, text: k.from === "builtin" ? "" : k.text, ...(k.hidden && { hidden: true }) })),
+			bad: l.bad.map((b) => ({ id: visible(b.id), from: b.from, why: problemText(b, lang) })),
+		};
+	}
+
+	private async saveKind(m: Phone<"agent.save">, lang: Lang): Promise<unknown> {
+		const key = this.s.key();
+		if (key && [m.name, m.about, m.text, ...m.commands, ...m.paths].some((x) => x.includes(key))) throw new Galat("not_allowed", "key");
+		const folder = m.folder === undefined ? null : this.folderFor(m);
+		const { name, about, profile, model, commands, paths, text } = m;
+		const kept = await kindGuard(() => keepKind(this.s, kindPlace(folder), { name, about, profile, model, commands, paths, credits: m.credits ?? null, minutes: m.minutes ?? null, text }, m.old));
+		return { ...(this.kinds(folder, lang) as object), saved: kept.id };
+	}
+
+	/** Nama berkas dan folder untuk `@`. Isinya tidak pernah dibaca di sini. */
+	private async files(m: Phone<"files">): Promise<unknown> {
+		const folder = this.folderFor(m);
 		let known = this.listings.get(folder);
 		if (!known || Date.now() - known.at > FILES_FRESH_MS) {
 			for (const [k, v] of this.listings) if (Date.now() - v.at > FILES_FRESH_MS) this.listings.delete(k);
@@ -1825,4 +1858,17 @@ const isDir = (path: string): boolean => {
 function idOf(line: string): number | null {
 	const m = /^\{"t":"[\w.]{1,40}","id":(\d{1,15})[,}]/.exec(line);
 	return m ? Number(m[1]) : null;
+}
+
+const kindPlace = (folder: string | null) => (folder === null ? ({ from: "mine" } as const) : ({ from: "folder", project: folder } as const));
+
+/** Kesalahan isi subagent menjadi kalimat untuk HP. */
+async function kindGuard<T>(act: () => Promise<T>): Promise<T> {
+	try {
+		return await act();
+	} catch (e) {
+		if (e instanceof UntrustedFolder) throw new Galat("not_allowed", "kind_untrusted");
+		if (e instanceof KindError) throw new Galat("choice", (l) => TEKS[l].say.kind_bad(problemText(e, l)));
+		throw e;
+	}
 }
