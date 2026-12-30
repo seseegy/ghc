@@ -272,6 +272,26 @@ void main() {
     p.pesan(beranda);
     return LayarBeranda(server: p.server, kini: kiniUji);
   }, ukuran: const Size(430, 932), tema: [true]);
+  for (final (papan, ada) in const [(260.0, false), (0.0, true)]) {
+    testWidgets('HP pendek, papan ketik $papan: cip ${ada ? 'tampil' : 'disembunyikan'}', (t) async {
+      final p = Panggung();
+      await pasang(t, p, bukaChat(p, bekerja()), ukuran: const Size(360, 640), papan: papan);
+      expect(find.text('Arahkan sekarang'), ada ? findsOneWidget : findsNothing);
+      expect(find.textContaining('Langkah 3 dari 4'), ada ? findsOneWidget : findsNothing);
+      expect(find.text('Hentikan'), findsOneWidget);
+      await bongkar(t);
+    });
+  }
+
+  // Peringatan undo tidak boleh tergulir ke luar pandangan selagi tombol izinkannya ada.
+  for (final (ukuran, huruf) in const [(Size(360, 640), 1.0), (Size(360, 640), 1.5), (Size(360, 640), 2.0), (Size(390, 844), 1.5), (Size(390, 844), 2.0)]) {
+    testWidgets('peringatan undo terlihat di ${ukuran.width.round()}x${ukuran.height.round()} huruf $huruf', (t) async {
+      final p = Panggung();
+      await pasang(t, p, bukaChat(p, izin(), uji: const UjiDok()), ukuran: ukuran, huruf: huruf);
+      expect(find.text('tidak bisa mengembalikan yang ini').hitTestable(), findsOneWidget);
+      await bongkar(t);
+    });
+  }
   gambar('u4-huruf-15', (p) => bukaChat(p, izin(), uji: const UjiDok()), huruf: 1.5, tema: [true]);
   gambar('u5-huruf-2', (p) => bukaChat(p, selesai()), huruf: 2, tema: [true]);
   gambar('u6-mendatar', (p) => bukaChat(p, bekerja()), ukuran: const Size(844, 390), tema: [true]);

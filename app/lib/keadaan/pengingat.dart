@@ -268,6 +268,12 @@ List<Ingat> calonIngat(List<BahanServer> servers, int kini, {String? versiApp, b
     }
 
     for (final x in s.jadwal) {
+      // Yang dilewati, atau gagal sebelum chatnya ada, tidak punya chat yang bisa mengabarkannya.
+      if (x.terakhir case final h? when h.chat == null && (h.hasil == 'skipped' || h.hasil == 'failed')) {
+        final dilewati = h.hasil == 'skipped';
+        tambah(JenisIngat.jadwal, '${x.id}/luput/${h.waktu}', mulai: h.waktu, habis: h.waktu + 7 * _hari, kejadian: h.waktu, tujuan: 'jadwal', //
+            isi: (t, k) => (judul: t.ingatJadwalLuput(x.nama, dilewati: dilewati), isi: _ket([t.saatWibLalu(h.waktu, k), namaTerakhir(x.folder), h.teks, di]), aksi: t.ingatBuka));
+      }
       final n = x.berikut;
       if (!x.nyala || n == null || !jadwalBesar(x, khusus: f?.khusus ?? false)) continue;
       tambah(JenisIngat.jadwal, '${x.id}/$n', mulai: n - 10 * _menit, habis: n, kejadian: n, tujuan: 'jadwal', //
