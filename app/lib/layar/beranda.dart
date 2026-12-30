@@ -377,7 +377,7 @@ class _LayarBerandaState extends State<LayarBeranda> {
       Perintah('balance', alias: const ['saldo'], (_) => ke(LayarKredit(server: s))),
       Perintah('limit', alias: const ['batas'], (_) => ke(LayarKredit(server: s))),
       if (s.bisa.contains('activity')) Perintah('stats', alias: const ['aktivitas'], (_) => ke(LayarAktivitas(server: s))),
-      if (s.bisa.contains('schedule')) Perintah('schedule', alias: const ['jadwal'], isian: true, (x) => x.isEmpty ? ke(LayarJadwal(server: s, folder: _pilihan(a))) : unawaited(_nanti(a, x))),
+      if (s.bisa.contains('schedule')) Perintah('automation', alias: const ['otomasi', 'schedule', 'jadwal'], isian: true, (x) => x.isEmpty ? ke(LayarJadwal(server: s, folder: _pilihan(a))) : unawaited(_nanti(a, x))),
       Perintah('settings', alias: const ['setelan'], (_) => ke(LayarPengaturan(server: s))),
       Perintah('help', alias: const ['bantuan'], (_) => ke(const LayarBantuan())),
     ];

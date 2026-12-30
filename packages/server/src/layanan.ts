@@ -24,7 +24,7 @@ import { scheduleBranch } from "./cabang.ts";
 import { type Baris, gitBranch, Indeks } from "./indeks.ts";
 import { type Fakta, Pengingat } from "./ingat.ts";
 import { addKey, expiry, keyLine, removeKeys } from "./kunci.ts";
-import { DEFAULT_CREDITS, DEFAULT_MINUTES, type Draft, Jadwal, readDraft, type Schedule, type Wait } from "./jadwal.ts";
+import { DEFAULT_CREDITS, DEFAULT_MINUTES, type Draft, Jadwal, readDraft, type Run, type Schedule, type Tell, type Wait } from "./jadwal.ts";
 import { KotakMasuk } from "./masuk.ts";
 import { type Kabar, newId, Pairing, type Pemulai } from "./pairing.ts";
 import { DaftarPerangkat, type Perangkat } from "./perangkat.ts";
@@ -223,6 +223,7 @@ export class Layanan {
 		this.schedules = new Jadwal(o.paths.schedules, {
 			now: () => o.clock?.() ?? Date.now(),
 			send: (s, ref, due) => this.sendScheduled(s, ref, due),
+			custom: () => this.s.isCustom(),
 			sent: (ref) => this.refs.get(ref) ?? null,
 			tell: (s, what) => this.tellSchedule(s, what),
 			fail: (e) => void this.fail("schedule", e),
@@ -748,7 +749,9 @@ export class Layanan {
 			}
 			case "job":
 				this.log("schedule", { chat: c.id, over: m.over });
-				return this.schedules.result(m.ref, m.over, m.text);
+				return this.schedules.result(m.ref, m.over, m.text, { ...(m.ms !== undefined && { ms: m.ms }), ...(m.refused && { refused: m.refused }) });
+			case "job.cost":
+				return this.schedules.cost(m.ref, m.credits);
 			case "spent": {
 				this.since += m.credits;
 				const at = Date.now();
@@ -1067,7 +1070,11 @@ export class Layanan {
 				return s.reply(id, { item: this.saveSchedule(draft, s.lang, sched) });
 			}
 			case "schedule.do":
-				return s.reply(m.id, this.doSchedule(m.sched, m.do, s.lang));
+				return void this.after(s, m.id, () => this.doSchedule(m.sched, m.do, s.lang));
+			case "schedule.history":
+				return s.reply(m.id, this.scheduleHistory(m.sched, s.lang));
+			case "schedule.allow":
+				return s.reply(m.id, { item: this.scheduleRow(this.schedules.allow(m.sched, m.rule), s.lang) });
 			case "suggest":
 				return void this.after(s, m.id, async () => {
 					if (m.to !== undefined) {
@@ -1175,7 +1182,7 @@ export class Layanan {
 			} else if (m.do === "schedules") {
 				s.lang = m.lang === "en" ? "en" : "id";
 				try {
-					s.send({ t: "admin", ok: true, data: m.save ? this.saveSchedule(m.save, s.lang, m.sched) : m.act ? this.doSchedule(String(m.sched), m.act, s.lang) : this.scheduleList(m.chat, s.lang) });
+					s.send({ t: "admin", ok: true, data: m.save ? this.saveSchedule(m.save, s.lang, m.sched) : m.act ? await this.doSchedule(String(m.sched), m.act, s.lang) : m.history ? this.scheduleHistory(String(m.history), s.lang) : this.scheduleList(m.chat, s.lang) });
 				} catch (e) {
 					s.send({ t: "admin", ok: false, text: this.fault(e, s.lang).text });
 				}
@@ -1387,10 +1394,23 @@ export class Layanan {
 
 	// --- pesan terjadwal ------------------------------------------------------------------------------------------------
 
-	private scheduleRow({ base: _b, made: _m, lang: _l, last, ...s }: Schedule & { wait?: Wait }, lang: Lang) {
+	private runRow({ ref: _r, max: _m, text, ...r }: Run, lang: Lang) {
+		return { ...r, ...(text && { text: text[lang] }) };
+	}
+
+	private scheduleRow(x: Schedule & { wait?: Wait }, lang: Lang) {
+		const { base: _b, made: _m, lang: _l, last, history, day: _d, ...s } = x;
 		const title = s.chat === null ? undefined : this.index.get(s.chat)?.title;
-		const { ref: _r, text, ...over } = last ?? { ref: "" };
-		return { ...s, ...(title && { title: title.slice(0, 1_000) }), ...(last && { last: { ...over, ...(text && { text: text[lang] }) } }) };
+		// Yang menunggu jawaban lebih penting daripada yang terakhir dimulai.
+		const asks = history.flatMap((r) => {
+			const live = r.over === "running" && r.chat ? this.chats.get(r.chat)?.live : null;
+			return live?.question && live.asked ? [{ chat: r.chat!, at: live.asked, line: live.line[lang] }] : [];
+		})[0];
+		return { ...s, ...(title && { title: title.slice(0, 1_000) }), today: this.schedules.used(x), ...(last && { last: this.runRow(last, lang) }), ...(asks && { asks }) };
+	}
+
+	private scheduleHistory(id: string, lang: Lang) {
+		return { items: this.schedules.get(id).history.map((r) => this.runRow(r, lang)) };
 	}
 
 	private scheduleList(chat?: string, lang: Lang = this.s.lang) {
@@ -1416,7 +1436,8 @@ export class Layanan {
 		return this.scheduleRow(s, lang);
 	}
 
-	private doSchedule(id: string, act: "pause" | "resume" | "remove", lang: Lang) {
+	private async doSchedule(id: string, act: "pause" | "resume" | "remove" | "run", lang: Lang) {
+		if (act === "run") return { item: this.scheduleRow(await this.schedules.run(id), lang) };
 		this.toldPaused.delete(id);
 		if (act === "remove") {
 			this.schedules.remove(id);
@@ -1436,13 +1457,15 @@ export class Layanan {
 			if (path && this.marks.all().get(path) === "terminal") return { wait: "terminal" };
 		}
 		const folder = c ? c.folder : this.realFolder(s.folder);
-		const other = [...this.chats.values()].some((x) => x !== c && x.folder === folder && x.live?.running);
+		// Jadwal lain yang hanya menunggu izin tidak menahan yang ini, kecuali cabangnya bisa terganti di tengah kerjanya.
+		const waiting = (x: Chat) => x.live?.aside === true && !s.branch && !this.schedules.branched(x.id);
+		const other = [...this.chats.values()].some((x) => x !== c && x.folder === folder && x.live?.running && !waiting(x));
 		if (other) return { wait: "folder" };
 		// Cabangnya tidak boleh diganti di tengah giliran yang sedang jalan di folder itu.
 		if (s.branch && c?.live?.running) return { wait: "folder" };
 		const made = s.branch ? await scheduleBranch(folder, s.name, due, s.base) : null;
 		const perm = s.perm === "bypass" && !readBypass(this.p) ? "ask" : s.perm;
-		const item: Masuk = { ref, text: s.text, how: "queue", lang: s.lang, job: { name: s.name, at: due, credits: s.credits, minutes: s.minutes, perm, allow: s.allow, answer: s.answer } };
+		const item: Masuk = { ref, text: s.text, how: "queue", lang: s.lang, job: { name: s.name, at: due, credits: s.credits, minutes: s.minutes, perm, allow: s.allow, answer: s.answer, need: s.need } };
 		if (!c) {
 			c = this.chat(chatId(), folder);
 			c.pick = { ...(s.model && { model: s.model }), ...(s.thinking && { thinking: s.thinking }) };
@@ -1469,11 +1492,11 @@ export class Layanan {
 		return { chat: c.id, ...(made && { base: made.base }) };
 	}
 
-	private tellSchedule(s: Schedule, what: "paused" | "failed" | "limit" | "skipped"): void {
+	private tellSchedule(s: Schedule, what: Tell): void {
 		const say = (l: Lang) => {
 			const t = TEKS[l].say;
 			if (what === "paused") return s.why === "chat" ? t.schedule_chat(s.name) : t.schedule_paused(s.name);
-			return what === "failed" ? t.schedule_failed(s.name, s.last?.text?.[l] ?? "") : what === "limit" ? t.schedule_limit(s.name) : t.schedule_skipped(s.name);
+			return what === "failed" ? t.schedule_failed(s.name, s.last?.text?.[l] ?? "") : what === "limit" ? t.schedule_limit(s.name) : what === "daily" ? t.schedule_daily(s.name) : t.schedule_skipped(s.name);
 		};
 		this.log("schedule", { sched: s.id, what });
 		const told = new Set<string>();

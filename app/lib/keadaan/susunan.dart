@@ -6,6 +6,7 @@ import 'dart:math';
 import '../data/simpanan.dart' show Foto;
 import '../protokol/pesan.dart';
 import 'gambar.dart';
+import 'jadwal.dart';
 import 'reduksi.dart';
 import 'uraian.dart';
 
@@ -64,7 +65,7 @@ class BarangPesan extends Barang {
 }
 
 class BarangLangkah extends Barang {
-  const BarangLangkah(super.kunci, {required this.call, required this.judul, required this.alat, required this.keadaan, this.samping = '', this.mulai, this.keluaran = '', this.arahan, this.beda, this.bisaDibuka = true, this.jumlah = 1, this.terbuka = false, this.gambar = const []});
+  const BarangLangkah(super.kunci, {required this.call, required this.judul, required this.alat, required this.keadaan, this.samping = '', this.mulai, this.keluaran = '', this.arahan, this.dilewati = false, this.beda, this.bisaDibuka = true, this.jumlah = 1, this.terbuka = false, this.gambar = const []});
 
   /// Gambar yang dibaca langkah ini; kalau digabung, dari semuanya.
   final List<AsalGambar> gambar;
@@ -74,6 +75,9 @@ class BarangLangkah extends Barang {
 
   /// Arahan yang menyertai penolakannya.
   final String? arahan;
+
+  /// Butuh izin di giliran jadwal yang tidak ditunggui, jadi ditolak tanpa bertanya.
+  final bool dilewati;
   final List<int>? beda;
   final bool bisaDibuka;
 
@@ -167,8 +171,11 @@ class BerkasUbah {
 }
 
 class BarangHasil extends Barang {
-  const BarangHasil(super.kunci, this.ringkas, this.tes, this.berkas, {required this.terakhir, this.jawaban = '', this.e, this.waktu});
+  const BarangHasil(super.kunci, this.ringkas, this.tes, this.berkas, {required this.terakhir, this.jawaban = '', this.e, this.waktu, this.jadwal});
   final int? waktu;
+
+  /// Id jadwal yang memulai giliran ini.
+  final String? jadwal;
   final Ringkasan ringkas;
   final HasilTes? tes;
   final List<BerkasUbah> berkas;
@@ -409,6 +416,7 @@ class Susunan {
               mulai: buka?.waktu,
               keluaran: buka?.keluaran ?? '',
               arahan: h?.j['why'] as String?,
+              dilewati: h?.j['auto'] == true,
               beda: h?.beda,
               gambar: _gambar(b.call, h),
               keadaan: h != null
@@ -440,7 +448,7 @@ class Susunan {
       } else if (ringkas.dihentikan) {
         out.add(BarangKabar('henti:${ringkas.waktu}', 'stopped', waktu: g.last.waktu));
       }
-      out.add(BarangHasil('hasil:${ringkas.waktu}', ringkas, tes, [for (final MapEntry(:key, value: (a, b)) in berkas.entries) BerkasUbah(key, a, b)], terakhir: akhir, jawaban: jawaban.join('\n\n').trim(), e: g.last.e, waktu: g.last.waktu));
+      out.add(BarangHasil('hasil:${ringkas.waktu}', ringkas, tes, [for (final MapEntry(:key, value: (a, b)) in berkas.entries) BerkasUbah(key, a, b)], terakhir: akhir, jawaban: jawaban.join('\n\n').trim(), e: g.last.e, waktu: g.last.waktu, jadwal: ringkas.jadwal == null ? null : idJadwal([for (final x in g) for (final b in x.isi) if (b.k == 'user' && b.jadwal != null) b.ref].lastOrNull)));
     }
     return out;
   }

@@ -109,7 +109,7 @@ export const COMMANDS: Command[] = [
 			app.showPanel("stats", (width, s) => statsLines({ days, today, by: want.by, project: want.folder && shortFolder(want.folder), width, s, lang: app.lang }));
 		},
 	},
-	{ name: "schedule", aliases: ["jadwal"], needs: "ready", run: (app, args) => schedule(app, args) },
+	{ name: "automation", aliases: ["otomasi", "schedule", "jadwal"], needs: "ready", run: (app, args) => schedule(app, args) },
 	{ name: "limit", credits: true, aliases: ["batas"], needs: "ready", run: (app, args) => (app.s.isCustom() ? app.note(app.t.customBalance(app.s.baseUrl()!), "ok") : cards.limit(app, args)) },
 	{ name: "prompt", aliases: ["instruksi"], needs: "ready", run: (app, args) => more.prompt(app, args) },
 	{ name: "undo", aliases: ["urungkan"], needs: "idle", switches: true, run: (app) => cards.undo(app) },

@@ -18,13 +18,20 @@ import 'segarkan.dart';
 typedef Pengubah = Future<bool> Function(Future<Object?> Function() minta);
 
 class HalamanServer extends StatefulWidget {
-  const HalamanServer({super.key, required this.server, required this.judul, this.sub, required this.ambil, required this.isi, this.dok, this.perlu});
+  const HalamanServer({super.key, required this.server, required this.judul, this.sub, required this.ambil, required this.isi, this.dok, this.perlu, this.kanan, this.subIsi, this.ulangi});
   final Server server;
   final String judul;
   final String? sub;
   final Future<Object?> Function() ambil;
   final List<Widget> Function(BuildContext context, Isi d, Pengubah lakukan) isi;
   final IsiDok? Function(BuildContext context, Isi d, Pengubah lakukan)? dok;
+
+  /// Ujung kanan kepala, dan baris kecilnya, menurut isi yang sudah tiba.
+  final Widget? Function(BuildContext context, Isi d, Pengubah lakukan)? kanan;
+  final String? Function(BuildContext context, Isi d)? subIsi;
+
+  /// Selagi benar, isinya diambil lagi setiap [_jeda].
+  final bool Function(Isi d)? ulangi;
 
   /// Kemampuan yang harus dimiliki server, dan sebutannya di awal kalimat.
   final (String kuasa, String apa)? perlu;
@@ -36,6 +43,8 @@ class _HalamanServerState extends State<HalamanServer> {
   Isi? _isi;
   String? _galat;
   bool _sibuk = false;
+  static const _jeda = Duration(seconds: 4);
+  Timer? _lagi;
   Server get s => widget.server;
 
   @override
@@ -46,6 +55,18 @@ class _HalamanServerState extends State<HalamanServer> {
     } else {
       unawaited(_ambil());
     }
+  }
+
+  @override
+  void dispose() {
+    _lagi?.cancel();
+    super.dispose();
+  }
+
+  void _pasangUlang() {
+    _lagi?.cancel();
+    if (!mounted || _isi == null || !(widget.ulangi?.call(_isi!) ?? false)) return;
+    _lagi = Timer(_jeda, () => unawaited(!s.tersambung || _sibuk ? Future.sync(_pasangUlang) : _ambil()));
   }
 
   static String _sebab(Object e, Teks t) => e is GalatServer ? e.teks : t.putusJudul;
@@ -62,6 +83,8 @@ class _HalamanServerState extends State<HalamanServer> {
     } catch (e) {
       if (e is! GalatServer && e is! Terputus) rethrow;
       if (mounted) setState(() => _galat = _sebab(e, s.teks));
+    } finally {
+      _pasangUlang();
     }
   }
 
@@ -80,6 +103,7 @@ class _HalamanServerState extends State<HalamanServer> {
       return false;
     } finally {
       if (mounted) setState(() => _sibuk = false);
+      _pasangUlang();
     }
   }
 
@@ -88,7 +112,7 @@ class _HalamanServerState extends State<HalamanServer> {
     final w = context.w, d = _isi;
     return Kerangka(
       nempel: false,
-      kepala: Kepala(judul: widget.judul, sub: widget.sub),
+      kepala: Kepala(judul: widget.judul, sub: (d == null ? null : widget.subIsi?.call(context, d)) ?? widget.sub, kanan: d == null ? null : widget.kanan?.call(context, d, _lakukan)),
       isi: d == null
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: _galat == null ? const Memuat() : Text(_galat!, textAlign: TextAlign.center, style: Huruf.isi.w(w.redup))))
           : SegarkanTarik(
@@ -106,11 +130,12 @@ class _HalamanServerState extends State<HalamanServer> {
 
 /// Judul kecil di atas satu bagian.
 class JudulBagian extends StatelessWidget {
-  const JudulBagian(this.teks, {super.key, this.awal = false});
+  const JudulBagian(this.teks, {super.key, this.awal = false, this.warna});
   final String teks;
   final bool awal;
+  final Color? warna;
   @override
-  Widget build(BuildContext context) => Padding(padding: EdgeInsets.only(top: awal ? 8 : 26, bottom: 6), child: Semantics(header: true, child: Text(teks, style: Huruf.kecil.w(context.w.redup))));
+  Widget build(BuildContext context) => Padding(padding: EdgeInsets.only(top: awal ? 8 : 26, bottom: 6), child: Semantics(header: true, child: Text(teks, style: Huruf.kecil.w(warna ?? context.w.redup))));
 }
 
 /// Nama di kiri, nilainya di kanan.

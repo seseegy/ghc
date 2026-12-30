@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.13.0": {
+		id: [
+			"Pesan terjadwal sekarang bernama otomasi: /automation di chat, griphub automation di luar. griphub schedule dan jadwal lamamu tetap jalan.",
+			"Yang rutin tidak lagi macet saat butuh izin: langkah itu dilewati, sisanya selesai, dan yang dilewati dilaporkan. Mau ditunggu seperti dulu, paling lama 12 jam: pilih \"tunggu jawabanku\" atau --wait.",
+			"Batas kredit sehari (--per-day), 20 jalan terakhir (griphub automation history), dan jalankan sekarang (griphub automation run).",
+		],
+		en: [
+			"Scheduled messages are now called automations: /automation in a chat, griphub automation outside. griphub schedule and your existing schedules still work.",
+			"Routines no longer get stuck when they need permission: that step is skipped, the rest gets done, and what was skipped is reported. To wait as before, at most 12 hours, choose \"wait for me\" or --wait.",
+			"A daily credit limit (--per-day), the last 20 runs (griphub automation history), and run now (griphub automation run).",
+		],
+	},
 	"0.12.1": {
 		id: ["Giliran yang kamu hentikan sendiri tidak lagi dikabarkan terminal sebagai \"selesai\"."],
 		en: ["A turn you stop yourself is no longer announced by the terminal as \"done\"."],

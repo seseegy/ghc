@@ -5,7 +5,7 @@
 
 import type { Mode } from "@griphub-code/core";
 import type { Code, Phone, PhoneKind, QuestionKind, THINKING } from "@griphub-code/link/hp";
-import type { TermsPerm } from "../../cli/src/agent/terms.ts";
+import type { Refused, TermsPerm } from "../../cli/src/agent/terms.ts";
 import type { Lang } from "../../cli/src/text.ts";
 import type { Isi } from "./siaran.ts";
 import type { By } from "./tanya.ts";
@@ -35,6 +35,8 @@ export interface Tugas {
 	perm: TermsPerm;
 	allow: string[];
 	answer: number | null;
+	/** Yang butuh izin: ditolak lalu lanjut, atau ditunggu. */
+	need: "deny" | "wait";
 }
 
 /** Pilihan milik chat, tetap ada setelah prosesnya ditutup. */
@@ -102,6 +104,10 @@ export interface Hidup {
 	line: Record<Lang, string>;
 	pick: Pilihan;
 	cut: Cut | null;
+	/** Pertanyaan yang terbuka sejak kapan. */
+	asked?: number;
+	/** Giliran jadwal yang sedang menunggu jawaban, jadi tidak mengerjakan apa pun di foldernya. */
+	aside?: true;
 	/** Kerja latar yang masih jalan. */
 	jobs: number;
 	/** Cara giliran terakhir berakhir. */
@@ -127,7 +133,9 @@ export type DariChat =
 	| { t: "live"; live: Hidup }
 	| { t: "file"; path: string }
 	/** Giliran milik pesan terjadwal [ref] berakhir. */
-	| { t: "job"; ref: string; over: "ok" | "failed" | "limit" | "stopped" | "cut"; text?: Record<Lang, string> }
+	| { t: "job"; ref: string; over: "ok" | "failed" | "limit" | "stopped" | "cut"; text?: Record<Lang, string>; ms?: number; refused?: Refused[] }
+	/** Kredit yang terpakai pesan terjadwal [ref] sejauh ini, termasuk kerja latar yang ia mulai. */
+	| { t: "job.cost"; ref: string; credits: number }
 	| { t: "spent"; credits: number }
 	| { t: "daily"; limit: number }
 	/** Isi berkas chat berubah: judul, waktu, dan ujungnya perlu dibaca lagi. */

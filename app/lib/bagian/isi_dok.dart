@@ -324,6 +324,7 @@ class _KartuTanyaState extends State<KartuTanya> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (c == null && widget.tanya.sampai != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(context.t.menungguSampai(widget.tanya.sampai!), style: Huruf.kecil.w(w.tanya))),
                   Row(
                     children: [
                       Expanded(child: Semantics(liveRegion: true, header: true, child: Text(c?.catatan!.judul ?? _k.judul, style: Huruf.judul.w(w.teks)))),

@@ -52,12 +52,15 @@ test("pilihan baris perintah: satu waktu, batas yang masuk akal, dan yang tidak 
 	assert.equal(read("pesan", "--daily", "02:00", "--chat", "x", "--folder", "."), t.twoTargets);
 	assert.equal(read("pesan", "--dayli", "02:00"), "--dayli");
 	const d = read("jalankan tes", "--daily=02:00", "--read", "--allow", "npm run lint", "--allow=make cek", "--branch", "--suggest-after", "15", "--credits", "2,5");
+	assert.equal(read("pesan", "--daily", "02:00", "--deny", "--wait"), t.badOption("--deny --wait"));
+	const e = read("pesan", "--daily", "02:00", "--per-day", "30", "--wait");
+	assert.ok(typeof e === "object" && e.perDay === 30 && e.need === "wait");
 	assert.deepEqual(d, { text: "jalankan tes", when: { kind: "daily", time: "02:00" }, credits: 2.5, minutes: 30, perm: "read", allow: ["npm run lint", "make cek"], branch: true, folder: process.cwd(), answer: 15 });
 });
 
 /** Tanpa spawnSync: router tiruan tes di sebelahnya hidup di proses ini juga, dan ikut berhenti menjawab. */
 const cli = async (b: Bench, ...args: string[]) => {
-	const r = await b.run(["schedule", ...args], { ...env(b), LANG: "id_ID.UTF-8" });
+	const r = await b.run(["automation", ...args], { ...env(b), LANG: "id_ID.UTF-8" });
 	return { code: r.code, out: r.stdout.trim(), err: r.stderr.trim() };
 };
 
@@ -65,7 +68,7 @@ suite("jadwal dari terminal", { concurrency: 2 }, () => {
 	test("griphub schedule: tambah, daftar, jeda, lanjut, hapus, dan --json", async (t) => {
 		const r = await Rumah.start((c) => ({ text: conversation(c.body).user }), { rules: { schedule: 50 }, setting: { language: "id" } });
 		t.after(() => r.stop());
-		assert.match((await cli(r.b)).out, /Belum ada jadwal/);
+		assert.match((await cli(r.b)).out, /Belum ada otomasi/);
 		const add = await cli(r.b, "add", "jalankan tes", "--daily", "02:00", "--credits", "5", "--name", "Malam");
 		assert.equal(add.out, "Dijadwalkan: Malam, setiap hari 02.00.");
 		assert.equal(add.code, 0);
@@ -75,6 +78,12 @@ suite("jadwal dari terminal", { concurrency: 2 }, () => {
 		const rows = (await cli(r.b, "list", "--json")).out.split("\n").map((l) => JSON.parse(l));
 		assert.equal(rows[0].credits, 5);
 		assert.equal(rows[0].on, true);
+		assert.equal((await cli(r.b, "history", "1")).out, "Malam belum pernah jalan.");
+		assert.equal((await cli(r.b, "run", "1")).out, "Dijalankan sekarang: Malam. Jadwalnya tidak bergeser.");
+		await r.until("jalannya selesai", async () => /berhasil/.test((await cli(r.b, "history", "1")).out));
+		assert.match((await cli(r.b, "history", "1")).out, /^hari ini \d\d\.\d\d {2}berhasil, .*dijalankan sendiri$/);
+		// Nama lamanya tetap jalan.
+		assert.equal((await r.b.run(["schedule", "list", "--json"], env(r.b))).stdout.trim().split("\n").length, 2);
 		assert.equal((await cli(r.b, "pause", "1")).out, "Dijeda: Malam.");
 		assert.match((await cli(r.b, "list")).out, /Malam {2}setiap hari 02\.00, dijeda/);
 		assert.match((await cli(r.b, "resume", rows[0].id)).out, /^Dilanjutkan: Malam, berikutnya .* 02\.00\.$/);
@@ -118,10 +127,10 @@ suite("jadwal dari terminal", { concurrency: 2 }, () => {
 			assert.equal(s.chat, null);
 			assert.equal(s.perm, "ask");
 			await u.say("/jadwal");
-			await u.see(/Jadwal baru[\s\S]*jalankan semua tes/);
+			await u.see(/Otomasi baru[\s\S]*jalankan semua tes/);
 			u.type("2");
-			await u.see(/1\.? *Jeda/);
-			u.type("1");
+			await u.see(/3\.? *Jeda/);
+			u.type("3");
 			await u.see("Dijeda: jalankan semua tes.");
 			await u.see(/jalankan semua tes[\s\S]*dijeda/);
 			u.key("esc");
@@ -137,7 +146,7 @@ suite("jadwal dari terminal", { concurrency: 2 }, () => {
 			service.kill();
 			const again = u.again({ open: "last", columns: 100 });
 			try {
-				await again.see(/jalankan semua tes\s*\n\s*Dikirim terjadwal · hari ini \d\d\.\d\d[\s\S]*Beres: jalankan semua tes/);
+				await again.see(/jalankan semua tes\s*\n\s*Otomasi · hari ini \d\d\.\d\d[\s\S]*Beres: jalankan semua tes/);
 			} finally {
 				await again.kill();
 			}

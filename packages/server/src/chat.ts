@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { AUTO_MODEL, changeFact, cleanFact, floorOf, MAX_FACT, type MemoryScope, memoryFiles, parseRule, plainText, readFacts, repoState, RouterFailure, saveTestApproval, type Settings, type UndoPlan } from "@griphub-code/core";
 import { type ChatSettings, HpError, type Phone, THINKING } from "@griphub-code/link/hp";
 import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, type Origin, outOfCredits, outputDir, pastAgents, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
-import type { TurnTerms } from "../../cli/src/agent/terms.ts";
+import { LONGEST_WAIT_MS, type TermsMeter, type TurnTerms } from "../../cli/src/agent/terms.ts";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
 import { chosenInstructions, cleanInstructions, MAX_INSTRUCTIONS } from "../../cli/src/agent/entries.ts";
 import { loadPi, type Pi } from "../../cli/src/agent/pi.ts";
@@ -90,7 +90,11 @@ export class Obrolan {
 	private known = new Set<string>();
 	/** Yang sudah diserahkan dan belum pasti terjawab. */
 	private handed = new Map<string, Masuk>();
-	private slot: "none" | "wanted" | "mine" = "none";
+	private slot: "none" | "wanted" | "mine" | "lent" | "back" = "none";
+	/** Melanjutkan giliran yang jatahnya sudah kembali. */
+	private again: (() => void) | null = null;
+	/** Pesan terjadwal terakhir yang jalan di sini, untuk mencatat biayanya. */
+	private spending: { ref: string; meter: TermsMeter; told: number } | null = null;
 	private draining = false;
 	private stopPrepare: AbortController | null = null;
 	/** Perintah `!` atau tes yang sedang dijalankan atas permintaan pengguna. */
@@ -197,10 +201,15 @@ export class Obrolan {
 	}
 
 	/** Mengabarkan keadaan singkat bila berubah. */
+	/** Giliran sedang jalan di sini, walaupun jatahnya dipinjamkan selama menunggu jawaban. */
+	private get holds(): boolean {
+		return this.slot === "mine" || this.slot === "lent" || this.slot === "back";
+	}
+
 	private report(): void {
 		const q = this.tanya.kind;
 		const phase = this.siaran.phase;
-		const running = this.busy || this.slot === "mine";
+		const running = this.busy || this.holds;
 		const state: Hidup["state"] = this.terminal ? "terminal" : q ? "waiting" : phase === "queued" ? "queued" : running ? "running" : this.held ? "cut" : "idle";
 		const asking = (lang: Lang) => {
 			const card = this.tanya.open(lang)?.card;
@@ -208,7 +217,7 @@ export class Obrolan {
 			return card?.ask ? `${card.title}: ${card.ask[0]!.question.replace(/\s+/g, " ")}` : card?.title;
 		};
 		const line = (lang: Lang) => (asking(lang) ?? (running ? this.siaran.now(lang) : "")).slice(0, 1_000);
-		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: this.engine?.jobs.active.length ?? 0, ...(this.over && { over: this.over }) };
+		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: this.engine?.jobs.active.length ?? 0, ...(q && { asked: this.tanya.at! }), ...(this.slot === "lent" && { aside: true as const }), ...(this.over && { over: this.over }) };
 		const now = JSON.stringify(live);
 		if (now === this.lastLive) return;
 		this.lastLive = now;
@@ -256,7 +265,7 @@ export class Obrolan {
 
 	/** Berkasnya bisa sedang dipakai terminal. Selama itu tidak ada yang ditulis dari sini, dan isinya diikuti dari berkas. */
 	private async checkTerminal(): Promise<void> {
-		if (!this.file || this.quitting || this.loading || this.slot === "mine" || this.busy || this.draining) return;
+		if (!this.file || this.quitting || this.loading || this.holds || this.busy || this.draining) return;
 		if (!this.watched && !this.engine) return;
 		const held = this.marks.holder(this.file) !== null;
 		const changed = held !== this.terminal;
@@ -415,7 +424,8 @@ export class Obrolan {
 
 	private host(): EngineHost {
 		const { lang } = this.o;
-		const ask = questions(this.tanya, { project: this.o.folder, settings: () => this.settings, model: () => this.engine!.currentModel(), balance: () => this.s.account.snapshot().account?.balance ?? null });
+		const all = questions(this.tanya, { project: this.o.folder, settings: () => this.settings, model: () => this.engine!.currentModel(), balance: () => this.s.account.snapshot().account?.balance ?? null });
+		const ask = Object.fromEntries(Object.entries(all).map(([k, f]) => [k, (...a: unknown[]) => this.aside(k === "question", () => (f as (...a: unknown[]) => Promise<unknown>)(...a))])) as typeof all;
 		return {
 			...ask,
 			plan: (text, signal) => {
@@ -442,7 +452,7 @@ export class Obrolan {
 	}
 
 	private on(e: EngineEvent): void {
-		if (e.type === "session" && e.event.type === "agent_start" && this.slot !== "mine") {
+		if (e.type === "session" && e.event.type === "agent_start" && !this.holds) {
 			// Kerja latar yang selesai membangunkan agent tanpa pesan pengguna.
 			this.slot = "mine";
 			this.engine?.hold(true);
@@ -459,10 +469,42 @@ export class Obrolan {
 		else if (e.type === "settled") {
 			if (this.file) toDisk(this.file);
 			this.left = this.size();
-			if (!this.busy && this.slot !== "mine") this.engine?.hold(false);
+			if (!this.busy && !this.holds) this.engine?.hold(false);
 			this.send({ t: "changed" });
 		}
+		if (e.type === "cost" || e.type === "settled" || e.type === "turn") this.cost();
 		this.report();
+	}
+
+	/** Biaya jadwal dikabarkan setiap kali berubah, supaya batas hariannya tetap benar walau prosesnya mati di tengah kerja. */
+	private cost(): void {
+		const x = this.spending;
+		if (!x || Math.abs(x.meter.spent - x.told) < 1e-9) return;
+		x.told = x.meter.spent;
+		this.send({ t: "job.cost", ref: x.ref, credits: x.told });
+	}
+
+	/**
+	 * Giliran jadwal yang menunggu pengguna tidak memakai apa pun, jadi jatahnya dilepas dan diminta lagi setelah dijawab.
+	 * Giliran biasa tetap memegangnya: penggunanya sedang ada di sana.
+	 */
+	private async aside<T>(choice: boolean, ask: () => Promise<T>): Promise<T> {
+		if (this.job === null || this.slot !== "mine") return ask();
+		this.slot = "lent";
+		this.send({ t: "free" });
+		const { answerAfter, denyAfter } = this.engine!.scheduled?.terms ?? { answerAfter: null, denyAfter: 0 };
+		this.tanya.patience = (choice ? answerAfter : null) ?? (denyAfter || LONGEST_WAIT_MS);
+		try {
+			return await ask();
+		} finally {
+			this.tanya.patience = null;
+			if (this.slot === "lent") {
+				this.slot = "back";
+				this.send({ t: "want" });
+				this.report();
+				await new Promise<void>((done) => (this.again = done));
+			}
+		}
 	}
 
 	private turned(e: Extract<EngineEvent, { type: "turn" }>): void {
@@ -474,7 +516,7 @@ export class Obrolan {
 		if (this.job !== null && u.scheduled !== undefined) {
 			const model = u.models.at(-1) ?? engine.currentModel();
 			const why = u.error && ((l: Lang) => hpErrorText(u.error!, model, l));
-			this.send({ t: "job", ref: this.job, over: u.error ? (u.error.code === "limit_schedule" ? "limit" : "failed") : u.aborted ? "stopped" : "ok", ...(why && { text: { id: why("id"), en: why("en") } }) });
+			this.send({ t: "job", ref: this.job, over: u.error ? (u.error.code === "limit_schedule" ? "limit" : "failed") : u.aborted ? "stopped" : "ok", ...(why && { text: { id: why("id"), en: why("en") } }), ms: Math.round(u.ms), ...(u.refused && { refused: u.refused }) });
 			this.job = null;
 		}
 		this.over = u.error ? "failed" : u.aborted ? "stopped" : "ok";
@@ -513,8 +555,10 @@ export class Obrolan {
 
 	/** Giliran selesai: jatahnya dilepas, lalu diminta lagi bila masih ada yang menunggu. */
 	private rest(): void {
-		if (this.busy || this.draining || this.slot !== "mine") return;
+		if (this.busy || this.draining || !this.holds) return;
 		this.slot = "none";
+		this.again?.();
+		this.again = null;
 		// Jadwal yang jalan di chat yang terputus tidak menjalankan pesan lama pengguna.
 		if (this.held && !this.cut && !this.waiting.length) this.held = false;
 		if (this.siaran.phase !== "idle") this.siaran.setPhase("idle");
@@ -577,7 +621,7 @@ export class Obrolan {
 	private terms(j: Tugas): TurnTerms {
 		const custom = this.s.isCustom();
 		return {
-			name: j.name, perm: j.perm, credits: custom ? null : j.credits, ms: custom ? j.minutes * 60_000 : null, answerAfter: j.answer === null ? null : j.answer * 60_000,
+			name: j.name, perm: j.perm, credits: custom ? null : j.credits, ms: custom ? j.minutes * 60_000 : null, answerAfter: j.answer === null ? null : j.answer * 60_000, denyAfter: j.need === "deny" ? 0 : LONGEST_WAIT_MS,
 			rules: j.allow.flatMap((a) => {
 				const r = parseRule(a, this.o.folder);
 				return typeof r === "string" ? [] : [r];
@@ -587,7 +631,7 @@ export class Obrolan {
 
 	private kick(): void {
 		if (this.quitting || !this.next()) return;
-		if (this.slot === "mine" || this.busy) void this.drain();
+		if (this.holds || this.busy) void this.drain();
 		else if (this.slot === "none") {
 			this.slot = "wanted";
 			this.send({ t: "want" });
@@ -635,6 +679,7 @@ export class Obrolan {
 					this.s.log("send", e);
 					if (this.handed.has(item.ref)) this.giveBack(item);
 				});
+				if (item.job && ready.engine.scheduled) this.spending = { ref: item.ref, meter: ready.engine.scheduled, told: 0 };
 				if (item.job) this.siaran.settings();
 				this.siaran.sendQueue();
 				this.report();
@@ -731,6 +776,12 @@ export class Obrolan {
 			case "prompt":
 				return this.accept(m.item);
 			case "go":
+				if (this.slot === "back") {
+					this.slot = "mine";
+					this.again?.();
+					this.again = null;
+					return this.report();
+				}
 				if (this.slot !== "wanted" || !this.next()) {
 					this.slot = "none";
 					return this.send({ t: "free" });
@@ -797,13 +848,13 @@ export class Obrolan {
 	}
 
 	private idle(): void {
-		if (this.busy || this.slot === "mine") throw new Galat("running", "running");
+		if (this.busy || this.holds) throw new Galat("running", "running");
 	}
 
 	/** Setelah mesin yang diam menulis sesuatu ke berkas chat. */
 	private wrote(): void {
 		this.left = this.size();
-		if (!this.busy && this.slot !== "mine") this.engine?.hold(false);
+		if (!this.busy && !this.holds) this.engine?.hold(false);
 		this.send({ t: "changed" });
 	}
 

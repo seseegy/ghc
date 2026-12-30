@@ -21,6 +21,7 @@ interface Terbuka {
 	q: string;
 	kind: QuestionKind;
 	at: number;
+	until?: number;
 	cards: Record<Lang, Card>;
 	seen: Set<string>;
 	/** Mengembalikan nama jawabannya, bila bukan nama tombolnya. */
@@ -31,7 +32,7 @@ interface Terbuka {
 
 export interface TanyaHost {
 	/** Kartunya berbeda per bahasa. */
-	opened: (q: { q: string; kind: QuestionKind; at: number }, cards: Record<Lang, Card>) => void;
+	opened: (q: { q: string; kind: QuestionKind; at: number; until?: number }, cards: Record<Lang, Card>) => void;
 	closed: (m: (lang: Lang) => Omit<Server<"question.closed">, "t" | "chat">) => void;
 	text: (code: "closed" | "changed" | "choice", lang: Lang) => string;
 }
@@ -40,6 +41,8 @@ export class Pertanyaan {
 	private readonly h: TanyaHost;
 	private now: Terbuka | null = null;
 	private count = 0;
+	/** Paling lama pertanyaan berikutnya ditunggu; null berarti selamanya. */
+	patience: number | null = null;
 	private readonly mark: string;
 
 	/** [mark]: awalan nomor pertanyaan, berbeda setiap kali prosesnya dibuka, supaya jawaban lama tidak pernah cocok. */
@@ -52,9 +55,14 @@ export class Pertanyaan {
 		return this.now?.kind ?? null;
 	}
 
+	/** Sejak kapan pertanyaannya terbuka. */
+	get at(): number | null {
+		return this.now?.at ?? null;
+	}
+
 	open(lang: Lang): Question | null {
 		const o = this.now;
-		return o && { q: o.q, kind: o.kind, at: o.at, card: o.cards[lang] };
+		return o && { q: o.q, kind: o.kind, at: o.at, ...(o.until && { until: o.until }), card: o.cards[lang] };
 	}
 
 	ask<T>(kind: QuestionKind, t: Tanya<T>, signal: AbortSignal | undefined): Promise<T> {
@@ -79,9 +87,10 @@ export class Pertanyaan {
 				end(a);
 				return (lang) => t.said?.(a, lang) ?? null;
 			};
-			this.now = { q, kind, at: Date.now(), cards, seen: new Set([cardSeen(cards.id), cardSeen(cards.en)]), stop, end, take };
+			const at = Date.now();
+			this.now = { q, kind, at, ...(this.patience !== null && { until: at + this.patience }), cards, seen: new Set([cardSeen(cards.id), cardSeen(cards.en)]), stop, end, take };
 			signal?.addEventListener("abort", stop, { once: true });
-			this.h.opened({ q, kind, at: this.now.at }, cards);
+			this.h.opened({ q, kind, at, ...(this.now.until && { until: this.now.until }) }, cards);
 		});
 	}
 

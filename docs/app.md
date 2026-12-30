@@ -4,9 +4,9 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.13.1 dengan `griphub` 0.12.1 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.14.0 dengan `griphub` 0.13.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
-**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Pesan terjadwal](#pesan-terjadwal) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Ikon](#ikon-ikut-suasana) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Contoh alur kerja](#contoh-alur-kerja) · [Perintah](#perintah) · [Subagent dan tes](#subagent-kerja-latar-dan-tes) · [Instruksi dan ingatan](#instruksi-ingatan-skill-dan-mcp) · [Pencarian web](#pencarian-web) · [Pindah dari OpenCode](#pindah-dari-opencode) · [Endpoint sendiri](#endpoint-sendiri) · [Keamanan](#keamanan-dan-privasi) · [Memperbarui](#memperbarui-app-dan-server) · [Gestur](#gestur-dan-tanda) · [Pertanyaan umum](#pertanyaan-yang-sering-muncul) · [Istilah](#istilah) · [Masalah](#kalau-ada-masalah)
+**Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Otomasi](#otomasi) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Ikon](#ikon-ikut-suasana) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Contoh alur kerja](#contoh-alur-kerja) · [Perintah](#perintah) · [Subagent dan tes](#subagent-kerja-latar-dan-tes) · [Instruksi dan ingatan](#instruksi-ingatan-skill-dan-mcp) · [Pencarian web](#pencarian-web) · [Pindah dari OpenCode](#pindah-dari-opencode) · [Endpoint sendiri](#endpoint-sendiri) · [Keamanan](#keamanan-dan-privasi) · [Memperbarui](#memperbarui-app-dan-server) · [Gestur](#gestur-dan-tanda) · [Pertanyaan umum](#pertanyaan-yang-sering-muncul) · [Istilah](#istilah) · [Masalah](#kalau-ada-masalah)
 
 ## Menyambungkan
 
@@ -44,7 +44,7 @@ Nempel, tokoh kecil di atas kolom tulis, berubah bentuk menurut yang dikerjakan:
 
 Beranda menawarkan folder yang terakhir dipakai. **Folder lain di server** membuka daftarnya: masuk ke folder dengan mengetuknya, cari namanya di bawah, lalu ketuk **Pakai folder ini**. Folder git menampilkan cabangnya.
 
-- **Folder tanpa git** tetap bisa dipakai. Undo jalan di sana, tetapi **Simpan ke git** dan cabang sendiri untuk jadwal tidak ada.
+- **Folder tanpa git** tetap bisa dipakai. Undo jalan di sana, tetapi **Simpan ke git** dan cabang sendiri untuk otomasi tidak ada.
 - **Folder sedang dipakai:** kalau chat lain masih mengubah folder yang sama, app memberi tahu dulu, karena dua agent bisa saling menimpa. Pilih **Buka chat itu** untuk melanjutkannya di sana, atau **Tetap mulai**.
 - **Antre:** server membatasi jumlah chat yang bekerja bersamaan. Yang lebih dari itu menunggu di **Antre** dan jalan sendiri begitu ada tempat.
 
@@ -142,7 +142,7 @@ Ketik `/` di kolom tulis untuk melihat daftarnya. Namanya sama dengan di termina
 | `/test` | Menjalankan tes proyek |
 | `/init` | Menulis `AGENTS.md`, aturan proyek yang dibaca di setiap chat |
 | `/agents` | Melihat atau menghentikan subagent dan kerja latar |
-| `/schedule` | Mengirim pesan nanti atau secara rutin |
+| `/automation` | Mengirim pesan nanti atau secara rutin |
 
 ### Perubahan
 
@@ -222,27 +222,30 @@ Kalau arah kerjanya belum jelas, agent bertanya dengan pilihan, lalu melanjutkan
 
 Pertanyaannya menunggu sampai kamu jawab, dari HP mana pun, dan jawabannya tercatat di chat. Perlu `griphub` 0.8.0 di server.
 
-## Pesan terjadwal
+## Otomasi
 
 Tahan tombol kirim untuk membuka **Kirim nanti**: 1 jam lagi, nanti malam, besok pagi, atau setelah batas harian pulih. **Waktu lain atau rutin** untuk memilih tanggal dan jam, atau mengulangnya setiap hari, hari kerja, atau setiap minggu. Semua waktunya WIB.
 
-Dari dalam chat, pesannya dikirim ke chat itu. Dari beranda, pesannya memulai chat baru di folder yang dipilih, setiap kali. Server yang menjalankannya, jadi HP boleh mati. Pesannya bertanda **Dikirim terjadwal** di chat.
+Dari dalam chat, pesannya dikirim ke chat itu. Dari beranda, pesannya memulai chat baru di folder yang dipilih, setiap kali. Server yang menjalankannya, jadi HP boleh mati. Pesannya bertanda **Otomasi** di chat.
 
 | Pilihan | Isinya |
 |---|---|
 | Batas kredit sekali jalan | Wajib, bawaannya 10. Agent berhenti begitu tercapai. Di endpoint sendiri: lama kerja, bawaannya 30 menit |
-| Izin | **Tanya** (bawaan), **Hanya baca dan tes**, atau **Bypass** untuk jadwal ini saja. Mode chatnya tidak ikut. Perintah tertentu bisa diizinkan dari awal |
+| Batas kredit sehari | Untuk yang rutin, boleh kosong. Begitu tercapai, otomasinya istirahat sampai besok |
+| Izin | **Tanya** (bawaan), **Hanya baca dan tes**, atau **Bypass** untuk otomasi ini saja. Mode chatnya tidak ikut. Perintah tertentu bisa diizinkan dari awal |
+| Bila butuh izin dan kamu tidak ada | **Tolak langkah itu dan lanjutkan** (bawaan yang rutin), atau **Tunggu jawabanku** (bawaan yang sekali) |
 | Cabang sendiri | Hasilnya di cabang `jadwal/nama-tanggal`. Tidak ada yang di-commit otomatis |
 | Kalau agent bertanya | Menunggu jawabanmu, atau memakai yang disarankan setelah beberapa menit |
 | Kalau server mati saat waktunya tiba | Yang sekali dijalankan begitu server hidup, yang rutin dilewati. Bisa diubah |
 
-- **Butuh izin:** kerjanya berhenti di titik itu dan menunggu jawabanmu, tanpa batas waktu.
+- **Butuh izin, ditolak:** langkah itu dilewati, sisanya tetap selesai, dan yang dilewati tercatat di hasilnya. Tombol **Izinkan** di sana mengizinkannya mulai jalan berikutnya.
+- **Butuh izin, ditunggu:** paling lama 12 jam, lalu langkahnya dilewati. Selama menunggu, otomasi lain tetap jalan.
 - **Chat yang sedang jalan tidak disela.** Pesannya menunggu giliran itu selesai. Chat yang terbuka di terminal ditunggu sampai ditutup.
-- **Gagal tiga kali berturut-turut:** jadwalnya dijeda, dan app memberi tahu.
-- **Daftarnya** di **Info chat > Jadwal** untuk satu chat, dan **Pengaturan > Jadwal** untuk semuanya. Sakelarnya menjeda, dan ketukan membuka pengaturan serta hasil terakhirnya.
+- **Gagal tiga kali berturut-turut:** otomasinya dijeda, dan app memberi tahu.
+- **Daftarnya** di **Info chat > Otomasi** untuk satu chat, dan **Pengaturan > Otomasi** untuk semuanya. Sakelarnya menjeda. Ketukan membuka rinciannya: 20 jalan terakhir dengan kredit dan lamanya, **Jalankan sekarang**, dan **Ubah**.
 - **Hasilnya dikabarkan** walau app sudah ditutup. Android bisa menundanya sampai HP dipakai lagi. HP yang membatasi app di belakang bisa menahannya; periksa di **Bantuan > Periksa masalah**.
 
-Lampiran belum bisa dijadwalkan. Perlu `griphub` 0.9.0 di server.
+Lampiran belum bisa dijadwalkan. Perlu `griphub` 0.9.0 di server. Batas sehari, riwayat, **Jalankan sekarang**, dan pilihan bila butuh izin perlu 0.13.0.
 
 ## Meninjau, undo, dan git
 
@@ -273,7 +276,7 @@ Paket yang sudah dipasang, folder build, database, commit, dan yang sudah dikiri
 Tekan lama chat di beranda, atau buka menu **⋯** di dalam chat, untuk mengganti nama, menyematkan, membisukan, mengarsipkan, fork, dan menghapus. Beberapa chat bisa dipilih sekaligus dari beranda.
 
 - **Cari** menemukan chat menurut judul atau folder. Chat yang diarsipkan ada di sana, di bagian **Arsip**.
-- **Info chat** menampilkan isi konteks, kredit per model, batas chat, [jadwal](#pesan-terjadwal), instruksi khusus, ingatan, skill, dan server MCP. Mengekspor chat ke Markdown juga dari sana.
+- **Info chat** menampilkan isi konteks, kredit per model, batas chat, [otomasi](#otomasi), instruksi khusus, ingatan, skill, dan server MCP. Mengekspor chat ke Markdown juga dari sana.
 - **Menghapus chat berlaku di mana-mana**, termasuk di server dan terminal. Berkas proyek tidak berubah.
 - **Satu chat, satu tempat.** Chat yang sedang dibuka di terminal hanya bisa dibaca di HP. Tutup di terminal untuk melanjutkannya di sini.
 
@@ -373,7 +376,7 @@ Server bisa memakai API lain yang kompatibel dengan OpenAI, misalnya OpenRouter,
 Yang berbeda di app:
 
 - **Tanpa saldo dan kredit.** Saldo, batas kredit, dan widget kredit tidak berlaku. Biayanya ditagih penyediamu.
-- **Pesan terjadwal** dibatasi lama kerja, bawaannya 30 menit, bukan kredit.
+- **Otomasi** dibatasi lama kerja, bawaannya 30 menit, bukan kredit.
 - **Daftar model** datang dari penyediamu. Kemampuan yang tidak disebut penyedianya ditulis "belum diketahui", dan modelnya tetap bisa dicoba.
 - **Pencarian web** hanya jalan kalau ada model yang punya pencarian, atau kalau kamu memasang [SearXNG](#pencarian-web).
 
@@ -383,7 +386,7 @@ Notifikasi datang lewat sambungan ke servermu sendiri, tanpa Google. App memberi
 
 Di layar kunci, dan saat kunci app nyala, notifikasi hanya menyebut keadaannya tanpa isi chat: **Selesai**, **Berhenti sebelum selesai**, **Agent bertanya**, atau **Agent menunggu jawabanmu**. Chat yang kamu hentikan sendiri tidak dikabarkan. Kalau balasanmu dari notifikasi tidak sampai ke server, notifikasinya bilang begitu dan tulisannya menunggu di kolom tulis chat itu.
 
-Selama ada chat yang bekerja, Android menampilkan satu notifikasi tetap, tanda bahwa sambungannya dijaga. Penjagaan berhenti setelah 10 menit menunggu jawabanmu, atau 15 menit server tidak terjangkau. Kalau tidak ada yang bekerja, sambungan diputus 60 detik setelah app ditinggalkan. Kalau ada [pesan terjadwal](#pesan-terjadwal), Android membangunkan app sebentar setelah waktunya tiba.
+Selama ada chat yang bekerja, Android menampilkan satu notifikasi tetap, tanda bahwa sambungannya dijaga. Penjagaan berhenti setelah 10 menit menunggu jawabanmu, atau 15 menit server tidak terjangkau. Kalau tidak ada yang bekerja, sambungan diputus 60 detik setelah app ditinggalkan. Kalau ada [otomasi](#otomasi), Android membangunkan app sebentar setelah waktunya tiba.
 
 **Sinyal putus?** Agent tetap bekerja, chat yang sudah dibuka tetap bisa dibaca, dan pesanmu menunggu di HP lalu terkirim sekali saat tersambung lagi.
 
@@ -402,12 +405,12 @@ Pengingat selalu tentang satu hal yang bisa langsung dikerjakan, dan menekannya 
 
 | Kelompok | Isinya |
 |---|---|
-| Pengingat kerja | Izin yang 30 menit belum dijawab, jadwal besar yang akan mulai, kuota pulih, kredit menipis, perubahan yang belum di-commit, kerjaan terakhir, dan buatanmu sendiri |
+| Pengingat kerja | Izin yang 30 menit belum dijawab, otomasi besar yang akan mulai, kuota pulih, kredit menipis, perubahan yang belum di-commit, kerjaan terakhir, dan buatanmu sendiri |
 | Jeda sehat | 90 menit bekerja tanpa jeda, agent yang bekerja lebih dari 10 menit, dan lewat tengah malam |
 | Keamanan dan perawatan | Kunci yang kamu tempel di chat, masalah server, backup, versi baru, dan model yang lebih murah |
 | Rekap mingguan | Senin pukul 08.00 WIB |
 
-- **Yang menyala dari awal:** izin, jadwal besar, buatanmu sendiri, kunci, dan masalah server. Selebihnya kamu yang menyalakan.
+- **Yang menyala dari awal:** izin, otomasi besar, buatanmu sendiri, kunci, dan masalah server. Selebihnya kamu yang menyalakan.
 - **Ingatkan aku:** tekan lama sebuah chat atau buka menunya, lalu pilih **Ingatkan aku**. Bisa juga minta ke agent, misalnya "ingatkan aku besok jam 9 cek PR", lalu setujui kartunya. Pengingat tidak memulai agent dan tidak memakai kredit.
 - **Jam tenang:** 22.00 sampai 07.00 WIB, bisa diubah. Hanya izin dan pertanyaan dari kerjaan yang sedang jalan yang tetap muncul; yang lain menunggu sampai jamnya selesai.
 - **Tidak beruntun:** yang tidak mendesak paling banyak satu per hari, jeda sehat paling banyak dua. Setiap notifikasi punya tombol **Tunda 1 jam** dan **Jangan ingatkan ini lagi**.
@@ -472,7 +475,7 @@ Ganti `nyala` dengan `mati` untuk mencabutnya; berlaku saat itu juga. Sebelum me
 | Kartu aktivitas di beranda | Bisa dimatikan. Grafiknya tetap ada di `/stats` |
 | Detail langkah | Ringkas, Sedang (bawaan), atau Lengkap |
 | Saran lanjutan | Siapa yang menulis [saran pesan berikutnya](#saran-lanjutan), atau mati |
-| Jadwal | Semua [pesan terjadwal](#pesan-terjadwal) di server ini |
+| Otomasi | Semua [otomasi](#otomasi) di server ini |
 | Notifikasi | Kabar dari chat, jenis [pengingat](#pengingat), dan jam tenang |
 | Widget | Memasang [sembilan widget](#widget) di layar utama HP, dan memilih warnanya |
 | Kunci app | Minta sidik jari atau PIN HP saat dibuka. Notifikasi juga tidak menyebut isi chat |

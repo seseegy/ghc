@@ -4,9 +4,9 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.13.1 with `griphub` 0.12.1 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.14.0 with `griphub` 0.13.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
-**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Scheduled messages](#scheduled-messages) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Example workflows](#example-workflows) · [Commands](#commands) · [Subagents and tests](#subagents-background-work-and-tests) · [Instructions and memory](#instructions-memory-skills-and-mcp) · [Web search](#web-search) · [Moving from OpenCode](#moving-from-opencode) · [Your own endpoint](#your-own-endpoint) · [Security](#security-and-privacy) · [Updating](#updating-the-app-and-the-server) · [Gestures](#gestures-and-marks) · [Common questions](#common-questions) · [Terms](#terms) · [Problems](#when-something-is-wrong)
+**Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Automations](#automations) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Example workflows](#example-workflows) · [Commands](#commands) · [Subagents and tests](#subagents-background-work-and-tests) · [Instructions and memory](#instructions-memory-skills-and-mcp) · [Web search](#web-search) · [Moving from OpenCode](#moving-from-opencode) · [Your own endpoint](#your-own-endpoint) · [Security](#security-and-privacy) · [Updating](#updating-the-app-and-the-server) · [Gestures](#gestures-and-marks) · [Common questions](#common-questions) · [Terms](#terms) · [Problems](#when-something-is-wrong)
 
 ## Connecting
 
@@ -44,7 +44,7 @@ Nempel, the small character above the text field, changes shape with the work: a
 
 The home screen offers the folders you used last. **Another folder on the server** opens the list: tap a folder to go into it, search for a name below, then tap **Use this folder**. A git folder shows its branch.
 
-- **A folder without git** works too. Undo works there, but **Commit to git** and a schedule’s own branch do not.
+- **A folder without git** works too. Undo works there, but **Commit to git** and an automation’s own branch do not.
 - **The folder is in use:** when another chat is still changing the same folder, the app tells you first, because two agents can overwrite each other. Choose **Open that chat** to continue there, or **Start anyway**.
 - **Queued:** the server limits how many chats work at the same time. Any more than that wait under **Queued** and start by themselves when there is room.
 
@@ -142,7 +142,7 @@ Type `/` in the text field to see the list. The names are the same as in the ter
 | `/test` | Runs the project’s tests |
 | `/init` | Writes `AGENTS.md`, the project rules read in every chat |
 | `/agents` | Shows or stops subagents and background work |
-| `/schedule` | Sends a message later or on a routine |
+| `/automation` | Sends a message later or on a routine |
 
 ### Changes
 
@@ -222,27 +222,30 @@ When it is unclear which way to go, the agent asks with options, then carries on
 
 A question waits until you answer it, from any phone, and the answer is kept in the chat. Needs `griphub` 0.8.0 on the server.
 
-## Scheduled messages
+## Automations
 
 Hold the send button to open **Send later**: in 1 hour, tonight, tomorrow morning, or after the daily limit resets. **Another time or a routine** lets you pick a date and time, or repeat it every day, on workdays, or every week. All times are Jakarta time.
 
-From inside a chat, the message goes to that chat. From the home screen, it starts a new chat in the chosen folder, every time. The server runs it, so the phone can be off. The message is marked **Sent on schedule** in the chat.
+From inside a chat, the message goes to that chat. From the home screen, it starts a new chat in the chosen folder, every time. The server runs it, so the phone can be off. The message is marked **Automation** in the chat.
 
 | Choice | What it does |
 |---|---|
 | Credit limit per run | Required, 10 by default. The agent stops as soon as it is reached. On your own endpoint: working time, 30 minutes by default |
-| Permissions | **Ask** (the default), **Read and test only**, or **Bypass** for this schedule only. The chat’s mode does not carry over. Certain commands can be allowed in advance |
+| Credit limit per day | For routines, may stay empty. Once reached, the automation rests until tomorrow |
+| Permissions | **Ask** (the default), **Read and test only**, or **Bypass** for this automation only. The chat’s mode does not carry over. Certain commands can be allowed in advance |
+| When it needs permission and you are away | **Refuse that step and go on** (the default for routines), or **Wait for me** (the default when sent once) |
 | Own branch | The result is on a branch named `jadwal/name-date`. Nothing is committed automatically |
 | When the agent asks | Wait for you, or use the recommended option after some minutes |
 | When the server was off at that time | A one-time message runs once the server is up, a routine is skipped. Can be changed |
 
-- **Needs permission:** the work stops at that point and waits for your answer, without a time limit.
+- **Needs permission, refused:** that step is skipped, the rest still gets done, and what was skipped is listed in the result. The **Allow** button there allows it from the next run.
+- **Needs permission, waiting:** at most 12 hours, then the step is skipped. Other automations keep running meanwhile.
 - **A running chat is not interrupted.** The message waits for that turn to end. A chat that is open in the terminal is waited for until it is closed.
-- **Three failures in a row:** the schedule is paused, and the app tells you.
-- **The list** is in **Chat info > Schedules** for one chat, and **Settings > Schedules** for all of them. The switch pauses, and a tap opens the settings and the last result.
+- **Three failures in a row:** the automation is paused, and the app tells you.
+- **The list** is in **Chat info > Automations** for one chat, and **Settings > Automations** for all of them. The switch pauses. A tap opens the details: the last 20 runs with their credits and duration, **Run now**, and **Edit**.
 - **You are told the result** even after the app is closed. Android may delay it until the phone is used again. Phones that restrict background apps can hold it back; check in **Help > Check for problems**.
 
-Attachments cannot be scheduled yet. Needs `griphub` 0.9.0 on the server.
+Attachments cannot be scheduled yet. Needs `griphub` 0.9.0 on the server. The daily limit, history, **Run now**, and the choice for permissions need 0.13.0.
 
 ## Reviewing, undo, and git
 
@@ -273,7 +276,7 @@ Installed packages, build folders, databases, commits, and anything already sent
 Long-press a chat on the home screen, or open the **⋯** menu inside a chat, to rename, pin, mute, archive, fork, or delete it. Several chats can be selected at once from the home screen.
 
 - **Search** finds chats by title or folder. Archived chats are there too, under **Archive**.
-- **Chat info** shows what fills the context, credits per model, the chat limit, [schedules](#scheduled-messages), custom instructions, memory, skills, and MCP servers. Exporting a chat to Markdown is there too.
+- **Chat info** shows what fills the context, credits per model, the chat limit, [automations](#automations), custom instructions, memory, skills, and MCP servers. Exporting a chat to Markdown is there too.
 - **Deleting a chat applies everywhere**, including the server and the terminal. Project files do not change.
 - **One chat, one place.** A chat that is open in the terminal can only be read on the phone. Close it in the terminal to continue it here.
 
@@ -373,7 +376,7 @@ The server can use another OpenAI-compatible API, such as OpenRouter, LiteLLM, o
 What is different in the app:
 
 - **No balance or credits.** The balance, credit limits, and the credits widget do not apply. Your provider bills you.
-- **Scheduled messages** are limited by working time, 30 minutes by default, instead of credits.
+- **Automations** are limited by working time, 30 minutes by default, instead of credits.
 - **The model list** comes from your provider. Abilities the provider does not mention are shown as "unknown", and the model can still be tried.
 - **Web search** works only when a model has it built in, or when you set up [SearXNG](#web-search).
 
@@ -383,7 +386,7 @@ Notifications come over the connection to your own server, without Google. The a
 
 On the lock screen, and with app lock on, a notification only says the state, without the chat's content: **Finished**, **Stopped before it finished**, **The agent asks**, or **The agent is waiting for your answer**. A chat you stop yourself is not announced. If a reply from a notification does not reach the server, the notification says so and your text waits in that chat's message box.
 
-While a chat is working, Android shows one permanent notification, a sign that the connection is being kept. That ends after 10 minutes of waiting for your answer, or 15 minutes without reaching the server. When nothing is working, the connection closes 60 seconds after you leave the app. When there are [scheduled messages](#scheduled-messages), Android wakes the app briefly after their time.
+While a chat is working, Android shows one permanent notification, a sign that the connection is being kept. That ends after 10 minutes of waiting for your answer, or 15 minutes without reaching the server. When nothing is working, the connection closes 60 seconds after you leave the app. When there are [automations](#automations), Android wakes the app briefly after their time.
 
 **Signal lost?** The agent keeps working, chats you opened can still be read, and your message waits on the phone and is sent once when the connection is back.
 
@@ -402,12 +405,12 @@ A reminder is always about one thing you can act on, and tapping it opens the ri
 
 | Group | What it covers |
 |---|---|
-| Work reminders | A permission left for 30 minutes, a large schedule about to start, quota that is back, credits running low, changes not committed, your last work, and your own reminders |
+| Work reminders | A permission left for 30 minutes, a large automation about to start, quota that is back, credits running low, changes not committed, your last work, and your own reminders |
 | Healthy breaks | 90 minutes of work without a break, an agent working for more than 10 minutes, and working past midnight |
 | Security and upkeep | Keys you pasted in a chat, server problems, backups, new versions, and a cheaper model |
 | Weekly recap | Monday at 08:00 Jakarta time |
 
-- **On from the start:** permissions, large schedules, your own reminders, keys, and server problems. You turn on the rest.
+- **On from the start:** permissions, large automations, your own reminders, keys, and server problems. You turn on the rest.
 - **Remind me:** hold a chat or open its menu, then choose **Remind me**. You can also ask the agent, for example "remind me tomorrow at 9 to check the PR", then approve the card. A reminder does not start the agent or use credits.
 - **Quiet hours:** 22:00 to 07:00 Jakarta time, and you can change them. Only permissions and questions from running work still show; the others wait until the hours end.
 - **Never in a row:** those that are not urgent show at most once a day, healthy breaks at most twice. Every notification has **Snooze 1 hour** and **Do not remind me again** buttons.
@@ -472,7 +475,7 @@ Replace `nyala` with `mati` to take it back; it applies right away. Before turni
 | Activity card on the home screen | Can be turned off. The graph stays available with `/stats` |
 | Step detail | Brief, Medium (the default), or Full |
 | Follow-up suggestions | Who writes the [next-message suggestions](#follow-up-suggestions), or off |
-| Schedules | All [scheduled messages](#scheduled-messages) on this server |
+| Automations | All [automations](#automations) on this server |
 | Notifications | News from chats, kinds of [reminders](#reminders), and quiet hours |
 | Widgets | Adds the [nine widgets](#widgets) to the phone’s home screen, and sets their color |
 | App lock | Asks for your fingerprint or phone PIN on open. Notifications also leave out what the chat is about |

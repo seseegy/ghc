@@ -114,7 +114,7 @@ export class Cermin {
 				this.set = m.set;
 				return;
 			case "question":
-				this.question = { q: m.q, kind: m.kind, at: m.at, card: m.card };
+				this.question = { q: m.q, kind: m.kind, at: m.at, ...(m.until !== undefined && { until: m.until }), card: m.card };
 				return;
 			case "question.closed":
 				if (this.question?.q === m.q) this.question = null;

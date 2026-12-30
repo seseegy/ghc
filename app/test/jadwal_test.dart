@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:griphub_code/bagian/barang.dart';
+import 'package:griphub_code/bagian/isi_dok.dart';
 import 'package:griphub_code/bagian/kolom.dart';
 import 'package:griphub_code/bagian/tombol.dart';
 import 'package:griphub_code/bahasa/teks.dart';
@@ -51,6 +52,7 @@ class Meja {
   late List<Isi> isi;
   final bool khusus, bypass;
   String? tolak;
+  List<Isi> riwayat = const [];
   Object? jawab(Isi m) {
     if (m['t'] == 'schedules') return {'items': [for (final x in isi) if (m['chat'] == null || x['chat'] == m['chat']) x], 'custom': khusus, 'bypass': bypass, 'credits': 10, 'minutes': 30};
     if (m['t'] == 'schedule.save') {
@@ -59,6 +61,17 @@ class Meja {
       final x = jadwal(m['sched'] as String? ?? 'j_9', m['text']! as String, waktu: w.isi, chat: m['chat'] as String?, izin: m['perm']! as String, berikut: w.berikut(kini));
       isi = [...isi.where((y) => y['id'] != x['id']), x];
       return {'item': x};
+    }
+    if (m['t'] == 'schedule.history') return {'items': riwayat};
+    if (m['t'] == 'schedule.allow') {
+      isi = [for (final x in isi) if (x['id'] != m['sched']) x else {...x, 'allow': [...x['allow']! as List, m['rule']]}];
+      return <String, Object?>{};
+    }
+    if (m['t'] == 'schedule.do' && m['do'] == 'run') {
+      final x = {'at': kini, 'over': 'running', 'chat': chatA, 'manual': true};
+      riwayat = [x, ...riwayat];
+      isi = [for (final y in isi) if (y['id'] != m['sched']) y else {...y, 'last': x}];
+      return <String, Object?>{};
     }
     if (m['t'] == 'schedule.do') {
       isi = [for (final x in isi) if (x['id'] != m['sched']) x else if (m['do'] != 'remove') {...x, 'on': m['do'] == 'resume'}..remove('why')];
@@ -229,7 +242,7 @@ void main() {
         final m = Meja(bisa: [if (ada) 'schedule', 'info']);
         await pasang(t, m.p, LayarPengaturan(server: m.p.server), ukuran: const Size(390, 3000));
         await maju(t);
-        expect(find.text('Jadwal'), ada ? findsOneWidget : findsNothing);
+        expect(find.text('Otomasi'), ada ? findsOneWidget : findsNothing);
         await bongkar(t);
       }
       final m = Meja();
@@ -239,7 +252,7 @@ void main() {
       m.p.pesan(selesai().pesan);
       await pasang(t, m.p, LayarInfo(ruang: r, kini: kiniUji), ukuran: const Size(390, 2000));
       await maju(t);
-      await ketuk(t, find.text('Jadwal'));
+      await ketuk(t, find.text('Otomasi'));
       expect(find.text('Lanjutkan setelah batas harian pulih'), findsOneWidget);
       expect(find.text('Tes malam'), findsNothing);
       await bongkar(t);
@@ -329,7 +342,7 @@ void main() {
       await t.pump(const Duration(seconds: 5));
       await ketuk(t, find.byType(Saklar).first);
       await ketuk(t, find.textContaining('Jalankan semua tes'));
-      await ketuk(t, find.text('Hapus jadwal'));
+      await ketuk(t, find.text('Hapus otomasi'));
       await ketuk(t, find.text('Hapus'));
       expect(m.minta('schedule.do').last['do'], 'remove');
       expect(find.text(t0.jadwalKosong), findsOneWidget);
@@ -352,6 +365,103 @@ void main() {
     });
   });
 
+  const baru = ['schedule', 'automation', 'info', 'bypass'];
+  final jalan = <Isi>[
+    {'at': pada('2026-12-23T02:00'), 'over': 'ok', 'chat': chatA, 'credits': 0.9, 'ms': 240000, 'refused': [{'what': 'git push origin main', 'rule': 'git push origin main'}, {'what': 'contoh.com'}]},
+    {'at': pada('2026-12-22T14:10'), 'over': 'ok', 'chat': chatA, 'credits': 1.2, 'ms': 190000, 'manual': true},
+    {'at': pada('2026-12-22T02:00'), 'over': 'failed', 'chat': chatA, 'credits': 0.1, 'ms': 4000, 'text': 'Saldo kredit habis'},
+    {'at': pada('2026-12-21T02:00'), 'over': 'skipped'},
+  ];
+  final otomasi = [
+    {...contoh[0], 'need': 'deny', 'perDay': 30, 'today': {'credits': 2.1, 'runs': 2}, 'last': jalan.first},
+    {...jadwal('j_5', 'Perbarui dependency yang usang', nama: 'Dependency'), 'need': 'wait', 'today': {'credits': 0.4, 'runs': 1}, 'last': {'at': pada('2026-12-23T14:00'), 'over': 'running', 'chat': chatA}, 'asks': {'chat': chatA, 'at': pada('2026-12-23T14:02'), 'line': 'Perintah: npm install express@5'}},
+    contoh[2],
+  ];
+
+  group('otomasi', () {
+    const tinggi = Size(390, 2400);
+    testWidgets('daftar: yang perlu kamu di atas, lalu yang aktif dan yang berhenti, dengan kredit hari ini', (t) async {
+      final m = Meja(bisa: baru, isi: otomasi);
+      await pasang(t, m.p, LayarJadwal(server: m.p.server, kini: kini), ukuran: tinggi);
+      await maju(t);
+      expect(find.text('2,5 kredit hari ini'), findsOneWidget);
+      expect(find.text('3 kali bekerja'), findsOneWidget);
+      double y(String x) => t.getTopLeft(find.text(x)).dy;
+      expect(y('Perlu kamu') < y('Dependency') && y('Dependency') < y('Aktif') && y('Aktif') < y('Tes malam') && y('Tes malam') < y('Berhenti'), isTrue);
+      expect(find.textContaining('Menunggu jawabanmu sejak hari ini 14.02'), findsOneWidget);
+      expect(find.textContaining('2,1 dari 30 kredit hari ini'), findsOneWidget);
+      expect(find.textContaining('2 langkah ditolak'), findsOneWidget);
+      await bongkar(t);
+    });
+
+    testWidgets('rincian: riwayatnya, mengizinkan yang ditolak, dan menjalankannya sekarang', (t) async {
+      final m = Meja(bisa: baru, isi: otomasi)..riwayat = jalan;
+      await pasang(t, m.p, LayarOtomasi(server: m.p.server, id: 'j_1', nama: 'Tes malam', kini: kini), ukuran: tinggi);
+      await maju(t);
+      expect(find.text('10 kredit sekali jalan, 30 sehari'), findsOneWidget);
+      expect(find.textContaining('Bila butuh izin: tolak dan lanjutkan'), findsOneWidget);
+      expect(find.textContaining('0,9 kredit'), findsOneWidget);
+      expect(find.textContaining('dijalankan sendiri'), findsOneWidget);
+      expect(find.text('Dilewati'), findsOneWidget);
+      // Yang tidak punya aturan tidak ditawarkan.
+      expect(find.textContaining('Izinkan '), findsOneWidget);
+      await ketuk(t, find.text('Izinkan git push origin main'));
+      expect([m.minta('schedule.allow').single['sched'], m.minta('schedule.allow').single['rule']], ['j_1', 'git push origin main']);
+      expect(find.textContaining('Izinkan '), findsNothing);
+      await ketuk(t, find.text('Jalankan sekarang'));
+      expect([m.minta('schedule.do').single['sched'], m.minta('schedule.do').single['do']], ['j_1', 'run']);
+      expect(t.widget<Tombol>(find.widgetWithText(Tombol, 'Sedang jalan')).onTap, isNull);
+      // Selagi jalan, isinya diambil lagi sendiri sampai selesai.
+      m.riwayat = [{...m.riwayat.first, 'over': 'ok', 'credits': 0.3, 'ms': 5000}, ...jalan];
+      await t.pump(const Duration(seconds: 5));
+      await maju(t);
+      expect(find.widgetWithText(Tombol, 'Jalankan sekarang'), findsOneWidget);
+      final n = m.minta('schedule.history').length;
+      await t.pump(const Duration(seconds: 20));
+      expect(m.minta('schedule.history').length, n);
+      await bongkar(t);
+    });
+
+    testWidgets('mengatur: batas sehari dan yang dilakukan bila butuh izin, hanya untuk yang mengenalnya', (t) async {
+      final m = Meja(bisa: baru);
+      await pasang(t, m.p, LayarAturJadwal(server: m.p.server, daftar: DaftarJadwal(m.jawab({'t': 'schedules'})! as Isi), folder: '/home/kamu/pakar', teks: 'cek', kini: kini), ukuran: const Size(390, 2600));
+      bool dipilih(String x) => t.widget<BarisMenu>(find.widgetWithText(BarisMenu, x).first).terpilih;
+      expect(find.text(t0.batasSehari), findsNothing);
+      expect(dipilih('Tunggu jawabanku'), isTrue);
+      await ketuk(t, find.text('Setiap hari'));
+      expect(dipilih('Tolak langkah itu dan lanjutkan'), isTrue);
+      await t.enterText(find.byType(TextField).at(1), '02.00');
+      await t.enterText(find.byType(TextField).at(3), 'x');
+      await maju(t);
+      expect(t.widget<Tombol>(find.widgetWithText(Tombol, 'Jadwalkan')).onTap, isNull);
+      await t.enterText(find.byType(TextField).at(3), '30');
+      await maju(t);
+      await ketuk(t, find.text('Tunggu jawabanku').first);
+      await ketuk(t, find.text('Jadwalkan'));
+      final x = m.minta('schedule.save').single;
+      expect([x['perDay'], x['need']], [30, 'wait']);
+      await bongkar(t);
+    });
+
+    testWidgets('di chat: langkah yang dilewati disebut, dan bisa diizinkan dari sana', (t) async {
+      final m = Meja(bisa: baru, isi: otomasi);
+      final n = Naskah(chatA)
+        ..entri([{'k': 'user', 'text': 'Jalankan semua tes', 'ref': 'j_1_mk3f', 'job': {'name': 'Tes malam', 'at': pada('2026-12-23T02:00')}}])
+        ..entri([{'k': 'call', 'call': 'c1', 'title': r'$ git push origin main', 'tool': 'bash'}])
+        ..entri([{'k': 'result', 'call': 'c1', 'ok': false, 'state': 'denied', 'auto': true}])
+        ..teks('Semua tes lulus. Belum dikirim ke GitHub.')
+        ..usai(lain: {'job': 'Tes malam', 'refused': [{'what': 'git push origin main', 'rule': 'git push origin main'}]})
+        ..hidup();
+      await pasang(t, m.p, chat(m, n));
+      await maju(t);
+      expect(find.text('Izinkan git push origin main'), findsOneWidget);
+      await ketuk(t, find.text('Izinkan git push origin main'));
+      expect(m.minta('schedule.allow').single['sched'], 'j_1');
+      expect(find.text('Izinkan git push origin main'), findsNothing);
+      await bongkar(t);
+    });
+  });
+
   Naskah malam() => Naskah(chatA)
     ..entri([{'k': 'user', 'text': 'Jalankan semua tes dan perbaiki yang gagal', 'job': {'name': 'Tes malam', 'at': pada('2026-12-23T02:00')}}])
     ..entri([{'k': 'note', 'text': 'Pertanyaan agent dijawab', 'ask': {'items': [{'q': 'Pakai snapshot baru?', 'a': ['Ya']}], 'auto': true}}])
@@ -363,7 +473,7 @@ void main() {
     final m = Meja();
     await pasang(t, m.p, chat(m, malam()));
     await maju(t);
-    expect(find.text('Dikirim terjadwal · 02.00'), findsOneWidget);
+    expect(find.text('Otomasi · 02.00'), findsOneWidget);
     expect(find.text(t0.dijawabOtomatis), findsOneWidget);
     await bongkar(t);
   });
@@ -393,6 +503,24 @@ void main() {
         await pasang(t, c.p, LayarAturJadwal(server: c.p.server, daftar: daftar(c), awal: PesanTerjadwal(contoh[0]), kini: kini), gelap: gelap);
         await maju(t);
         await foto(t, '90-atur-jadwal$n');
+        await bongkar(t);
+
+        final e = Meja(bisa: baru, isi: otomasi);
+        await pasang(t, e.p, LayarJadwal(server: e.p.server, kini: kini), gelap: gelap);
+        await maju(t);
+        await foto(t, '98-otomasi$n');
+        await bongkar(t);
+
+        final f = Meja(bisa: baru, isi: otomasi)..riwayat = jalan;
+        await pasang(t, f.p, LayarOtomasi(server: f.p.server, id: 'j_1', nama: 'Tes malam', kini: kini), gelap: gelap);
+        await maju(t);
+        await foto(t, '99-rincian-otomasi$n');
+        await bongkar(t);
+
+        final g = Meja(bisa: baru, isi: otomasi);
+        await pasang(t, g.p, LayarAturJadwal(server: g.p.server, daftar: daftar(g), awal: PesanTerjadwal(otomasi[0]), kini: kini), ukuran: const Size(390, 1700), gelap: gelap);
+        await maju(t);
+        await foto(t, '99-atur-otomasi$n');
         await bongkar(t);
 
         final d = Meja();

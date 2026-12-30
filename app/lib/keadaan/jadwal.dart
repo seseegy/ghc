@@ -55,6 +55,21 @@ List<(String, int)> waktuCepat(int kini, {required bool batasHarian}) {
   return [('sejam', kini + _jam), if (malam > kini) ('malam', malam), ('pagi', saatWib(besok, '07:00')), if (batasHarian) ('pulih', saatWib(besok, '00:05'))];
 }
 
+/// Satu kali jalan sebuah jadwal.
+extension type const Jalan(Isi j) implements Object {
+  int get waktu => j['at']! as int;
+  String get hasil => j['over']! as String;
+  String? get chat => j['chat'] as String?;
+  String? get teks => j['text'] as String?;
+  bool get sendiri => j['manual'] == true;
+  num get kredit => j['credits'] as num? ?? 0;
+  int get ms => (j['ms'] as num?)?.round() ?? 0;
+  List<({String apa, String? izin})> get ditolak => [for (final x in (j['refused'] as List? ?? const []).cast<Map<Object?, Object?>>()) (apa: x['what']! as String, izin: x['rule'] as String?)];
+}
+
+/// Id jadwal dari tanda pesan yang ia kirim: `j_ab12_mk3f` dari `j_ab12`.
+String? idJadwal(String? ref) => ref == null || !ref.contains('_') ? null : ref.substring(0, ref.lastIndexOf('_'));
+
 /// Satu jadwal seperti yang dikirim server.
 extension type const PesanTerjadwal(Isi j) implements Object {
   String get id => j['id']! as String;
@@ -81,6 +96,20 @@ extension type const PesanTerjadwal(Isi j) implements Object {
 
   /// Sudah waktunya, tetapi masih menunggu `terminal` atau `folder`.
   String? get tunggu => j['wait'] as String?;
+
+  /// Batas kredit semua jalannya dalam sehari.
+  num? get kreditSehari => j['perDay'] as num?;
+
+  /// Yang butuh izin ditunggu jawabannya, bukan dilewati.
+  bool get menunggu => j['need'] == 'wait';
+  ({num kredit, int kali}) get hariIni => switch (j['today']) { final Map m => (kredit: m['credits'] as num, kali: m['runs'] as int), _ => (kredit: 0, kali: 0) };
+
+  /// Pertanyaan yang sedang menunggu jawaban pengguna.
+  ({String chat, int sejak, String baris})? get tanya => switch (j['asks']) { final Map m => (chat: m['chat'] as String, sejak: m['at'] as int, baris: m['line'] as String? ?? ''), _ => null };
+  Jalan? get jalan => switch (j['last']) { final Map m => Jalan(m.cast()), _ => null };
+
+  /// Ada yang harus dilihat: sedang bertanya, atau izinnya tidak sempat dijawab.
+  bool get perluKamu => tanya != null || (menunggu && (jalan?.ditolak.isNotEmpty ?? false));
   ({int waktu, String hasil, String? chat, String? teks})? get terakhir => switch (j['last']) { final Map m => (waktu: m['at'] as int, hasil: m['over'] as String, chat: m['chat'] as String?, teks: m['text'] as String?), _ => null };
 
   /// Yang sekali dan sudah lewat tidak bisa dinyalakan lagi tanpa waktu baru.

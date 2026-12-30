@@ -82,3 +82,7 @@
 {"t":"reminder.remove","id":109,"remind":"r_0a1b2c3d4e5f"}
 {"t":"suggest","id":110}
 {"t":"suggest","id":111,"to":"glm-5.1"}
+{"t":"schedule.save","id":112,"text":"jalankan semua tes","folder":"/home/kamu/pakar","when":{"kind":"daily","time":"02:00"},"credits":10,"perm":"ask","perDay":30,"need":"wait"}
+{"t":"schedule.do","id":113,"sched":"j_0a1b2c3d4e5f","do":"run"}
+{"t":"schedule.history","id":114,"sched":"j_0a1b2c3d4e5f"}
+{"t":"schedule.allow","id":115,"sched":"j_0a1b2c3d4e5f","rule":"git push origin main"}

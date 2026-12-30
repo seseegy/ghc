@@ -31,11 +31,15 @@ import 'tombol.dart';
 
 /// Yang bisa dilakukan dari isi chat. Kosong berarti sedang tidak bisa.
 class AksiChat {
-  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas, this.rincian});
+  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas, this.rincian, this.izinkan, this.sudahDiizinkan});
 
   /// `ringkas`, `sedang`, atau `lengkap`.
   final String Function()? rincian;
   bool get lengkap => rincian?.call() == 'lengkap';
+
+  /// Mengizinkan satu perintah untuk satu jadwal, dan apakah itu sudah dilakukan.
+  final void Function(String jadwal, String izin)? izinkan;
+  final bool Function(String jadwal, String izin)? sudahDiizinkan;
 
   /// Membuka berkas yang disebut di jawaban, misalnya `src/bayar.ts:12`.
   final ValueChanged<String>? berkas;
@@ -265,6 +269,7 @@ class GambarBarang extends StatelessWidget {
                 kanan: jalan ? (b.mulai == null ? null : Berjalan(b.mulai!, (ms) => Text(t.lama(ms), style: Huruf.monoKecil.w(w.gelap ? w.inti : w.tautan)))) : (samping == null || samping.isEmpty ? null : Text(samping, textAlign: TextAlign.right, style: Huruf.monoKecil.w(b.keadaan == KeadaanLangkah.gagal ? w.gagal : w.redup))),
               ),
               if (b.arahan != null && b.arahan!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text('“${b.arahan}”', style: Huruf.kecil.w(w.redup))),
+              if (b.dilewati) Padding(padding: const EdgeInsets.only(top: 2), child: Text(t.langkahDilewati, style: Huruf.kecil.w(w.tanya))),
               if (_deret(b.gambar, b.jumlah > 1 ? null : b.judul) case final d?) Padding(padding: const EdgeInsets.only(top: 8, bottom: 4), child: d),
               if (ekor.isNotEmpty)
                 Container(
@@ -503,7 +508,22 @@ class GambarBarang extends StatelessWidget {
     } else {
       baris = biaya.isEmpty ? const SizedBox(height: 8) : Padding(padding: const EdgeInsets.only(top: 10, bottom: 8), child: _BarisMeta(laju, biaya));
     }
-    if (!kartu) return BarisRel(atas: atas, bawah: bawah, child: baris);
+    final Widget kaki = switch ((b.jadwal, aksi.izinkan, aksi.pemuat)) {
+      (final id?, final izinkan?, final p?) when r.bisaDiizinkan.isNotEmpty => ListenableBuilder(
+          // Hilang begitu diizinkan, juga dari layar atau HP lain.
+          listenable: p.server,
+          builder: (_, anak) {
+            final izin = [for (final x in r.bisaDiizinkan) if (!(aksi.sudahDiizinkan?.call(id, x) ?? false)) x];
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              if (izin.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: DeretCip([for (final x in izin) Cip(t.izinkanPerintah(x), ikon: Ikon.perisai, onTap: () => izinkan(id, x))])),
+              ?anak,
+            ]);
+          },
+          child: baris,
+        ),
+      _ => baris,
+    };
+    if (!kartu) return BarisRel(atas: atas, bawah: bawah, child: kaki);
     final judul = [
       if (!gagal && b.berkas.isNotEmpty) t.berkasBerubah(b.berkas.length),
       if (tes != null && tes.bersih) t.tesLulus,
@@ -564,7 +584,7 @@ class GambarBarang extends StatelessWidget {
             ),
           )),
         ),
-        BarisRel(atas: bawah, bawah: bawah, child: baris),
+        BarisRel(atas: bawah, bawah: bawah, child: kaki),
       ],
     );
   }

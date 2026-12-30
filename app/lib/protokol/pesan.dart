@@ -104,9 +104,12 @@ final dariHp = Jenis('t', {
     'id': _nomor, 'sched': boleh(id()), 'name': boleh(teks(200)), 'text': teks(Batas.teks, 1), 'chat': boleh(_chat), 'folder': boleh(_path), //
     'when': _waktu,
     'credits': angka(0, 1000000), 'minutes': boleh(angka(0, 1440)), 'perm': salahSatu(['read', 'ask', 'bypass']), 'allow': boleh(daftar(teks(200), 50)), //
-    'answer': boleh(angka(0, 1440)), 'late': boleh(salahSatu(['run', 'skip'])), 'branch': boleh(yaTidak), 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)),
+    'answer': boleh(angka(0, 1440)), 'late': boleh(salahSatu(['run', 'skip'])), 'branch': boleh(yaTidak), 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)), //
+    'perDay': boleh(angka(0, 1000000)), 'need': boleh(salahSatu(['deny', 'wait'])),
   },
-  'schedule.do': {'id': _nomor, 'sched': id(), 'do': salahSatu(['pause', 'resume', 'remove'])},
+  'schedule.do': {'id': _nomor, 'sched': id(), 'do': salahSatu(['pause', 'resume', 'remove', 'run'])},
+  'schedule.history': {'id': _nomor, 'sched': id()},
+  'schedule.allow': {'id': _nomor, 'sched': id(), 'rule': teks(200, 1)},
   'reminders': {'id': _nomor},
   'reminder.save': {'id': _nomor, 'remind': boleh(id()), 'text': teks(2000, 1), 'chat': boleh(_chat), 'when': _waktu},
   'reminder.remove': {'id': _nomor, 'remind': id()},
@@ -143,6 +146,7 @@ final _balok = Jenis('k', {
     'call': teks(200),
     'ok': yaTidak,
     'state': boleh(salahSatu(['denied', 'stopped'])),
+    'auto': boleh(yaTidak),
     'why': boleh(teks(20000)),
     'side': boleh(teks(200)),
     'tail': boleh(teks(16384)),
@@ -170,6 +174,7 @@ final _balok = Jenis('k', {
     'error': boleh(benda({'kind': teks(40), 'text': teks(4000)})),
     'tests': boleh(teks(4000)),
     'job': boleh(teks(200)),
+    'refused': boleh(daftar(benda({'what': teks(200), 'rule': boleh(teks(200))}), 20)),
   },
   'tests': {'status': teks(20), 'clean': yaTidak, 'line': teks(4000), 'notes': daftar(teks(2000), 20), 'failed': daftar(teks(500), 200), 'tail': boleh(teks(16384))},
   'undo': {'what': salahSatu(['both', 'files', 'chat']), 'files': bulat(), 'label': boleh(teks(200))},
@@ -217,7 +222,7 @@ final _kartu = benda({
   'options': daftar(_pilihan, 12),
   'ask': boleh(daftar(benda({'question': teks(1000, 1), 'header': boleh(teks(60)), 'multiple': boleh(yaTidak), 'options': daftar(benda({'label': teks(200, 1), 'detail': boleh(teks(500)), 'recommended': boleh(yaTidak)}), 5)}), 10)),
 });
-final _tanya = <String, Object>{'q': id(), 'kind': teks(40, 1), 'at': bulat(), 'card': _kartu};
+final _tanya = <String, Object>{'q': id(), 'kind': teks(40, 1), 'at': bulat(), 'until': boleh(bulat()), 'card': _kartu};
 
 // --- keadaan hidup ---------------------------------------------------------------------------------------------------
 
@@ -419,6 +424,9 @@ extension type const Ringkasan(Isi j) implements Object {
 
   /// Nama jadwal yang memulai giliran ini.
   String? get jadwal => j['job'] as String?;
+
+  /// Perintah yang ditolak karena tidak ada yang mengizinkan, dan masih bisa diizinkan untuk jalan berikutnya.
+  List<String> get bisaDiizinkan => [for (final x in _benda(j['refused'])) ?x['rule'] as String?];
 }
 
 extension type const HasilTes(Isi j) implements Object {
@@ -433,6 +441,9 @@ extension type const HasilTes(Isi j) implements Object {
 extension type const Tanya(Isi j) implements Object {
   String get q => j['q']! as String;
   String get jenis => j['kind']! as String;
+
+  /// Lewat dari ini dianggap ditolak dan kerjanya lanjut. Hanya di giliran jadwal.
+  int? get sampai => j['until'] as int?;
   Kartu get kartu => Kartu(j['card']! as Isi);
 }
 

@@ -748,7 +748,8 @@ Memakai sistem kartu yang sudah ada, dengan jenis baru `ask` di `QUESTIONS`, jad
 - Hanya jalan dengan layanan server. `griphub schedule list` tetap bisa dibaca saat layanannya mati.
 - Batas bawaan 10 kredit sekali jalan, atau 30 menit kerja di endpoint sendiri. Tercapainya batas dihitung sebagai gagal.
 - Lewat dari 5 menit dianggap terlewat: yang sekali dijalankan begitu server hidup, yang rutin dilewati.
-- Yang butuh izin menunggu tanpa batas waktu.
+- Yang butuh izin menunggu tanpa batas waktu. Sejak `griphub` 0.13.0: yang rutin melewati langkah itu lalu melaporkannya, yang sekali menunggu paling lama 12 jam, dan yang menunggu tidak menahan jadwal lain.
+- Sejak `griphub` 0.13.0 dan app 0.14.0 namanya Otomasi, dengan batas kredit sehari, 20 jalan terakhir, dan Jalankan sekarang.
 - Selagi app tertutup, Android membangunkannya sebentar setelah jadwalnya tiba. HP yang tidur bisa menundanya.
 
 ### Keadaan sekarang

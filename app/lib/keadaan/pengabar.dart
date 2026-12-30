@@ -294,13 +294,13 @@ class Pengabar {
   }
 
   /// [hasil]: menurut catatan jadwalnya. Server lupa cara giliran berakhir setelah prosesnya ditutup, catatan itu tidak.
-  void _kabariSelesai(BarisChat b, {({String hasil, String? teks})? hasil}) {
+  void _kabariSelesai(BarisChat b, {({String hasil, String? teks})? hasil, int ditolak = 0}) {
     final t = app.teks;
     final akhir = b.akhir ?? hasil?.hasil;
     final gagal = b.keadaan == 'cut' || const {'failed', 'limit', 'cut'}.contains(akhir);
     if (akhir == 'stopped' || (tingkat == 'perlu' && !gagal)) return;
     final baris = ((gagal ? hasil?.teks : null) ?? b.baris).trim();
-    _kirim(b, 'selesai', publik: gagal ? t.kerjaanGagal : t.kerjaanSelesai, pulau: pulauSelesai(t, b, gagal: gagal, tutupi: app.kunciApp), isi: [gagal ? t.kerjaanGagal : t.kerjaanSelesai, if (baris.isNotEmpty) baris].join(': '), aksi: [if (b.keadaan != 'cut') {'id': 'balas', 'label': t.balas, 'petunjuk': t.dokLanjut, 'aman': false}]);
+    _kirim(b, 'selesai', publik: gagal ? t.kerjaanGagal : t.kerjaanSelesai, pulau: pulauSelesai(t, b, gagal: gagal, tutupi: app.kunciApp), isi: [gagal ? t.kerjaanGagal : [t.kerjaanSelesai, if (ditolak > 0) t.nDitolak(ditolak)].join(', '), if (baris.isNotEmpty) baris].join(': '), aksi: [if (b.keadaan != 'cut') {'id': 'balas', 'label': t.balas, 'petunjuk': t.dokLanjut, 'aman': false}]);
   }
 
   /// Kartunya diambil dulu, supaya yang tampil di notifikasi sama dengan yang akan dijawab.
@@ -513,13 +513,14 @@ class Pengabar {
   void _kabariJadwal(Server s) {
     if (!boleh || tingkat == 'mati') return;
     for (final x in s.jadwal) {
-      final b = s.baris[x.terakhir?.chat];
+      // Yang bertanya bisa jalan sebelumnya, kalau yang berikutnya sudah mulai.
+      final b = s.baris[x.tanya?.chat ?? x.terakhir?.chat];
       if (b == null || b.bisu || _tampil.containsKey(b.chat)) continue;
       if (b.keadaan == 'waiting') {
         unawaited(_kabariTanya(b));
       } else if (const {'done', 'cut'}.contains(b.keadaan) && b.belumDibaca && (_sudah[b.chat] ?? 0) < b.waktu) {
         final h = x.terakhir!;
-        _kabariSelesai(b, hasil: (hasil: h.hasil, teks: h.teks));
+        _kabariSelesai(b, hasil: (hasil: h.hasil, teks: h.teks), ditolak: x.jalan?.ditolak.length ?? 0);
       }
     }
   }

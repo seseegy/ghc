@@ -3,6 +3,21 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.14.0',
+    id: [
+      '**Otomasi**, nama baru untuk pesan terjadwal. Jadwal lamamu tetap ada di dalamnya. Ketuk satu untuk melihat 20 jalan terakhirnya, menjalankannya sekarang, atau mengubahnya.',
+      'Yang rutin tidak lagi macet saat butuh izin: langkah itu dilewati, sisanya selesai, dan kamu bisa mengizinkannya untuk jalan berikutnya. Kalau mau ditunggu seperti dulu, paling lama 12 jam, pilih **Tunggu jawabanku**.',
+      'Yang rutin bisa diberi batas kredit sehari. Begitu tercapai, otomasinya istirahat sampai besok.',
+      'Semua ini perlu griphub 0.13.0 di server.',
+    ],
+    en: [
+      '**Automations**, the new name for scheduled messages. Your existing schedules are still there. Tap one to see its last 20 runs, run it now, or edit it.',
+      'Routines no longer get stuck when they need permission: that step is skipped, the rest gets done, and you can allow it for the next run. To wait as before, at most 12 hours, choose **Wait for me**.',
+      'Routines can have a credit limit per day. Once reached, the automation rests until tomorrow.',
+      'All of this needs griphub 0.13.0 on the server.',
+    ],
+  ),
+  (
     versi: '0.13.1',
     id: [
       'Di layar kunci, Hyper Island, dan saat kunci app nyala, notifikasi kerjaan yang selesai sekarang bertulisan "Selesai", bukan "Ada kerjaan yang berhenti". Yang gagal disebut gagal.',

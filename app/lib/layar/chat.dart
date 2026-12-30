@@ -155,6 +155,8 @@ class _LayarChatState extends State<LayarChat> {
     pemuat: s.gambar,
     chat: () => r.chat ?? '',
     rincian: () => r.susunan.rincian,
+    izinkan: !s.bisa.contains('automation') ? null : (id, izin) => unawaited(_izinkan(id, izin)),
+    sudahDiizinkan: (id, izin) => s.jadwal.any((x) => x.id == id && x.izinkan.contains(izin)),
     berkas: (x) => unawaited(bukaBerkas(context, r, x)),
     gambar: (l, i, judul) => unawaited(buka(context, LayarGambar(pemuat: s.gambar, chat: r.chat ?? '', asal: l, awal: i, judul: judul))),
     saatGagal: (x) => unawaited(switch (x) {
@@ -165,6 +167,12 @@ class _LayarChatState extends State<LayarChat> {
       _ => buka<void>(context, LayarModel(server: s, ruang: r)),
     }),
   );
+
+  Future<void> _izinkan(String id, String izin) async {
+    if (await s.coba('schedule.allow', {'sched': id, 'rule': izin}) == null || !mounted) return;
+    unawaited(s.ambilJadwal());
+    s.saatKabar?.call(s.teks.izinDitambah(izin));
+  }
 
   void _latar() => unawaited(buka(context, LayarLatar(ruang: r, aksi: _aksi)));
 
@@ -356,7 +364,7 @@ class _LayarChatState extends State<LayarChat> {
       Perintah('skills', alias: const ['skill'], sebab: isi('skills', 'Skill'), (_) => ke(LayarSkill(ruang: r))),
       Perintah('mcp', sebab: isi('mcp', 'MCP'), (_) => ke(LayarMcp(ruang: r))),
       Perintah('test', alias: const ['tes'], sebab: isi('test', '/test') ?? (k.bekerja ? t.hentikanDulu : null), (_) => unawaited(_tes())),
-      Perintah('schedule', alias: const ['jadwal'], isian: true, sebab: isi('schedule', t.jadwalTerjadwal), (x) => x.isEmpty ? ke(LayarJadwal(server: s, chat: chat)) : unawaited(kirimNanti(context, s, chat: chat, folder: r.folder, teks: x, lampiran: false, jadi: () {}))),
+      Perintah('automation', alias: const ['otomasi', 'schedule', 'jadwal'], isian: true, sebab: isi('schedule', t.jadwalNama), (x) => x.isEmpty ? ke(LayarJadwal(server: s, chat: chat)) : unawaited(kirimNanti(context, s, chat: chat, folder: r.folder, teks: x, lampiran: false, jadi: () {}))),
       Perintah('pin', alias: const ['sematkan'], sebab: isi('mark', t.menandaiChat), (_) async {
         final ya = !(r.baris?.disematkan ?? false);
         if (await s.coba('chat.mark', {'chat': chat, 'pin': ya}) != null) s.saatKabar?.call(ya ? s.teks.disematkan : s.teks.lepasSemat);
@@ -455,7 +463,7 @@ class _LayarChatState extends State<LayarChat> {
         'lipat:${q.q}',
         tepi: q.jenis == 'empty' ? TepiDok.biasa : TepiDok.tanya,
         sikap: SikapNempel.bertanya,
-        KepalaDok(judul: q.kartu.soal.firstOrNull?.tanya ?? q.kartu.judul, sub: Text(q.jenis == 'ask' ? context.t.agentBertanya : context.t.agentMenunggu), kanan: Tombol(context.t.jawabKartu, jenis: JenisTombol.tanya, onTap: () => setState(() => _dilipat = null))),
+        KepalaDok(judul: q.kartu.soal.firstOrNull?.tanya ?? q.kartu.judul, sub: Text([q.jenis == 'ask' ? context.t.agentBertanya : context.t.agentMenunggu, if (q.sampai case final x?) context.t.tungguSampai(x)].join(' · ')), kanan: Tombol(context.t.jawabKartu, jenis: JenisTombol.tanya, onTap: () => setState(() => _dilipat = null))),
       );
     }
     return IsiDok(

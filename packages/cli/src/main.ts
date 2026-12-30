@@ -91,7 +91,7 @@ async function dispatch(argv: string[]): Promise<number> {
 			return c.statsCommand(argv, openServices, usualLang());
 		}
 	}
-	if (argv[0] === "schedule") {
+	if (argv[0] === "automation" || argv[0] === "schedule") {
 		const c = await import("./schedule.ts");
 		if (c.isScheduleCommand(argv)) return c.scheduleCommand(argv, usualLang());
 	}

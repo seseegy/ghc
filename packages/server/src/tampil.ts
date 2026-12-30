@@ -145,7 +145,7 @@ export class Gambar {
 		const ok = m.isError !== true;
 		if (!ok && /^(?:Operation aborted|The user stopped the work here|This task was stopped by the user)/.test(said)) return { ok, state: "stopped" };
 		const no = ok ? null : /^(?:The user (?:denied this|stopped this repeated call|did not allow)|Refused:)(?:[^\n]*? gives this direction: ([\s\S]*))?/.exec(said);
-		if (no) return { ok, state: "denied", ...(no[1] && { why: cut(no[1], 4_000) }) };
+		if (no) return { ok, state: "denied", ...(said.startsWith("Refused: this automation") && { auto: true }), ...(no[1] && { why: cut(no[1], 4_000) }) };
 		const details = m.details ?? {};
 		const diff = ok ? changedLines({ ...c, details }) : null;
 		const images = Array.isArray(m.content) ? m.content.filter((x: any) => x.type === "image").length : 0;
@@ -224,7 +224,7 @@ export class Gambar {
 			k: "turn", at, ms: Math.max(0, Math.round(u.ms)), models: u.models, auto: u.auto, requests: u.requests, tokens: Math.round(u.tokens), ...(u.written && { written: u.written }), credits: Math.max(0, u.credits), agents: Math.max(0, u.agents),
 			settled: u.settled, aborted: u.aborted, changed: u.changed, ...(u.auto && u.route && { why: routeText(u.route, this.lang) }),
 			...(u.error && { error: { kind: u.error.code?.startsWith("limit_") ? "limit" : u.error.kind, text: cut(hpErrorText(u.error, u.models.at(-1) ?? "", this.lang), 2_000) } }),
-			...(u.tests && { tests: testLine(u.tests, this.lang) }), ...(u.scheduled && { job: cut(visible(u.scheduled), 100) }),
+			...(u.tests && { tests: testLine(u.tests, this.lang) }), ...(u.scheduled && { job: cut(visible(u.scheduled), 100) }), ...(u.refused?.length && { refused: u.refused.slice(0, 20) }),
 		};
 	}
 }

@@ -12,7 +12,7 @@ export interface TurnTerms {
 	name: string;
 	/**
 	 * `read`: hanya membaca dan menjalankan tes. `ask`: seperti mode chatnya, tetapi tidak pernah Bypass. `bypass`: dinyalakan
-	 * sendiri di jadwal itu. Yang tidak diizinkan selalu menunggu jawaban, tidak pernah ditolak diam-diam.
+	 * sendiri di jadwal itu. Yang tidak diizinkan mengikuti [denyAfter], dan setiap penolakannya masuk hasil jadwalnya.
 	 */
 	perm: TermsPerm;
 	/** Perintah yang diizinkan hanya untuk jadwal ini. */
@@ -22,7 +22,22 @@ export interface TurnTerms {
 	ms: number | null;
 	/** Pertanyaan agent yang tidak dijawab selama ini memakai yang disarankan. Null: menunggu. */
 	answerAfter: number | null;
+	/** Izin yang tidak dijawab selama ini dianggap ditolak, lalu kerjanya lanjut tanpa langkah itu. Nol: ditolak tanpa bertanya. */
+	denyAfter: number;
 }
+
+/** Paling lama satu giliran jadwal menunggu pengguna, untuk pertanyaan apa pun. */
+export const LONGEST_WAIT_MS = 12 * 60 * 60_000;
+
+/** Satu langkah yang dilewati karena tidak ada yang mengizinkannya. */
+export interface Refused {
+	/** Perintah, berkas, situs, atau tool-nya. */
+	what: string;
+	/** Aturan yang akan meloloskannya bila ditambahkan ke jadwalnya. Tidak ada: hanya bisa diizinkan saat ditanya. */
+	rule?: string;
+}
+
+export const MAX_REFUSED = 20;
 
 /** Batas jadwal yang tercapai: berapa yang terpakai dari berapa. */
 export type TermsLimit = { of: "credits" | "time"; used: number; limit: number };
@@ -42,6 +57,10 @@ export class TermsMeter {
 
 	spend(credits: number): void {
 		this.credits = Math.max(0, this.credits + credits);
+	}
+
+	get spent(): number {
+		return this.credits;
 	}
 
 	/** Jam kerja: berhenti di antara dua giliran, dan selama menunggu jawaban pengguna. */

@@ -108,7 +108,7 @@ Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. 
 | `griphub server` | Memasang dan menyalakan layanan, tanpa root |
 | `griphub server status`, `log` | Versi, memori, chat terbuka, HP tersambung, galat terakhir. Lognya tanpa isi chat |
 | `griphub server atur [giliran\|chat\|diam] <angka>` | Jumlah giliran bersamaan, chat terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. `atur perintah nyala` mengizinkan `!` dari HP, `atur bypass nyala` mode Bypass |
-| `griphub schedule` | Pesan nanti atau rutin (WIB), dengan batas kredit per jadwal. Di chat: `/schedule`; di app: tahan tombol kirim. `--help` untuk semua pilihan |
+| `griphub automation` | Otomasi: pesan nanti atau rutin (WIB), dengan batas kredit. Di chat: `/automation`; di app: tahan tombol kirim. `--help` untuk semua |
 | `griphub server berhenti` | Mematikan layanan sampai `griphub server` dijalankan lagi, juga setelah restart |
 | `griphub server cek` | Memeriksa syarat layanan |
 | `griphub server kembali` | Memakai lagi versi sebelumnya |

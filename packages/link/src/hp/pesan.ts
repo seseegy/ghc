@@ -118,8 +118,15 @@ export const fromPhone = kinds("t", {
 		credits: num(0, 1_000_000), minutes: opt(num(0, 1_440)), perm: one("read", "ask", "bypass"), allow: opt(list(str(200), 50)), answer: opt(num(0, 1_440)), late: opt(one("run", "skip")), branch: opt(bool),
 		/** Untuk chat baru; tanpa ini memakai bawaan server. */
 		model: opt(str(200, 1)), thinking: opt(one(...THINKING)),
+		/** Batas kredit semua jalannya dalam sehari, nol berarti tanpa; dan yang dilakukan bila satu langkah butuh izin. Hanya bila server bisa `automation`. */
+		perDay: opt(num(0, 1_000_000)), need: opt(one("deny", "wait")),
 	},
-	"schedule.do": { id: rid, sched: id(), do: one("pause", "resume", "remove") },
+	/** `run`: jalankan sekali sekarang, tanpa menggeser waktu berikutnya. Hanya bila server bisa `automation`. */
+	"schedule.do": { id: rid, sched: id(), do: one("pause", "resume", "remove", "run") },
+	/** Dua puluh jalan terakhir satu jadwal, terbaru lebih dulu. */
+	"schedule.history": { id: rid, sched: id() },
+	/** Mengizinkan satu perintah yang tadinya ditolak, hanya untuk jadwal ini. */
+	"schedule.allow": { id: rid, sched: id(), rule: str(200, 1) },
 	/** Bahan pengingat di HP: yang perlu ditinjau, keadaan server, dan pengingat buatan sendiri. */
 	reminders: { id: rid },
 	/** Tanpa `remind`: pengingat baru. `chat`: yang dibuka bila ditekan. */
@@ -157,7 +164,7 @@ export const block = kinds("k", {
 	text: { md: str(1 << 24) },
 	call: { call: str(200), title: str(4_000), tool: str(200), arg: opt(str(20_000)) },
 	/** `state`: ditolak atau dihentikan, bukan gagal. `why`: arahan yang menyertai penolakannya. */
-	result: { call: str(200), ok: bool, state: opt(one("denied", "stopped")), why: opt(str(20_000)), side: opt(str(200)), tail: opt(str(16_384)), more: opt(bool), ms: opt(int()), diff: opt(pair(int(), int())), images: opt(int()) },
+	result: { call: str(200), ok: bool, state: opt(one("denied", "stopped")), /** Ditolak sendiri karena giliran jadwal tidak ditunggui. */ auto: opt(bool), why: opt(str(20_000)), side: opt(str(200)), tail: opt(str(16_384)), more: opt(bool), ms: opt(int()), diff: opt(pair(int(), int())), images: opt(int()) },
 	thought: { ms: int(), atMost: opt(bool), text: opt(str(16_384)) },
 	turn: {
 		ms: int(), at: int(), models: list(str(200)), auto: bool, requests: int(), tokens: int(), credits: num(0), agents: num(0), settled: bool, aborted: bool,
@@ -167,6 +174,8 @@ export const block = kinds("k", {
 		why: opt(str(1_000)), changed: bool, unsent: opt(bool), error: opt(obj({ kind: str(40), text: str(4_000) })), tests: opt(str(4_000)),
 		/** Nama jadwal yang memulainya. */
 		job: opt(str(200)),
+		/** Yang dilewati karena butuh izin. `rule`: bisa diizinkan dengan `schedule.allow`. */
+		refused: opt(list(obj({ what: str(200), rule: opt(str(200)) }), 20)),
 	},
 	tests: { status: str(20), clean: bool, line: str(4_000), notes: list(str(2_000), 20), failed: testNames, tail: opt(str(16_384)) },
 	undo: { what: one("both", "files", "chat"), files: int(), label: opt(str(200)) },
@@ -217,7 +226,8 @@ export type CardLine = Card["body"][number];
 export type CardOption = Card["options"][number];
 
 const who = obj({ device: opt(id()), name: str(200) });
-export const question = obj({ q: id(), kind: str(40, 1), at: int(), card });
+/** `until`: sesudah itu dianggap ditolak dan kerjanya lanjut; hanya di giliran jadwal. */
+export const question = obj({ q: id(), kind: str(40, 1), at: int(), until: opt(int()), card });
 export type Question = Of<typeof question>;
 
 // --- keadaan hidup ----------------------------------------------------------------------------------------------------
@@ -312,7 +322,7 @@ export const fromServer = kinds("t", {
 	step: { chat, call: str(200), do: one("start", "end"), title: opt(str(4_000)), tool: opt(str(200)), at: opt(int()), ok: opt(bool), side: opt(str(200)), ms: opt(int()) },
 	state: { chat, ...state },
 	set: { chat, set: settings },
-	question: { chat, q: id(), kind: str(40, 1), at: int(), card },
+	question: { chat, q: id(), kind: str(40, 1), at: int(), until: opt(int()), card },
 	"question.closed": { chat, q: id(), choice: opt(nullable(id())), label: opt(str(2_000)), by: opt(who) },
 	"prompt.ack": { re: opt(rid), chat, ref, stage: one("saved", "read", "returned"), e: opt(entry), text: opt(str(1 << 24)) },
 	queue: { chat, items: list(queued) },

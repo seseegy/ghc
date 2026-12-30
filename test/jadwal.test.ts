@@ -68,7 +68,11 @@ class Meja {
 	readonly inbox = new Map<string, string>();
 	readonly told: string[] = [];
 	readonly runs: string[] = [];
-	reply: JadwalHost["send"] = async (_s, ref) => {
+	/** Kredit yang boleh dipakai setiap kali jalan. */
+	readonly caps: number[] = [];
+	custom = false;
+	reply: JadwalHost["send"] = async (s, ref) => {
+		this.caps.push(s.credits);
 		this.inbox.set(ref, `chat${this.inbox.size + 1}`);
 		this.runs.push(say(this.now)!);
 		return { chat: this.inbox.get(ref)! };
@@ -78,7 +82,8 @@ class Meja {
 	open(): Jadwal {
 		return new Jadwal(this.file, {
 			now: () => this.now,
-			send: (s, ref, due) => this.reply(s, ref, due),
+			send: (s, ref, due, manual) => this.reply(s, ref, due, manual),
+			custom: () => this.custom,
 			sent: (ref) => this.inbox.get(ref) ?? null,
 			tell: (s, what) => void this.told.push(`${s.name}:${what}`),
 			fail: (e) => {
@@ -87,7 +92,7 @@ class Meja {
 		});
 	}
 	put(d: Partial<Draft> = {}, id?: string): Schedule {
-		return this.j.put(readDraft({ ...DRAFT, ...d }, this.dir, this.now), "id", id);
+		return this.j.put(readDraft({ ...DRAFT, ...d }, this.dir, this.now, id === undefined ? undefined : this.j.get(id)), "id", id);
 	}
 	async at(t: string): Promise<void> {
 		this.now = wib(t);
@@ -253,10 +258,121 @@ suite("jadwal dan simpanannya", () => {
 		writeFileSync(m.file, JSON.stringify(raw));
 		assert.deepEqual(m.open().list().map((x) => x.id), [s.id]);
 	});
+
+	test("yang butuh izin: rutin dilewati, sekali ditunggu, dan app lama tidak menghapus pilihannya", (t) => {
+		const m = meja(t);
+		assert.equal(m.put().need, "deny");
+		assert.equal(m.put({ when: { kind: "once", at: m.now + 5_000 } }).need, "wait");
+		const s = m.put({ need: "wait", perDay: 12 });
+		// App lama menyimpan tanpa dua kolom itu.
+		const x = m.put({ text: "pesan baru" }, s.id);
+		assert.deepEqual([x.need, x.perDay, x.text], ["wait", 12, "pesan baru"]);
+		assert.equal(m.put({ perDay: 0 }, s.id).perDay, null);
+		// Batas sehari tidak berarti apa pun untuk yang sekali.
+		assert.equal(m.put({ perDay: 9, when: { kind: "once", at: m.now + 5_000 } }).perDay, null);
+	});
+
+	test("batas sehari: jalan berikutnya hanya mendapat sisanya, lalu istirahat sampai besok", async (t) => {
+		const m = meja(t);
+		const s = m.put({ name: "hemat", credits: 5, perDay: 8 });
+		const go = async () => {
+			await m.j.run(s.id);
+			return m.one.last!.ref;
+		};
+		const one = await go();
+		m.j.cost(one, 3);
+		m.j.cost(one, 4.5);
+		m.j.result(one, "ok");
+		// Koreksi dari log router tiba setelah selesai.
+		m.j.cost(one, 5);
+		assert.deepEqual(m.j.used(m.one), { credits: 5, runs: 1 });
+		const two = await go();
+		assert.deepEqual(m.caps, [5, 3]);
+		m.j.cost(two, 3);
+		// Berhenti karena sisa jatah, bukan karena batasnya sendiri: tidak dihitung gagal.
+		m.j.result(two, "limit");
+		assert.equal(m.one.fails, 0);
+		await assert.rejects(m.j.run(s.id), { code: "choice" });
+		await m.at("2026-12-28T02:00");
+		assert.equal(m.one.last!.over, "skipped");
+		assert.match(m.one.last!.text!.id, /Batas kredit sehari/);
+		assert.equal(m.told.at(-1), "hemat:daily");
+		assert.equal(m.runs.length, 2);
+		await m.at("2026-12-29T02:00");
+		assert.deepEqual(m.caps, [5, 3, 5]);
+		assert.deepEqual(m.j.used(m.one), { credits: 0, runs: 1 });
+	});
+
+	test("batas sehari menghitung yang sedang jalan sebesar jatahnya, dan tidak berlaku di endpoint khusus", async (t) => {
+		const m = meja(t);
+		m.put({ credits: 5, perDay: 8 });
+		await m.at("2026-12-28T02:00");
+		m.j.cost(m.one.last!.ref, 1);
+		// Waktunya diubah, jadi jalan lagi selagi yang pertama belum selesai.
+		m.put({ credits: 5, perDay: 8, when: { kind: "daily", time: "03:00" } }, m.one.id);
+		await m.at("2026-12-28T03:00");
+		assert.deepEqual(m.caps, [5, 3]);
+		const c = meja(t);
+		c.custom = true;
+		c.put({ credits: 5, perDay: 1 });
+		await c.at("2026-12-28T02:00");
+		assert.deepEqual(c.caps, [5]);
+	});
+
+	test("jalankan sekarang: juga selagi dijeda, tidak menggeser waktunya, dan tidak dua kali sekaligus", async (t) => {
+		const m = meja(t);
+		const s = m.put();
+		m.j.pause(s.id);
+		m.now = wib("2026-12-28T01:00");
+		const x = await m.j.run(s.id);
+		assert.deepEqual([x.on, say(x.next), x.last!.manual, x.last!.over], [false, "2026-12-28 02:00", true, "running"]);
+		await assert.rejects(m.j.run(s.id), { code: "running" });
+		m.j.result(x.last!.ref, "ok");
+		m.reply = async () => ({ wait: "folder" });
+		await assert.rejects(m.j.run(s.id), { code: "running" });
+		assert.equal(m.one.history.length, 1);
+		assert.equal(m.one.wait, undefined);
+	});
+
+	test("riwayat: dua puluh terakhir, hasil masuk ke jalannya sendiri, dan yang ditolak ikut tercatat", async (t) => {
+		const m = meja(t);
+		const s = m.put({ name: "riwayat" });
+		await m.at("2026-12-28T02:00");
+		const first = m.one.last!.ref;
+		await m.at("2026-12-29T02:00");
+		// Yang lama selesai belakangan.
+		m.j.result(first, "ok", undefined, { ms: 1_000, refused: [{ what: "git push", rule: "git push" }] });
+		assert.deepEqual(m.one.history.map((h) => h.over), ["running", "ok"]);
+		assert.equal(m.one.last!.over, "running");
+		assert.deepEqual(m.one.history[1]!.refused, [{ what: "git push", rule: "git push" }]);
+		assert.deepEqual(m.j.allow(s.id, "git push").allow, ["git push"]);
+		assert.deepEqual(m.j.allow(s.id, "git push").allow, ["git push"]);
+		assert.throws(() => m.j.allow(s.id, "bash *"), { code: "choice" });
+		m.j.result(m.one.last!.ref, "ok");
+		for (let i = 0; i < 25; i++) {
+			m.now += 60_000;
+			m.j.result((await m.j.run(s.id)).last!.ref, "ok");
+		}
+		assert.equal(m.one.history.length, 20);
+		assert.equal(m.open().list()[0]!.history.length, 20);
+	});
+
+	test("berkas dari versi lama tetap terbaca, dan yang jalan saat server mati tercatat terputus", async (t) => {
+		const m = meja(t);
+		m.put();
+		await m.at("2026-12-28T02:00");
+		const raw = JSON.parse(readFileSync(m.file, "utf8"));
+		for (const s of raw.data) for (const k of ["history", "need", "perDay", "day"]) delete s[k];
+		writeFileSync(m.file, JSON.stringify(raw));
+		m.j = m.open();
+		assert.deepEqual([m.one.need, m.one.perDay, m.one.history.length], ["deny", null, 1]);
+		m.j.recover(() => false);
+		assert.deepEqual([m.one.last!.over, m.one.history[0]!.over], ["cut", "cut"]);
+	});
 });
 
 test("lama kerja tidak menghitung waktu menunggu jawaban, dan jatahnya berlaku untuk semua yang dimulai jadwal", () => {
-	const m = new TermsMeter({ name: "x", perm: "ask", rules: [], credits: null, ms: 1_000, answerAfter: null });
+	const m = new TermsMeter({ name: "x", perm: "ask", rules: [], credits: null, ms: 1_000, answerAfter: null, denyAfter: 0 });
 	m.start(0);
 	m.pause(400);
 	assert.equal(m.time(9_000), 400);
@@ -267,7 +383,7 @@ test("lama kerja tidak menghitung waktu menunggu jawaban, dan jatahnya berlaku u
 	m.start(100_000);
 	assert.equal(m.check(0, 100_099), null);
 	assert.deepEqual(m.check(0, 100_100), { of: "time", used: 1_000, limit: 1_000 });
-	const c = new TermsMeter({ name: "x", perm: "ask", rules: [], credits: 2, ms: null, answerAfter: null });
+	const c = new TermsMeter({ name: "x", perm: "ask", rules: [], credits: 2, ms: null, answerAfter: null, denyAfter: 0 });
 	c.spend(1.5);
 	assert.equal(c.check(0.5), null);
 	assert.deepEqual(c.check(0.6), { of: "credits", used: 1.5, limit: 2 });
@@ -387,7 +503,7 @@ suite("pesan terjadwal di layanan", { concurrency: 3 }, () => {
 		const s = await save(a, { folder: r.b.project, name: "boros", credits: 0.6 });
 		await done(r, a, s.id, "limit");
 		const x = (await list(a))[0];
-		assert.match(x.last.text, /Batas jadwal ini tercapai/);
+		assert.match(x.last.text, /Batas otomasi ini tercapai/);
 		assert.equal(x.fails, 1);
 		const c = await a.open(x.last.chat);
 		await r.quiet(a, c);
@@ -414,6 +530,68 @@ suite("pesan terjadwal di layanan", { concurrency: 3 }, () => {
 		await r.choose(a, c, "permission", "once");
 		await done(r, a, s.id, "ok");
 		assert.equal(existsSync(join(r.b.project, "dilarang.txt")), true);
+	});
+
+	test("jadwal yang menunggu izin tidak menahan jadwal lain, walau foldernya sama dan jatah gilirannya hanya satu", async (t) => {
+		const r = await rumah(t, (c) => {
+			const { user, rounds } = conversation(c.body);
+			return user === "butuh izin" && rounds === 0 ? { tool: call("bash", { command: "touch izin.txt" }) } : talk(c);
+		}, { limits: { turns: 1 } as any });
+		const a = await r.phone();
+		const one = await save(a, { folder: r.b.project, text: "butuh izin", perm: "read" });
+		await r.until("menunggu izin", () => [...a.rows.values()].some((x) => x.state === "waiting"));
+		const two = await save(a, { folder: r.b.project, text: "yang lain", when: soon(0) });
+		await done(r, a, two.id, "ok");
+		const row = (await list(a)).find((x) => x.id === one.id);
+		assert.equal(row.last.over, "running");
+		assert.equal(row.asks.chat, row.last.chat);
+		const c = await a.open(row.last.chat);
+		assert.ok(c.question!.until! - c.question!.at === 12 * 3_600_000);
+		// Setelah dijawab, kerjanya lanjut dari tempat yang sama.
+		await r.choose(a, c, "permission", "once");
+		await done(r, a, one.id, "ok");
+		assert.equal(existsSync(join(r.b.project, "izin.txt")), true);
+	});
+
+	test("jadwal yang menunggu izin bisa dihentikan, dan jatahnya kembali", async (t) => {
+		const r = await rumah(t, (c) => (conversation(c.body).user === "kerja malam" && conversation(c.body).rounds === 0 ? { tool: call("bash", { command: "touch izin.txt" }) } : talk(c)), { limits: { turns: 1 } as any });
+		const a = await r.phone();
+		const s = await save(a, { folder: r.b.project, perm: "read" });
+		await r.until("menunggu izin", () => [...a.rows.values()].some((x) => x.state === "waiting"));
+		const c = await a.open((await list(a))[0].last.chat);
+		await a.request({ t: "stop", chat: c.chat, what: "turn" });
+		await done(r, a, s.id, "stopped");
+		await r.quiet(a, c);
+		const d = await r.chat(a, { ref: "z1", text: "halo" });
+		await r.quiet(a, d);
+		assert.equal(existsSync(join(r.b.project, "izin.txt")), false);
+	});
+
+	test("tolak dan lanjutkan: langkahnya dilewati tanpa bertanya, sisanya selesai, dan bisa diizinkan untuk berikutnya", async (t) => {
+		const r = await rumah(t, (c) => {
+			const { rounds } = conversation(c.body);
+			return rounds === 0 ? { tool: call("bash", { command: "touch ditolak.txt" }) } : rounds === 1 ? { tool: call("bash", { command: "touch boleh.txt" }) } : { text: "Selesai." };
+		});
+		const a = await r.phone();
+		const s = await save(a, { folder: r.b.project, perm: "read", need: "deny", allow: ["touch boleh.txt"], when: { kind: "daily", time: "02:00" } });
+		await a.request({ t: "schedule.do", sched: s.id, do: "run" });
+		await done(r, a, s.id, "ok");
+		const [run] = (await a.request({ t: "schedule.history", sched: s.id })).items;
+		assert.deepEqual(run.refused, [{ what: "touch ditolak.txt", rule: "touch ditolak.txt" }]);
+		assert.equal(run.manual, true);
+		assert.ok(run.ms > 0 && run.credits > 0);
+		assert.deepEqual([existsSync(join(r.b.project, "ditolak.txt")), existsSync(join(r.b.project, "boleh.txt"))], [false, true]);
+		const x = (await list(a))[0];
+		assert.equal(x.next, s.next);
+		assert.equal(x.today.runs, 1);
+		const c = await a.open(run.chat);
+		await r.quiet(a, c);
+		assert.equal((c.view().flatMap((e) => e.v).find((b) => b.k === "result") as any).state, "denied");
+		await a.request({ t: "schedule.allow", sched: s.id, rule: "touch ditolak.txt" });
+		await wait(1_100);
+		await a.request({ t: "schedule.do", sched: s.id, do: "run" });
+		await r.until("jalan kedua selesai", async () => (await wait(50), await a.request({ t: "schedule.history", sched: s.id })).items.filter((i: any) => i.over === "ok").length === 2);
+		assert.equal(existsSync(join(r.b.project, "ditolak.txt")), true);
 	});
 
 	test("hanya baca dan tes: mengubah berkas pun menunggu izin, membaca tidak", async (t) => {

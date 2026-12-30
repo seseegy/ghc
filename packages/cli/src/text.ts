@@ -19,7 +19,7 @@ const id = {
 	next: {
 		fix_tests: ["Perbaiki tes yang gagal", "Perbaiki tes yang gagal"],
 		retry: ["Coba lagi", "Coba lagi"],
-		later: ["Kirim nanti setelah kuota pulih", "/schedule"],
+		later: ["Kirim nanti setelah kuota pulih", "/automation"],
 		continue: ["Lanjutkan", "Lanjutkan"],
 		plan: ["Kerjakan rencananya", "Kerjakan rencananya"],
 		review: ["Tinjau perubahan", "/diff"],
@@ -38,7 +38,7 @@ const id = {
   griphub balance [--json]    saldo dan pemakaian
   griphub models [--json]     daftar model
   griphub stats [--json]      grafik aktivitas harian (griphub stats --help)
-  griphub schedule            pesan terjadwal: list, add, pause, resume, remove (griphub schedule --help)
+  griphub automation          otomasi: list, add, run, history, pause, resume, remove (griphub automation --help)
   griphub doctor              pemeriksaan
   griphub update              pasang versi terbaru
   griphub backup, restore     cadangkan dan pulihkan chat, ingatan, dan setelan (griphub backup --help)
@@ -194,8 +194,8 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		cost: (x: string) => `${x} kredit`,
 		tokens: (x: string) => `${x} token`,
 		speed: (x: string) => `${x} tok/s`,
-		scheduled: "terjadwal",
-		scheduledAt: (time: string) => `Dikirim terjadwal · ${time}`,
+		scheduled: "otomasi",
+		scheduledAt: (time: string) => `Otomasi · ${time}`,
 		/** Kenapa Router Pintar memilih model ini. */
 		route: (level: 0 | 1 | 2, why: string) => `Dipilih otomatis: kelas ${["ringan", "sedang", "berat"][level]}${why ? ` (${why})` : ""}`,
 		routeWhy: { heavy_words: "pekerjaan sulit", very_long: "pesan sangat panjang", long: "pesan panjang", code: "ada kode di pesannya", long_chat: "chat sudah panjang", image: "ada gambar", continued: "melanjutkan yang tadi", raised: "naik setelah gagal atau dikoreksi", capped: "dibatasi setelanmu", below: "tidak ada yang sanggup di kelas itu", coding: "", cheapest: "termurah yang sanggup" } satisfies Record<RouteReason, string>,
@@ -733,7 +733,7 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		topup: "isi saldo",
 		cost: "rincian biaya chat ini dan hari ini",
 		stats: "grafik aktivitas harian: /stats hasil, /stats .",
-		schedule: "kirim pesan nanti atau rutin lewat server",
+		automation: "kirim pesan nanti atau rutin lewat server",
 		limit: "batas kredit chat ini atau harian",
 		prompt: "instruksimu untuk agent, hanya di chat ini",
 		undo: "kembalikan berkas dan chat",
@@ -819,7 +819,7 @@ const en: Text = {
 	next: {
 		fix_tests: ["Fix the failing tests", "Fix the failing tests"],
 		retry: ["Try again", "Try again"],
-		later: ["Send later when the quota is back", "/schedule"],
+		later: ["Send later when the quota is back", "/automation"],
 		continue: ["Continue", "Continue"],
 		plan: ["Carry out the plan", "Carry out the plan"],
 		review: ["Review the changes", "/diff"],
@@ -838,7 +838,7 @@ const en: Text = {
   griphub balance [--json]    balance and usage
   griphub models [--json]     list models
   griphub stats [--json]      daily activity graph (griphub stats --help)
-  griphub schedule            scheduled messages: list, add, pause, resume, remove (griphub schedule --help)
+  griphub automation          automations: list, add, run, history, pause, resume, remove (griphub automation --help)
   griphub doctor              checks
   griphub update              install the latest version
   griphub backup, restore     back up and restore chats, memory, and settings (griphub backup --help)
@@ -992,8 +992,8 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		cost: (x) => `${x} credits`,
 		tokens: (x) => `${x} tokens`,
 		speed: (x) => `${x} tok/s`,
-		scheduled: "scheduled",
-		scheduledAt: (time) => `Sent on schedule · ${time}`,
+		scheduled: "automation",
+		scheduledAt: (time) => `Automation · ${time}`,
 		route: (level, why) => `Chosen automatically: ${["light", "medium", "heavy"][level]} class${why ? ` (${why})` : ""}`,
 		routeWhy: { heavy_words: "hard task", very_long: "very long message", long: "long message", code: "code in the message", long_chat: "the chat is long", image: "there is an image", continued: "continues the last task", raised: "raised after a failure or correction", capped: "limited by your settings", below: "nothing fits in that class", coding: "", cheapest: "cheapest that can do it" },
 		requests: (n, floored) => `${n} model requests${floored ? `, ${floored} at the minimum charge` : ""}`,
@@ -1517,7 +1517,7 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		topup: "add credits",
 		cost: "cost of this chat and today",
 		stats: "daily activity graph: /stats output, /stats .",
-		schedule: "send a message later or on a routine, from the server",
+		automation: "send a message later or on a routine, from the server",
 		limit: "credit limit for this chat or per day",
 		prompt: "your instructions for the agent, in this chat only",
 		undo: "restore files and chat",

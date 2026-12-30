@@ -47,8 +47,8 @@ class Naskah {
     entri([{'k': 'result', 'call': call, 'ok': ok, 'side': ?samping, 'diff': ?beda, 'state': ?keadaan}]);
   }
 
-  void usai({int ms = 120000, double kredit = .08, String model = 'deepseek-v4.1-flash', bool henti = false, Isi? tulis}) => entri([
-        {'k': 'turn', 'ms': ms, 'at': jam(21, 3) + _n, 'models': [model], 'auto': true, 'requests': 4, 'tokens': 9000, 'written': ?tulis, 'credits': kredit, 'agents': 0, 'settled': true, 'aborted': henti, 'changed': true}
+  void usai({int ms = 120000, double kredit = .08, String model = 'deepseek-v4.1-flash', bool henti = false, Isi? tulis, Isi lain = const {}}) => entri([
+        {'k': 'turn', 'ms': ms, 'at': jam(21, 3) + _n, 'models': [model], 'auto': true, 'requests': 4, 'tokens': 9000, 'written': ?tulis, 'credits': kredit, 'agents': 0, 'settled': true, 'aborted': henti, 'changed': true, ...lain}
       ], waktu: jam(21, 3));
 
   void hidup({String fase = 'idle', List<Isi> buka = const [], String teks = '', Isi? tanya, List<Isi> antre = const [], List<Isi> latar = const [], List<Isi> agent = const [], Isi lain = const {}, Isi set = setelan, bool terminal = false}) => pesan.add({
