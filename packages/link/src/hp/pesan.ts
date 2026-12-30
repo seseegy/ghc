@@ -39,6 +39,15 @@ const file = obj({ sha: hex64, name: str(200, 1), size: int(1, LIMITS.image) });
 /** Sekali di `at`, atau berulang pada jam `time` WIB; `day` 0 = Minggu. */
 const when = obj({ kind: one("once", "daily", "workdays", "weekly"), at: opt(int()), time: opt(str(5, 5)), day: opt(int(0, 6)) });
 
+/**
+ * Waktu otomasi. `every`: tiap sekian menit, di antara jam `from` dan `to` bila disebut. `days`: beberapa hari dan beberapa
+ * jam `times`. Keduanya hanya bila server bisa `check`.
+ */
+const rhythm = obj({
+	kind: one("once", "daily", "workdays", "weekly", "every", "days"), at: opt(int()), time: opt(str(5, 5)), day: opt(int(0, 6)),
+	every: opt(int(1, 1_440)), from: opt(str(5, 5)), to: opt(str(5, 5)), days: opt(list(int(0, 6), 7)), times: opt(list(str(5, 5), 24)),
+});
+
 const prompt = { ref, text: str(LIMITS.text), images: opt(list(image, LIMITS.images)), files: opt(list(file, LIMITS.files)) };
 
 // --- dari app ---------------------------------------------------------------------------------------------------------
@@ -114,15 +123,21 @@ export const fromPhone = kinds("t", {
 	/** Tanpa `sched`: jadwal baru. Tepat salah satu dari `chat` dan `folder`: yang kedua berarti chat baru setiap kali. */
 	"schedule.save": {
 		id: rid, sched: opt(id()), name: opt(str(200)), text: str(LIMITS.text, 1), chat: opt(chat), folder: opt(path),
-		when,
+		when: rhythm,
 		credits: num(0, 1_000_000), minutes: opt(num(0, 1_440)), perm: one("read", "ask", "bypass"), allow: opt(list(str(200), 50)), answer: opt(num(0, 1_440)), late: opt(one("run", "skip")), branch: opt(bool),
 		/** Untuk chat baru; tanpa ini memakai bawaan server. */
 		model: opt(str(200, 1)), thinking: opt(one(...THINKING)),
 		/** Batas kredit semua jalannya dalam sehari, nol berarti tanpa; dan yang dilakukan bila satu langkah butuh izin. Hanya bila server bisa `automation`. */
 		perDay: opt(num(0, 1_000_000)), need: opt(one("deny", "wait")),
+		/**
+		 * Perintah yang dijalankan server sendiri, tanpa model: agent hanya dibangunkan bila hasilnya sesuai `on`. Dengan `only`
+		 * tidak ada agent, dan `on` berarti kapan dikabarkan. `approved`: pengguna baru saja menyetujuinya. Hanya bila server
+		 * bisa `check`.
+		 */
+		check: opt(obj({ command: str(2_000, 1), on: one("failed", "ok", "changed", "always"), approved: opt(bool) })), only: opt(bool),
 	},
-	/** `run`: jalankan sekali sekarang, tanpa menggeser waktu berikutnya. Hanya bila server bisa `automation`. */
-	"schedule.do": { id: rid, sched: id(), do: one("pause", "resume", "remove", "run") },
+	/** `run`: jalankan sekali sekarang, tanpa menggeser waktu berikutnya. `approve`: perintahnya disetujui lagi setelah isinya berubah. */
+	"schedule.do": { id: rid, sched: id(), do: one("pause", "resume", "remove", "run", "approve") },
 	/** Dua puluh jalan terakhir satu jadwal, terbaru lebih dulu. */
 	"schedule.history": { id: rid, sched: id() },
 	/** Mengizinkan satu perintah yang tadinya ditolak, hanya untuk jadwal ini. */

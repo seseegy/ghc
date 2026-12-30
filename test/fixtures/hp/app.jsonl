@@ -86,3 +86,6 @@
 {"t":"schedule.do","id":113,"sched":"j_0a1b2c3d4e5f","do":"run"}
 {"t":"schedule.history","id":114,"sched":"j_0a1b2c3d4e5f"}
 {"t":"schedule.allow","id":115,"sched":"j_0a1b2c3d4e5f","rule":"git push origin main"}
+{"t":"schedule.save","id":116,"text":"perbaiki tesnya","folder":"/home/kamu/pakar","when":{"kind":"every","every":30,"from":"08:00","to":"22:00","days":[1,5]},"credits":10,"perm":"ask","perDay":30,"check":{"command":"npm test","on":"failed","approved":true}}
+{"t":"schedule.save","id":117,"text":"npm audit","folder":"/home/kamu/pakar","when":{"kind":"days","days":[1,4],"times":["08:00","20:00"]},"credits":10,"perm":"ask","check":{"command":"npm audit","on":"always"},"only":true}
+{"t":"schedule.do","id":118,"sched":"j_0a1b2c3d4e5f","do":"approve"}

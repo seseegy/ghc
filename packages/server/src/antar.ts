@@ -37,6 +37,8 @@ export interface Tugas {
 	answer: number | null;
 	/** Yang butuh izin: ditolak lalu lanjut, atau ditunggu. */
 	need: "deny" | "wait";
+	/** Keluaran perintah yang membangunkan agent, sudah dibingkai sebagai data. */
+	data?: string;
 }
 
 /** Pilihan milik chat, tetap ada setelah prosesnya ditutup. */

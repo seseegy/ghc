@@ -1225,8 +1225,19 @@ class Teks {
         'daily' => _('Setiap hari ${jamTulis(x.jam!)}', 'Every day ${jamTulis(x.jam!)}'),
         'workdays' => _('Hari kerja ${jamTulis(x.jam!)}', 'Workdays ${jamTulis(x.jam!)}'),
         'weekly' => _('Setiap ${namaHari(x.hari!)} ${jamTulis(x.jam!)}', 'Every ${namaHari(x.hari!)} ${jamTulis(x.jam!)}'),
+        'every' => ['${tiapJadwal(x.tiap!)}${x.mulai == null ? '' : ' ${antaraJadwal(x)}'}', if (x.banyakHari case final h?) _('hanya ${daftarHari(h)}', 'only ${daftarHari(h)}')].join(', '),
+        'days' => () {
+            final pukul = x.banyakJam!.map(jamTulis).join(', '), h = x.banyakHari!;
+            return h.length == 7 ? _('Setiap hari $pukul', 'Every day $pukul') : _('Setiap ${daftarHari(h)} $pukul', 'Every ${daftarHari(h)} $pukul');
+          }(),
         _ => _('Sekali, ${padaJadwal(x.at!, kini)}', 'Once, ${padaJadwal(x.at!, kini)}'),
       };
+
+  /// Senin lebih dulu, seperti di pilihannya.
+  String daftarHari(List<int> h) => [for (final i in const [1, 2, 3, 4, 5, 6, 0]) if (h.contains(i)) hariSingkat(i)].join(', ');
+  String lamaSelang(int menit) => [if (menit >= 60) _('${menit ~/ 60} jam', menit ~/ 60 == 1 ? '1 hour' : '${menit ~/ 60} hours'), if (menit % 60 > 0) _('${menit % 60} menit', '${menit % 60} minutes')].join(' ');
+  String tiapJadwal(int menit) => _('Setiap ${lamaSelang(menit)}', 'Every ${lamaSelang(menit)}');
+  String antaraJadwal(WaktuJadwal x) => _('dari ${jamTulis(x.mulai!)} sampai ${jamTulis(x.sampai!)}', 'from ${jamTulis(x.mulai!)} to ${jamTulis(x.sampai!)}');
   String get jadwalNama => _('Otomasi', 'Automations');
   String get jadwalSub => _('Pesan yang dikirim server pada waktunya', 'Messages the server sends on time');
   String get jadwalChatSub => _('Kirim pesan ke chat ini nanti, atau secara rutin', 'Send a message to this chat later, or on a routine');
@@ -1253,6 +1264,7 @@ class Teks {
   String jadwalDiam(String x) => switch (x) {
         'failed' => _('Dijeda setelah 3 kali gagal', 'Paused after 3 failures'),
         'chat' => _('Dijeda, chatnya sudah dihapus', 'Paused, its chat was deleted'),
+        'changed' => _('Dijeda, skrip yang dijalankannya berubah', 'Paused, the script it runs has changed'),
         'done' => _('Selesai', 'Done'),
         _ => _('Dijeda', 'Paused'),
       };
@@ -1265,6 +1277,8 @@ class Teks {
         'stopped' => _('dihentikan', 'stopped'),
         'cut' => _('terputus', 'interrupted'),
         'skipped' => _('dilewati', 'skipped'),
+        'checking' => _('menjalankan perintahnya', 'running its command'),
+        'quiet' => _('dicek', 'checked'),
         _ => x,
       };
   String jadwalTerakhir(String hasil, String pada) => _('Terakhir $hasil, $pada', 'Last run $hasil, $pada');
@@ -1274,9 +1288,16 @@ class Teks {
   String get jadwalPesan => _('Pesan', 'Message');
   String get jadwalPesanPetunjuk => _('Misalnya: jalankan semua tes dan perbaiki yang gagal', 'For example: run all tests and fix what fails');
   String get jadwalWaktu => _('Waktu, WIB', 'Time, in Jakarta time');
-  String ulangJadwal(String x) => switch (x) { 'once' => _('Sekali', 'Once'), 'daily' => _('Setiap hari', 'Every day'), 'workdays' => _('Hari kerja', 'Workdays'), _ => _('Setiap minggu', 'Every week') };
+  String ulangJadwal(String x) => switch (x) { 'every' => _('Selang', 'Interval'), 'days' => _('Pilih hari', 'Choose days'), 'once' => _('Sekali', 'Once'), 'daily' => _('Setiap hari', 'Every day'), 'workdays' => _('Hari kerja', 'Workdays'), _ => _('Setiap minggu', 'Every week') };
   String get jadwalJam => _('Jam, misalnya 02.00', 'Time, for example 02:00');
   String get jadwalJamSalah => _('Tulis jamnya, misalnya 02.00', 'Write a time, for example 02:00');
+  String get jadwalJamBanyak => _('Satu jam atau lebih, misalnya 08.00, 20.00', 'One or more times, for example 08:00, 20:00');
+  String get jadwalJamBanyakSalah => _('Tulis jamnya, dipisah koma. Misalnya 08.00, 20.00', 'Write the times, separated by commas. For example 08:00, 20:00');
+  String get jadwalAntaraSalah => _('Tulis dua jam yang berbeda, misalnya 08.00 dan 22.00', 'Write two different times, for example 08:00 and 22:00');
+  String get pilihHariDulu => _('Pilih paling sedikit satu hari', 'Choose at least one day');
+  String get sepanjangHari => _('Sepanjang hari', 'All day');
+  String get antaraJam => _('Hanya di antara dua jam', 'Only between two times');
+  String kaliSehari(int n) => _('$n kali sehari', n == 1 ? 'once a day' : '$n times a day');
   String get jadwalLewat => _('Waktu ini sudah lewat', 'This time has passed');
   String jadwalBatas(bool khusus) => khusus ? _('Batas lama kerja, dalam menit', 'Working time limit, in minutes') : _('Batas kredit sekali jalan', 'Credit limit per run');
   String get jadwalBatasIsi => _('Tidak ada yang menunggui otomasi ini, jadi agent berhenti begitu batasnya tercapai.', 'Nobody watches this automation, so the agent stops as soon as it reaches the limit.');
@@ -1347,6 +1368,54 @@ class Teks {
 
   /// Untuk ujung baris riwayat: jamnya saja hari ini, selain itu tanggalnya juga.
   String padaRiwayat(int ms, int kini) => hariJadwal(ms, kini) == _('Hari ini', 'Today') ? jamWib(ms) : '${tanggal(wib(ms), wib(kini))} ${jamWib(ms)}';
+
+  // --- otomasi: perintah yang dijalankan server sendiri ---
+  String get yangDikerjakan => _('Yang dikerjakan', 'What it does');
+  String jenisOtomasi(bool perintah) => perintah ? _('Perintah saja', 'Command only') : _('Pesan ke agent', 'Message to the agent');
+  String get perintahSajaIsi => _('Tanpa agent dan tanpa kredit. Hasilnya tersimpan di riwayat.', 'No agent and no credits. The result is kept in the history.');
+  String get perintahPetunjuk => _('Misalnya: npm audit', 'For example: npm audit');
+  String get syaratPetunjuk => _('Misalnya: npm test', 'For example: npm test');
+  String get dijalankanDi => _('Dijalankan di', 'Runs in');
+  String get hanyaBila => _('Hanya bila', 'Only when');
+  String syarat(String x) => switch (x) { 'failed' => _('Perintah ini gagal', 'This command fails'), 'ok' => _('Perintah ini berhasil', 'This command succeeds'), 'changed' => _('Keluarannya berubah', 'Its output changes'), _ => _('Selalu jalan', 'Always run') };
+  String? syaratIsi(String x) => switch (x) {
+        'failed' => _('Misalnya tesnya gagal', 'For example when tests fail'),
+        'ok' => _('Misalnya ada pembaruan yang ditemukan', 'For example when it finds an update'),
+        'changed' => _('Dibanding pengecekan sebelumnya', 'Compared with the previous check'),
+        _ => _('Agent bangun setiap waktunya tiba', 'The agent wakes up every time'),
+      };
+  String get syaratKet => _('Dicek server tanpa model, jadi tidak memakai kredit. Keluarannya ikut dibaca agent.', 'The server checks this without a model, so it uses no credits. The agent also reads the output.');
+  String get syaratBypass => _('Keluaran perintahnya ikut dibaca agent. Dengan Bypass, tulisan di dalamnya bisa mengarahkan langkah agent tanpa kamu ditanya.', 'The agent reads the command output. With Bypass, text inside it could steer the agent without you being asked.');
+  String get kabariAku => _('Kabari aku', 'Tell me');
+  String kabariBila(String x) => switch (x) { 'failed' => _('Hanya bila gagal', 'Only when it fails'), 'changed' => _('Bila keluarannya berubah', 'When its output changes'), _ => _('Setiap kali selesai', 'Every time it finishes') };
+
+  /// `Hanya bila perintah ini gagal`, di atas perintahnya.
+  String syaratJudul(String x) => switch (x) { 'failed' => _('Hanya bila perintah ini gagal', 'Only when this command fails'), 'ok' => _('Hanya bila perintah ini berhasil', 'Only when this command succeeds'), _ => _('Hanya bila keluaran perintah ini berubah', 'Only when the output of this command changes') };
+  String syaratBaris(String x, String perintah) => switch (x) { 'failed' => _('Hanya bila $perintah gagal', 'Only when $perintah fails'), 'ok' => _('Hanya bila $perintah berhasil', 'Only when $perintah succeeds'), _ => _('Hanya bila keluaran $perintah berubah', 'Only when the output of $perintah changes') };
+  String kabarBaris(String x) => switch (x) { 'failed' => _('Dikabari bila gagal', 'Tells you when it fails'), 'changed' => _('Dikabari bila keluarannya berubah', 'Tells you when its output changes'), _ => _('Dikabari setiap selesai', 'Tells you every time') };
+  String get sekaliDisetujui => _('Disetujui sekali, lalu jalan sendiri', 'Approved once, then runs on its own');
+  String get izinkanOtomatis => _('Izinkan jalan otomatis?', 'Allow it to run on its own?');
+  String izinkanOtomatisIsi(String folder, String kapan) => _('Di folder $folder, ${kapan[0].toLowerCase()}${kapan.substring(1)}, paling lama 2 menit sekali jalan.', 'In the folder $folder, ${kapan[0].toLowerCase()}${kapan.substring(1)}, for at most 2 minutes each time.');
+  String get izinkanOtomatisKet => _('Kalau perintah atau skripnya berubah, kamu ditanya lagi.', 'If the command or its script changes, you are asked again.');
+  String get setujuiPerintah => _('Setujui', 'Approve');
+  String get setujuiLagi => _('Setujui lagi', 'Approve again');
+  String get skripBerubah => _('Skrip yang dijalankannya berubah', 'The script it runs has changed');
+  String get skripBerubahIsi => _('Otomasi ini berhenti sampai kamu setujui lagi. Periksa dulu perubahannya kalau bukan kamu yang membuatnya.', 'This automation stays stopped until you approve it again. Check the change first if you did not make it.');
+  String get disetujuiLagi => _('Disetujui, otomasinya jalan lagi', 'Approved, the automation is running again');
+  String get sehariWajib => _('Wajib untuk selang, karena jalannya berkali-kali. Begitu tercapai, otomasi ini istirahat sampai besok.', 'Required for an interval, because it runs many times. Once reached, this automation rests until tomorrow.');
+  String kaliDicek(int n) => _('$n kali dicek tanpa membangunkan agent', 'Checked $n ${n == 1 ? 'time' : 'times'} without waking the agent');
+  String nPerintahJalan(int n) => _('$n kali menjalankan perintah saja', 'Ran a command alone $n ${n == 1 ? 'time' : 'times'}');
+
+  /// Baris riwayat yang tidak membangunkan agent, menurut syaratnya.
+  String sepi(String bila) => switch (bila) { 'failed' => _('perintahnya berhasil', 'the command succeeded'), 'ok' => _('perintahnya belum berhasil', 'the command did not succeed yet'), 'changed' => _('keluarannya sama', 'the output was the same'), _ => _('dicek', 'checked') };
+  String kaliHasil(int n, String hasil) => _('$n kali $hasil', '$n times $hasil');
+  String get agentTidur => _('Agent tidak dibangunkan', 'The agent was not woken');
+
+  /// Dua saat di hari WIB yang sama.
+  bool sehariSama(int a, int b) => wib(a).day == wib(b).day && (a - b).abs() < 24 * 3600000;
+  String kodeKeluar(int n) => _('kode $n', 'code $n');
+  String get keluaranPerintah => _('Keluaran perintahnya', 'Command output');
+  String perintahSelesai(bool gagal) => gagal ? _('Perintah otomasi gagal', 'An automation command failed') : _('Perintah otomasi selesai', 'An automation command finished');
 
   // --- pengingat ---
   /// Hari dan jam WIB dari sesuatu yang sudah lewat: `hari ini 14.05`, `kemarin 21.10`, `Sab 26 Des 09.00`.

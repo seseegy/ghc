@@ -50,6 +50,7 @@ Future<void> bukaIngat(NavigatorState nav, Server s, String tujuan) async {
   return switch (apa) {
     'aktivitas' => ke(LayarAktivitas(server: s)),
     'kredit' => ke(LayarKredit(server: s)),
+    'jadwal' when chat.isNotEmpty => ke(LayarOtomasi(server: s, id: chat, nama: s.jadwal.where((x) => x.id == chat).firstOrNull?.nama ?? s.teks.jadwalNama)),
     'jadwal' => ke(LayarJadwal(server: s)),
     'model' => ke(LayarModel(server: s)),
     'versi' => ke(const LayarVersi()),

@@ -77,8 +77,8 @@ export class Rumah {
 		return s;
 	}
 
-	async phone(device = "d_1", lang: "id" | "en" = "id"): Promise<Klien> {
-		const k = new Klien({ lang });
+	async phone(device = "d_1", lang: "id" | "en" = "id", app?: string): Promise<Klien> {
+		const k = new Klien({ lang, ...(app && { app }) });
 		this.clients.push(k);
 		await k.attach(this.raw(device));
 		return k;

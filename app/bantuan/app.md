@@ -4,7 +4,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.14.0 dengan `griphub` 0.13.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.15.0 dengan `griphub` 0.14.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Otomasi](#otomasi) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Ikon](#ikon-ikut-suasana) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Contoh alur kerja](#contoh-alur-kerja) · [Perintah](#perintah) · [Subagent dan tes](#subagent-kerja-latar-dan-tes) · [Instruksi dan ingatan](#instruksi-ingatan-skill-dan-mcp) · [Pencarian web](#pencarian-web) · [Pindah dari OpenCode](#pindah-dari-opencode) · [Endpoint sendiri](#endpoint-sendiri) · [Keamanan](#keamanan-dan-privasi) · [Memperbarui](#memperbarui-app-dan-server) · [Gestur](#gestur-dan-tanda) · [Pertanyaan umum](#pertanyaan-yang-sering-muncul) · [Istilah](#istilah) · [Masalah](#kalau-ada-masalah)
 
@@ -224,14 +224,15 @@ Pertanyaannya menunggu sampai kamu jawab, dari HP mana pun, dan jawabannya terca
 
 ## Otomasi
 
-Tahan tombol kirim untuk membuka **Kirim nanti**: 1 jam lagi, nanti malam, besok pagi, atau setelah batas harian pulih. **Waktu lain atau rutin** untuk memilih tanggal dan jam, atau mengulangnya setiap hari, hari kerja, atau setiap minggu. Semua waktunya WIB.
+Tahan tombol kirim untuk membuka **Kirim nanti**: 1 jam lagi, nanti malam, besok pagi, atau setelah batas harian pulih. **Waktu lain atau rutin** untuk memilih tanggal dan jam, atau mengulangnya: tiap sekian menit atau jam, setiap hari, hari kerja, atau beberapa hari dan jam sekaligus. Semua waktunya WIB.
 
 Dari dalam chat, pesannya dikirim ke chat itu. Dari beranda, pesannya memulai chat baru di folder yang dipilih, setiap kali. Server yang menjalankannya, jadi HP boleh mati. Pesannya bertanda **Otomasi** di chat.
 
 | Pilihan | Isinya |
 |---|---|
 | Batas kredit sekali jalan | Wajib, bawaannya 10. Agent berhenti begitu tercapai. Di endpoint sendiri: lama kerja, bawaannya 30 menit |
-| Batas kredit sehari | Untuk yang rutin, boleh kosong. Begitu tercapai, otomasinya istirahat sampai besok |
+| Hanya bila | Satu perintah dijalankan dulu tanpa agent, dan agent hanya dibangunkan bila perintahnya gagal, berhasil, atau keluarannya berubah |
+| Batas kredit sehari | Untuk yang rutin, boleh kosong. Wajib untuk selang. Begitu tercapai, otomasinya istirahat sampai besok |
 | Izin | **Tanya** (bawaan), **Hanya baca dan tes**, atau **Bypass** untuk otomasi ini saja. Mode chatnya tidak ikut. Perintah tertentu bisa diizinkan dari awal |
 | Bila butuh izin dan kamu tidak ada | **Tolak langkah itu dan lanjutkan** (bawaan yang rutin), atau **Tunggu jawabanku** (bawaan yang sekali) |
 | Cabang sendiri | Hasilnya di cabang `jadwal/nama-tanggal`. Tidak ada yang di-commit otomatis |
@@ -245,7 +246,19 @@ Dari dalam chat, pesannya dikirim ke chat itu. Dari beranda, pesannya memulai ch
 - **Daftarnya** di **Info chat > Otomasi** untuk satu chat, dan **Pengaturan > Otomasi** untuk semuanya. Sakelarnya menjeda. Ketukan membuka rinciannya: 20 jalan terakhir dengan kredit dan lamanya, **Jalankan sekarang**, dan **Ubah**.
 - **Hasilnya dikabarkan** walau app sudah ditutup. Android bisa menundanya sampai HP dipakai lagi. HP yang membatasi app di belakang bisa menahannya; periksa di **Bantuan > Periksa masalah**.
 
-Lampiran belum bisa dijadwalkan. Perlu `griphub` 0.9.0 di server. Batas sehari, riwayat, **Jalankan sekarang**, dan pilihan bila butuh izin perlu 0.13.0.
+### Hemat kredit dengan perintah
+
+Yang dicek berkali-kali tidak harus membangunkan agent setiap kali. Contohnya: tiap 30 menit jalankan `npm test`, dan bangunkan agent hanya bila gagal. Pengecekannya tidak memakai kredit, dan keluarannya ikut dibaca agent saat dibangunkan.
+
+**Perintah saja** tidak memakai agent sama sekali, misalnya `npm audit` setiap pagi. Pilih kapan dikabari: bila gagal, bila keluarannya berubah, atau setiap kali. Hasilnya ada di riwayat otomasi itu, dan bisa diketuk.
+
+- **Disetujui sekali.** Sebelum disimpan, perintah dan foldernya ditampilkan untuk kamu setujui. Kalau perintahnya diubah, kamu ditanya lagi.
+- **Skrip yang berubah dihentikan.** Kalau skrip proyek yang dijalankannya sudah berbeda dari yang kamu setujui, otomasinya berhenti sampai kamu ketuk **Setujui lagi**.
+- **Tidak semua perintah bisa.** Yang harus ditanyakan setiap kali, seperti menghapus berkas atau membaca berkas rahasia, ditolak. Yang lain jalan persis seperti kamu setujui, juga `git push`, jadi baca dulu perintahnya.
+- **Paling lama 2 menit** sekali jalan, dan paling banyak dua perintah bersamaan. Yang lebih lama dihentikan dan dihitung gagal.
+- **Selang paling rapat 5 menit.** Selagi app tertutup, hasilnya ditanyakan ke server paling sering tiap 30 menit supaya hemat baterai.
+
+Lampiran belum bisa dijadwalkan. Perlu `griphub` 0.9.0 di server. Batas sehari, riwayat, **Jalankan sekarang**, dan pilihan bila butuh izin perlu 0.13.0. Selang, beberapa hari dan jam, serta perintah perlu 0.14.0.
 
 ## Meninjau, undo, dan git
 

@@ -5,7 +5,7 @@ import type { Lang } from "../../cli/src/text.ts";
 
 /** Kata kedua yang membuat kata pertama menjadi perintah; kata lain berarti ini pesan biasa untuk agent. */
 const KNOWN: Record<string, string[]> = {
-	server: ["chat", "jalan", "status", "log", "atur", "berhenti", "cek", "kembali", "coba"],
+	server: ["chat", "periksa", "jalan", "status", "log", "atur", "berhenti", "cek", "kembali", "coba"],
 	hp: [],
 	perangkat: ["cabut", "remove"],
 };
@@ -29,6 +29,7 @@ export const version = (): string => {
 export async function serverCommand(argv: string[], usual: Lang): Promise<number> {
 	const [cmd, sub] = argv;
 	if (cmd === "server" && sub === "chat" && process.send) return (await import("./chat-proses.ts")).chatProcess();
+	if (cmd === "server" && sub === "periksa" && process.send) return (await import("./pemeriksa.ts")).checkProcess();
 	const at = argv.indexOf("--lang");
 	const lang: Lang = at >= 0 && (argv[at + 1] === "id" || argv[at + 1] === "en") ? (argv[at + 1] as Lang) : usual;
 	const args = at >= 0 ? argv.filter((_, i) => i !== at && i !== at + 1).slice(1) : argv.slice(1);

@@ -1,5 +1,19 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.15.0**
+
+- Otomasi dengan **Selang** (paling rapat 5 menit), dan **Pilih hari** untuk beberapa hari dan jam sekaligus.
+- **Hanya bila**: satu perintah dijalankan dulu tanpa agent, dan agent hanya dibangunkan bila hasilnya sesuai. Pengecekannya tidak memakai kredit.
+- **Perintah saja**: tanpa agent dan tanpa kredit, dengan kabar bila gagal, bila berubah, atau setiap selesai.
+- Perintahnya disetujui sekali. Skrip yang berubah menghentikan otomasinya sampai disetujui lagi.
+- Perlu `griphub` 0.14.0 di server.
+
+**Yang baru di 0.14.0**
+
+- Pesan terjadwal bernama **Otomasi**, dengan 20 jalan terakhir, **Jalankan sekarang**, dan batas kredit sehari.
+- Yang rutin tidak lagi macet saat butuh izin: langkahnya dilewati, sisanya selesai, dan yang dilewati bisa diizinkan untuk jalan berikutnya.
+- Perlu `griphub` 0.13.0 di server.
+
 **Yang baru di 0.13.1**
 
 - Notifikasi kerjaan yang selesai bertulisan "Selesai" di layar kunci, layar yang selalu menyala, Hyper Island, dan saat kunci app nyala. Sebelumnya teksnya "Ada kerjaan yang berhenti", padahal gambarnya centang. Yang gagal atau terputus bertulisan "Berhenti sebelum selesai".

@@ -74,7 +74,7 @@ class Meja {
       return <String, Object?>{};
     }
     if (m['t'] == 'schedule.do') {
-      isi = [for (final x in isi) if (x['id'] != m['sched']) x else if (m['do'] != 'remove') {...x, 'on': m['do'] == 'resume'}..remove('why')];
+      isi = [for (final x in isi) if (x['id'] != m['sched']) x else if (m['do'] != 'remove') {...x, 'on': m['do'] != 'pause'}..remove('why')];
       return <String, Object?>{};
     }
     return null;
@@ -130,6 +130,24 @@ void main() {
       expect(t0.padaJadwal(pada('2027-01-04T02:00'), kini), 'Sen 4 Jan 2027 02.00');
       expect(t0.waktuJadwal(const WaktuJadwal.rutin('weekly', '07:00', 1), kini), 'Setiap Senin 07.00');
       expect(Teks.inggris.waktuJadwal(const WaktuJadwal.rutin('workdays', '07:00'), kini), 'Workdays 07:00');
+      expect(t0.waktuJadwal(const WaktuJadwal.selang(30, mulai: '08:00', sampai: '22:00', banyakHari: [1, 5]), kini), 'Setiap 30 menit dari 08.00 sampai 22.00, hanya Sen, Jum');
+      expect(t0.waktuJadwal(const WaktuJadwal.selang(90), kini), 'Setiap 1 jam 30 menit');
+      expect(t0.waktuJadwal(const WaktuJadwal.banyak([0, 1], ['08:00', '20:00']), kini), 'Setiap Sen, Min 08.00, 20.00');
+    });
+
+    test('selang dan beberapa jam: sama dengan hitungan server, juga yang melewati tengah malam', () {
+      const siang = WaktuJadwal.selang(30, mulai: '08:00', sampai: '22:00'), malam = WaktuJadwal.selang(60, mulai: '22:00', sampai: '02:00', banyakHari: [5]);
+      expect(siang.berikut(kini), pada('2026-12-23T14:30'));
+      expect(siang.berikut(pada('2026-12-23T22:00')), pada('2026-12-24T08:00'));
+      expect(siang.kaliSehari, 29);
+      // Putaran Jumat malam masih berjalan Sabtu dini hari.
+      expect(malam.berikut(pada('2026-12-26T01:00')), pada('2026-12-26T02:00'));
+      expect(malam.berikut(pada('2026-12-26T02:00')), pada('2027-01-01T22:00'));
+      expect(const WaktuJadwal.selang(5).kaliSehari, 288);
+      expect(const WaktuJadwal.banyak([3], ['20:00', '08:00']).berikut(kini), pada('2026-12-23T20:00'));
+      for (final w in const [siang, malam, WaktuJadwal.banyak([0], ['08:00'])]) {
+        expect(WaktuJadwal.dari(w.isi).isi, w.isi);
+      }
     });
   });
 
@@ -462,6 +480,152 @@ void main() {
     });
   });
 
+  // --- perintah yang dijalankan server sendiri ---
+  const periksa = [...baru, 'check'];
+  final jalanPeriksa = <Isi>[
+    {'at': pada('2026-12-23T14:00'), 'over': 'quiet', 'code': 0, 'ms': 2100, 'out': '312 tes lulus'},
+    {'at': pada('2026-12-23T13:30'), 'over': 'ok', 'chat': chatA, 'credits': 1.2, 'ms': 190000, 'code': 1, 'out': '2 gagal'},
+    {'at': pada('2026-12-23T13:00'), 'over': 'quiet', 'code': 0, 'n': 11, 'since': pada('2026-12-23T08:00')},
+  ];
+  final perintah = [
+    {...jadwal('j_6', 'Cari sebab tes gagal dan perbaiki', nama: 'Tes toko-kopi', waktu: {'kind': 'every', 'every': 30, 'from': '08:00', 'to': '22:00'}, berikut: pada('2026-12-23T14:30')), 'need': 'deny', 'perDay': 30, 'check': {'command': 'npm test', 'on': 'failed'}, 'today': {'credits': 1.2, 'runs': 1, 'checks': 12}, 'last': jalanPeriksa.first, 'work': jalanPeriksa[1]},
+    {...jadwal('j_7', 'npm audit', nama: 'Audit keamanan', waktu: {'kind': 'days', 'days': [1, 4], 'times': ['08:00', '20:00']}, berikut: pada('2026-12-24T08:00')), 'only': true, 'check': {'command': 'npm audit', 'on': 'failed'}, 'today': {'credits': 0, 'runs': 1}, 'last': {'at': pada('2026-12-21T20:00'), 'over': 'failed', 'code': 1, 'ms': 1800, 'out': '3 vulnerabilities'}},
+    {...jadwal('j_8', 'Rapikan hasil lint', waktu: {'kind': 'every', 'every': 60}, nyala: false, berikut: null), 'need': 'deny', 'perDay': 30, 'why': 'changed', 'check': {'command': './cek.sh', 'on': 'changed'}, 'today': {'credits': 0, 'runs': 0}},
+  ];
+
+  group('perintah tanpa agent', () {
+    const tinggi = Size(390, 3200);
+    LayarAturJadwal atur(Meja m, {Isi? awal}) => LayarAturJadwal(server: m.p.server, daftar: DaftarJadwal(m.jawab({'t': 'schedules'})! as Isi), awal: awal == null ? null : PesanTerjadwal(awal), folder: '/home/kamu/toko-kopi', kini: kini);
+    Finder kolom(String petunjuk) => find.descendant(of: find.widgetWithText(KolomSatu, petunjuk), matching: find.byType(TextField));
+
+    testWidgets('daftar: syaratnya disebut, yang dicek tanpa agent dihitung, dan yang skripnya berubah perlu kamu', (t) async {
+      final m = Meja(bisa: periksa, isi: perintah);
+      await pasang(t, m.p, LayarJadwal(server: m.p.server, kini: kini), ukuran: tinggi);
+      await maju(t);
+      expect(find.text('1,2 kredit hari ini'), findsOneWidget);
+      expect(find.text('1 kali bekerja. 12 kali dicek tanpa membangunkan agent. 1 kali menjalankan perintah saja'), findsOneWidget);
+      expect(find.textContaining('Setiap 30 menit dari 08.00 sampai 22.00\nHanya bila npm test gagal\nBerikutnya hari ini 14.30\n1,2 dari 30 kredit hari ini\nTerakhir berhasil, hari ini 13.30'), findsOneWidget);
+      expect(find.textContaining('Setiap Sen, Kam 08.00, 20.00\nPerintah saja\n'), findsOneWidget);
+      expect(t.getTopLeft(find.text('Rapikan hasil lint')).dy, lessThan(t.getTopLeft(find.text('Aktif')).dy));
+      expect(find.byType(Saklar), findsNWidgets(2), reason: 'yang harus disetujui lagi tidak cukup dinyalakan');
+      await bongkar(t);
+    });
+
+    testWidgets('rincian: yang sepi disatukan, dan keluaran perintahnya bisa dibuka', (t) async {
+      final m = Meja(bisa: periksa, isi: perintah)..riwayat = jalanPeriksa;
+      await pasang(t, m.p, LayarOtomasi(server: m.p.server, id: 'j_6', nama: 'Tes toko-kopi', kini: kini), ukuran: tinggi);
+      await maju(t);
+      expect(find.text('Setiap 30 menit'), findsOneWidget);
+      expect(find.text('Dari 08.00 sampai 22.00 WIB'), findsOneWidget);
+      expect(find.text('Hanya bila perintah ini gagal'), findsOneWidget);
+      expect(find.text('Perintahnya berhasil'), findsOneWidget);
+      expect(find.text('11 kali perintahnya berhasil'), findsOneWidget);
+      expect(find.text('08.00 - 13.00'), findsOneWidget);
+      expect(find.text('Agent tidak dibangunkan'), findsNWidgets(2));
+      await ketuk(t, find.text('Perintahnya berhasil'));
+      expect(find.textContaining('312 tes lulus', findRichText: true), findsWidgets);
+      await bongkar(t);
+    });
+
+    testWidgets('skripnya berubah: dibaca dan disetujui lagi dari rinciannya', (t) async {
+      final m = Meja(bisa: periksa, isi: perintah);
+      await pasang(t, m.p, LayarOtomasi(server: m.p.server, id: 'j_8', nama: 'Rapikan hasil lint', kini: kini), ukuran: const Size(390, 900));
+      await maju(t);
+      expect(find.byType(Saklar), findsNothing);
+      await ketuk(t, find.text('Setujui lagi'));
+      expect(find.text('./cek.sh'), findsWidgets);
+      expect(m.minta('schedule.do'), isEmpty);
+      await ketuk(t, find.widgetWithText(Tombol, 'Setujui'));
+      expect(m.minta('schedule.do').single['do'], 'approve');
+      expect(find.text('Jalankan sekarang'), findsOneWidget);
+      await bongkar(t);
+    });
+
+    testWidgets('perintah saja: hanya perintah, waktu, kabar, dan foldernya, lalu disetujui dulu', (t) async {
+      final m = Meja(bisa: periksa);
+      await pasang(t, m.p, atur(m), ukuran: tinggi);
+      await maju(t);
+      await ketuk(t, find.widgetWithText(Cip, 'Perintah saja'));
+      for (final x in [t0.hanyaBila, t0.jadwalBatas(false), t0.jadwalIzin, t0.jadwalCabang, t0.jadwalJawab]) {
+        expect(find.text(x), findsNothing, reason: x);
+      }
+      await t.enterText(kolom(t0.perintahPetunjuk), ' npm audit ');
+      await ketuk(t, find.widgetWithText(Cip, 'Pilih hari'));
+      await ketuk(t, find.widgetWithText(Cip, 'Senin'));
+      await t.enterText(kolom(t0.jadwalJamBanyak), '8, 20.00');
+      await maju(t);
+      await ketuk(t, find.text(t0.kabariBila('changed')));
+      await ketuk(t, find.widgetWithText(Tombol, 'Jadwalkan'));
+      expect(m.minta('schedule.save'), isEmpty, reason: 'belum disetujui');
+      expect(find.text('Izinkan jalan otomatis?'), findsOneWidget);
+      expect(find.text('Di folder toko-kopi, setiap Sen, Rab 08.00, 20.00, paling lama 2 menit sekali jalan.'), findsOneWidget);
+      await ketuk(t, find.widgetWithText(Tombol, 'Kembali'));
+      expect(m.minta('schedule.save'), isEmpty);
+      await ketuk(t, find.widgetWithText(Tombol, 'Jadwalkan'));
+      await ketuk(t, find.widgetWithText(Tombol, 'Setujui'));
+      final x = m.minta('schedule.save').single;
+      expect(x['when'], {'kind': 'days', 'days': [1, 3], 'times': ['08:00', '20:00']});
+      expect(x['check'], {'command': 'npm audit', 'on': 'changed', 'approved': true});
+      expect([x['only'], x['text'], x['folder'], x['perm'], x.containsKey('perDay'), x.containsKey('model')], [true, 'npm audit', '/home/kamu/toko-kopi', 'ask', false, false]);
+      await bongkar(t);
+    });
+
+    testWidgets('selang dengan syarat: batas sehari diusulkan dan wajib, dan perintah yang sama tidak ditanyakan lagi', (t) async {
+      final m = Meja(bisa: periksa, isi: perintah);
+      await pasang(t, m.p, atur(m), ukuran: tinggi);
+      await maju(t);
+      await t.enterText(find.byType(TextField).first, 'Perbaiki tesnya');
+      await ketuk(t, find.widgetWithText(Cip, 'Selang'));
+      expect(find.textContaining('48 kali sehari'), findsOneWidget);
+      final sehari = kolom('30');
+      expect(t.widget<TextField>(sehari).controller!.text, '30', reason: 'tiga kali batas sekali jalan');
+      await ketuk(t, find.widgetWithText(Cip, t0.antaraJam));
+      expect(find.textContaining('29 kali sehari'), findsOneWidget);
+      await ketuk(t, find.text(t0.syarat('failed')));
+      expect(t.widget<Tombol>(find.widgetWithText(Tombol, 'Jadwalkan')).onTap, isNull, reason: 'perintahnya belum ditulis');
+      await t.enterText(kolom(t0.syaratPetunjuk), 'npm test');
+      await t.enterText(sehari, '');
+      await maju(t);
+      expect(t.widget<Tombol>(find.widgetWithText(Tombol, 'Jadwalkan')).onTap, isNull, reason: 'selang tanpa batas sehari');
+      await t.enterText(sehari, '20');
+      await maju(t);
+      await ketuk(t, find.widgetWithText(Tombol, 'Jadwalkan'));
+      await ketuk(t, find.widgetWithText(Tombol, 'Setujui'));
+      final x = m.minta('schedule.save').single;
+      expect(x['when'], {'kind': 'every', 'every': 30, 'from': '08:00', 'to': '22:00'});
+      expect([x['check'], x['perDay'], x.containsKey('only')], [{'command': 'npm test', 'on': 'failed', 'approved': true}, 20, false]);
+      await bongkar(t);
+
+      await pasang(t, m.p, atur(m, awal: perintah[0]), ukuran: tinggi);
+      await maju(t);
+      await t.enterText(find.byType(TextField).first, 'Perbaiki tesnya sekarang');
+      await maju(t);
+      await ketuk(t, find.widgetWithText(Tombol, 'Simpan'));
+      expect(m.minta('schedule.save').last['check'], {'command': 'npm test', 'on': 'failed'});
+      await bongkar(t);
+    });
+
+    testWidgets('server yang belum mengenalnya tetap memakai pilihan lama', (t) async {
+      final m = Meja(bisa: baru);
+      await pasang(t, m.p, atur(m), ukuran: tinggi);
+      await maju(t);
+      for (final x in ['Perintah saja', 'Selang', 'Pilih hari', 'Hanya bila']) {
+        expect(find.text(x), findsNothing);
+      }
+      expect(find.text('Setiap minggu'), findsOneWidget);
+      await bongkar(t);
+    });
+
+    testWidgets('satu hari dan satu jam tetap ditulis sebagai mingguan', (t) async {
+      final m = Meja(bisa: periksa);
+      await pasang(t, m.p, atur(m, awal: contoh[2]), ukuran: tinggi);
+      await maju(t);
+      await ketuk(t, find.widgetWithText(Tombol, 'Simpan'));
+      expect(m.minta('schedule.save').single['when'], {'kind': 'weekly', 'time': '07:00', 'day': 1});
+      await bongkar(t);
+    });
+  });
+
   Naskah malam() => Naskah(chatA)
     ..entri([{'k': 'user', 'text': 'Jalankan semua tes dan perbaiki yang gagal', 'job': {'name': 'Tes malam', 'at': pada('2026-12-23T02:00')}}])
     ..entri([{'k': 'note', 'text': 'Pertanyaan agent dijawab', 'ask': {'items': [{'q': 'Pakai snapshot baru?', 'a': ['Ya']}], 'auto': true}}])
@@ -521,6 +685,35 @@ void main() {
         await pasang(t, g.p, LayarAturJadwal(server: g.p.server, daftar: daftar(g), awal: PesanTerjadwal(otomasi[0]), kini: kini), ukuran: const Size(390, 1700), gelap: gelap);
         await maju(t);
         await foto(t, '99-atur-otomasi$n');
+        await bongkar(t);
+
+        final h = Meja(bisa: periksa, isi: perintah);
+        await pasang(t, h.p, LayarJadwal(server: h.p.server, kini: kini), gelap: gelap);
+        await maju(t);
+        await foto(t, '100-otomasi-perintah$n');
+        await bongkar(t);
+
+        final i = Meja(bisa: periksa, isi: perintah)..riwayat = jalanPeriksa;
+        await pasang(t, i.p, LayarOtomasi(server: i.p.server, id: 'j_6', nama: 'Tes toko-kopi', kini: kini), gelap: gelap);
+        await maju(t);
+        await foto(t, '101-rincian-perintah$n');
+        await bongkar(t);
+
+        final j = Meja(bisa: periksa, isi: perintah);
+        await pasang(t, j.p, LayarAturJadwal(server: j.p.server, daftar: daftar(j), awal: PesanTerjadwal(perintah[0]), kini: kini), ukuran: const Size(390, 2100), gelap: gelap);
+        await maju(t);
+        await foto(t, '102-atur-selang$n');
+        await bongkar(t);
+
+        final k = Meja(bisa: periksa, isi: perintah);
+        await pasang(t, k.p, LayarAturJadwal(server: k.p.server, daftar: daftar(k), folder: '/home/kamu/toko-kopi', kini: kini), ukuran: const Size(390, 1150), gelap: gelap);
+        await maju(t);
+        await ketuk(t, find.widgetWithText(Cip, 'Perintah saja'));
+        await t.enterText(find.byType(TextField).first, 'npm audit');
+        await ketuk(t, find.widgetWithText(Cip, 'Setiap hari'));
+        await foto(t, '103-perintah-saja$n');
+        await ketuk(t, find.widgetWithText(Tombol, 'Jadwalkan'));
+        await foto(t, '104-setujui-perintah$n');
         await bongkar(t);
 
         final d = Meja();

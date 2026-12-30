@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { suite, test } from "node:test";
-import { atText, readArgs, readAt, readDraftArgs, readIn, readTime, readWeekly, SCHEDULE, whenText } from "../packages/cli/src/schedule.ts";
+import { atText, readArgs, readAt, readDraftArgs, readIn, readTime, readDays, readEvery, readTimes, readWeek, SCHEDULE, whenText } from "../packages/cli/src/schedule.ts";
 import { BIN, type Bench } from "./fixtures/griphub.ts";
 import { Rumah, wait } from "./fixtures/layanan.ts";
 import { conversation } from "./fixtures/scenario.ts";
@@ -27,9 +27,21 @@ test("waktu yang diketik: jam, tanggal, jarak, dan hari, dalam dua bahasa", () =
 	assert.equal(readIn("2h", now), now + 7_200_000);
 	assert.equal(readIn("30 menit", now), now + 1_800_000);
 	assert.equal(readIn("0m", now), null);
-	assert.deepEqual(readWeekly("Senin 07.00"), { day: 1, time: "07:00" });
-	assert.deepEqual(readWeekly("sunday 7:00"), { day: 0, time: "07:00" });
-	assert.equal(readWeekly("hari 07:00"), null);
+	assert.deepEqual(readWeek("Senin 07.00"), { kind: "weekly", day: 1, time: "07:00" });
+	assert.deepEqual(readWeek("sunday 7:00"), { kind: "weekly", day: 0, time: "07:00" });
+	assert.equal(readWeek("hari 07:00"), null);
+	assert.deepEqual(readWeek("kamis, senin 18:00,7.30"), { kind: "days", days: [1, 4], times: ["07:30", "18:00"] });
+	assert.deepEqual(readTimes("07:00, 18:00", "workdays"), { kind: "days", days: [1, 2, 3, 4, 5], times: ["07:00", "18:00"] });
+	assert.deepEqual(readTimes("07:00", "workdays"), { kind: "workdays", time: "07:00" });
+	assert.equal(readTimes("07:00,25:00", "daily"), null);
+	assert.deepEqual(readDays("sabtu minggu"), [0, 6]);
+	assert.deepEqual(readEvery("30m"), { kind: "every", every: 30 });
+	assert.deepEqual(readEvery("2 jam 08:00-22:00"), { kind: "every", every: 120, from: "08:00", to: "22:00" });
+	assert.deepEqual(readEvery("30m", "22.00 - 6.00", "sen,kam"), { kind: "every", every: 30, from: "22:00", to: "06:00", days: [1, 4] });
+	for (const bad of ["4m", "2d", "30", "30m 08:00", "30m 08:00-08:00", "sering"]) assert.equal(readEvery(bad), null, bad);
+	assert.equal(whenText({ kind: "every", every: 90, from: "08:00", to: "22:00", days: [1, 0] }, "id"), "tiap 1 jam 30 menit dari 08.00 sampai 22.00, hanya Sen, Min");
+	assert.equal(whenText({ kind: "days", days: [0, 1, 2, 3, 4, 5, 6], times: ["07:00", "18:00"] }, "id"), "setiap hari 07.00, 18.00");
+	assert.equal(whenText({ kind: "days", days: [1, 4], times: ["07:00"] }, "en"), "every Mon, Thu 07:00");
 	assert.equal(atText(wib("2026-12-28T23:45"), "id", now), "hari ini 23.45");
 	assert.equal(atText(wib("2026-12-29T00:05"), "id", now), "besok 00.05");
 	assert.equal(atText(wib("2027-01-01T02:00"), "id", now), "Jum 1 Jan 2027 02.00");
@@ -55,6 +67,17 @@ test("pilihan baris perintah: satu waktu, batas yang masuk akal, dan yang tidak 
 	assert.equal(read("pesan", "--daily", "02:00", "--deny", "--wait"), t.badOption("--deny --wait"));
 	const e = read("pesan", "--daily", "02:00", "--per-day", "30", "--wait");
 	assert.ok(typeof e === "object" && e.perDay === 30 && e.need === "wait");
+	assert.equal(read("pesan", "--every", "30m"), t.noDay);
+	assert.equal(read("pesan", "--daily", "02:00", "--between", "08:00-22:00"), t.onlyEvery);
+	assert.equal(read("pesan", "--daily", "02:00", "--when", "ok"), t.noCommand);
+	assert.equal(read("pesan", "--daily", "02:00", "--if", "npm test", "--when", "always"), t.badOption("--when always"));
+	assert.equal(read("pesan", "--daily", "02:00", "--run", "npm audit"), t.twoTasks);
+	const f = read("cari sebabnya", "--every", "30m", "--if", "npm test", "--per-day", "30");
+	assert.ok(typeof f === "object");
+	assert.deepEqual([f.when, f.check, f.only, f.perDay], [{ kind: "every", every: 30 }, { command: "npm test", on: "failed", approved: true }, undefined, 30]);
+	const g = read("--run", "npm audit", "--daily", "08:00", "--tell", "changed");
+	assert.ok(typeof g === "object");
+	assert.deepEqual([g.text, g.check, g.only], ["npm audit", { command: "npm audit", on: "changed", approved: true }, true]);
 	assert.deepEqual(d, { text: "jalankan tes", when: { kind: "daily", time: "02:00" }, credits: 2.5, minutes: 30, perm: "read", allow: ["npm run lint", "make cek"], branch: true, folder: process.cwd(), answer: 15 });
 });
 
@@ -99,6 +122,25 @@ suite("jadwal dari terminal", { concurrency: 2 }, () => {
 		assert.match(off.out, /sekali/);
 		assert.match(off.err, /Layanan server tidak jalan/);
 		assert.match((await cli(r.b, "add", "x", "--daily", "02:00")).err, /Layanan server belum jalan/);
+	});
+
+	test("griphub automation: perintah saja dan syarat, lalu disetujui lagi setelah skripnya berubah", async (t) => {
+		const r = await Rumah.start((c) => ({ text: conversation(c.body).user }), { rules: { schedule: 50 }, setting: { language: "id" } });
+		t.after(() => r.stop());
+		const script = join(r.b.project, "cek.sh");
+		writeFileSync(script, "#!/bin/sh\necho aman\n", { mode: 0o755 });
+		const add = await cli(r.b, "add", "--run", "./cek.sh", "--weekly", "senin,kamis 08:00,20:00", "--tell", "always", "--name", "Audit");
+		assert.equal(add.err, "");
+		assert.equal(add.out, "Dijadwalkan: Audit, setiap Sen, Kam 08.00, 20.00.\nPerintah saja, tanpa agent, dikabari setiap selesai.");
+		assert.equal((await cli(r.b, "add", "perbaiki", "--every", "30m", "--if", "./cek.sh")).code, 2, "selang dengan agent wajib punya batas sehari");
+		await cli(r.b, "run", "1");
+		await r.until("perintahnya selesai", async () => /aman/.test((await cli(r.b, "history", "1")).out));
+		assert.match((await cli(r.b, "list")).out, /Audit {2}setiap Sen, Kam 08\.00, 20\.00, berikutnya .*\n {3}perintah saja, tanpa agent, dikabari setiap selesai, /);
+		writeFileSync(script, "#!/bin/sh\necho lain\n", { mode: 0o755 });
+		await cli(r.b, "run", "1");
+		await r.until("dijeda", async () => /skrip yang dijalankannya berubah/.test((await cli(r.b, "list")).out));
+		assert.match((await cli(r.b, "resume", "1")).out, /Audit/);
+		assert.doesNotMatch((await cli(r.b, "list")).out, /berubah,|dijeda/);
 	});
 
 	test("/schedule: memilih waktu dan batas di kartu, diurus dari daftar, dan hasilnya terbaca di terminal", async () => {

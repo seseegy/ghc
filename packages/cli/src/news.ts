@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.14.0": {
+		id: [
+			"Otomasi bisa memakai selang: griphub automation add \"...\" --every 30m --per-day 30, atau beberapa hari dan jam: --weekly \"senin,kamis 08:00,20:00\".",
+			"Hemat kredit: --if \"npm test\" menjalankan perintahnya dulu tanpa agent, dan agent hanya dibangunkan bila gagal. --when memilih syarat lain.",
+			"--run \"npm audit\" menjalankan perintah saja, tanpa agent dan tanpa kredit. Perintahnya kamu setujui sekali; kalau skripnya berubah, kamu ditanya lagi.",
+		],
+		en: [
+			"Automations can run on an interval: griphub automation add \"...\" --every 30m --per-day 30, or on several days and times: --weekly \"monday,thursday 08:00,20:00\".",
+			"Save credits: --if \"npm test\" runs the command first without the agent, and only wakes the agent when it fails. --when picks another condition.",
+			"--run \"npm audit\" runs just the command, with no agent and no credits. You approve it once; if its script changes, you are asked again.",
+		],
+	},
 	"0.13.0": {
 		id: [
 			"Pesan terjadwal sekarang bernama otomasi: /automation di chat, griphub automation di luar. griphub schedule dan jadwal lamamu tetap jalan.",

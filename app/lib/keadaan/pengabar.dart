@@ -51,10 +51,21 @@ class Pengabar {
 
   /// Waktu entri terakhir yang sudah dikabarkan, menurut chatnya. Disimpan, karena hasil jadwal diperiksa app yang baru
   /// saja dihidupkan Android dan tidak tahu apa yang tampil sebelumnya.
-  late final Map<String, int> _sudah = {for (final x in (app.baca('kabar:sudah') ?? '').split(' ')) if (x.split('=') case [final c, final w]) c: int.tryParse(w) ?? 0};
+  late final Map<String, int> _sudah = _catatan('kabar:sudah');
+
+  /// Yang sama untuk hasil perintah otomasi, menurut id otomasinya.
+  late final Map<String, int> _sudahPerintah = _catatan('kabar:otomasi');
+  Map<String, int> _catatan(String apa) => {for (final x in (app.baca(apa) ?? '').split(' ')) if (x.split('=') case [final c, final w]) c: int.tryParse(w) ?? 0};
 
   /// Pesan terjadwal yang belum selesai ditanyakan lagi setelah selama ini, dan server yang tidak menjawab setelah itu.
   static const jedaJadwal = Duration(minutes: 10), jedaTakTerjawab = Duration(minutes: 30);
+
+  /// Yang memakai selang ditanyakan paling sering sekali dalam rentang ini, supaya HP tidak dibangunkan tiap lima menit.
+  static const jedaSelang = Duration(minutes: 30);
+  int _terakhirDitanya = 0;
+
+  /// Penanda notifikasi hasil perintah otomasi, di tempat id chat.
+  static const _otomasi = 'otomasi:';
   int? _periksaPada;
   bool _takTerjawab = false;
 
@@ -79,6 +90,8 @@ class Pengabar {
     unawaited(segarkanIzin());
     unawaited(app.hp.kabarAktif().then((l) {
       for (final c in l) {
+        // Hasil perintah otomasi bukan milik satu chat: tetap tampil sampai digeser atau ditekan.
+        if (c.startsWith(_otomasi)) continue;
         _tampil.putIfAbsent(c, () => 'lama');
       }
       _berubah();
@@ -130,6 +143,7 @@ class Pengabar {
   /// Mengembalikan true kalau sambungannya dijaga, jadi tidak perlu diputus.
   bool keBelakang() {
     _belakang = true;
+    _terakhirDitanya = Berjalan.kiniServer.millisecondsSinceEpoch;
     _menungguHabis = _terputusLama = false;
     _atur();
     for (final s in _semua) {
@@ -260,6 +274,7 @@ class Pengabar {
   }
 
   void _periksa(Server s) {
+    _kabariPerintah(s);
     for (final b in s.baris.values.toList()) {
       final lama = _dulu[b.chat], kini = _tanda(b);
       _dulu[b.chat] = kini;
@@ -370,6 +385,11 @@ class Pengabar {
   Future<String?> aksi(Map<String, String?> x) async {
     final chat = x['chat'], apa = x['aksi'];
     if (chat == null) return null;
+    if (chat.startsWith(_otomasi)) {
+      final id = chat.substring(_otomasi.length), s = _semua.where((s) => s.jadwal.any((x) => x.id == id)).firstOrNull ?? _semua.firstOrNull;
+      if (s != null) app.pintasan.value = 'ingat:${s.id}|jadwal:$id';
+      return null;
+    }
     if (apa == null) {
       _tampil.remove(chat);
       return chat;
@@ -433,7 +453,7 @@ class Pengabar {
     if (boleh && tingkat != 'mati') {
       for (final x in [for (final s in _semua) ...s.jadwal]) {
         // Sebentar setelah mulai: yang cepat selesai atau langsung meminta izin sudah kelihatan.
-        final n = x.terakhir?.hasil == 'running' || x.tunggu != null ? kini + jedaJadwal.inMilliseconds : (x.nyala && x.berikut != null ? x.berikut! + 60000 : null);
+        final n = (x.jalan?.sedang ?? false) || (x.kerja?.sedang ?? false) || x.tunggu != null ? kini + jedaJadwal.inMilliseconds : (x.nyala && x.berikut != null ? max(x.berikut! + 60000, x.waktu.jenis == 'every' ? _terakhirDitanya + jedaSelang.inMilliseconds : 0) : null);
         // Server yang lama tidak menjawab tidak ditanyai selamanya.
         if (n == null || n < kini - 12 * 3600000) continue;
         final t = max(n, kini + (_takTerjawab || n < kini ? jedaTakTerjawab.inMilliseconds : 0));
@@ -451,6 +471,7 @@ class Pengabar {
     _periksaPada = null;
     if (app.diDepan) return app.hp.periksaUsai();
     _belakang = true;
+    _terakhirDitanya = Berjalan.kiniServer.millisecondsSinceEpoch;
     app.sambungkan();
     var semua = true;
     try {
@@ -514,14 +535,31 @@ class Pengabar {
     if (!boleh || tingkat == 'mati') return;
     for (final x in s.jadwal) {
       // Yang bertanya bisa jalan sebelumnya, kalau yang berikutnya sudah mulai.
-      final b = s.baris[x.tanya?.chat ?? x.terakhir?.chat];
+      final h = x.kerja, b = s.baris[x.tanya?.chat ?? h?.chat];
       if (b == null || b.bisu || _tampil.containsKey(b.chat)) continue;
       if (b.keadaan == 'waiting') {
         unawaited(_kabariTanya(b));
       } else if (const {'done', 'cut'}.contains(b.keadaan) && b.belumDibaca && (_sudah[b.chat] ?? 0) < b.waktu) {
-        final h = x.terakhir!;
-        _kabariSelesai(b, hasil: (hasil: h.hasil, teks: h.teks), ditolak: x.jalan?.ditolak.length ?? 0);
+        _kabariSelesai(b, hasil: h == null ? null : (hasil: h.hasil, teks: h.teks), ditolak: h?.ditolak.length ?? 0);
       }
+    }
+  }
+
+  /// Hasil otomasi yang hanya menjalankan perintah. Tidak punya chat, jadi yang ditekan membuka riwayatnya.
+  void _kabariPerintah(Server s) {
+    for (final x in s.jadwal) {
+      final h = x.kabar;
+      // Selagi dibangunkan Android, izin notifikasinya bisa belum sempat dibaca: jangan dianggap sudah dikabarkan.
+      if (h == null || (_sudahPerintah[x.id] ?? 0) >= h.waktu || (_belakang && !boleh)) continue;
+      _sudahPerintah[x.id] = h.waktu;
+      app.tulis('kabar:otomasi', _sudahPerintah.entries.skip(max(0, _sudahPerintah.length - 100)).map((x) => '${x.key}=${x.value}').join(' '));
+      // Selagi app dibuka, hasilnya sudah disebut di layar dan ada di daftarnya.
+      if (!_belakang || tingkat == 'mati' || (tingkat == 'perlu' && !h.gagal)) continue;
+      final t = app.teks, tutupi = app.kunciApp, publik = t.perintahSelesai(h.gagal);
+      unawaited(app.hp.kabar({
+        'chat': '$_otomasi${x.id}', 'saluran': 'selesai', 'judul': tutupi ? 'GripHub Code' : x.nama, 'isi': tutupi ? publik : h.teks, 'panjang': tutupi ? publik : h.teks, //
+        'publik': publik, 'waktu': h.waktu, 'aksi': const <Object>[], 'diam': false,
+      }).catchError((Object _) {}));
     }
   }
 

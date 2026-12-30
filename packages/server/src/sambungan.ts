@@ -67,6 +67,8 @@ export class Sambungan {
 	/** Diisi setelah `hello` diterima. */
 	device: string | null = null;
 	lang: "id" | "en" = "id";
+	/** Versi app-nya, dari `hello`. */
+	app = "0.1.0";
 	/** Yang disebut jembatan di baris pertamanya. */
 	claims: { device?: string; pairing?: string } | null = null;
 	/** Sedang pairing: tanda hidupnya dijaga seperti perangkat. */

@@ -178,6 +178,8 @@ void main() {
     PesanTerjadwal j({num kredit = 10, String izin = 'ask'}) => PesanTerjadwal({'id': 'j_1', 'name': 'Tes malam', 'text': 'x', 'chat': null, 'folder': '/x', 'when': {'kind': 'daily', 'time': '14:20'}, 'credits': kredit, 'minutes': 30, 'perm': izin, 'allow': <String>[], 'answer': null, 'late': 'skip', 'branch': false, 'on': true, 'next': pukul('14:20'), 'fails': 0});
     expect(putus(server(n, jadwal: [j(), j(kredit: 19)]), n).nanti, isEmpty);
     expect(putus(server(n, jadwal: [j(kredit: 20)]), n).nanti.single.pada, pukul('14:10'));
+    // Yang memakai selang akan mengingatkan berkali-kali sehari, dan perintah saja tidak memakai kredit.
+    expect(putus(server(n, jadwal: [PesanTerjadwal({...j(kredit: 20).j, 'when': {'kind': 'every', 'every': 30}}), PesanTerjadwal({...j(kredit: 20).j, 'only': true, 'check': {'command': 'npm audit', 'on': 'failed'}})]), n).nanti, isEmpty);
     expect(putus(server(n, jadwal: [j(izin: 'bypass')]), n).nanti.single.pada, pukul('14:10'));
   });
 

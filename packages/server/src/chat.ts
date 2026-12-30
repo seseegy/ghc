@@ -706,6 +706,7 @@ export class Obrolan {
 		const a = await attach(this.pi!, this.o.folder, this.s.paths.dir, item.text);
 		for (const p of a.problems) this.notice("attach", (l) => TEXT[l].attachProblem(visible(p.path), p.why));
 		for (const x of item.images ?? []) a.images.push(await this.picture(x));
+		if (item.job?.data) a.text = `${a.text}\n\n${item.job.data}`;
 		const sent = (item.files ?? []).map((x) => receive(this.o.images, x));
 		if (sent.length) a.text = `${a.text}\n\n${sent.map((x) => x.block).join("\n\n")}`;
 		const named = [...a.files.map((f) => visible(f.path)), ...(item.files ?? []).map((f) => visible(f.name))];

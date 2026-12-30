@@ -71,6 +71,12 @@ class Meja {
 	/** Kredit yang boleh dipakai setiap kali jalan. */
 	readonly caps: number[] = [];
 	custom = false;
+	busy: ReturnType<JadwalHost["free"]> = null;
+	/** Hasil perintah berikutnya. */
+	code = 0;
+	out = "baik";
+	readonly looks: string[] = [];
+	saw: (s: Schedule) => ReturnType<JadwalHost["look"]> = async () => ({ code: this.code, ended: "exit", output: this.out, tail: this.out, hash: `${this.code}${this.out}`, ms: 40 });
 	reply: JadwalHost["send"] = async (s, ref) => {
 		this.caps.push(s.credits);
 		this.inbox.set(ref, `chat${this.inbox.size + 1}`);
@@ -84,6 +90,11 @@ class Meja {
 			now: () => this.now,
 			send: (s, ref, due, manual) => this.reply(s, ref, due, manual),
 			custom: () => this.custom,
+			free: () => this.busy,
+			look: async (s) => {
+				this.looks.push(say(this.now)!);
+				return this.saw(s);
+			},
 			sent: (ref) => this.inbox.get(ref) ?? null,
 			tell: (s, what) => void this.told.push(`${s.name}:${what}`),
 			fail: (e) => {
@@ -92,7 +103,7 @@ class Meja {
 		});
 	}
 	put(d: Partial<Draft> = {}, id?: string): Schedule {
-		return this.j.put(readDraft({ ...DRAFT, ...d }, this.dir, this.now, id === undefined ? undefined : this.j.get(id)), "id", id);
+		return this.j.put(readDraft({ ...DRAFT, ...d }, this.dir, this.now, id === undefined ? undefined : this.j.get(id), d.check?.approved ? { rules: [], seal: "" } : undefined, this.custom), "id", id);
 	}
 	async at(t: string): Promise<void> {
 		this.now = wib(t);

@@ -3,6 +3,23 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.15.0',
+    id: [
+      'Otomasi bisa berulang dengan **Selang**, paling rapat 5 menit, dan di antara dua jam saja. **Pilih hari** menerima beberapa hari dan beberapa jam sekaligus.',
+      '**Hanya bila**: satu perintah, misalnya `npm test`, dijalankan dulu tanpa agent. Agent hanya dibangunkan bila perintahnya gagal, berhasil, atau keluarannya berubah, jadi pengecekannya tidak memakai kredit.',
+      '**Perintah saja** menjalankan satu perintah tanpa agent, misalnya `npm audit` setiap pagi, lalu mengabarimu hasilnya.',
+      'Perintahnya kamu setujui sekali. Kalau skripnya berubah, otomasinya berhenti sampai kamu setujui lagi.',
+      'Otomasi yang sudah ada tidak berubah. Yang baru perlu griphub 0.14.0 di server.',
+    ],
+    en: [
+      'Automations can repeat on an **Interval**, at least 5 minutes, and only between two times if you like. **Choose days** takes several days and several times at once.',
+      '**Only when**: one command, such as `npm test`, runs first without the agent. The agent only wakes up when the command fails, succeeds, or its output changes, so checking uses no credits.',
+      '**Command only** runs one command without the agent, such as `npm audit` every morning, then tells you the result.',
+      'You approve the command once. If its script changes, the automation stops until you approve it again.',
+      'Your existing automations stay the same. The new options need griphub 0.14.0 on the server.',
+    ],
+  ),
+  (
     versi: '0.14.0',
     id: [
       '**Otomasi**, nama baru untuk pesan terjadwal. Jadwal lamamu tetap ada di dalamnya. Ketuk satu untuk melihat 20 jalan terakhirnya, menjalankannya sekarang, atau mengubahnya.',

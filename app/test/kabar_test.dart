@@ -415,6 +415,42 @@ void main() {
       await usai(t);
     });
 
+    testWidgets('selang: HP tidak dibangunkan tiap lima menit, dan agent yang bekerja di antaranya tetap dikabarkan', (t) async {
+      Isi selang({int? berikut, Isi lain = const {}}) => {...satu(berikut: berikut), 'when': {'kind': 'every', 'every': 5}, 'perDay': 30, 'check': {'command': 'npm test', 'on': 'failed'}, ...lain};
+      await siapJadwal(t, [selang(berikut: kini() + 5 * 60000)]);
+      expect(p.hp.periksa, [kini() + 30 * 60000]);
+      p.pesan([{'t': 'chat.meta', 'chat': 'c_tes', 'row': {...p.server.baris[chatA]!.j, 'chat': 'c_tes', 'title': 'Perbaiki tes', 'state': 'done', 'line': 'sudah lulus', 'unread': true, 'over': 'ok', 'at': kini()}}]);
+      // Sesudahnya sudah dicek beberapa kali, jadi yang terakhir bukan lagi yang membangunkan agent.
+      jadwal = [selang(berikut: kini() + 5 * 60000, lain: {'last': {'at': kini() - 60000, 'over': 'quiet', 'code': 0}, 'work': {'at': kini() - 900000, 'over': 'ok', 'chat': 'c_tes'}})];
+      await bangunkan(t);
+      expect(p.hp.kabarTampil['c_tes']!['isi'], '${t0.kerjaanSelesai}: sudah lulus');
+      expect(p.hp.periksa.last, kini() + 30 * 60000);
+      await usai(t);
+    });
+
+    testWidgets('perintah tanpa agent: hasilnya dikabarkan sekali, dan yang ditekan membuka riwayatnya', (t) async {
+      Isi audit({required bool gagal, int lalu = 60000}) => {...satu(berikut: kini() + 24 * 3600000), 'only': true, 'check': {'command': 'npm audit', 'on': 'failed'}, 'alert': {'at': kini() - lalu, 'over': gagal ? 'failed' : 'ok', 'text': gagal ? 'Gagal, kode 1: 3 vulnerabilities' : 'Berhasil.'}};
+      await siapJadwal(t, [satu(berikut: kini() + 60000)]);
+      jadwal = [audit(gagal: true)];
+      await bangunkan(t);
+      expect([p.hp.kabarTampil['otomasi:j_1']!['judul'], p.hp.kabarTampil['otomasi:j_1']!['isi']], ['Tes malam', 'Gagal, kode 1: 3 vulnerabilities']);
+      final n = p.hp.kabarSemua.length;
+      await bangunkan(t);
+      expect(p.hp.kabarSemua.length, n);
+      expect(await p.app.pengabar.aksi({'chat': 'otomasi:j_1'}), isNull);
+      expect(p.app.pintasan.value, 'ingat:${p.server.id}|jadwal:j_1');
+      await usai(t);
+      // Yang sudah terlihat selagi app dibuka tidak dikabarkan lagi, dan `perlu` hanya menyebut yang gagal.
+      await siapJadwal(t, [audit(gagal: true)]);
+      expect(p.hp.kabarSemua, isEmpty);
+      await usai(t);
+      await siapJadwal(t, [satu(berikut: kini() + 60000)], setelan: {'kabar': 'perlu'});
+      jadwal = [audit(gagal: false)];
+      await bangunkan(t);
+      expect(p.hp.kabarSemua, isEmpty);
+      await usai(t);
+    });
+
     testWidgets('server tidak menjawab: dicoba lagi lebih jarang', (t) async {
       await siapJadwal(t, [satu(berikut: kini() + 60000)]);
       p.hub.fase(FaseSambung.menyambung);

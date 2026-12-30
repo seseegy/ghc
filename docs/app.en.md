@@ -4,7 +4,7 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.14.0 with `griphub` 0.13.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.15.0 with `griphub` 0.14.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
 **Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Automations](#automations) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Example workflows](#example-workflows) · [Commands](#commands) · [Subagents and tests](#subagents-background-work-and-tests) · [Instructions and memory](#instructions-memory-skills-and-mcp) · [Web search](#web-search) · [Moving from OpenCode](#moving-from-opencode) · [Your own endpoint](#your-own-endpoint) · [Security](#security-and-privacy) · [Updating](#updating-the-app-and-the-server) · [Gestures](#gestures-and-marks) · [Common questions](#common-questions) · [Terms](#terms) · [Problems](#when-something-is-wrong)
 
@@ -224,14 +224,15 @@ A question waits until you answer it, from any phone, and the answer is kept in 
 
 ## Automations
 
-Hold the send button to open **Send later**: in 1 hour, tonight, tomorrow morning, or after the daily limit resets. **Another time or a routine** lets you pick a date and time, or repeat it every day, on workdays, or every week. All times are Jakarta time.
+Hold the send button to open **Send later**: in 1 hour, tonight, tomorrow morning, or after the daily limit resets. **Another time or a routine** lets you pick a date and time, or repeat it: every few minutes or hours, every day, on workdays, or on several days and times at once. All times are Jakarta time.
 
 From inside a chat, the message goes to that chat. From the home screen, it starts a new chat in the chosen folder, every time. The server runs it, so the phone can be off. The message is marked **Automation** in the chat.
 
 | Choice | What it does |
 |---|---|
 | Credit limit per run | Required, 10 by default. The agent stops as soon as it is reached. On your own endpoint: working time, 30 minutes by default |
-| Credit limit per day | For routines, may stay empty. Once reached, the automation rests until tomorrow |
+| Only when | One command runs first without the agent, and the agent only wakes up when that command fails, succeeds, or its output changes |
+| Credit limit per day | For routines, may stay empty. Required for an interval. Once reached, the automation rests until tomorrow |
 | Permissions | **Ask** (the default), **Read and test only**, or **Bypass** for this automation only. The chat’s mode does not carry over. Certain commands can be allowed in advance |
 | When it needs permission and you are away | **Refuse that step and go on** (the default for routines), or **Wait for me** (the default when sent once) |
 | Own branch | The result is on a branch named `jadwal/name-date`. Nothing is committed automatically |
@@ -245,7 +246,19 @@ From inside a chat, the message goes to that chat. From the home screen, it star
 - **The list** is in **Chat info > Automations** for one chat, and **Settings > Automations** for all of them. The switch pauses. A tap opens the details: the last 20 runs with their credits and duration, **Run now**, and **Edit**.
 - **You are told the result** even after the app is closed. Android may delay it until the phone is used again. Phones that restrict background apps can hold it back; check in **Help > Check for problems**.
 
-Attachments cannot be scheduled yet. Needs `griphub` 0.9.0 on the server. The daily limit, history, **Run now**, and the choice for permissions need 0.13.0.
+### Saving credits with a command
+
+Something you check many times does not have to wake the agent every time. For example: run `npm test` every 30 minutes, and wake the agent only when it fails. The check uses no credits, and the agent reads its output when it wakes up.
+
+**Command only** does not use the agent at all, for example `npm audit` every morning. Choose when to be told: when it fails, when its output changes, or every time. The result is in that automation's history, and can be tapped.
+
+- **Approved once.** Before saving, the command and its folder are shown for you to approve. If the command is edited, you are asked again.
+- **A changed script is stopped.** If the project script it runs differs from what you approved, the automation stops until you tap **Approve again**.
+- **Not every command can.** One that has to be asked about every time, such as deleting files or reading a secret file, is refused. Others run exactly as you approved them, `git push` included, so read the command first.
+- **At most 2 minutes** per run, and at most two commands at once. A longer one is stopped and counts as failed.
+- **The shortest interval is 5 minutes.** While the app is closed, it asks the server for results at most every 30 minutes to save battery.
+
+Attachments cannot be scheduled yet. Needs `griphub` 0.9.0 on the server. The daily limit, history, **Run now**, and the choice for permissions need 0.13.0. Intervals, several days and times, and commands need 0.14.0.
 
 ## Reviewing, undo, and git
 

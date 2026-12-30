@@ -306,6 +306,7 @@ class Server extends ChangeNotifier {
         return (true, null);
       case 'notice' when m['chat'] == null:
         saatKabar?.call(m['text']! as String);
+        if ((m['code'] as String? ?? '').startsWith('schedule')) unawaited(ambilJadwal());
         return (false, null);
       case 'prompt.ack':
         return (true, _terima(m));

@@ -376,7 +376,8 @@ List<Ingat> calonIngat(List<BahanServer> servers, int kini, {String? versiApp, b
 }
 
 /// Jadwal yang layak diberi tahu sebelum mulai: batasnya di atas dua kali bawaan, atau jalan tanpa bertanya.
-bool jadwalBesar(PesanTerjadwal x, {required bool khusus}) => x.izin == 'bypass' || (khusus ? x.menit >= 2 * menitJadwal : x.kredit >= 2 * kreditJadwal);
+/// Yang memakai selang tidak: pengingatnya akan datang berkali-kali sehari. Yang hanya menjalankan perintah tidak memakai apa pun.
+bool jadwalBesar(PesanTerjadwal x, {required bool khusus}) => !x.perintahSaja && x.waktu.jenis != 'every' && (x.izin == 'bypass' || (khusus ? x.menit >= 2 * menitJadwal : x.kredit >= 2 * kreditJadwal));
 
 // --- keputusan -----------------------------------------------------------------------------------------------------------
 
