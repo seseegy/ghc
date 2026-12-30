@@ -435,7 +435,8 @@ const rumah = async (t: TestContext, reply: (c: MockCall) => MockReply = talk) =
 
 suite("perintah di layanan", { concurrency: 3 }, () => {
 	const baru = (r: Rumah) => r.phone("d_1", "id", "0.15.0");
-	const once = () => ({ kind: "once" as const, at: Date.now() + 1_500 });
+	/** Menyetujui perintahnya memakai proses sendiri, yang bisa lama di mesin yang sibuk. */
+	const once = () => ({ kind: "once" as const, at: Date.now() + 7_000 });
 
 	test("agent dibangunkan dengan keluaran perintahnya, dan tampilannya tetap hanya pesan pengguna", async (t) => {
 		const seen: string[] = [];
@@ -450,7 +451,7 @@ suite("perintah di layanan", { concurrency: 3 }, () => {
 		const { item } = (await hp.request({ t: "schedule.save", ...save, check: { command: "bash cek.sh", on: "failed", approved: true } })) as any;
 		assert.deepEqual(item.check, { command: "bash cek.sh", on: "failed" });
 		const run = async () => (await wait(50), (await hp.request({ t: "schedule.history", sched: item.id })) as any).items[0];
-		await r.until("selesai", async () => (await run())?.over === "ok");
+		await r.until("selesai", async () => (await run())?.over === "ok", 30_000);
 		const last = await run();
 		assert.deepEqual([last.code, last.out], [4, "tes ke-3 gagal"]);
 		const call = seen.find((x) => x.includes("cari sebabnya"))!;
