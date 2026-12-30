@@ -249,17 +249,17 @@ export function subagentTool(run: (id: string, o: AgentCall, signal: AbortSignal
 	const parameters = object(
 		{
 			title: str("What it does, in at most six words, in the user's language"),
-			task: str("The whole task. The subagent sees nothing of this chat, so include every fact, path and constraint it needs, and say what the report must contain. With id: only the new question or step, because it remembers its own work"),
+			task: str("The whole task. The subagent sees nothing of this chat, so include every fact, path and constraint it needs, and say what the report must contain. With id: only the new question or step"),
 			profile: { type: "string", enum: ["read", "full"], description: "read (default): only looks, on a cheap model. full: may also change files and run commands, with the same approvals as you. Ignored with id" },
-			id: { type: "number", description: "The number of an earlier subagent of this chat, from the end of its report, to give it a follow-up task or let it go on after it was interrupted" },
-			...(background && { background: { type: "boolean", description: "true: do not wait for it. You go on, and are called with its report. Only for the read profile, and only when you have other work to do meanwhile" } }),
+			id: { type: "number", description: "The number at the end of an earlier report: continue that subagent, also after it was interrupted" },
+			...(background && { background: { type: "boolean", description: "true: do not wait; you are called with its report. Only with the read profile" } }),
 		},
 		["title", "task"],
 	);
 	return {
 		name: "subagent",
 		label: "subagent",
-		description: `Give one self-contained task to a subagent with its own context. Only its report comes back. Up to 3 run at the same time. A finished subagent keeps its context: for a follow-up on the same subject, call it again with its id instead of starting a new one${background ? "" : ". Every call waits for its report"}.`,
+		description: `Give one self-contained task to a subagent with its own context. Only its report comes back. Up to 3 run at the same time. It remembers its work: for a follow-up on the same subject, call it again with its id${background ? "" : ". Every call waits for its report"}.`,
 		parameters,
 		prepareArguments: (a: unknown) => lenient(a, parameters),
 		async execute(id, p: any, signal) {

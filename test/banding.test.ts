@@ -69,7 +69,9 @@ describe("banding.mjs", { concurrency: 3 }, () => {
 	});
 
 	test("yang tidak dikerjakan dinilai gagal, bukan lulus, dan selisih yang tidak ada disebut sama", async () => {
-		const r = await compare({ reply: scripted([[/./, [done]]]) }, ["--ya"]);
+		// Token di bawah harga minimum satu permintaan, jadi biayanya sama persis seberapa pun panjang prompt-nya.
+		const answer = scripted([[/./, [done]]]);
+		const r = await compare({ reply: (c) => ({ usage: { input: 1_000, output: 20 }, ...answer(c) }) }, ["--ya"]);
 		assert.match(r.text, /Router Pintar sama biayanya/);
 		assert.doesNotMatch(r.text, /ditolak/);
 		assert.equal(r.code, 1);

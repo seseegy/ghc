@@ -447,7 +447,7 @@ suite("perintah di layanan", { concurrency: 3 }, () => {
 		const hp = await baru(r);
 		const save = { text: "cari sebabnya", folder: r.b.project, when: once(), credits: 5, perm: "ask" as const };
 		await assert.rejects(hp.request({ t: "schedule.save", ...save, check: { command: "bash cek.sh", on: "failed" } }), /setujui/);
-		const { item } = (await hp.request({ t: "schedule.save", ...save, check: { command: "bash cek.sh", on: "failed", approved: true } })) as any;
+		const { item } = (await hp.request({ t: "schedule.save", ...save, when: once(), check: { command: "bash cek.sh", on: "failed", approved: true } })) as any;
 		assert.deepEqual(item.check, { command: "bash cek.sh", on: "failed" });
 		const run = async () => (await wait(50), (await hp.request({ t: "schedule.history", sched: item.id })) as any).items[0];
 		await r.until("selesai", async () => (await run())?.over === "ok");
