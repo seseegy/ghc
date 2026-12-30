@@ -90,7 +90,13 @@ const decode = (s: string) =>
 /** Judul satu halaman HTML: `og:title` bila ada, karena `<title>` sering memuat nama situsnya juga. */
 export function titleOf(html: string): string {
 	const head = html.slice(0, 256 * 1024);
-	for (const [tag] of head.matchAll(/<meta\s[^>]{0,2000}>/gi)) {
+	// Ujung tag dicari sekali untuk semua `<meta` sebelum itu, jadi HTML yang tidak pernah menutup tagnya tetap cepat.
+	let close = -1;
+	for (const { index } of head.matchAll(/<meta\s/gi)) {
+		if (close < index) close = head.indexOf(">", index);
+		if (close < 0) break;
+		if (close - index > 2_006) continue;
+		const tag = head.slice(index, close + 1);
 		if (!/\b(?:property|name)\s*=\s*["']?og:title["'\s/>]/i.test(tag)) continue;
 		const c = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
 		const t = tidy(decode(c?.[1] ?? c?.[2] ?? ""));
