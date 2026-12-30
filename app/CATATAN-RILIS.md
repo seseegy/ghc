@@ -1,5 +1,11 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.17.0**
+
+- **Media** di menu chat: semua gambar, berkas, dan tautan dari satu chat, juga yang ada di riwayat yang belum dimuat HP.
+- Tekan lama satu butir untuk **lompat ke pesannya**, membagikan, menyimpan, atau menyalin alamatnya.
+- Perlu `griphub` 0.15.0 di server.
+
 **Yang baru di 0.16.0**
 
 - Gambar di kolom tulis dibuka sebesar layar saat diketuk. Sebelumnya mengetuknya langsung menghapusnya; sekarang hanya tanda silang di sudutnya yang menghapus.

@@ -25,6 +25,7 @@ import type { ChatKind, Cut, Hidup, KeChat, Kirim, Masuk, Pilihan, Tugas } from 
 import { BerkasChat, toDisk } from "./berkas.ts";
 import { agentPage, costs, exportText, type Foto, holder, picture, piece, readProject, receive } from "./isi.ts";
 import * as kartu from "./kartu.ts";
+import { media } from "./media.ts";
 import { Siaran } from "./siaran.ts";
 import { drawBranch, type Drawn, Gambar, origins, textOf, typed } from "./tampil.ts";
 import { type By, Pertanyaan, questions } from "./tanya.ts";
@@ -921,6 +922,10 @@ export class Obrolan {
 			}
 			case "image":
 				return this.image(m);
+			case "media": {
+				const key = this.s.key();
+				return media(this.branch(), m, { project: this.o.folder, ...(key && { known: [key] }) });
+			}
 			case "file.read":
 				return readProject(this.o.folder, this.s.paths.dir, m.path, m.from);
 			case "chat.info":

@@ -8,8 +8,8 @@
 # Yang tidak disentuh: ~/.griphub, ~/.pi, dan berkas shell seperti ~/.bashrc.
 set -eu
 
-VERSI="0.14.0"
-SHA256="8ec2bfc886d0d760fc96d4ec48da51008e8974409d31a5c3367ce949802724b0"
+VERSI="0.15.0"
+SHA256="fcaf3ef6eb7a6e2f367faf88110dab4c09be4c9d68e69068ddd5505b69cd8b7b"
 SUMBER="${GRIPHUB_SUMBER:-https://raw.githubusercontent.com/seseegy/ghc/main}"
 
 gagal() {

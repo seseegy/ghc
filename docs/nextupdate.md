@@ -1264,6 +1264,13 @@ Bicara, teksnya muncul di kolom tulis, periksa, lalu kirim. Berguna saat memberi
 
 Satu layar berisi semua gambar, berkas, dan tautan dari satu chat, supaya tidak perlu menggulir riwayat.
 
+**Sudah dikerjakan** di `griphub` 0.15.0 dan app 0.17.0. Yang tadinya belum diputuskan, atau berbeda dari draf ini:
+
+- Keluaran panjang dan diagram tidak ikut: bukan berkas, dan sudah punya layarnya.
+- Berkas yang diubah agent adalah yang lewat alat ubah dan tulis. Yang diubah perintah, misalnya formatter, ada di **Tinjau perubahan**.
+- Tautan di dalam blok kode, yang menuju jaringan sendiri, dan yang memuat rahasia tidak didaftar.
+- Lompat ke langkah yang sedang terlipat membuka pesanmu yang memulainya.
+
 ### Keadaan sekarang
 
 - Gambar tampil di tempatnya di chat, baik dari pengguna maupun dari hasil tool. Tidak ada daftar gabungannya.

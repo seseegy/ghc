@@ -74,8 +74,9 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
   void didUpdateWidget(DaftarChat lama) {
     super.didUpdateWidget(lama);
     if (!identical(lama.tetap, widget.tetap) || !identical(lama.hidup, widget.hidup)) {
-      if (!Rupa.baca(context).diam) _gerakkan(lama);
+      if (!Rupa.baca(context).diam && _tuju == null) _gerakkan(lama);
       _susun();
+      _keTujuan();
     }
     if (lama.gambar != widget.gambar) _jadi.clear();
   }
@@ -226,6 +227,29 @@ class DaftarChatState extends State<DaftarChat> with TickerProviderStateMixin {
         ..ikut = false
         ..ke = _garisLompat - layar.size.height;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _digulir();
+    });
+  }
+
+  /// Yang akan dituju begitu barangnya ada di daftar ini.
+  String? _tuju;
+
+  /// Meletakkan bagian bawah barang [kunci] sedikit di atas tengah layar. Selagi tertutup layar lain daftar ini tidak dibangun
+  /// ulang, jadi riwayat yang baru dimuat bisa belum dikenalnya; tujuannya lalu menunggu sampai daftarnya menyusul.
+  void keBarang(String kunci) {
+    _tuju = kunci;
+    setState(_keTujuan);
+  }
+
+  void _keTujuan() {
+    final kunci = _tuju, i = kunci == null ? null : _letak(kunci), layar = context.findRenderObject() as RenderBox?;
+    if (i == null || layar == null || !layar.hasSize || !_gulir.hasClients) return;
+    _tuju = null;
+    _jangkar = i;
+    _gulir
+      ..ikut = false
+      ..ke = -layar.size.height * .6;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _digulir();
     });

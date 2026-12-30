@@ -4,7 +4,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.16.0 dengan `griphub` 0.14.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.17.0 dengan `griphub` 0.15.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Otomasi](#otomasi) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Ikon](#ikon-ikut-suasana) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Contoh alur kerja](#contoh-alur-kerja) · [Perintah](#perintah) · [Subagent dan tes](#subagent-kerja-latar-dan-tes) · [Instruksi dan ingatan](#instruksi-ingatan-skill-dan-mcp) · [Pencarian web](#pencarian-web) · [Pindah dari OpenCode](#pindah-dari-opencode) · [Endpoint sendiri](#endpoint-sendiri) · [Keamanan](#keamanan-dan-privasi) · [Memperbarui](#memperbarui-app-dan-server) · [Gestur](#gestur-dan-tanda) · [Pertanyaan umum](#pertanyaan-yang-sering-muncul) · [Istilah](#istilah) · [Masalah](#kalau-ada-masalah)
 
@@ -291,6 +291,7 @@ Paket yang sudah dipasang, folder build, database, commit, dan yang sudah dikiri
 Tekan lama chat di beranda, atau buka menu **⋯** di dalam chat, untuk mengganti nama, menyematkan, membisukan, mengarsipkan, fork, dan menghapus. Beberapa chat bisa dipilih sekaligus dari beranda.
 
 - **Cari** menemukan chat menurut judul atau folder. Chat yang diarsipkan ada di sana, di bagian **Arsip**.
+- **Media** mengumpulkan semua gambar, berkas, dan tautan dari satu chat. Tekan lama satu butir untuk lompat ke pesannya, membagikan, atau menyimpan. Perlu `griphub` 0.15.0 di server
 - **Info chat** menampilkan isi konteks, kredit per model, batas chat, [otomasi](#otomasi), instruksi khusus, ingatan, skill, dan server MCP. Mengekspor chat ke Markdown juga dari sana.
 - **Menghapus chat berlaku di mana-mana**, termasuk di server dan terminal. Berkas proyek tidak berubah.
 - **Satu chat, satu tempat.** Chat yang sedang dibuka di terminal hanya bisa dibaca di HP. Tutup di terminal untuk melanjutkannya di sini.

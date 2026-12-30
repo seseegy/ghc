@@ -553,6 +553,28 @@ class Teks {
   String get bagikanBelum => _('Sambungkan server dulu, lalu bagikan lagi', 'Connect a server first, then share again');
   String get gambarHilang => _('Lampirannya sudah tidak ada di HP ini. Lampirkan lagi.', 'The attachment is no longer on this phone. Attach it again.');
 
+  // --- media ---
+  String get media => _('Media', 'Media');
+  String get mediaIsi => _('Gambar, berkas, dan tautan', 'Images, files, and links');
+  String mediaTab(int i) => _(const ['Gambar', 'Berkas', 'Tautan'][i], const ['Images', 'Files', 'Links'][i]);
+  String get mediaDiubah => _('Diubah agent', 'Changed by the agent');
+  String get mediaDikirim => _('Dikirim kamu', 'Sent by you');
+  String get mediaTerhapus => _('Sudah dihapus dari server', 'Already removed from the server');
+  String get mediaTiada => _('sudah tidak ada', 'no longer there');
+  String mediaKosong(int i) => _(const ['Belum ada gambar', 'Belum ada berkas', 'Belum ada tautan'][i], const ['No images yet', 'No files yet', 'No links yet'][i]);
+  String mediaKosongIsi(int i) => _(
+        const ['Gambar yang kamu kirim atau dibuka agent muncul di sini.', 'Berkas yang kamu kirim atau diubah agent muncul di sini.', 'Tautan yang kamu kirim atau disebut agent muncul di sini.'][i],
+        const ['Images you send or the agent opens show up here.', 'Files you send or the agent changes show up here.', 'Links you send or the agent mentions show up here.'][i],
+      );
+  String get lompatPesan => _('Lompat ke pesan', 'Jump to message');
+  String get mencariPesan => _('Memuat riwayat lama', 'Loading older history');
+  String get mencariPesanIsi => _('Sampai pesannya ketemu', 'Until the message is found');
+  String get pesanTakKetemu => _('Pesannya sudah tidak ada di chat ini', 'The message is no longer in this chat');
+  String get simpanHp => _('Simpan ke HP', 'Save to phone');
+  String get bukaBrowser => _('Buka di browser', 'Open in browser');
+  String get salinAlamat => _('Salin alamat', 'Copy address');
+  String get salinNama => _('Salin nama berkas', 'Copy file name');
+
   // --- coret ---
   String get coret => _('Coret', 'Draw');
   String get dicoret => _('sudah dicoret', 'drawn on');

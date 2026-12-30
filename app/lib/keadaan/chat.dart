@@ -58,6 +58,13 @@ class Alir extends ChangeNotifier {
   void beri() => notifyListeners();
 }
 
+/// Satu tempat di chat: entrinya, langkahnya, dan pesan pengguna yang memulai giliran itu.
+class TitikChat {
+  TitikChat(Isi x) : e = x['e']! as String, call = x['call'] as String?, u = x['u'] as String?;
+  final String e;
+  final String? call, u;
+}
+
 class RuangChat extends ChangeNotifier {
   RuangChat(this.server, {this.chat, this.pertama}) : k = KeadaanChat(chat ?? '');
   final Server server;
@@ -314,6 +321,15 @@ class RuangChat extends ChangeNotifier {
     _detik = null;
     _simpanDraf();
     if (chat != null && server.tersambung) server.minta('chat.close', {'chat': chat}).ignore();
+  }
+
+  /// Entrinya sudah ada di HP, jadi bisa dituju.
+  bool memuat(TitikChat x) => k.entri.any((y) => y.e == x.e);
+
+  /// Barang yang memuat [x]. Langkah yang sedang terlipat diwakili pesanmu yang memulainya.
+  String? kunciDi(TitikChat x) {
+    String? cari(bool Function(Barang b) f) => tetap.where(f).firstOrNull?.kunci;
+    return cari((b) => switch (b) { BarangPesan() => b.e == x.e, BarangLangkah() => x.call != null && b.call == x.call, _ => b.kunci.startsWith('teks:${x.e}:') }) ?? cari((b) => b is BarangPesan && b.e == x.u);
   }
 
   Future<void> muatLama() async {

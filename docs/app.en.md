@@ -4,7 +4,7 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.16.0 with `griphub` 0.14.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.17.0 with `griphub` 0.15.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
 **Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Automations](#automations) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Example workflows](#example-workflows) · [Commands](#commands) · [Subagents and tests](#subagents-background-work-and-tests) · [Instructions and memory](#instructions-memory-skills-and-mcp) · [Web search](#web-search) · [Moving from OpenCode](#moving-from-opencode) · [Your own endpoint](#your-own-endpoint) · [Security](#security-and-privacy) · [Updating](#updating-the-app-and-the-server) · [Gestures](#gestures-and-marks) · [Common questions](#common-questions) · [Terms](#terms) · [Problems](#when-something-is-wrong)
 
@@ -291,6 +291,7 @@ Installed packages, build folders, databases, commits, and anything already sent
 Long-press a chat on the home screen, or open the **⋯** menu inside a chat, to rename, pin, mute, archive, fork, or delete it. Several chats can be selected at once from the home screen.
 
 - **Search** finds chats by title or folder. Archived chats are there too, under **Archive**.
+- **Media** gathers every image, file, and link in one chat. Long-press an item to jump to its message, share it, or save it. Needs `griphub` 0.15.0 on the server
 - **Chat info** shows what fills the context, credits per model, the chat limit, [automations](#automations), custom instructions, memory, skills, and MCP servers. Exporting a chat to Markdown is there too.
 - **Deleting a chat applies everywhere**, including the server and the terminal. Project files do not change.
 - **One chat, one place.** A chat that is open in the terminal can only be read on the phone. Close it in the terminal to continue it here.

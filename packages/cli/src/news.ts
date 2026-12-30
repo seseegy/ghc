@@ -3,6 +3,10 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.15.0": {
+		id: ["Di app Android 0.17.0: menu chat punya Media, yaitu semua gambar, berkas, dan tautan dari satu chat. Tekan lama satu butir untuk lompat ke pesannya."],
+		en: ["In Android app 0.17.0: the chat menu has Media, with every image, file, and link from one chat. Long-press an item to jump to its message."],
+	},
 	"0.14.0": {
 		id: [
 			"Otomasi bisa memakai selang: griphub automation add \"...\" --every 30m --per-day 30, atau beberapa hari dan jam: --weekly \"senin,kamis 08:00,20:00\".",

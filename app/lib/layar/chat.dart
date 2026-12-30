@@ -43,6 +43,7 @@ import 'latar.dart';
 import 'jadwal.dart';
 import 'kredit.dart';
 import 'mode.dart';
+import 'media.dart';
 import 'model.dart';
 import 'pengaturan.dart';
 import 'pilih_teks.dart';
@@ -253,6 +254,12 @@ class _LayarChatState extends State<LayarChat> {
         ]));
   }
 
+  Future<void> _media() async {
+    final x = await buka<TitikChat>(context, LayarMedia(ruang: r, onTautan: _tautan));
+    if (x == null || !mounted) return;
+    if (r.kunciDi(x) case final kunci?) _daftar.currentState?.keBarang(kunci);
+  }
+
   void _menu() {
     final t = context.t;
     final set = r.k.setelan;
@@ -265,6 +272,11 @@ class _LayarChatState extends State<LayarChat> {
       return [
         BarisMenu(ikon: Ikon.centang, judul: t.tinjauPerubahan, onTap: r.chat == null ? null : ke(LayarTinjau(ruang: r))),
         if (r.baris?.cabang != null) BarisMenu(ikon: Ikon.cabang, judul: t.simpanGit, sub: t.keCabang(r.baris!.cabang!), onTap: r.chat == null || r.k.terminal ? null : ke(LayarSimpanGit(ruang: r))),
+        if (r.chat != null && s.bisa.contains('media'))
+          BarisMenu(ikon: Ikon.gambar, judul: t.media, sub: t.mediaIsi, onTap: () {
+            tutup();
+            unawaited(_media());
+          }),
         BarisMenu(ikon: Ikon.subagent, judul: t.subagentLatar, sub: hidup > 0 ? t.jalan(hidup) : null, onTap: r.chat == null ? null : ke(LayarLatar(ruang: r, aksi: _aksi))),
         if (r.chat != null) BarisMenu(ikon: Ikon.info, judul: t.infoChat, sub: set?.konteks == null ? null : t.konteks((set!.konteks! * 100).round()), onTap: ke(LayarInfo(ruang: r))),
         BarisMenu(ikon: Ikon.bintang, judul: t.modelBerpikir, sub: set == null ? null : namaModel(set.model, t), onTap: ke(LayarModel(server: s, ruang: r))),

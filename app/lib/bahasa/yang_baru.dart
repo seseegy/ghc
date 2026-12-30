@@ -3,6 +3,19 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.17.0',
+    id: [
+      '**Media** di menu chat mengumpulkan semua gambar, berkas, dan tautan dari satu chat, juga dari riwayat yang belum dimuat.',
+      'Tekan lama satu butir untuk **lompat ke pesannya**, membagikan, menyimpan, atau menyalin alamatnya.',
+      'Perlu griphub 0.15.0 di server.',
+    ],
+    en: [
+      '**Media** in the chat menu gathers every image, file, and link in a chat, including history that is not loaded yet.',
+      'Long-press an item to **jump to its message**, share it, save it, or copy its address.',
+      'Needs griphub 0.15.0 on the server.',
+    ],
+  ),
+  (
     versi: '0.16.0',
     id: [
       'Mengetuk gambar di kolom tulis sekarang **membukanya sebesar layar**, bukan menghapusnya. Yang menghapus hanya tanda silang di sudutnya.',
