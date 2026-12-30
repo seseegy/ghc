@@ -4,7 +4,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.18.0 dengan `griphub` 0.16.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.19.0 dengan `griphub` 0.17.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Otomasi](#otomasi) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Ikon](#ikon-ikut-suasana) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Contoh alur kerja](#contoh-alur-kerja) · [Perintah](#perintah) · [Subagent dan tes](#subagent-kerja-latar-dan-tes) · [Instruksi dan ingatan](#instruksi-ingatan-skill-dan-mcp) · [Pencarian web](#pencarian-web) · [Pindah dari OpenCode](#pindah-dari-opencode) · [Endpoint sendiri](#endpoint-sendiri) · [Keamanan](#keamanan-dan-privasi) · [Memperbarui](#memperbarui-app-dan-server) · [Gestur](#gestur-dan-tanda) · [Pertanyaan umum](#pertanyaan-yang-sering-muncul) · [Istilah](#istilah) · [Masalah](#kalau-ada-masalah)
 
@@ -144,7 +144,7 @@ Ketik `/` di kolom tulis untuk melihat daftarnya. Namanya sama dengan di termina
 | `/fix` | Mencari sebabnya lalu memperbaiki. Tanpa keterangan: menjalankan pemeriksaan proyek dan membetulkan yang gagal |
 | `/test` | Menjalankan tes proyek |
 | `/init` | Menulis `AGENTS.md`, aturan proyek yang dibaca di setiap chat |
-| `/agents` | Melihat atau menghentikan subagent dan kerja latar |
+| `/agents` | Melihat, melanjutkan, atau menghentikan subagent dan kerja latar |
 | `/automation` | Mengirim pesan nanti atau secara rutin |
 
 ### Perubahan
@@ -274,13 +274,19 @@ Paket yang sudah dipasang, folder build, database, commit, dan yang sudah dikiri
 
 ## Subagent, kerja latar, dan tes
 
-**Subagent** mengerjakan tugas kecil di percakapan terpisah, misalnya mencari di banyak berkas, supaya konteks chat utamanya tidak penuh. Paling banyak tiga berjalan bersamaan, dan masing-masing dibatasi 30 menit serta 10 kredit. Kreditnya dihitung ke chat ini.
+**Subagent** mengerjakan tugas kecil di percakapan terpisah, misalnya mencari di banyak berkas, supaya konteks chat utamanya tidak penuh. Paling banyak tiga berjalan bersamaan, dan masing-masing dibatasi 30 menit serta 10 kredit setiap kali bekerja. Kreditnya dihitung ke chat ini.
 
 **Kerja latar** adalah perintah panjang yang jalan sambil agent melanjutkan yang lain, misalnya server pengembangan atau build. Paling banyak tiga per chat, sampai 60 menit. Agent diberi tahu saat selesai.
 
 - **Melihatnya:** ketuk cip **di latar** di atas kolom tulis, atau `/agents`. Di sana ada tugasnya, langkahnya, dan laporannya.
 - **Menghentikannya:** dari layar yang sama. **Minta laporan sekarang** menyuruh subagent melaporkan yang sudah ia dapat tanpa menunggu selesai.
-- **Undo** tidak mencakup perubahan yang dibuat kerja latar.
+- **Memberi pesan selagi bekerja:** buka subagent-nya, lalu tulis di kolom bawah. Pesannya dibaca sebelum langkah berikutnya.
+- **Tugas susulan:** tulis di kolom yang sama setelah ia selesai. Ia melanjutkan percakapannya sendiri, jadi masih ingat yang sudah dibaca, dan laporannya diteruskan ke agent utama.
+- **Di latar:** agent bisa menaruh subagent baca saja di latar dan melanjutkan yang lain. Laporan yang datang berdekatan digabung dalam satu kartu; ketuk barisnya untuk membuka isinya.
+- **Terputus:** kalau server mati di tengah jalan, subagent-nya ditandai terputus dan tidak diulang sendiri. Ketuk **Lanjutkan** untuk meneruskannya.
+- **Undo** mencakup perubahan dari tugas susulan, tetapi tidak yang dibuat kerja latar.
+
+Percakapan subagent tersimpan di server bersama chatnya, ikut saat dicadangkan, dan terhapus bersama chatnya. Pesan, tugas susulan, dan **Lanjutkan** perlu `griphub` 0.17.0 di server.
 
 **Tes proyek** dijalankan sendiri setelah agent mengubah kode, kalau perintahnya dikenali. Kalau gagal, agent mencoba memperbaiki sampai tiga putaran. Tes yang dihapus, dilewati, atau dilemahkan agent disebutkan di hasilnya.
 

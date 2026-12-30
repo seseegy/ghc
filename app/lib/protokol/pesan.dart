@@ -92,6 +92,7 @@ final dariHp = Jenis('t', {
   'chat.prompt': {'id': _nomor, 'chat': _chat, 'text': teks(20000)},
   'chat.export': {'id': _nomor, 'chat': _chat},
   'agents': {'id': _nomor, 'chat': _chat, 'which': boleh(teks(200, 1))},
+  'agent.send': {'id': _nomor, 'chat': _chat, 'which': teks(200, 1), 'text': boleh(teks(20000, 1))},
   'job.log': {'id': _nomor, 'chat': _chat, 'job': bulat(), 'from': boleh(bulat())},
   'undo.file': {'id': _nomor, 'chat': _chat, 'path': _path, 'plan': boleh(id())},
   'test': {'id': _nomor, 'chat': _chat, 'again': boleh(yaTidak)},
@@ -191,7 +192,7 @@ final _balok = Jenis('k', {
   'compact': {'tokens': bulat()},
   'model': {'from': boleh(teks(200)), 'to': teks(200), 'why': boleh(teks(1000))},
   'news': {'job': bulat(), 'title': teks(500), 'state': teks(20), 'code': kosong(bulat(-1000, 1000)), 'ms': bulat()},
-  'note': {'text': teks(4000), 'ask': boleh(benda({'items': daftar(benda({'q': teks(1000), 'a': daftar(teks(200), 5), 'own': boleh(teks(20000))}), 10), 'said': boleh(teks(20000)), 'none': boleh(yaTidak), 'auto': boleh(yaTidak)}))},
+  'note': {'text': teks(4000), 'agents': boleh(daftar(benda({'id': teks(200), 'title': teks(500), 'state': teks(20), 'ms': bulat(), 'credits': angka(0), 'line': boleh(teks(500)), 'by': boleh(teks(20))}), 50)), 'ask': boleh(benda({'items': daftar(benda({'q': teks(1000), 'a': daftar(teks(200), 5), 'own': boleh(teks(20000))}), 10), 'said': boleh(teks(20000)), 'none': boleh(yaTidak), 'auto': boleh(yaTidak)}))},
 });
 
 /// Jenis isi yang baru ada di layanan lebih baru: kalimatnya ditampilkan bila ada, bukan membuat seluruh entri ditolak.
@@ -253,7 +254,8 @@ final _antre = benda({'ref': _ref, 'text': teks(_besar), 'how': salahSatu(['stee
 final _setelan = benda({'model': teks(200), 'thinking': salahSatu(tingkatBerpikir), 'mode': teks(20), 'context': boleh(kosong(angka(0, 1)))});
 final _agent = benda({
   'id': teks(200), 'title': teks(500), 'profile': teks(20), 'state': teks(20), 'model': boleh(teks(200)), //
-  'ms': bulat(), 'credits': angka(0), 'calls': bulat(), 'last': boleh(teks(2000)),
+  'ms': bulat(), 'credits': angka(0), 'calls': bulat(), 'last': boleh(teks(2000)), //
+  'no': boleh(bulat()), 'back': boleh(yaTidak), 'by': boleh(teks(20)),
 });
 final _latar = benda({'id': bulat(), 'title': teks(500), 'state': teks(20), 'code': kosong(bulat(-1000, 1000)), 'started': bulat(), 'ended': boleh(bulat()), 'tail': boleh(teks(4096))});
 final _buka = benda({'call': teks(200), 'title': teks(4000), 'tool': teks(200), 'at': bulat(), 'out': boleh(teks(8192))});
@@ -532,6 +534,12 @@ extension type const Subagent(Isi j) implements Object {
   num get kredit => j['credits']! as num;
   int get alat => j['calls']! as int;
   String? get terakhir => j['last'] as String?;
+
+  /// Nomornya di chat ini, sama di semua putarannya.
+  int? get no => j['no'] as int?;
+
+  /// Tidak ditunggu agent utama.
+  bool get diLatar => j['back'] == true;
   bool get hidup => const {'waiting', 'running', 'closing'}.contains(keadaan);
 }
 

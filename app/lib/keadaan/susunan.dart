@@ -153,7 +153,7 @@ enum Nada { biasa, baik, awas, buruk }
 class BarangKabar extends Barang {
   const BarangKabar(super.kunci, this.jenis, {this.isi, this.teks = '', this.nada = Nada.biasa, this.waktu, this.sebab});
 
-  /// `compact`, `model`, `undo`, `redo`, `news`, `note`, `error`, `stopped`, `notice`, `ask`, `dijawab` (pertanyaan agent beserta jawabannya).
+  /// `compact`, `model`, `undo`, `redo`, `news`, `note`, `error`, `stopped`, `notice`, `ask`, `dijawab` (pertanyaan agent beserta jawabannya), `laporan` (subagent yang tidak ditunggu).
   final String jenis;
   final Balok? isi;
   final String teks;
@@ -431,6 +431,8 @@ class Susunan {
           case 'note':
             if (b.j['ask'] != null) {
               ruas.add(BarangKabar('kabar:$kunci', 'dijawab', isi: b, teks: b.teks));
+            } else if (b.j['agents'] case final List l when l.isNotEmpty) {
+              ruas.add(BarangKabar('kabar:$kunci', 'laporan', isi: b, teks: b.teks));
             } else if (b.teks.isNotEmpty) {
               ruas.add(BarangKabar('kabar:$kunci', b.k, teks: b.teks));
             }

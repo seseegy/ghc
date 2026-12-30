@@ -1,5 +1,12 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.19.0**
+
+- Subagent bisa **diberi pesan selagi bekerja**, dan diberi **tugas susulan** setelah selesai. Ia masih ingat yang sudah dibacanya.
+- Subagent yang terputus saat server mati ditandai, dengan tombol **Lanjutkan**. Tidak ada yang diulang sendiri.
+- Laporan subagent di latar tampil dalam satu kartu. Ketuk barisnya untuk membuka isinya.
+- Perlu `griphub` 0.17.0 di server.
+
 **Yang baru di 0.18.0**
 
 - Tautan GitHub di jawaban tampil dengan **judul dan statusnya**: Open, Draft, Merged, atau Closed. Yang mengambil server, bukan HP.

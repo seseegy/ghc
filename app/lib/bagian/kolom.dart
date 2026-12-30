@@ -419,6 +419,73 @@ class TombolKirim extends StatelessWidget {
   }
 }
 
+/// Kolom tulis sederhana dengan tombol kirim, tanpa lampiran dan saran. [onKirim] mengembalikan salah bila gagal, dan
+/// tulisannya tetap ada.
+class KolomKirim extends StatefulWidget {
+  const KolomKirim({super.key, required this.petunjuk, required this.onKirim});
+  final String petunjuk;
+
+  /// Null: sedang tidak bisa mengirim.
+  final Future<bool> Function(String teks)? onKirim;
+  @override
+  State<KolomKirim> createState() => _KolomKirimState();
+}
+
+class _KolomKirimState extends State<KolomKirim> {
+  final _isi = TextEditingController(), _fokus = FocusNode();
+  bool _sibuk = false;
+
+  @override
+  void dispose() {
+    _isi.dispose();
+    _fokus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _kirim() async {
+    final teks = _isi.text.trim();
+    if (teks.isEmpty || _sibuk) return;
+    setState(() => _sibuk = true);
+    final jadi = await widget.onKirim!(teks);
+    if (!mounted) return;
+    if (jadi) {
+      _isi.clear();
+      _fokus.unfocus();
+    }
+    setState(() => _sibuk = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = context.w;
+    return _BerbingkaiFokus(
+      fokus: _fokus,
+      batas: const BoxConstraints(minHeight: 54, maxHeight: 160),
+      tepi: const EdgeInsets.fromLTRB(18, 0, 4, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _isi,
+              focusNode: _fokus,
+              minLines: 1,
+              maxLines: null,
+              keyboardType: TextInputType.multiline,
+              textCapitalization: TextCapitalization.sentences,
+              inputFormatters: [LengthLimitingTextInputFormatter(20000)],
+              style: Huruf.isi.w(w.teks),
+              cursorColor: w.tautan,
+              decoration: InputDecoration(border: InputBorder.none, isCollapsed: true, contentPadding: const EdgeInsets.symmetric(vertical: 14), hintText: widget.petunjuk, hintStyle: Huruf.isi.w(w.redup), hintMaxLines: 1),
+            ),
+          ),
+          Padding(padding: const EdgeInsets.only(left: 2, bottom: 3), child: ListenableBuilder(listenable: _isi, builder: (_, _) => TombolKirim(onTap: widget.onKirim == null || _sibuk || _isi.text.trim().isEmpty ? null : () => unawaited(_kirim())))),
+        ],
+      ),
+    );
+  }
+}
+
 /// Kolom satu baris, misalnya untuk mencari folder atau menulis alamat.
 class KolomSatu extends StatelessWidget {
   const KolomSatu({super.key, required this.isi, required this.petunjuk, this.fokus, this.ikon, this.onUbah, this.onSelesai, this.mono = false, this.angka = false});

@@ -3,6 +3,21 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.19.0',
+    id: [
+      'Subagent bisa **diberi pesan selagi bekerja**, dan diberi **tugas susulan** setelah selesai. Ia masih ingat yang sudah dibacanya.',
+      'Subagent yang terputus saat server mati ditandai, dengan tombol **Lanjutkan**.',
+      'Laporan subagent di latar tampil dalam satu kartu. Ketuk barisnya untuk membuka isinya.',
+      'Perlu griphub 0.17.0 di server.',
+    ],
+    en: [
+      'You can **message a subagent while it works**, and give it a **follow-up** after it finishes. It still remembers what it read.',
+      'Subagents cut off when the server stops are marked, with a **Continue** button.',
+      'Reports from background subagents show in one card. Tap a row to open it.',
+      'Needs griphub 0.17.0 on the server.',
+    ],
+  ),
+  (
     versi: '0.18.0',
     id: [
       'Tautan GitHub di jawaban tampil dengan **judul dan statusnya**: Open, Draft, Merged, atau Closed. Yang mengambil server, bukan HP.',

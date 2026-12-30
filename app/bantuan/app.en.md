@@ -4,7 +4,7 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.18.0 with `griphub` 0.16.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.19.0 with `griphub` 0.17.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
 **Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Automations](#automations) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Example workflows](#example-workflows) · [Commands](#commands) · [Subagents and tests](#subagents-background-work-and-tests) · [Instructions and memory](#instructions-memory-skills-and-mcp) · [Web search](#web-search) · [Moving from OpenCode](#moving-from-opencode) · [Your own endpoint](#your-own-endpoint) · [Security](#security-and-privacy) · [Updating](#updating-the-app-and-the-server) · [Gestures](#gestures-and-marks) · [Common questions](#common-questions) · [Terms](#terms) · [Problems](#when-something-is-wrong)
 
@@ -144,7 +144,7 @@ Type `/` in the text field to see the list. The names are the same as in the ter
 | `/fix` | Finds the cause, then fixes it. With nothing after it: runs the project’s checks and fixes what fails |
 | `/test` | Runs the project’s tests |
 | `/init` | Writes `AGENTS.md`, the project rules read in every chat |
-| `/agents` | Shows or stops subagents and background work |
+| `/agents` | Shows, continues, or stops subagents and background work |
 | `/automation` | Sends a message later or on a routine |
 
 ### Changes
@@ -274,13 +274,19 @@ Installed packages, build folders, databases, commits, and anything already sent
 
 ## Subagents, background work, and tests
 
-**Subagents** do small tasks in a separate conversation, such as searching many files, so the context of the main chat does not fill up. At most three run at the same time, each limited to 30 minutes and 10 credits. Their credits count toward this chat.
+**Subagents** do small tasks in a separate conversation, such as searching many files, so the context of the main chat does not fill up. At most three run at the same time, each limited to 30 minutes and 10 credits every time it works. Their credits count toward this chat.
 
 **Background work** is a long command that runs while the agent carries on, such as a development server or a build. At most three per chat, for up to 60 minutes. The agent is told when it finishes.
 
 - **Seeing them:** tap the **in background** chip above the message box, or use `/agents`. It shows the task, its steps, and its report.
 - **Stopping them:** from the same screen. **Ask for a report now** makes a subagent report what it has so far without waiting for the end.
-- **Undo** does not cover changes made by background work.
+- **Messaging one while it works:** open the subagent and write in the box at the bottom. It reads the message before its next step.
+- **Follow-ups:** write in the same box after it finishes. It continues its own conversation, so it still remembers what it read, and its report is passed on to the main agent.
+- **In the background:** the agent can put read-only subagents in the background and carry on. Reports that arrive close together are merged into one card; tap a row to open it.
+- **Cut off:** if the server stops midway, the subagent is marked as cut off and is not repeated by itself. Tap **Continue** to resume it.
+- **Undo** covers changes from follow-ups, but not those made by background work.
+
+Subagent conversations are stored on the server with their chat, are included in backups, and are deleted with the chat. Messages, follow-ups, and **Continue** need `griphub` 0.17.0 on the server.
 
 **Project tests** run by themselves after the agent changes code, when the command is recognized. If they fail, the agent tries to fix it for up to three rounds. Tests that the agent removed, skipped, or weakened are mentioned in the result.
 

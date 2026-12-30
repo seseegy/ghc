@@ -558,6 +558,10 @@ class RuangChat extends ChangeNotifier {
 
   void henti([String apa = 'turn', String? yang]) => _lakukan('stop', {'what': apa, 'which': ?yang});
 
+  /// Pesan untuk satu subagent: disisipkan bila ia sedang bekerja, atau menjadi tugas susulan. Tanpa [teks], yang terputus
+  /// dilanjutkan. Salah kalau gagal; sebabnya sudah dikabarkan.
+  Future<bool> kirimAgent(String id, [String? teks]) async => await _lakukan('agent.send', {'which': id, 'text': ?teks}) != null;
+
   Future<void> atur({String? model, String? berpikir, String? mode}) => _lakukan('set', {'model': ?model, 'thinking': ?berpikir, 'mode': ?mode});
 
   /// Untuk pesan yang masih antre di server.

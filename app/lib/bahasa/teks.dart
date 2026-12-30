@@ -741,10 +741,12 @@ class Teks {
         'done' => _('selesai', 'done'),
         'partial' => _('selesai sebagian', 'partly done'),
         'stopped' => _('dihentikan', 'stopped'),
+        'cut' => _('terputus', 'cut off'),
         _ => _('gagal', 'failed'),
       };
   String get tugasnya => _('Tugasnya', 'Its task');
   String get laporannya => _('Laporannya', 'Its report');
+  String get terputusTersimpan => _('Terputus. Isinya masih tersimpan.', 'Cut off. Its work is still saved.');
   String get tanpaLaporan => _('Berhenti tanpa laporan', 'Stopped without a report');
   String pemakaianAlat(int n) => _('$n langkah', '$n ${n == 1 ? 'step' : 'steps'}');
 
@@ -827,6 +829,19 @@ class Teks {
   String get mintaLaporan => _('Minta laporan sekarang', 'Ask for a report now');
   String subagentIsi(String profil, int alat, String kredit) => _('${profil == 'read' ? 'membaca' : 'mengubah'} · $alat alat · $kredit kredit', '${profil == 'read' ? 'reading' : 'changing'} · $alat tools · $kredit credits');
   String get menungguGiliran => _('menunggu giliran', 'waiting for a slot');
+  String get ditungguAgent => _('Ditunggu agent utama', 'The main agent is waiting for these');
+  String get diLatarMenyusul => _('Di latar, laporannya menyusul', 'In the background, reports come later');
+  String get terputusMati => _('Terputus saat server mati', 'Cut off when the server stopped');
+  String terputusDi(int n) => n == 0 ? _('Belum sempat mulai', 'Had not started yet') : _('Tersimpan sampai langkah ke-$n', 'Saved up to step $n');
+  String get subagentSelesai => _('Sudah selesai', 'Finished');
+  String subagentMelapor(int n) => n == 1 ? _('Subagent melapor', 'A subagent reported') : _('$n subagent melapor', '$n subagents reported');
+  String get kirimKeSubagent => _('Kirim pesan ke subagent', 'Message the subagent');
+  String get tugasSusulan => _('Tugas susulan', 'Follow-up task');
+  String get sampaiSubagent => _('Sampai ke subagent', 'The subagent got it');
+  String get belumDibacaSubagent => _('Dibaca sebelum langkah berikutnya', 'Read before its next step');
+  String get dariAgentUtama => _('Dari agent utama', 'From the main agent');
+  String get lanjutkanSubagent => _('Lanjutkan', 'Continue');
+  String get mintaLaporanSingkat => _('Minta laporan', 'Ask for a report');
   String get tidakAdaJalan => _('Tidak ada yang sedang jalan', 'Nothing is running');
   String berhentiKode(int? k) => k == null ? _('berhenti', 'stopped') : _('berhenti, kode $k', 'stopped, code $k');
   String cipLatar(int n) => _('$n di latar', '$n in background');

@@ -41,6 +41,7 @@ import 'gambar.dart';
 import 'info_chat.dart';
 import 'langkah.dart';
 import 'latar.dart';
+import 'subagent.dart';
 import 'jadwal.dart';
 import 'kredit.dart';
 import 'mode.dart';
@@ -138,7 +139,7 @@ class _LayarChatState extends State<LayarChat> {
 
   Samping _geser(String kunci) => _samping[kunci] ??= Samping();
 
-  late final _aksi = AksiChat(
+  late final AksiChat _aksi = AksiChat(
     bukaLangkah: (b) => unawaited(buka(context, LayarLangkah(ruang: r, langkah: b))),
     tukar: (k) {
       _daftar.currentState?.tahanDi(k);
@@ -155,6 +156,7 @@ class _LayarChatState extends State<LayarChat> {
       r.tukar('bungkus:$k');
     },
     subagent: _latar,
+    bukaAgent: !s.bisa.contains('agent') ? null : (id, judul) => unawaited(buka(context, LayarSubagent(ruang: r, id: id, judul: judul, aksi: _aksi))),
     pemuat: s.gambar,
     chat: () => r.chat ?? '',
     rincian: () => r.susunan.rincian,
@@ -668,7 +670,7 @@ class _LayarChatState extends State<LayarChat> {
               }),
               if (set != null) CipModel(set.model, onTap: () => unawaited(buka(context, LayarModel(server: s, ruang: r)))),
               if (set != null && set.mode != 'bypass' && !k.bekerja) Cip(t.mode(set.mode), ikon: Ikon.perisai, onTap: _mode),
-              if (k.latar.values.where((j) => j.hidup).length case final n when n > 0) Cip(t.cipLatar(n), ikon: Ikon.jam, onTap: _latar),
+              if (k.latar.values.where((j) => j.hidup).length + k.subagent.values.where((a) => a.hidup && a.diLatar).length case final n when n > 0) Cip(t.cipLatar(n), ikon: Ikon.jam, onTap: _latar),
             ]),
           )),
         ],
