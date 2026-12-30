@@ -235,25 +235,37 @@ function planTool(h: ToolHost): Tool {
 	};
 }
 
-export function subagentTool(run: (id: string, o: { title: string; profile: "read" | "full"; task: string }, signal: AbortSignal | undefined) => Promise<{ text: string; view: AgentView }>): Tool {
+export interface AgentCall {
+	title: string;
+	task: string;
+	profile: "read" | "full";
+	/** Melanjutkan subagent dengan nomor ini. */
+	id?: number;
+	background?: boolean;
+}
+
+/** [background]: hanya di layar interaktif; mode skrip selesai bersama jawabannya, jadi tidak ada yang menerima laporannya. */
+export function subagentTool(run: (id: string, o: AgentCall, signal: AbortSignal | undefined) => Promise<{ text: string; view: AgentView | null }>, background: boolean): Tool {
 	const parameters = object(
 		{
 			title: str("What it does, in at most six words, in the user's language"),
-			task: str("The whole task. The subagent sees nothing of this chat, so include every fact, path and constraint it needs, and say what the report must contain"),
-			profile: { type: "string", enum: ["read", "full"], description: "read (default): only looks, on a cheap model. full: may also change files and run commands, with the same approvals as you" },
+			task: str("The whole task. The subagent sees nothing of this chat, so include every fact, path and constraint it needs, and say what the report must contain. With id: only the new question or step, because it remembers its own work"),
+			profile: { type: "string", enum: ["read", "full"], description: "read (default): only looks, on a cheap model. full: may also change files and run commands, with the same approvals as you. Ignored with id" },
+			id: { type: "number", description: "The number of an earlier subagent of this chat, from the end of its report, to give it a follow-up task or let it go on after it was interrupted" },
+			...(background && { background: { type: "boolean", description: "true: do not wait for it. You go on, and are called with its report. Only for the read profile, and only when you have other work to do meanwhile" } }),
 		},
 		["title", "task"],
 	);
 	return {
 		name: "subagent",
 		label: "subagent",
-		description: "Give one self-contained task to a subagent with its own context. Only its report comes back. Up to 3 run at the same time.",
+		description: `Give one self-contained task to a subagent with its own context. Only its report comes back. Up to 3 run at the same time. A finished subagent keeps its context: for a follow-up on the same subject, call it again with its id instead of starting a new one${background ? "" : ". Every call waits for its report"}.`,
 		parameters,
 		prepareArguments: (a: unknown) => lenient(a, parameters),
 		async execute(id, p: any, signal) {
 			const title = plainText(String(p.title ?? "")).replace(/\s+/g, " ").trim().slice(0, 80) || "subagent";
-			const r = await run(id, { title, profile: p.profile === "full" ? "full" : "read", task: String(p.task) }, signal);
-			return { content: text(r.text), details: r.view, isError: r.view.state === "failed" };
+			const r = await run(id, { title, profile: p.profile === "full" ? "full" : "read", task: String(p.task), ...(p.id !== undefined && p.id !== null && { id: Number(p.id) }), ...(background && p.background === true && { background: true }) }, signal);
+			return { content: text(r.text), details: r.view ?? undefined, isError: r.view === null || r.view.state === "failed" };
 		},
 	};
 }

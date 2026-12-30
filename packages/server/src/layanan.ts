@@ -11,6 +11,7 @@ import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { Aktivitas, AUTO_MODEL, atomicWrite, firstDay, isObject, levels, listFiles, MEASURES, nextOf, RouterFailure, saveSettings, searchPaths, thinkingLevels, summarize, updateStore, VALID, valueOf, wibDay } from "@griphub-code/core";
 import { BadShape, type ChatRow, type Code, type FromPhone, HP_VERSION, HpError, LIMITS, MIN_APP, olderThan, type Phone, type PhoneKind, readPhone, SERVER_CAN, type Server, TIMES } from "@griphub-code/link/hp";
+import { eraseAgents } from "../../cli/src/agent/agent-log.ts";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
 import { allModels, healthWord, modelFacts, orderModels, price, waitOf } from "../../cli/src/info.ts";
 import { marksStore, readMarks } from "../../cli/src/marks.ts";
@@ -1677,6 +1678,7 @@ export class Layanan {
 		this.chats.delete(id);
 		this.schedules.orphan(id);
 		rmSync(join(this.p.chats, id), { recursive: true, force: true });
+		eraseAgents(this.s.paths.agent, id);
 		this.touch(id);
 		return undefined;
 	}

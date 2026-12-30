@@ -315,10 +315,12 @@ export async function job(app: App, j: Job): Promise<"back" | "close"> {
 
 /** Menutup chat menghentikan pekerjaannya, jadi ditanyakan dulu. */
 export async function leaveJobs(app: App): Promise<boolean> {
-	const n = app.engine.jobs.active.length;
+	const agents = app.engine.agents.background;
+	const names = [...app.engine.jobs.active.map((j) => j.title), ...agents.map((a) => a.view.title)];
+	const n = names.length;
 	if (!n) return true;
 	const t = app.t.jobs;
-	return (await app.card<boolean>({ title: t.leaveTitle(n), careful: true, body: (width) => [...app.engine.jobs.active.map((j) => `  ${visible(j.title)}`), "", ...wrap(t.leaveBody, width)], options: [{ label: t.stay, value: false }, { label: t.leave, value: true }] })) === true;
+	return (await app.card<boolean>({ title: t.leaveTitle(n), careful: true, body: (width) => [...names.map((x) => `  ${visible(x)}`), "", ...wrap(t.leaveBody, width), ...(agents.length ? wrap(t.leaveAgents, width) : [])], options: [{ label: t.stay, value: false }, { label: t.leave, value: true }] })) === true;
 }
 
 // --- skill dan salin -------------------------------------------------------------------------------------------------

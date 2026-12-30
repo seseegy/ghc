@@ -37,6 +37,14 @@ Prompt buatanmu (`/prompt`, `--prompt`) ditambahkan ke prompt bawaan, tidak meng
 - Tersimpan di berkas chatnya, jadi ikut bila chat itu dipindahkan ke mesin lain. Setiap kali chat seperti itu dibuka, isinya disebut di layar.
 - Subagent tidak menerimanya.
 
+## Subagent
+
+- Izinnya tidak pernah lebih longgar daripada chatnya, dan subagent tidak bisa membuat subagent.
+- Yang berjalan di latar hanya boleh membaca. Karena tidak ada yang menunggunya, langkah yang butuh izin ditolak dan disebut di laporannya, bukan ditanyakan.
+- Pesan yang kamu tulis ke subagent adalah arahan. Itu tidak menyetujui perintah: izin tetap ditanyakan seperti biasa.
+- Percakapannya disimpan di `~/.griphub-code/agent/subagents`, satu folder per chat, hanya bisa dibaca akunmu. Terhapus bersama chatnya, dan ikut `griphub backup` dengan penyaringan yang sama.
+- Yang terputus saat prosesnya mati tidak pernah diulang sendiri, karena sebagian langkahnya mungkin sudah jalan.
+
 ## Sandbox
 
 Perintah agent dikurung dengan bubblewrap di Linux dan Seatbelt di macOS. `/doctor` menyebut nyala atau tidak beserta sebabnya. Tanpa sandbox, perintah yang kamu izinkan berjalan dengan hak penuh.

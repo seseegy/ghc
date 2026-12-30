@@ -3,8 +3,8 @@
  * [EngineHost], yaitu siapa yang menjawab pertanyaan izin dan batas.
  */
 
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,12 +25,13 @@ import { atOnce, Gateway, type GatewayEvent, Halt, type Purpose, type Spent, typ
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
 import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, INSTRUCTIONS, scriptLimits, sessionInstructions, PLAN_NOTE, PLAN_OFF_NOTE, projectsNote, systemPrompt } from "./prompt.ts";
-import { type AgentRecord, type AgentView, type Subagent, Subagents } from "./subagents.ts";
+import { type AgentCall, agentTools, askTool, type JobCall, jobTool, rememberTool, remindTool, runShell, type Step, subagentTool } from "./tools.ts";
+import { type AgentOrder, type AgentRecord, type AgentState, type AgentView, MAX_BACKGROUND, type Subagent, Subagents } from "./subagents.ts";
+import { AGENT_NEWS, type AgentEnd, type AgentNews, agentPath, type AgentStart, chatIdOf, eraseAgents, grouped, nextNo, ownFile, pastAgents, pickAgent, sweepAgents } from "./agent-log.ts";
 import { contextView } from "./context.ts";
 import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
 import { type AskAnswer, type Asked, asked, askResult, type AskQuestion, MAX_ASKS, parseQuestions, suggested } from "./ask.ts";
 import { LONGEST_WAIT_MS, MAX_REFUSED, type Refused, type TermsLimit, TermsMeter, type TurnTerms } from "./terms.ts";
-import { agentTools, askTool, type JobCall, jobTool, rememberTool, remindTool, runShell, type Step, subagentTool } from "./tools.ts";
 import { McpManager } from "./mcp.ts";
 import { searchers, Web } from "./web.ts";
 import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcome, Verifier, weakenedPrompt } from "./verify.ts";
@@ -176,8 +177,8 @@ export type EngineEvent =
 	| { type: "steps"; steps: Step[] }
 	| { type: "mode"; mode: Mode }
 	| { type: "cost" }
-	/** Biaya yang baru dihitung, atau selisihnya setelah angka log datang. */
-	| { type: "spent"; credits: number }
+	/** Biaya yang baru dihitung, atau selisihnya setelah angka log datang. [loose]: di luar giliran mana pun. */
+	| { type: "spent"; credits: number; loose?: true }
 	| { type: "tests"; state: "running"; command: string; round: number }
 	| { type: "tests"; state: "output"; tail: string }
 	| { type: "tests"; state: "done"; outcome: TestOutcome; more: boolean }
@@ -201,6 +202,10 @@ export type EngineEvent =
 	/** Pesan yang dikeluarkan lagi dari chat karena tidak pernah terjawab. */
 	| { type: "returned"; from: Origin[] }
 	| { type: "agent"; agent: AgentView }
+	/** Pengguna melanjutkan subagent yang boleh mengubah berkas: gilirannya dimulai tanpa agent utama. */
+	| { type: "follow" }
+	/** Subagent di luar giliran sudah selesai semua, dan biayanya sudah tercatat. */
+	| { type: "calm" }
 	| { type: "mcp" }
 	/** Lama berpikir di satu jawaban model, dikenali dari waktu pesannya. */
 	| ({ type: "thought"; message: number } & ThoughtTime)
@@ -312,11 +317,15 @@ export interface JobDetails {
 }
 
 interface News {
-	customType: "griphub.job";
+	customType: "griphub.job" | typeof AGENT_NEWS;
 	content: string;
 	display: false;
-	details: JobDetails;
+	details: JobDetails | AgentNews;
 }
+/** Laporan ditahan selama ini bila subagent latar lain masih bekerja, supaya digabung dalam satu giliran. */
+const GATHER_MS = 15_000;
+const ALONE = "Refused: a background subagent has nobody to ask, and this needs the user's approval. Go on without it, and say in the report what was skipped.";
+const GO_ON = "You were interrupted. Go on with the task from where you stopped, and finish with the report.";
 
 export interface QueuedMessage {
 	text: string;
@@ -333,7 +342,7 @@ const APP_GUIDE = guide("app.md");
 
 /** Galat dari mesin sendiri, dengan kode yang tetap. */
 export class EngineError extends Error {
-	readonly code: "no_model" | "unknown_model";
+	readonly code: "no_model" | "unknown_model" | "agent_gone" | "agent_closing" | "agent_busy";
 	constructor(code: EngineError["code"], message: string) {
 		super(message);
 		this.name = "EngineError";
@@ -416,6 +425,8 @@ export class Engine {
 		auto: boolean;
 		meter: TermsMeter | null;
 		refused: Refused[];
+		/** Giliran ini milik subagent yang dilanjutkan pengguna; agent utama tidak bekerja. */
+		follow?: AbortController;
 	} | null = null;
 	/** Pesan pengguna yang sudah diserahkan ke pi dan belum dibaca model, urut sampainya. */
 	private readonly waiting: Record<"steer" | "queue", Waiting[]> = { steer: [], queue: [] };
@@ -434,6 +445,12 @@ export class Engine {
 	private autoTurns = 0;
 	/** Kabar yang sudah diserahkan ke pi dan belum dibaca model. */
 	private steered: News[] = [];
+	/** Subagent yang bekerja di luar giliran, sampai biayanya selesai dicatat. */
+	private loose = 0;
+	private reports: { a: Subagent; text: string }[] = [];
+	private gathering: NodeJS.Timeout | null = null;
+	/** Percakapan subagent di chat yang tidak disimpan, menurut nomornya. */
+	private readonly kept = new Map<number, SessionManager>();
 	/** Usul ingatan yang ditolak di chat ini. */
 	private readonly refused = new Set<string>();
 	readonly verifier: Verifier;
@@ -530,8 +547,10 @@ export class Engine {
 			ended: (j) => void this.jobEnded(j).catch((e) => this.s.log("job", e)),
 		});
 		this.agents = new Subagents({
+			began: (a) => this.agentBegan(a),
 			open: (a) => this.openAgent(a),
 			closed: (a) => {
+				this.agentClosed(a);
 				if (a.session) this.owners.delete(a.session.sessionId);
 				a.session?.dispose();
 			},
@@ -775,7 +794,7 @@ export class Engine {
 		const old = sm.getBranch() as any[];
 		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
-		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal)), askTool((q, signal) => this.askUser(q, signal)), ...(this.host.remind ? [remindTool((o, signal) => this.remind(o, signal))] : [])])];
+		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.callAgent(id, o, signal), !this.o.script), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal)), askTool((q, signal) => this.askUser(q, signal)), ...(this.host.remind ? [remindTool((o, signal) => this.remind(o, signal))] : [])])];
 		const { session } = await pi.createAgentSession({
 			cwd: this.project,
 			agentDir: this.s.paths.agent,
@@ -801,6 +820,7 @@ export class Engine {
 		this.budget.startSession(sessionCredits(sm.getEntries() as any[]));
 		this.turnCosts = turnCredits(sm.getBranch() as any[]).slice(-20);
 		this.agents.all.clear();
+		this.kept.clear();
 		this.autoTurns = 0;
 		this.refused.clear();
 		this.web.reset();
@@ -865,19 +885,235 @@ export class Engine {
 		});
 	}
 
-	/** Percakapan subagent: di memori, tanpa skill, dengan penjaga izin yang sama dan tool yang lebih sedikit. */
-	/** Semua subagent di chat ini, terbaru lebih dulu; yang dari sebelum chat dibuka lagi disusun dari riwayatnya. */
-	agentRecords(): AgentRecord[] {
-		return [...pastAgents(this.session.sessionManager.getBranch() as any[], (id) => this.agents.all.has(id)), ...this.agents.all.values()].reverse();
+	// --- subagent -------------------------------------------------------------------------------------------------------
+
+	/** Setiap putaran subagent di chat ini, terlama lebih dulu; yang dari sebelum chat dibuka lagi disusun dari riwayatnya. */
+	private agentRounds(): AgentRecord[] {
+		const now = [...this.agents.all.values()].map((a): AgentRecord => ({ view: this.agents.view(a), task: a.task, report: a.report, outputs: a.outputs, ...(a.file !== undefined && { file: a.file }), ...(a.leaf !== undefined && { leaf: a.leaf }) }));
+		return [...pastAgents(this.session.sessionManager.getBranch() as any[], (id) => this.agents.all.has(id), this.s.paths.agent), ...now];
 	}
 
-	private async openAgent(a: Subagent): Promise<AgentSession> {
+	/** Semua subagent di chat ini, terbaru lebih dulu. Putaran-putaran satu subagent digabung. */
+	agentRecords(): AgentRecord[] {
+		return grouped(this.agentRounds()).reverse();
+	}
+
+	/** Subagent yang salah satu putarannya bernama [id]. */
+	agentRecord(id: string): AgentRecord | undefined {
+		return pickAgent(this.agentRounds(), id, this.s.paths.agent);
+	}
+
+	/** Bekerja di luar giliran, atau laporannya belum diserahkan. Selama itu chatnya tidak boleh ditutup diam-diam. */
+	get looseAgents(): number {
+		return this.agents.background.length + this.reports.length;
+	}
+
+	private order(o: Pick<AgentOrder, "title" | "profile" | "task" | "back" | "by">, past: AgentRecord[]): AgentOrder {
+		const sm = this.session.sessionManager;
+		const no = past[0]?.view.no ?? nextNo(sm.getEntries() as any[]);
+		return { ...o, no, round: past.length + 1, file: sm.getSessionFile() ? `${sm.getSessionId()}/${no}.jsonl` : null, ...(past.length && { past }) };
+	}
+
+	/** Tool `subagent` dari agent utama. */
+	private async callAgent(call: string, p: AgentCall, signal: AbortSignal | undefined): Promise<{ text: string; view: AgentView | null }> {
+		let past: AgentRecord[] = [];
+		if (p.id) {
+			const rounds = this.agentRounds();
+			past = rounds.filter((r) => r.view.no === p.id);
+			if (!past.length) {
+				const known = grouped(rounds).filter((r) => r.view.no !== undefined).slice(-10).map((r) => `${r.view.no}: ${r.view.title}`);
+				return { text: known.length ? `There is no subagent with id ${p.id}. Known: ${known.join("; ")}.` : "There is no earlier subagent in this chat. Call it without id.", view: null };
+			}
+			const live = this.agents.at(p.id);
+			if (live) {
+				if (!this.agents.say(live, plainText(p.task), "main")) return { text: `Subagent ${p.id} is already writing its report. Wait for that report, then send this again.`, view: null };
+				return { text: `Subagent ${p.id} is still working and gets this now. The answer is part of its report.`, view: { ...this.agents.view(live), id: call, title: p.title, state: "sent", steps: [] } };
+			}
+		}
+		const profile = past.at(-1)?.view.profile ?? p.profile;
+		// Automasi berakhir bersama gilirannya, dan yang mengubah berkas harus tercakup oleh titik simpan giliran ini.
+		const back = p.background === true && profile === "read" && !this.meter;
+		if (back && this.agents.background.length >= MAX_BACKGROUND) return { text: `Refused: ${MAX_BACKGROUND} background subagents are already working. Wait for their reports.`, view: null };
+		const order = this.order({ title: p.title, profile, task: p.task, ...(back && { back: true as const }) }, past);
+		if (back) {
+			this.setLoose(call, order);
+			return { text: `Subagent ${order.no} works in the background. You are called with its report; go on with your other work, or end your turn.`, view: { id: call, title: p.title, profile, state: "sent", model: "", ms: 0, credits: 0, estimated: false, calls: 0, now: null, steps: [], no: order.no, round: order.round, back: true } };
+		}
+		const r = await this.agents.run(call, order, signal);
+		return { text: `${r.text}\n\n${p.background && profile === "full" ? "[This ran in the foreground: only the read profile can work in the background.]\n" : ""}[subagent ${order.no}]`, view: r.view };
+	}
+
+	/**
+	 * Pesan pengguna langsung ke satu subagent: disisipkan bila ia sedang bekerja, atau menjadi tugas susulan. Tanpa [text],
+	 * yang terputus dilanjutkan. Yang boleh mengubah berkas memakai giliran chat ini, supaya `/undo` tetap mencakupnya.
+	 */
+	sendAgent(id: string, text: string | null): "sent" | "started" {
+		const rounds = this.agentRounds();
+		const no = rounds.find((r) => r.view.id === id)?.view.no;
+		if (no === undefined) throw new EngineError("agent_gone", "this subagent cannot be continued");
+		const said = text === null ? null : plainText(text).trim();
+		const live = this.agents.at(no);
+		if (live) {
+			if (said === null) return "sent";
+			if (this.agents.say(live, said, "user")) return "sent";
+			throw new EngineError("agent_closing", "the subagent is writing its report");
+		}
+		const past = rounds.filter((r) => r.view.no === no);
+		const { profile } = past.at(-1)!.view;
+		if (profile === "full" && this.busy) throw new EngineError("agent_busy", "the chat is working");
+		const order = this.order({ title: past[0]!.view.title, profile, task: said || GO_ON, by: "user", ...(profile === "read" && { back: true as const }) }, past);
+		const call = `u_${randomUUID()}`;
+		if (profile === "read") this.setLoose(call, order);
+		else {
+			this.meter = null;
+			this.autoTurns = 0;
+			this.host.event({ type: "follow" });
+			void this.drive(order.title, 0, true, async (session) => {
+				this.run!.follow = new AbortController();
+				const r = await this.agents.run(call, order, this.run!.follow.signal);
+				const a = this.agents.all.get(call)!;
+				// Pengguna sendiri yang memintanya: agent utama cukup tahu saat ia bekerja lagi.
+				if (this.recorded(a)) await session.sendCustomMessage(this.agentNews([{ a, text: r.text }]));
+			}).catch((e) => this.s.log("agent", e));
+		}
+		return "started";
+	}
+
+	/** Menjalankan satu putaran di luar giliran, lalu mengabarkan laporannya. */
+	private setLoose(call: string, order: AgentOrder): void {
+		const session = this.session;
+		this.loose++;
+		this.hold(true);
+		void this.agents
+			.run(call, order, undefined)
+			.then((r) => this._session === session && this.reported(call, r.text))
+			.catch((e) => this.s.log("agent", e))
+			.then(() => (this.pending.length && !this.agents.leaving ? this.settle(session) : undefined))
+			.catch((e) => this.s.log("settle", e))
+			.finally(() => {
+				if (--this.loose === 0 && this._session === session) this.host.event({ type: "calm" });
+			});
+	}
+
+	private reported(call: string, text: string): void {
+		const a = this.agents.all.get(call);
+		if (!a || a.view.state === "cut" || !this.recorded(a)) return;
+		this.reports.push({ a, text });
+		if (this.agents.leaving) return;
+		if (!this.agents.background.length) return this.handReports();
+		this.gathering ??= setTimeout(() => this.handReports(), GATHER_MS).unref();
+	}
+
+	/** Menyerahkan semua laporan yang terkumpul. Yang diminta pengguna sendiri tidak membangunkan agent utama. */
+	private handReports(): void {
+		const all = this.gathered();
+		if (all.length) this.deliver(this.agentNews(all), all.every((x) => x.a.view.by === "user"));
+	}
+
+	private gathered(): Engine["reports"] {
+		if (this.gathering) clearTimeout(this.gathering);
+		this.gathering = null;
+		return this.reports.splice(0);
+	}
+
+	private agentNews(all: Engine["reports"]): News {
+		const line = (report: string) => (report.split("\n").find((l) => l.trim()) ?? "").replace(/^[#>*\-\s]+/, "").replace(/\*\*|`/g, "").trim();
+		const items = all.map(({ a }) => ({ id: a.view.id, no: a.order.no, title: a.order.past?.[0]?.view.title ?? a.view.title, state: a.view.state, ms: a.view.ms, credits: a.view.credits, ...(a.view.by && { by: a.view.by }), line: shorten(line(a.report), 200) }));
+		const head = all.every((x) => x.a.view.by) ? "The user gave a subagent a task directly, and it is finished. Nothing is asked of you now." : `${all.length === 1 ? "A background subagent is" : `${all.length} background subagents are`} finished. This is automatic, not from the user. Use it for the task it belongs to; if nothing is left to do, give the user the result.`;
+		const reports = all.map(({ a, text }) => `<subagent-report id="${a.order.no}" title="${a.view.title.replace(/["<>]/g, "'")}">\n${a.view.by ? `The user asked: ${shorten(a.task, 2_000).replaceAll("<", "&lt;")}\n\n` : ""}${text.replace(/<(\/?\s*)subagent-report/gi, "&lt;$1subagent-report")}\n</subagent-report>`);
+		return { customType: AGENT_NEWS, content: [head, ...reports].join("\n\n"), display: false, details: { title: items.map((x) => x.title).join(", "), state: items.every((x) => x.state === "stopped") ? "stopped" : "done", items } };
+	}
+
+	private agentBegan(a: Subagent): void {
+		const { no, past, round, file, back, by } = a.order;
+		const from = past?.at(-1)?.leaf ?? null;
+		// Tugasnya sudah ada di panggilan tool-nya, kecuali bila pengguna yang memberikannya.
+		a.entry = this.session.sessionManager.appendCustomEntry(ENTRY.agent, { v: 1, no, call: a.view.id, title: a.view.title, profile: a.view.profile, task: by ? a.task : "", file, from, round, ...(back && { back }), ...(by && { by }) } satisfies AgentStart);
+	}
+
+	/** Awal putaran ini masih ada di cabang yang aktif, jadi belum dibuang oleh `/undo`. */
+	private recorded(a: Subagent): boolean {
+		return this._session !== null && (this.session.sessionManager.getBranch() as any[]).some((e) => e.id === a.entry);
+	}
+
+	private agentClosed(a: Subagent): void {
+		a.leaf = a.session?.sessionManager.getLeafId() ?? a.order.past?.at(-1)?.leaf ?? null;
+		if (!this.recorded(a)) return;
+		const { id, state, back, by } = a.view;
+		this.session.sessionManager.appendCustomEntry(ENTRY.agent, { v: 1, no: a.order.no, call: id, state, leaf: a.leaf, ...((back || by) && { view: this.agents.view(a), report: a.report }) } satisfies AgentEnd);
+	}
+
+	/** Setelah chatnya mundur: subagent yang dimulai di bagian yang dibuang tidak lagi milik chat ini. */
+	private dropAgents(): void {
+		for (const a of [...this.agents.all.values()]) {
+			if (this.recorded(a)) continue;
+			this.agents.kill(a);
+			this.agents.all.delete(a.view.id);
+		}
+		this.reports = this.reports.filter((r) => this.recorded(r.a));
+	}
+
+	/** Yang terputus dan belum pernah disebut ke agent utama. */
+	private cutNote(): { customType: string; content: string; display: false; details: { calls: string[] } } | undefined {
+		const branch = this.session.sessionManager.getBranch() as any[];
+		const told = new Set<string>(branch.flatMap((e) => (e.type === "custom_message" && e.customType === "griphub.agents.cut" ? e.details?.calls ?? [] : e.type === "message" && e.message.role === "toolResult" && e.message.details?.state !== "sent" ? [e.message.toolCallId] : [])));
+		const cut = grouped(this.agentRounds()).filter((r) => r.view.state === "cut" && r.view.no !== undefined && !told.has(r.view.id));
+		if (!cut.length) return undefined;
+		return { customType: "griphub.agents.cut", content: `These subagents were interrupted because GripHub Code was closed. Their conversations are saved: call subagent with the id to let one go on, only if its report is still needed.\n${cut.slice(-10).map((r) => `- ${r.view.no}: ${r.view.title}`).join("\n")}`, display: false, details: { calls: cut.map((r) => r.view.id) } };
+	}
+
+	/** Percakapan untuk satu putaran. `old`: isinya melanjutkan putaran sebelumnya. */
+	private agentStore(a: Subagent): { sm: SessionManager; old: boolean } {
+		const { SessionManager: SM } = this.pi;
+		const o = a.order;
+		const last = o.past?.at(-1);
+		if (o.file === null) {
+			const kept = last && this.kept.get(o.no);
+			const sm = kept ?? SM.inMemory(this.project);
+			this.kept.set(o.no, sm);
+			if (kept && last.leaf) kept.branch(last.leaf);
+			return { sm, old: kept !== undefined && kept.getLeafId() !== null };
+		}
+		const path = agentPath(this.s.paths.agent, o.file);
+		try {
+			if (!path) throw new Error(`not a subagent file: ${o.file}`);
+			if (last?.file) ownFile(this.s.paths.agent, last.file, dirname(o.file), o.no);
+			if (!existsSync(path)) {
+				mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+				// Berkas kosong membuat pi menulis sejak entri pertama, bukan baru setelah jawaban pertama.
+				writeFileSync(path, "", { flag: "wx", mode: 0o600 });
+			}
+			const sm = SM.open(path, dirname(path), this.project);
+			if (last?.leaf && sm.getEntry(last.leaf)) sm.branch(last.leaf);
+			else if (!last || last.leaf) sm.resetLeaf();
+			return { sm, old: sm.getLeafId() !== null };
+		} catch (e) {
+			this.s.log("agent file", e);
+			return { sm: SM.inMemory(this.project), old: false };
+		}
+	}
+
+	/** Percakapan subagent: tanpa skill, dengan penjaga izin yang sama dan tool yang lebih sedikit. */
+	private async openAgent(a: Subagent): Promise<{ session: AgentSession; text: string }> {
 		const pi = this.pi;
 		const read = a.view.profile === "read";
 		// Membaca diserahkan ke model murah; yang mengubah kode memakai model chat.
-		const id = read ? this.cheapest(30_000) : this.isAuto && !this.route ? this.cheapest(30_000) : this.currentModel();
+		const past = a.order.past ?? [];
+		// Putaran berikutnya memakai model yang sama selama masih boleh, supaya cache dan caranya berpikir tidak terbuang.
+		const same = past.at(-1)?.view.model;
+		const usable = same && !this.notAllowed.has(same) && !this.settings.blockedModels.includes(same) && this.catalog().some((m) => m.id === same && !m.down) ? same : null;
+		const id = usable ?? (read ? this.cheapest(30_000) : this.isAuto && !this.route ? this.cheapest(30_000) : this.currentModel());
 		const model = this.runtime.getPhysicalModel(PROVIDER, id);
 		if (!model) throw new EngineError("unknown_model", `unknown model ${id}`);
+		const store = this.agentStore(a);
+		const { sm } = store;
+		let { old } = store;
+		// Tanpa peringkasan, percakapan yang sudah penuh tidak menyisakan ruang untuk bekerja.
+		const usage = old ? (sm.getBranch() as any[]).findLast((e) => e.type === "message" && e.message.role === "assistant" && e.message.usage?.input)?.message.usage : null;
+		if (usage && usage.input + usage.cacheRead + usage.cacheWrite + usage.output > model.contextWindow * 0.5) {
+			sm.resetLeaf();
+			old = false;
+		}
 		const settingsManager = this.piSettings();
 		settingsManager.getCompactionSettings = () => ({ enabled: false, reserveTokens: 16_384, keepRecentTokens: 20_000 });
 		const actor: Actor = { agent: a, guard: () => a.guard, session: () => a.session! };
@@ -898,22 +1134,27 @@ export class Engine {
 		const customTools = [...this.tools(), ...this.web.tools()].filter((t) => names.has(t.name));
 		const { session } = await pi.createAgentSession({
 			cwd: this.project, agentDir: this.s.paths.agent, modelRuntime: this.runtime, model, thinkingLevel: read ? "low" : this.session.thinkingLevel,
-			tools: customTools.map((t) => t.name), customTools, resourceLoader, sessionManager: pi.SessionManager.inMemory(this.project), settingsManager,
+			tools: customTools.map((t) => t.name), customTools, resourceLoader, sessionManager: sm, settingsManager,
 		});
 		a.session = session;
 		a.view.model = model.id;
 		this.owners.set(session.sessionId, { kind: "agent", id: a.view.id });
 		await session.bindExtensions({ mode: "print", onError: (e: any) => this.s.log("extension", e?.error ?? e) } as any);
-		return session;
+		return { session, text: past.length && !old ? retold(past, a.order.task) : a.order.task };
 	}
 
 	private async close(): Promise<void> {
 		if (!this._session) return;
+		// Sebelum chatnya dihentikan, supaya yang ditunggu agent utama pun tercatat terputus.
+		if (this.agents.active.length) this.agents.leaving = true;
 		await this.jobs.close();
 		for (const lane of ["steer", "queue"] as const) this.waiting[lane] = this.handing[lane] = [];
 		this.reading = [];
 		this.steered = [];
-		await this._session.abort();
+		await Promise.all([this._session.abort(), this.agents.leave()]);
+		// Laporan yang belum sempat diserahkan tetap dibaca agent utama saat chatnya dibuka lagi.
+		const left = this.gathered();
+		if (left.length) await this._session.sendCustomMessage(this.agentNews(left)).catch((e) => this.s.log("agent", e));
 		this._session.dispose();
 		this._session = null;
 		this.mark(undefined);
@@ -930,6 +1171,8 @@ export class Engine {
 
 	/** Layanan hanya memegang chatnya selagi bekerja, supaya terminal bisa membukanya di antaranya. */
 	hold(on: boolean): void {
+		// Subagent di luar giliran masih menulis ke berkas chatnya.
+		if (!on && this.loose) return;
 		if (this._session) this.mark(on ? this._session.sessionManager.getSessionFile() : undefined);
 	}
 
@@ -953,6 +1196,11 @@ export class Engine {
 			pruneOutputs(outputDir());
 		} catch (e) {
 			this.s.log("outputs", e);
+		}
+		try {
+			sweepAgents(this.s.paths.agent);
+		} catch (e) {
+			this.s.log("agents", e);
 		}
 		void this.points().then((c) => c?.prune()).catch(() => {});
 	}
@@ -1123,6 +1371,10 @@ export class Engine {
 			if (this._mode !== "plan") this.planNote = null;
 			return { message: { customType: "griphub.mode", content, display: false, details: undefined } };
 		});
+		pi.on("before_agent_start", () => {
+			const message = this.cutNote();
+			return message && { message };
+		});
 		this.guardTools(pi, { agent: null, guard: () => this.guard, session: () => this.session });
 		pi.on("session_before_compact", async (event) => {
 			const model = this.limitsModel();
@@ -1161,10 +1413,12 @@ export class Engine {
 			room -= m.length;
 			kept.unshift(m);
 		}
+		const agents = grouped(pastAgents(entries)).filter((r) => r.view.no !== undefined).slice(-10).map((r) => `- ${r.view.no}: ${r.view.title}`);
 		const mark = { todo: "[ ]", active: "[~]", done: "[x]" } as const;
 		return [
 			kept.length && `## User messages, word for word\n${kept.map((m) => `> ${m.replace(/\n/g, "\n> ")}`).join("\n\n")}`,
 			steps.length && `## Steps\n${steps.map((s) => `${mark[s.state]} ${s.text}`).join("\n")}`,
+			agents.length && `## Subagents that can be continued by id\n${agents.join("\n")}`,
 			files.size && `## Files changed so far\n${[...files].slice(-60).map((f) => `- ${f}`).join("\n")}`,
 		]
 			.filter(Boolean)
@@ -1227,7 +1481,7 @@ export class Engine {
 		const run = this.run;
 		const agent = who.agent;
 		const id = agent?.view.id ?? call;
-		if (tool === "subagent") return this.acting === "plan" && input.profile === "full" ? { block: true, reason: "Plan mode only allows subagents with the read profile." } : undefined;
+		if (tool === "subagent") return this.acting === "plan" && (Number(input.id) > 0 ? this.agentRounds().findLast((r) => r.view.no === Number(input.id))?.view.profile : input.profile) === "full" ? { block: true, reason: "Plan mode only allows subagents with the read profile." } : undefined;
 		if (tool === "web_search" || tool === "web_fetch") return this.gateWeb(who, call, tool, input, signal);
 		if (tool.startsWith("mcp__")) return this.gateMcp(call, tool, input, signal);
 		if (tool === "present_plan") return this.acting === "plan" ? undefined : { block: true, reason: "Plan mode is off. Continue with the work directly." };
@@ -1244,6 +1498,7 @@ export class Engine {
 		}
 		// Di luar sandbox selalu ditanyakan, juga untuk perintah yang biasanya jalan sendiri atau sudah disetujui selamanya.
 		const outside = tool === "bash" && input.unsandboxed === true && this.box !== null && this.settings.sandbox && this.acting !== "bypass" && this.profileOf(String(input.command ?? "")) !== "none";
+		if (agent?.view.back && (outside || verdict.decision === "ask")) return { block: true, reason: ALONE };
 		if (outside && this.o.script) return { block: true, reason: "Refused: nobody can approve running this without the sandbox. Report what is blocked." };
 		if (outside) {
 			this.host.event({ type: "decision", id, verdict, answer: "asked" });
@@ -1276,6 +1531,7 @@ export class Engine {
 		if (tool === "web_fetch") {
 			const url = String(input.url);
 			const texts = this.prompts().map((p) => p.text);
+			if (who.agent?.view.back && this.acting !== "bypass" && this.web.unknownSite(url, texts)) return { block: true, reason: ALONE };
 			if (this.acting !== "bypass" && this.web.unknownSite(url, texts)) {
 				const id = who.agent?.view.id ?? call;
 				const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id, verdict: { decision: "ask", mode: this.acting, concerns: [], always: [], writes: false, redact: false }, answer, ...(who.agent && { agent: true }) });
@@ -1350,13 +1606,13 @@ export class Engine {
 		return join(this.s.paths.dir, "mcp-allowed.json");
 	}
 
-	/** Rahasia di dalam [text] ditanyakan sekali per rahasia, lalu disamarkan atau dikirim. */
-	async screen(text: string, where: string, signal?: AbortSignal): Promise<string> {
+	/** Rahasia di dalam [text] ditanyakan sekali per rahasia, lalu disamarkan atau dikirim. [alone]: disamarkan tanpa bertanya. */
+	async screen(text: string, where: string, signal?: AbortSignal, alone = false): Promise<string> {
 		const hits = findSecrets(text).filter((h) => h.strong);
 		if (!hits.length) return text;
 		const mark = (h: (typeof hits)[number]) => createHash("sha256").update(text.slice(h.start, h.end)).digest("hex");
 		// Diputus sebelum dijawab: disamarkan kali ini saja, dan ditanyakan lagi lain kali.
-		await this.ask<void>(async (s) => {
+		if (!alone) await this.ask<void>(async (s) => {
 			const fresh = hits.filter((h) => !this.secrets.has(mark(h)));
 			if (!fresh.length) return;
 			const send = !this.o.script && (await this.host.secret([...new Set(fresh.map((h) => h.kind))], where, s)) === "send";
@@ -1458,7 +1714,7 @@ export class Engine {
 		if (["read", "grep", "bash", "job"].includes(event.toolName) || event.toolName.startsWith("mcp__")) {
 			for (const [i, c] of content.entries()) {
 				if (c.type !== "text") continue;
-				const text = await this.screen(c.text, event.toolName === "bash" ? "$ " + shorten(String(event.input.command ?? ""), 80) : String(event.input.path ?? event.toolName), signal);
+				const text = await this.screen(c.text, event.toolName === "bash" ? "$ " + shorten(String(event.input.command ?? ""), 80) : String(event.input.path ?? event.toolName), signal, who.agent?.view.back);
 				if (text === c.text) continue;
 				content[i] = { ...c, text };
 				changed = true;
@@ -1466,7 +1722,7 @@ export class Engine {
 		}
 		if (content.some((c: any) => c.type === "image") && !this.canSee(who.agent)) {
 			const images = content.filter((c: any) => c.type === "image");
-			const said = this.o.script ? null : await this.describe(images, "", signal).catch((e) => (this.s.log("vision", e), null));
+			const said = this.o.script || (who.agent?.view.back && this.eyes === null) ? null : await this.describe(images, "", signal).catch((e) => (this.s.log("vision", e), null));
 			content = [...content.filter((c: any) => c.type !== "image"), { type: "text", text: said ?? "[The image is not shown: this model cannot see images.]" }];
 			changed = true;
 		}
@@ -1624,6 +1880,7 @@ export class Engine {
 		}
 		const text = this.prompts().find((p) => p.entry === entry)?.text ?? null;
 		await this.session.navigateTree(entry, { summarize: false });
+		this.dropAgents();
 		sm.appendCustomEntry(ENTRY.undone, undone);
 		this.host.event({ type: "steps", steps: [] });
 		this.clearNext();
@@ -1676,6 +1933,7 @@ export class Engine {
 			return;
 		}
 		if (u.leaf) await this.session.navigateTree(u.leaf, { summarize: false });
+		this.dropAgents();
 		this.host.event({ type: "steps", steps: this.lastSteps() });
 		this.clearNext();
 		this.host.event({ type: "opened" });
@@ -1920,8 +2178,18 @@ export class Engine {
 
 	// --- biaya dan batas -----------------------------------------------------------------------------------------------
 
+	/** Giliran yang menanggung permintaan ini. Subagent di latar tidak termasuk giliran mana pun. */
+	private payer(tag: Tag): Engine["run"] {
+		return this.isLoose(tag) ? null : this.run;
+	}
+
+	private isLoose(tag: Tag): boolean {
+		return tag.kind === "agent" && tag.id !== undefined && this.agents.all.get(tag.id)?.view.back === true;
+	}
+
 	private async admit(model: Model<Api>, sent: number, signal: AbortSignal | undefined, tag: Tag): Promise<{ model: Model<Api>; held: number }> {
-		const run = this.run;
+		const run = this.payer(tag);
+		const loose = this.isLoose(tag);
 		const main = tag.kind === "main";
 		if (run && main) {
 			const other = run.switched.get(model.id);
@@ -1948,8 +2216,10 @@ export class Engine {
 			}
 			const check = this.budget.check(next + this.inflight);
 			if (check.state === "ok") break;
-			// Saran bukan alasan untuk bertanya soal batas.
-			if (tag.kind === "suggest") throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: `limit_${check.scope}`, message: this.host.limitText(check) });
+			if (loose && check.state === "warn") break;
+			// Saran bukan alasan untuk bertanya soal batas, dan subagent di latar tidak punya siapa pun untuk ditanya.
+			if (loose) this.agents.all.get(tag.id!)!.view.why = "budget";
+			if (loose || tag.kind === "suggest") throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: `limit_${check.scope}`, message: this.host.limitText(check) });
 			if (meter && check.state === "warn") {
 				this.budget.accept(check.scope);
 				continue;
@@ -2001,11 +2271,12 @@ export class Engine {
 	}
 
 	private spent(s: Spent): void {
-		const p: Pending = { ...s, turnAt: this.run?.at ?? 0, ...(this.run && this.meter && { meter: this.meter }) };
+		const run = this.payer(s.tag);
+		const p: Pending = { ...s, turnAt: run?.at ?? 0, ...(run && this.meter && { meter: this.meter }) };
 		this.pending.push(p);
-		if (this.run) {
-			this.run.requests.push(p);
-			if (s.tag.kind === "main" && !this.run.models.includes(s.model)) this.run.models.push(s.model);
+		if (run) {
+			run.requests.push(p);
+			if (s.tag.kind === "main" && !run.models.includes(s.model)) run.models.push(s.model);
 		}
 		// Tidak ada pesan di riwayat yang membawa biayanya, jadi perkiraannya ditulis sekarang.
 		if (s.usage && s.message === undefined && this._session) {
@@ -2017,7 +2288,7 @@ export class Engine {
 			this.ledger.observe(s.model, s.sent, billed, s.usage.output);
 			this.budget.spend(s.estimate?.credits ?? 0);
 			p.meter?.spend(s.estimate?.credits ?? 0);
-			if (s.estimate?.credits) this.host.event({ type: "spent", credits: s.estimate.credits });
+			if (s.estimate?.credits) this.host.event({ type: "spent", credits: s.estimate.credits, ...(!run && this.isLoose(s.tag) && { loose: true as const }) });
 			if (s.tag.kind === "agent" && s.tag.id) this.agents.spent(s.tag.id, s.estimate?.credits ?? 0, true);
 			if (overcounted(s.sent, billed) && !this.warned.has(`over:${s.model}`)) {
 				this.warned.add(`over:${s.model}`);
@@ -2035,6 +2306,8 @@ export class Engine {
 	/** Pengguna ingin berhenti sekarang: biayanya dicocokkan sekali saja, sisanya tetap perkiraan. */
 	hurryUp(): void {
 		this.hurried = true;
+		// Yang dihentikan sesudah ini terputus karena griphub ditutup, bukan karena pengguna tidak menginginkannya.
+		this.agents.leaving = true;
 		this.leave();
 	}
 
@@ -2062,7 +2335,7 @@ export class Engine {
 				if (p.usage) this.budget.correct(p.estimate?.credits ?? 0, row.credits!);
 				else this.budget.spend(row.credits!);
 				const more = row.credits! - (p.usage ? (p.estimate?.credits ?? 0) : 0);
-				if (more) this.host.event({ type: "spent", credits: more });
+				if (more) this.host.event({ type: "spent", credits: more, ...(this.isLoose(p.tag) && { loose: true as const }) });
 				p.meter?.spend(more);
 				if (p.tag.kind === "agent" && p.tag.id) this.agents.spent(p.tag.id, row.credits! - (p.usage ? (p.estimate?.credits ?? 0) : 0), this.pending.some((x) => x.tag.id === p.tag.id));
 				actual.set(p, row.credits!);
@@ -2482,7 +2755,7 @@ export class Engine {
 
 	private async suggestNext(run: NonNullable<Engine["run"]>, session: AgentSession, sum: TurnSummary): Promise<void> {
 		// Pesan yang dikembalikan sudah ada di kolom tulis, dan jadwal tidak ditunggui siapa pun.
-		if (this.o.script || sum.unsent || run.meter) return;
+		if (this.o.script || sum.unsent || run.meter || run.follow) return;
 		this.clearNext();
 		const quit = (this.nexting = new AbortController());
 		const show = (items: Next[]) => {
@@ -2561,6 +2834,7 @@ export class Engine {
 		// Menghentikan tes tidak membatalkan pekerjaan yang sudah selesai.
 		if (this.run?.testing) return this.run.testing.abort();
 		if (this.run) this.run.stop ??= "user";
+		this.run?.follow?.abort();
 		await this.session.abort();
 	}
 
@@ -2634,6 +2908,7 @@ export class Engine {
 		if (this.openChats.elsewhere(path)) return "in_use";
 		if (this._session?.sessionManager.getSessionFile() === path) await this.open({ kind: "new" });
 		rmSync(path, { force: true });
+		eraseAgents(this.s.paths.agent, chatIdOf(path));
 		return "removed";
 	}
 
@@ -2710,9 +2985,9 @@ export class Engine {
 		return true;
 	}
 
-	/** Masih ada biaya yang berupa perkiraan. */
+	/** Masih ada biaya yang berupa perkiraan, atau subagent yang bekerja di luar giliran. */
 	get unsettled(): boolean {
-		return this.pending.length > 0;
+		return this.pending.length > 0 || this.loose > 0;
 	}
 
 	leavePlan(): void {
@@ -2764,7 +3039,7 @@ export class Engine {
 		// Yang diketik sebelum model mulai menjawab menyusul sekarang.
 		if (event.type === "agent_start" && this.run?.interject.length) for (const m of this.run.interject.splice(0)) void this.inOrder(() => this.hand(m)).catch((e) => this.s.log("steer", e));
 		if (event.type === "queue_update") this.trimWaiting();
-		if (event.type === "message_start" && (event.message as any).customType === "griphub.job") this.steered = this.steered.filter((n) => n.details !== (event.message as any).details);
+		if (event.type === "message_start" && ["griphub.job", AGENT_NEWS].includes((event.message as any).customType)) this.steered = this.steered.filter((n) => n.details !== (event.message as any).details);
 		this.host.event({ type: "session", event });
 		// Setelah isinya sampai ke layar, supaya lamanya punya tempat.
 		if (event.type !== "message_end") return;
@@ -2779,19 +3054,9 @@ export class Engine {
 
 // --- pembantu ---------------------------------------------------------------------------------------------------------
 
-/** Subagent dari riwayat satu cabang, terlama lebih dulu. */
-export function pastAgents(branch: any[], skip: (id: string) => boolean = () => false): AgentRecord[] {
-	const out: AgentRecord[] = [];
-	const tasks = new Map<string, string>();
-	for (const e of branch) {
-		const m = e.type === "message" ? e.message : null;
-		if (m?.role === "assistant") for (const c of m.content) if (c.type === "toolCall" && c.name === "subagent") tasks.set(c.id, plainText(String(c.arguments?.task ?? "")));
-		if (m?.role !== "toolResult" || m.toolName !== "subagent" || !m.details?.state || skip(m.toolCallId)) continue;
-		const said = plainText(m.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n")).trim();
-		out.push({ view: { ...m.details, steps: Array.isArray(m.details.steps) ? m.details.steps : [] }, task: tasks.get(m.toolCallId) ?? "", report: said, outputs: new Map() });
-	}
-	return out;
-}
+/** Untuk subagent yang percakapan lamanya tidak bisa dipakai lagi: yang masih tercatat di chat diceritakan kembali. */
+const retold = (past: AgentRecord[], task: string): string =>
+	`You worked on this before, but that conversation is no longer available. This is what is left of it.\n\n${past.slice(-3).map((r) => `Task then:\n${shorten(r.task, 4_000)}\n\nYour report then:\n${shorten(r.report, 6_000) || "(none: you were interrupted)"}`).join("\n\n")}\n\nThe task now:\n${task}`;
 
 /** Letak chat sebuah proyek, sama seperti penamaan pi. */
 export const sessionDir = (agentDir: string, project: string): string => join(agentDir, "sessions", `--${project.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`);

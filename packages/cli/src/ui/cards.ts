@@ -8,9 +8,9 @@ import {
 	AUTO_MODEL, probeSandbox, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
 import { answered, type AskAnswer, type AskPick, type AskQuestion } from "../agent/ask.ts";
-import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
+import { type BudgetAnswer, EngineError, type LoopAnswer, type McpRequest, type PermissionAnswer, type PermissionRequest, type PlanAnswer } from "../agent/engine.ts";
 import type { Job } from "../agent/jobs.ts";
-import type { AgentRecord, AgentView } from "../agent/subagents.ts";
+import { type AgentRecord, type AgentStep, type AgentView, isLive } from "../agent/subagents.ts";
 import type { TestAnswer } from "../agent/verify.ts";
 import { agentFacts, ToolBlock, wrapFacts } from "./blocks.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
@@ -396,19 +396,35 @@ export async function brake(app: App, spent: number, average: number, signal?: A
 /** `/agents`: semua subagent dan pekerjaan latar di chat ini, dan pekerjaan salah satunya bila dibuka. */
 export async function agents(app: App, args = ""): Promise<void> {
 	const t = app.t.agents;
-	const live = (r: AgentRecord) => ["waiting", "running", "closing"].includes(r.view.state);
-	const fresh = (r: AgentRecord) => {
+	const live = (r: AgentRecord) => isLive(r.view);
+	// Layarnya digambar beberapa kali per detik, sedangkan menyusun semua putarannya membaca seluruh riwayat chat.
+	let seen: { id: string; at: number; view: AgentView } | null = null;
+	const fresh = (r: AgentRecord): AgentView => {
 		const a = app.engine.agents.all.get(r.view.id);
-		return a ? app.engine.agents.view(a) : r.view;
+		if (!a) return r.view;
+		if ((a.order.round ?? 1) === 1) return app.engine.agents.view(a);
+		if (seen?.id !== r.view.id || Date.now() - seen.at > 500) seen = { id: r.view.id, at: Date.now(), view: app.engine.agentRecord(r.view.id)?.view ?? r.view };
+		return seen.view;
+	};
+	/** Pesan atau tugas susulan. Subagent-nya tetap terbuka sesudahnya. */
+	const send = (id: string, text: string | null) => {
+		try {
+			app.engine.sendAgent(id, text);
+		} catch (e) {
+			if (!(e instanceof EngineError) || !(e.code in t.problem)) throw e;
+			app.say(t.problem[e.code as keyof typeof t.problem], 6_000);
+		}
 	};
 	// Dari `Ctrl+T`: bila hanya satu yang berjalan, itulah yang ingin dilihat.
 	const now = app.engine.agents.active;
-	let open: AgentRecord | null = args && now.length === 1 ? now[0]! : null;
+	let open: AgentRecord | null = args && now.length === 1 ? (app.engine.agentRecord(now[0]!.view.id) ?? null) : null;
 	const close = (data: string, card: { handleInput: (d: string) => void }) => data === "\x14" && (card.handleInput("\x1b"), true);
 	for (;;) {
 		if (!open) {
-			const { active } = app.engine.agents;
-			const all = [...active.filter((x) => x.view.state !== "waiting"), ...active.filter((x) => x.view.state === "waiting"), ...app.engine.agentRecords().filter((x) => !live(x))].slice(0, 30);
+			const records = app.engine.agentRecords();
+			const rank = (x: AgentRecord) => (x.view.state === "waiting" ? 1 : live(x) ? 0 : x.view.state === "cut" ? 2 : 3);
+			// Yang masih bekerja tetap di urutan mulainya, supaya nomornya tidak berpindah saat ada yang baru.
+			const all = [...[0, 1].flatMap((n) => records.filter((x) => rank(x) === n).reverse()), ...[2, 3].flatMap((n) => records.filter((x) => rank(x) === n))].slice(0, 30);
 			const jobs = [...app.engine.jobs.all].reverse().slice(0, 20);
 			if (!all.length && !jobs.length) return app.say(t.none, 6_000);
 			const pick = await app.card<{ agent: AgentRecord } | { job: Job } | "again">({
@@ -426,7 +442,8 @@ export async function agents(app: App, args = ""): Promise<void> {
 					...all.map((x) => ({
 						label: visible(x.view.title),
 						get detail() {
-							return agentFacts(fresh(x), app.t, app.lang, app.style);
+							const v = fresh(x);
+							return [v.back && isLive(v) ? app.style.dim(t.back1) : "", agentFacts(v, app.t, app.lang, app.style)].filter(Boolean).join(app.style.dim(` ${app.style.sym.dot} `));
 						},
 						value: { agent: x },
 					})),
@@ -440,26 +457,35 @@ export async function agents(app: App, args = ""): Promise<void> {
 			}
 			open = pick.agent;
 		}
-		const a = open;
+		// Putaran baru punya id sendiri; yang dibuka selalu subagent-nya, dengan semua putarannya.
+		const { no } = open.view;
+		const latest = app.engine.agentRecord((no === undefined ? undefined : app.engine.agentRecords().find((x) => x.view.no === no)?.view.id) ?? open.view.id) ?? open;
+		const a = (open = latest);
 		const running = app.engine.agents.all.get(a.view.id);
-		const report = memoMarkdown(() => a.report);
-		const act = await app.card<"wrap" | "kill" | "back" | "again">({
+		const said = () => running?.report ?? a.report;
+		const report = memoMarkdown(said);
+		const act = await app.card<"wrap" | "kill" | "back" | "again" | "say" | "follow" | "on">({
 			title: visible(a.view.title),
 			reader: true,
 			careful: true,
 			yields: "again",
 			key: close,
-			follow: () => live(a),
+			follow: () => isLive(fresh(a)),
 			pinned: (width, s) => {
 				const v = fresh(a);
 				const facts = agentFacts(v, app.t, app.lang, s);
-				return wrap([live(a) && v.state === "running" ? s.accent2(t.working) : "", facts, s.dim(t.kind[v.profile]), v.model ? s.accent(v.model) : "", s.dim(t.calls(v.calls))].filter(Boolean).join(s.dim(` ${s.sym.dot} `)), width);
+				return wrap([v.state === "running" ? s.accent2(t.working) : "", facts, s.dim(t.kind[v.profile]), v.model ? s.accent(v.model) : "", s.dim(t.calls(v.calls))].filter(Boolean).join(s.dim(` ${s.sym.dot} `)), width);
 			},
-			body: (width, s) => agentWork(app, a, fresh(a), width, s, report),
+			body: (width, s) => agentWork(app, { ...a, report: said() }, fresh(a), width, s, report),
 			get options() {
+				const v = running?.view ?? a.view;
+				const on = isLive(v);
 				return [
-					...(live(a) && a.view.state !== "closing" ? [{ label: t.wrapUp, value: "wrap" as const }] : []),
-					...(live(a) ? [{ label: t.kill, value: "kill" as const }] : []),
+					...(!on && ["cut", "stopped", "partial"].includes(v.state) && no !== undefined ? [{ label: t.goOn, value: "on" as const }] : []),
+					...(on && v.state !== "closing" ? [{ label: t.wrapUp, value: "wrap" as const }] : []),
+					...(!on && no !== undefined ? [{ label: t.follow, value: "follow" as const }] : []),
+					...(on ? [{ label: t.kill, value: "kill" as const }] : []),
+					...(on && v.state !== "closing" ? [{ label: t.say, value: "say" as const }] : []),
 					{ label: t.back, value: "back" as const },
 				];
 			},
@@ -467,7 +493,11 @@ export async function agents(app: App, args = ""): Promise<void> {
 		if (act === "again") continue;
 		if (act === "wrap" && running) app.engine.agents.wrapUp(running, "user");
 		else if (act === "kill" && running) app.engine.agents.kill(running);
-		else if (act === null) return;
+		else if (act === "on") send(a.view.id, null);
+		else if (act === "say" || act === "follow") {
+			const text = await app.ask({ title: act === "say" ? t.say : t.follow, hint: act === "say" ? t.sayHint : t.followHint });
+			if (text?.trim()) send(a.view.id, text);
+		} else if (act === null) return;
 		if (act === "back") open = null;
 	}
 }
@@ -487,8 +517,9 @@ function agentWork(app: App, a: AgentRecord, v: AgentView, width: number, s: Sty
 	const head = (x: string) => s.bold(s.accent(x));
 	const task = wrap(s.dim(a.task), width);
 	const elapsed = (at: number) => Math.max(0, v.ms - at);
-	const steps = v.steps.flatMap((x) => (x.kind === "text" ? wrap(x.text, Math.max(8, width - 2)).map((l) => `${s.dim(s.sym.line)} ${l}`) : ToolBlock.step(app.look, x, a.outputs.get(x) ?? "", width, elapsed(x.at))));
-	const done = !["waiting", "running", "closing"].includes(v.state);
+	const sent = (x: Extract<AgentStep, { kind: "text" }>) => [`${s.accent(s.sym.prompt)} ${s.bold(x.follow ? t.follow : x.by === "user" ? t.fromYou : t.fromMain)}${x.read === false ? s.dim(` ${s.sym.dot} ${t.unread}`) : ""}`, ...wrap(x.text, Math.max(8, width - 2)).map((l) => `  ${l}`)];
+	const steps = v.steps.flatMap((x) => (x.kind === "text" && x.by ? sent(x) : x.kind === "text" && x.report ? [s.dim(t.reportBefore), ...wrap(x.text, Math.max(8, width - 2)).map((l) => `${s.dim(s.sym.line)} ${l}`)] : x.kind === "text" ? wrap(x.text, Math.max(8, width - 2)).map((l) => `${s.dim(s.sym.line)} ${l}`) : ToolBlock.step(app.look, x, a.outputs.get(x) ?? "", width, elapsed(x.at))));
+	const done = !isLive(v);
 	const last = v.steps.at(-1);
 	return [
 		...(a.task ? [head(t.task), ...(done || task.length <= 6 ? task : [...task.slice(0, 5), s.dim(app.t.chat.moreLines(task.length - 5))]), ""] : []),

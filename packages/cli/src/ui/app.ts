@@ -22,6 +22,7 @@ import {
 	AUTO_MODEL, balanceLevel, type BudgetCheck, git, type Mode, plainText, RouterFailure, saveSettings, type Settings, type Thinking, wibDay,
 } from "@griphub-code/core";
 import { attach } from "../attach.ts";
+import { AGENT_NEWS } from "../agent/agent-log.ts";
 import { type BudgetAnswer, Engine, type EngineEvent, ENTRY, type LoopAnswer, type OpenChat, outputDir, type PermissionAnswer, type PermissionRequest, type PlanAnswer, sessionDir, type ThoughtTime, type TurnSummary, userText, outOfCredits } from "../agent/engine.ts";
 import { isAsked } from "../agent/ask.ts";
 import { loadPi, type Pi } from "../agent/pi.ts";
@@ -37,7 +38,7 @@ import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
 import { drafted, drafting } from "../titles.ts";
 import { atText } from "../schedule.ts";
-import { AskBlock, Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, toolTitle, TurnBlock, UserBlock, type View } from "./blocks.ts";
+import { AskBlock, Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, AgentsBlock, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, toolTitle, TurnBlock, UserBlock, type View } from "./blocks.ts";
 import { Ask, Card, type CardSpec } from "./card.ts";
 import { COMMANDS, findCommand } from "./commands.ts";
 import * as cards from "./cards.ts";
@@ -632,7 +633,7 @@ export class App {
 		this.turns.clear();
 		this.recent = this.recentNamed(this.engine.sessionDir);
 		const entries = this.engine.session.sessionManager.getBranch() as any[];
-		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction" || (e.type === "custom_message" && e.customType === "griphub.job") || (e.type === "custom" && e.customType === ENTRY.tests));
+		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction" || (e.type === "custom_message" && (e.customType === "griphub.job" || e.customType === AGENT_NEWS)) || (e.type === "custom" && e.customType === ENTRY.tests));
 		const thoughts = new Map<number, ThoughtTime>(entries.filter((e) => e.type === "custom" && e.customType === ENTRY.thought).map((e) => [e.data.message, e.data]));
 		const jobs = new Map<string, number>(entries.flatMap((e) => (e.type === "custom" && e.customType === ENTRY.prompt && Number.isFinite(e.data?.job?.at) ? [[e.data.entry, e.data.job.at] as const] : [])));
 		const from = Math.max(0, messages.length - 300);
@@ -643,7 +644,7 @@ export class App {
 				continue;
 			}
 			if (e.type === "custom_message") {
-				this.add(new JobBlock(this.view, e.details));
+				this.add(e.customType === AGENT_NEWS ? new AgentsBlock(this.view, e.details) : new JobBlock(this.view, e.details));
 				continue;
 			}
 			if (e.type === "custom") {
@@ -788,7 +789,17 @@ export class App {
 			case "cost":
 				this.refreshSpent();
 				break;
+			case "follow":
+				this.phase = "waiting";
+				this.waitingSince = Date.now();
+				this.setBusy(true);
+				break;
+			case "calm":
+				this.refreshSpent();
+				this.tick();
+				break;
 			case "agent":
+				if (e.agent.back && !this.timer) this.tick();
 				// Biayanya masih bisa dikoreksi setelah gilirannya selesai.
 				for (const b of this.transcript.children) if (b instanceof ToolBlock && b.has(e.agent.id)) b.update(e.agent.id, { details: e.agent });
 				break;
@@ -864,6 +875,7 @@ export class App {
 					if (this.echo) this.echo = null;
 					else this.add(new UserBlock(this.view, userText(m), imagesNote(this.t, m)));
 				} else if (m.role === "custom" && m.customType === "griphub.job") this.add(new JobBlock(this.view, m.details));
+				else if (m.role === "custom" && m.customType === AGENT_NEWS) this.add(new AgentsBlock(this.view, m.details));
 				break;
 			}
 			case "message_update":
@@ -940,7 +952,7 @@ export class App {
 	/** Selama ada yang berjalan, detiknya di layar ikut maju. */
 	private tick(): void {
 		if (this.timer) clearInterval(this.timer);
-		const jobs = this.isReady && this.engine.jobs.active.length > 0;
+		const jobs = this.isReady && (this.engine.jobs.active.length > 0 || this.engine.agents.active.length > 0);
 		const rolling = this.rolling?.rolling === true;
 		const quick = this.busy || this.loading !== null || rolling;
 		this.timer = quick || jobs ? setInterval(() => (rolling && !this.rolling?.rolling ? this.tick() : undefined, this.render()), quick && this.style.animate ? 100 : 1_000) : null;

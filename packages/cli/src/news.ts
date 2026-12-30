@@ -3,6 +3,18 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.17.0": {
+		id: [
+			"Subagent sekarang tersimpan bersama chatnya dan bisa dilanjutkan. Buka /agents, pilih subagent-nya, lalu tulis tugas susulan; ia masih ingat yang sudah dibacanya.",
+			"Subagent yang sedang bekerja bisa kamu beri pesan dari /agents. Dibaca sebelum langkah berikutnya, tanpa mengulang dari awal.",
+			"Agent bisa menaruh subagent baca saja di latar sambil melanjutkan yang lain. Yang terputus saat griphub mati ditandai, dan jalan lagi hanya bila kamu atau agent melanjutkannya.",
+		],
+		en: [
+			"Subagents are now saved with their chat and can be continued. Open /agents, pick one, and write a follow-up; it still remembers what it read.",
+			"You can message a subagent while it works, from /agents. It reads the message before its next step, without starting over.",
+			"The agent can put read-only subagents in the background while it carries on. Ones cut off when griphub stops are marked, and only run again when you or the agent continue them.",
+		],
+	},
 	"0.16.0": {
 		id: ["Di app Android 0.18.0: tautan GitHub di jawaban tampil dengan judul dan statusnya. Yang mengambil server ini, lewat gh bila sudah masuk, jadi repo privat juga terbaca."],
 		en: ["In Android app 0.18.0: GitHub links in answers show their title and status. This server fetches them, through gh when it is signed in, so private repos work too."],

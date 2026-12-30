@@ -1358,3 +1358,17 @@ Tautan di bawah jawaban menunjukkan isinya dalam satu baris, misalnya judul PR d
 - Situs di luar daftar tidak diambil sebelum diketuk.
 - Alamat privat, pengalihan ke alamat privat, dan alamat berisi kunci ditolak.
 - Gagal mengambil tetap menampilkan tautan biasa.
+
+## Draf 18 — Subagent yang bertahan
+
+Subagent menyimpan percakapannya, jadi bisa dilanjutkan, bukan diulang dari awal.
+
+**Sudah dikerjakan** di `griphub` 0.17.0 dan app 0.19.0:
+
+- Percakapannya disimpan bersama chat, ikut dicadangkan, dan terhapus bersama chatnya. Cabang chat melanjutkan salinannya sendiri.
+- Pesan ke subagent yang sedang bekerja, dan tugas susulan setelah selesai, dari `/agents` dan dari app.
+- Agent bisa menaruh subagent baca saja di latar. Laporan yang datang berdekatan digabung menjadi satu giliran, dan batas 5 giliran otomatis tetap berlaku.
+- Yang terputus saat prosesnya mati ditandai, dan jalan lagi hanya bila dilanjutkan.
+- Tetap satu tingkat, 3 bersamaan, 30 menit, dan 10 kredit setiap kali bekerja.
+
+Belum dikerjakan: subagent buatan sendiri, folder kerja terpisah, dan usulan otomasi dari agent.

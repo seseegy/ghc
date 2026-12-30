@@ -9,7 +9,8 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { AUTO_MODEL, changeFact, cleanFact, floorOf, MAX_FACT, type MemoryScope, memoryFiles, parseRule, plainText, readFacts, repoState, RouterFailure, saveTestApproval, type Settings, type UndoPlan } from "@griphub-code/core";
 import { type ChatSettings, HpError, type Phone, THINKING } from "@griphub-code/link/hp";
-import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, type Origin, outOfCredits, outputDir, pastAgents, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
+import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, type Origin, outOfCredits, outputDir, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
+import { grouped, pastAgents, pickAgent } from "../../cli/src/agent/agent-log.ts";
 import { LONGEST_WAIT_MS, type TermsMeter, type TurnTerms } from "../../cli/src/agent/terms.ts";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
 import { chosenInstructions, cleanInstructions, MAX_INSTRUCTIONS } from "../../cli/src/agent/entries.ts";
@@ -222,7 +223,7 @@ export class Obrolan {
 			return card?.ask ? `${card.title}: ${card.ask[0]!.question.replace(/\s+/g, " ")}` : card?.title;
 		};
 		const line = (lang: Lang) => (asking(lang) ?? (running ? this.siaran.now(lang) : "")).slice(0, 1_000);
-		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: this.engine?.jobs.active.length ?? 0, ...(q && { asked: this.tanya.at! }), ...(this.slot === "lent" && { aside: true as const }), ...(this.over && { over: this.over }) };
+		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: (this.engine?.jobs.active.length ?? 0) + (this.engine?.looseAgents ?? 0), ...(q && { asked: this.tanya.at! }), ...(this.slot === "lent" && { aside: true as const }), ...(this.over && { over: this.over }) };
 		const now = JSON.stringify(live);
 		if (now === this.lastLive) return;
 		this.lastLive = now;
@@ -457,8 +458,8 @@ export class Obrolan {
 	}
 
 	private on(e: EngineEvent): void {
-		if (e.type === "session" && e.event.type === "agent_start" && !this.holds) {
-			// Kerja latar yang selesai membangunkan agent tanpa pesan pengguna.
+		if (((e.type === "session" && e.event.type === "agent_start") || e.type === "follow") && !this.holds) {
+			// Kerja latar yang selesai membangunkan agent tanpa pesan pengguna, atau pengguna melanjutkan satu subagent.
 			this.slot = "mine";
 			this.engine?.hold(true);
 			this.siaran.begin();
@@ -470,6 +471,13 @@ export class Obrolan {
 		} else if (e.type === "returned") for (const f of e.from) this.giveBack(this.handed.get(f.ref) ?? { ref: f.ref, text: "", how: "steer" });
 		else if (e.type === "spent") this.send({ t: "spent", credits: e.credits });
 		this.siaran.event(e, () => this.branch());
+		if (e.type === "calm") {
+			// Subagent di luar giliran selesai menulis, jadi berkasnya boleh dibuka terminal lagi.
+			if (this.file) toDisk(this.file);
+			this.left = this.size();
+			if (!this.busy && !this.holds) this.engine?.hold(false);
+			this.send({ t: "changed" });
+		}
 		if (e.type === "turn") this.turned(e);
 		else if (e.type === "settled") {
 			if (this.file) toDisk(this.file);
@@ -951,12 +959,26 @@ export class Obrolan {
 			case "chat.export":
 				return exportText(this.branch(), { project: this.o.folder, lang, name: this.name() });
 			case "agents": {
-				const live = this.engine?.isOpen ? this.engine.agentRecords() : pastAgents(this.branch()).reverse();
+				const rounds = this.engine?.isOpen ? null : pastAgents(this.branch(), undefined, this.s.paths.agent);
 				const g = new Gambar(lang, this.o.folder);
-				if (m.which === undefined) return { agents: live.map(({ view: v }) => ({ id: v.id, title: visible(v.title), state: v.state, ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls })) };
-				const a = live.find((x) => x.view.id === m.which);
+				if (m.which === undefined) return { agents: (rounds ? grouped(rounds).reverse() : this.engine!.agentRecords()).map(({ view: v }) => ({ id: v.id, title: visible(v.title), state: v.state, ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls, ...(v.no !== undefined && { no: v.no }), ...(v.back && { back: true }) })) };
+				const a = rounds ? pickAgent(rounds, m.which, this.s.paths.agent) : this.engine!.agentRecord(m.which);
 				if (!a) throw new Galat("no_chat", "no_output");
 				return agentPage(a, g);
+			}
+			case "agent.send": {
+				const key = this.s.key();
+				if (key && m.text?.includes(key)) throw new Galat("not_allowed", "key");
+				const engine = await this.need(false);
+				try {
+					return { state: engine.sendAgent(m.which, m.text?.trim() ? m.text : null) };
+				} catch (e) {
+					if (!(e instanceof EngineError)) throw e;
+					if (e.code === "agent_busy") throw new Galat("running", "agent_busy");
+					if (e.code === "agent_closing") throw new Galat("closed", "agent_closing");
+					if (e.code === "agent_gone") throw new Galat("no_chat", "agent_gone");
+					throw e;
+				}
 			}
 			case "job.log": {
 				const j = this.engine?.isOpen ? this.engine.jobs.find(m.job) : undefined;

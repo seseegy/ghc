@@ -38,7 +38,7 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 | `/init` | Menulis atau memperbarui `AGENTS.md` dari isi proyek |
 | `/skills` | Skill yang terpasang |
 | `/copy` | Salin jawaban terakhir; `/copy code` hanya blok kode terakhirnya. |
-| `/agents` | Subagent dan pekerjaan latar: buka untuk melihat langkah dan laporannya, juga setelah selesai, atau hentikan |
+| `/agents` | Subagent dan pekerjaan latar: lihat, beri pesan, lanjutkan, atau hentikan |
 | `/queue` | Pesan yang menunggu: ubah, hapus, kirim sekarang |
 | `/context`, `/compact` | Isi konteks dan biaya membawanya; ringkas sekarang |
 | `/memory` | Yang diingat antar chat. `/memory <fakta>` menambah untuk proyek ini |
@@ -76,7 +76,7 @@ Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRI
 
 - Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, Flutter, Gradle, Cargo, Go, pytest, Makefile, dan lainnya), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
 - Tes yang dilemahkan agent (dihapus, dilewati, atau pemeriksaannya berkurang) disebutkan.
-- Subagent mengerjakan tugas kecil di percakapan sendiri, paling banyak 3 bersamaan. Batas waktunya 30 menit dan 10 kredit, bisa diubah di `/settings`.
+- Subagent mengerjakan tugas kecil di percakapan sendiri, paling banyak 3 bersamaan, 30 menit dan 10 kredit (`/settings`). Tersimpan bersama chat dan bisa dilanjutkan dari `/agents`.
 - Pekerjaan latar untuk perintah panjang: paling banyak 3 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 5 kali beruntun tanpa pesanmu. Berhenti saat chat ditutup.
 
 ## Ingatan dan aturan proyek

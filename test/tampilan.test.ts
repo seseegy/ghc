@@ -146,7 +146,7 @@ describe("subagent di layar", { concurrency: 3 }, () => {
 			u.key("ctrlT");
 			await u.see(/╭─ Bagian 1[\s\S]*bekerja ·[\s\S]*Tugas\s+│\n│ TUGAS 1[\s\S]*│ Saya mulai dari berkas utama\.[\s\S]*✓ Membaca a\.js[\s\S]*Menjalankan git status[\s\S]*◐ berpikir[\s\S]*1 {2}Berhenti dan tulis laporan/);
 			// Tetap terbuka saat selesai, dan laporannya muncul di sana.
-			const done = await u.see(/╭─ Bagian 1[\s\S]*Laporan[\s\S]*Temuan[\s\S]*Ada di a\.js\.[\s\S]*Langkah \(3\)[\s\S]*1 {2}Kembali/);
+			const done = await u.see(/╭─ Bagian 1[\s\S]*Laporan[\s\S]*Temuan[\s\S]*Ada di a\.js\.[\s\S]*Langkah \(3\)[\s\S]*1 {2}Tugas susulan[\s\S]*2 {2}Kembali/);
 			assert.doesNotMatch(done, /##|`a\.js`/);
 			u.key("ctrlT");
 			await u.see(/Beres\.[\s\S]*✓ Selesai/);
@@ -295,7 +295,7 @@ test("satu pesan subagent tidak membawa langkahnya ke model", () =>
 	withTui([[/^cari/, [{ tool: agent("A", "TUGAS") }, { text: "Beres." }]], [/^TUGAS/, [{ tool: call("grep", { pattern: "rahasia-langkah" }) }, { text: "Laporan." }]]], {}, async (u) => {
 		await u.say("cari");
 		await u.see(/Beres\.[\s\S]*✓ Selesai/);
-		assert.deepEqual(conversation(u.bench.mock.calls.at(-1)!.body).results, ["Laporan."]);
+		assert.deepEqual(conversation(u.bench.mock.calls.at(-1)!.body).results, ["Laporan.\n\n[subagent 1]"]);
 		assert.doesNotMatch(JSON.stringify(u.bench.mock.calls.at(-1)!.body), /rahasia-langkah/);
 	}));
 

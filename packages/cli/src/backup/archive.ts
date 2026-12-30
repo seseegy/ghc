@@ -15,7 +15,8 @@ import { isObject } from "@griphub-code/core";
 import { BackupError } from "./error.ts";
 import { isSealed, seal, unseal } from "./seal.ts";
 
-export const FORMAT = 1;
+/** 2: ada percakapan subagent. Cadangan tanpa itu tetap ditulis sebagai 1, supaya griphub lama bisa membacanya. */
+export const FORMAT = 2;
 const KIND = "griphub-backup";
 const MANIFEST = "manifest.json";
 const MAX_MANIFEST = 64 * 1024 * 1024;

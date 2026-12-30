@@ -221,7 +221,7 @@ export class Siaran {
 	private agentLine(v: AgentView, g: Gambar): AgentLine {
 		const last = v.steps.at(-1);
 		const line = v.now ? g.title(v.now.tool, v.now.args) : last?.kind === "tool" ? g.title(last.name, last.args, last.details) : last?.kind === "text" ? tail(last.text, 300).text : "";
-		return { id: v.id, title: visible(v.title), profile: v.profile, state: v.state, ...(v.model && { model: v.model }), ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls, ...(line && { last: line.slice(0, 2_000) }) };
+		return { id: v.id, title: visible(v.title), profile: v.profile, state: v.state, ...(v.model && { model: v.model }), ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls, ...(line && { last: line.slice(0, 2_000) }), ...(v.no !== undefined && { no: v.no }), ...(v.back && { back: true }), ...(v.by && { by: v.by }) };
 	}
 
 	private jobLine(j: Job): JobLine {
@@ -310,6 +310,7 @@ export class Siaran {
 			case "mode":
 				return this.settings();
 			case "spent":
+				if (e.loose) return;
 				this.credits = Math.max(0, this.credits + e.credits);
 				return this.soon("state", () => this.state());
 			case "tests":

@@ -49,6 +49,8 @@ export interface Study {
 	root: string;
 	manifest: Manifest;
 	chats: ChatRow[];
+	/** Percakapan subagent yang perlu ditulis: belum ada di sini, atau di sini baru sebagian. */
+	agents: FileRow[];
 	inboxes: FileRow[];
 	memory: { row: FileRow; text: string }[];
 	stores: { row: FileRow; data: any; raw: Buffer }[];
@@ -91,14 +93,16 @@ function localChats(root: string): Map<string, string> {
 /** Membaca dan memeriksa seluruh cadangan tanpa menulis apa pun. Berkas yang rusak atau tidak dikenal melempar [BackupError]. */
 export async function study(file: string, root: string, passphrase?: string): Promise<Study> {
 	const have = localChats(root);
-	const s: Omit<Study, "manifest"> = { file, passphrase, root, chats: [], inboxes: [], memory: [], stores: [], keys: [], checkpoints: [] };
+	const s: Omit<Study, "manifest"> = { file, passphrase, root, chats: [], agents: [], inboxes: [], memory: [], stores: [], keys: [], checkpoints: [] };
 	const seen = new Set<string>();
 	const manifest = await readArchive(file, passphrase, (row, data) => {
 		const part = partOf(row.path);
 		if (part === null || seen.has(row.path)) throw new BackupError("damaged", row.path);
 		seen.add(row.path);
 		if (part === "chat") s.chats.push(judge(row, data, have.get(idFrom(row.path)) ?? null));
-		else if (part === "inbox") s.inboxes.push(row);
+		else if (part === "agent") {
+			if (partial(join(root, row.path), data)) s.agents.push(row);
+		} else if (part === "inbox") s.inboxes.push(row);
 		else if (part === "memory") s.memory.push({ row, text: data.toString("utf8") });
 		else if (part === "checkpoint") s.checkpoints.push(row);
 		else if (part === "keys") s.keys.push({ row, raw: data });
@@ -115,6 +119,13 @@ export async function study(file: string, root: string, passphrase?: string): Pr
 	// Griphub tidak pernah menulis kunci tanpa enkripsi, jadi berkas seperti itu bukan buatannya.
 	if (s.keys.length && !(await sealed(file))) throw new BackupError("damaged", "plain keys");
 	return { ...s, manifest };
+}
+
+/** Berkasnya hanya pernah ditambah di belakang, jadi yang di sini belum lengkap bila ia awalan dari yang di cadangan. */
+function partial(file: string, data: Buffer): boolean {
+	if (!existsSync(file)) return true;
+	const here = readFileSync(file);
+	return here.length < data.length && data.subarray(0, here.length).equals(here);
 }
 
 function judge(row: FileRow, data: Buffer, here: string | null): ChatRow {
@@ -380,7 +391,7 @@ export function plan(s: Study, map: Mapping): Plan {
 	return {
 		chats: { add: add.length, same: count("same").length, longer: count("longer"), broken, moved: add.filter((c) => map.to.has(c.cwd)).length },
 		facts: factCount, stores, servers, endpoint, keys, checkpoints, conflicts, map,
-		nothing: !add.length && !broken.length && !factCount && !files && !stores.length && !keys.length && !checkpoints && !inboxes && !conflicts.length,
+		nothing: !add.length && !broken.length && !factCount && !files && !stores.length && !keys.length && !checkpoints && !inboxes && !s.agents.length && !conflicts.length,
 	};
 }
 
@@ -452,6 +463,9 @@ export async function apply(s: Study, map: Mapping, o: ApplyOptions): Promise<Ap
 			if (existsSync(file)) return;
 			put(file, data, row.mtime);
 			done.checkpoints++;
+		} else if (part === "agent") {
+			const file = join(s.root, row.path);
+			if (partial(file, data)) put(file, data, row.mtime);
 		} else if (part === "inbox") {
 			const file = join(s.root, row.path);
 			if (!existsSync(file)) put(file, data, row.mtime);

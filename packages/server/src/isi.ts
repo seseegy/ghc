@@ -165,10 +165,10 @@ export function agentPage(a: AgentRecord, g: Gambar): unknown {
 	const { view: v } = a;
 	return {
 		id: v.id, title: visible(v.title), profile: v.profile, state: v.state, ...(v.model && { model: v.model }), ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls,
-		...(v.why && { why: v.why }), task: a.task.slice(0, 20_000), report: a.report.slice(0, 40_000),
+		...(v.why && { why: v.why }), ...(v.no !== undefined && { no: v.no }), ...(v.back && { back: true }), task: a.task.slice(0, 20_000), report: a.report.slice(0, 40_000),
 		steps: v.steps.map((x) =>
 			x.kind === "text"
-				? { text: x.text }
+				? { text: x.text, ...(x.by && { by: x.by }), ...(x.follow && { follow: true }), ...(x.report && { report: true }), ...(x.read !== undefined && { read: x.read }) }
 				: {
 						title: g.title(x.name, x.args, x.details), tool: x.name, state: x.state, ...(x.ms !== undefined && { ms: Math.max(0, Math.round(x.ms)) }),
 						...(x.state !== "running" && { side: g.side(x.name, x.args, x.details, x.state === "done") }), ...((x.why ?? a.outputs.get(x)) && { out: x.why ?? a.outputs.get(x) }),
