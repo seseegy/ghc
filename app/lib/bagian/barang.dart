@@ -23,6 +23,7 @@ import 'pewarna.dart';
 import 'diagram.dart';
 import 'gambar_jauh.dart';
 import 'pikiran.dart';
+import 'pratinjau.dart';
 import 'rel.dart';
 import 'rumus.dart';
 import 'salin.dart';
@@ -31,7 +32,10 @@ import 'tombol.dart';
 
 /// Yang bisa dilakukan dari isi chat. Kosong berarti sedang tidak bisa.
 class AksiChat {
-  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas, this.rincian, this.izinkan, this.sudahDiizinkan});
+  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas, this.rincian, this.izinkan, this.sudahDiizinkan, this.pratinjau});
+
+  /// Judul dan status tautan di bawah jawaban. Null: servernya belum bisa.
+  final AksiTautan? pratinjau;
 
   /// `ringkas`, `sedang`, atau `lengkap`.
   final String Function()? rincian;
@@ -523,7 +527,14 @@ class GambarBarang extends StatelessWidget {
         ),
       _ => baris,
     };
-    if (!kartu) return BarisRel(atas: atas, bawah: bawah, child: kaki);
+    final app = Lingkup.baca(context), tautan = aksi.pratinjau;
+    final Widget bawahnya = tautan == null || b.jawaban.isEmpty
+        ? kaki
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            ListenableBuilder(listenable: app, builder: (_, _) => app.pratinjauTautan ? DeretTautan(b.jawaban, aksi: tautan) : const SizedBox()),
+            kaki,
+          ]);
+    if (!kartu) return BarisRel(atas: atas, bawah: bawah, child: bawahnya);
     final judul = [
       if (!gagal && b.berkas.isNotEmpty) t.berkasBerubah(b.berkas.length),
       if (tes != null && tes.bersih) t.tesLulus,
@@ -584,7 +595,7 @@ class GambarBarang extends StatelessWidget {
             ),
           )),
         ),
-        BarisRel(atas: bawah, bawah: bawah, child: kaki),
+        BarisRel(atas: bawah, bawah: bawah, child: bawahnya),
       ],
     );
   }

@@ -39,6 +39,8 @@ Cara paling pasti supaya sebuah berkas tidak dikirim: jangan simpan di folder ya
 | Ke mana | Kapan | Yang dikirim |
 |---|---|---|
 | GitHub | Mencari versi baru saat chat dibuka, paling sering sekali sehari; memasang, memperbarui, dan mengambil skill | Tidak ada isi chat atau kode |
+| GitHub, lewat `gh` atau API publiknya | Saat jawaban yang memuat tautan repo, PR, issue, atau commit dibuka di app Android; bisa dimatikan di **Pengaturan > Pratinjau tautan** | Nama repo dan nomornya |
+| Situs yang tautannya kamu ketuk di bawah jawaban | Untuk membaca judulnya, sekali | Alamat halamannya |
 | npm | Memasang dan memperbarui | Nama paket pendukung |
 | Situs yang dibuka agent | Saat agent membaca halaman web, langsung dari perangkatmu | Alamat halamannya |
 | `api.ipify.org`, atau `icanhazip.com` bila yang pertama tidak menjawab | `griphub hp`, bila IP publik server belum diketahui | Tidak ada, selain alamat IP yang memang terlihat |

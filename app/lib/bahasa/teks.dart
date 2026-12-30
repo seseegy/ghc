@@ -553,6 +553,15 @@ class Teks {
   String get bagikanBelum => _('Sambungkan server dulu, lalu bagikan lagi', 'Connect a server first, then share again');
   String get gambarHilang => _('Lampirannya sudah tidak ada di HP ini. Lampirkan lagi.', 'The attachment is no longer on this phone. Attach it again.');
 
+  // --- pratinjau tautan ---
+  String get pratinjauTautan => _('Pratinjau tautan', 'Link previews');
+  String get pratinjauTautanIsi => _('Judul dan status dari GitHub. Yang mengambil server, bukan HP', 'Titles and status from GitHub. The server fetches them, not the phone');
+  String get tautanKetuk => _('Ketuk untuk melihat judulnya', 'Tap to see its title');
+  String get tautanMemuat => _('Mengambil judul…', 'Getting the title…');
+  String get tautanGagal => _('Judulnya tidak bisa diambil', 'The title could not be fetched');
+  String tautanLainnya(int n) => _('$n tautan lainnya', n == 1 ? '1 more link' : '$n more links');
+  String tautanStatus(String x) => switch (x) { 'open' => 'Open', 'draft' => 'Draft', 'merged' => 'Merged', _ => 'Closed' };
+
   // --- media ---
   String get media => _('Media', 'Media');
   String get mediaIsi => _('Gambar, berkas, dan tautan', 'Images, files, and links');

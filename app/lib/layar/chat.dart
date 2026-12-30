@@ -14,6 +14,7 @@ import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
 import '../bagian/kolom.dart';
 import '../bagian/perintah.dart';
+import '../bagian/pratinjau.dart';
 import '../bagian/rel.dart';
 import '../bagian/salin.dart';
 import '../bagian/saran_berkas.dart';
@@ -148,6 +149,7 @@ class _LayarChatState extends State<LayarChat> {
     pesan: _pesan,
     tautan: _tautan,
     pilihan: _pilihan,
+    pratinjau: !s.tautan.bisa ? null : AksiTautan(pemuat: s.tautan, chat: () => r.chat ?? '', buka: _tautan, pilihan: _pilihanTautan),
     bungkus: (k) {
       _daftar.currentState?.tahanDi('$k#0');
       r.tukar('bungkus:$k');
@@ -234,6 +236,24 @@ class _LayarChatState extends State<LayarChat> {
           }),
         ),
       ]));
+
+  void _pilihanTautan(String url, String judul) {
+    final t = context.t, hp = Lingkup.baca(context).hp;
+    unawaited(HapticFeedback.selectionClick());
+    unawaited(bukaPilihan(context, judul: judul, isi: (tutup) => [
+          KotakPerintah(url),
+          const SizedBox(height: 6),
+          BarisMenu(ikon: Ikon.keluar, judul: t.bukaBrowser, onTap: () {
+            tutup();
+            unawaited(hp.bukaAlamat(url));
+          }),
+          BarisSalin(t.salinAlamat, url, tutup: tutup),
+          BarisMenu(ikon: Ikon.bagikan, judul: t.bagikan, onTap: () {
+            tutup();
+            unawaited(hp.bagikanTeks(url));
+          }),
+        ]));
+  }
 
   void _pesan(BarangPesan b) {
     final t = context.t;

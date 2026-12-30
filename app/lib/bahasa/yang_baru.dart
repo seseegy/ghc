@@ -3,6 +3,19 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.18.0',
+    id: [
+      'Tautan GitHub di jawaban tampil dengan **judul dan statusnya**: Open, Draft, Merged, atau Closed. Yang mengambil server, bukan HP.',
+      'Situs lain baru diambil judulnya setelah kamu mengetuknya. Tekan lama untuk menyalin atau membagikan alamatnya.',
+      'Bisa dimatikan di Pengaturan > Pratinjau tautan. Perlu griphub 0.16.0 di server.',
+    ],
+    en: [
+      'GitHub links in answers show their **title and status**: Open, Draft, Merged, or Closed. The server fetches them, not the phone.',
+      'Other sites are only looked up after you tap them. Long-press to copy or share the address.',
+      'Turn it off in Settings > Link previews. Needs griphub 0.16.0 on the server.',
+    ],
+  ),
+  (
     versi: '0.17.0',
     id: [
       '**Media** di menu chat mengumpulkan semua gambar, berkas, dan tautan dari satu chat, juga dari riwayat yang belum dimuat.',

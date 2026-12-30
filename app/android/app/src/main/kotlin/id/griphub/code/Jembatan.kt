@@ -131,6 +131,7 @@ object Jembatan {
                     Berkas.pilih(l, m.arguments as Int) { uri -> latar { uri.take(Gambar.PALING).map { Berkas.salin(ctx, it) } } }
                 }
                 "bagikanBerkas" -> latar { ctx.startActivity(Berkas.bagikan(ctx, m.argument<String>("nama")!!, m.argument<String>("mime")!!, m.argument<ByteArray>("isi")!!)); null }
+                "bagikanTeks" -> latar { ctx.startActivity(Berkas.bagikanTeks(m.arguments as String)); null }
                 "simpanBerkas" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(false)
                     Berkas.simpan(l, m.argument<String>("nama")!!, m.argument<String>("mime")!!) { uri ->

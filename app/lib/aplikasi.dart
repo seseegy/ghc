@@ -21,7 +21,7 @@ import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
-const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.17.0');
+const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.18.0');
 const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.
@@ -132,6 +132,8 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
 
   String get tema => baca('tema') ?? 'ikut';
   bool gelap(Brightness hp) => switch (tema) { 'gelap' => true, 'terang' => false, _ => hp == Brightness.dark };
+  /// Judul dan status tautan di bawah jawaban. Menyala dari awal.
+  bool get pratinjauTautan => baca('pratinjau') != 'mati';
   bool get kurangiGerak => baca('gerak') == 'kurang';
   Teks get teks => Teks.untuk(baca('bahasa') ?? (PlatformDispatcher.instance.locale.languageCode == 'en' ? 'en' : (const {'id', 'in', 'ms', 'jv', 'su'}.contains(PlatformDispatcher.instance.locale.languageCode) ? 'id' : 'en')));
 

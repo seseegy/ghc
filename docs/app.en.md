@@ -4,7 +4,7 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.17.0 with `griphub` 0.15.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.18.0 with `griphub` 0.16.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
 **Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Automations](#automations) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Example workflows](#example-workflows) · [Commands](#commands) · [Subagents and tests](#subagents-background-work-and-tests) · [Instructions and memory](#instructions-memory-skills-and-mcp) · [Web search](#web-search) · [Moving from OpenCode](#moving-from-opencode) · [Your own endpoint](#your-own-endpoint) · [Security](#security-and-privacy) · [Updating](#updating-the-app-and-the-server) · [Gestures](#gestures-and-marks) · [Common questions](#common-questions) · [Terms](#terms) · [Problems](#when-something-is-wrong)
 
@@ -52,6 +52,7 @@ The home screen offers the folders you used last. **Another folder on the server
 
 - **Finished steps are folded** so the answer is easy to read. **Show the steps** brings them back. How much is shown is set in **Settings > Step detail**.
 - **Code** can be copied with its button, and long lines can be wrapped or scrolled.
+- **GitHub links** show their title and status below the answer. Other sites are only looked up after you tap them. Turn it off in **Settings > Link previews**. Needs `griphub` 0.16.0 on the server.
 - **Tables, diagrams, and formulas** are drawn in place. Tap a diagram to see it full screen, or look at its code.
 - **Images from other sites** load only after you tap them, so the site does not learn that you opened it.
 - **File names** in an answer can be tapped to see the file. Files that may hold secrets and files outside the project are not opened.

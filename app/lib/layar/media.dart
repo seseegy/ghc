@@ -14,6 +14,7 @@ import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/lampiran.dart';
 import '../bagian/memuat.dart';
+import '../bagian/pratinjau.dart';
 import '../bagian/salin.dart';
 import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
@@ -21,6 +22,7 @@ import '../bahasa/teks.dart';
 import '../keadaan/chat.dart';
 import '../keadaan/gambar.dart';
 import '../keadaan/server.dart';
+import '../keadaan/tautan.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
@@ -139,6 +141,7 @@ class _LayarMediaState extends State<LayarMedia> {
         if (x['url'] case final String url) ...[
           BarisMenu(ikon: Ikon.keluar, judul: t.bukaBrowser, onTap: lalu(() => widget.onTautan(url))),
           BarisSalin(t.salinAlamat, url, tutup: tutup),
+          BarisMenu(ikon: Ikon.bagikan, judul: t.bagikan, onTap: lalu(() => unawaited(Lingkup.baca(context).hp.bagikanTeks(url)))),
         ],
         if (x['path'] case final String path) BarisSalin(t.salinNama, path, tutup: tutup),
       ];
@@ -245,9 +248,15 @@ class _LayarMediaState extends State<LayarMedia> {
   }
 
   Widget _tautan(BuildContext context, Isi x) {
-    final url = x['url']! as String, u = Uri.tryParse(url), situs = (u?.host ?? url).replaceFirst(RegExp(r'^www\.'), '');
-    final alamat = '$situs${u == null || u.path == '/' ? '' : u.path}', judul = x['label'] as String? ?? alamat;
-    return _tahan(x, judul, BarisMenu(ikon: Ikon.tautan, judul: judul, sub: situs, onTap: () => widget.onTautan(url)));
+    final url = x['url']! as String, judul = x['label'] as String? ?? alamatPendek(url);
+    Widget baris(PratinjauTautan? p) {
+      final (ikon, warna) = rupaTautan(p, context.w);
+      final nama = p?.judul ?? judul;
+      return _tahan(x, nama, BarisMenu(ikon: p == null ? Ikon.tautan : ikon, warnaIkon: p == null ? null : warna, judul: nama, sub: p == null ? situsTautan(url) : ketTautan(p, url, context.t), onTap: () => widget.onTautan(url)));
+    }
+
+    if (!s.tautan.bisa || !Lingkup.baca(context).pratinjauTautan || !tautanGithub(url)) return baris(null);
+    return FutureBuilder(key: ValueKey(url), future: s.tautan.ambil(r.chat!, url), initialData: s.tautan.segera(url), builder: (_, d) => baris(d.data));
   }
 
   @override

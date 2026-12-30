@@ -1,5 +1,11 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.18.0**
+
+- Tautan GitHub di jawaban tampil dengan **judul dan statusnya**: Open, Draft, Merged, atau Closed. Yang mengambil server, bukan HP.
+- Situs lain baru diambil judulnya setelah kamu mengetuknya. Tekan lama untuk menyalin atau membagikan alamatnya.
+- Bisa dimatikan di **Pengaturan > Pratinjau tautan**. Perlu `griphub` 0.16.0 di server.
+
 **Yang baru di 0.17.0**
 
 - **Media** di menu chat: semua gambar, berkas, dan tautan dari satu chat, juga yang ada di riwayat yang belum dimuat HP.

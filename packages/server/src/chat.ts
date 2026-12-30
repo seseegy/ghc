@@ -26,6 +26,7 @@ import { BerkasChat, toDisk } from "./berkas.ts";
 import { agentPage, costs, exportText, type Foto, holder, picture, piece, readProject, receive } from "./isi.ts";
 import * as kartu from "./kartu.ts";
 import { media } from "./media.ts";
+import { Pratinjauan } from "./pratinjau.ts";
 import { Siaran } from "./siaran.ts";
 import { drawBranch, type Drawn, Gambar, origins, textOf, typed } from "./tampil.ts";
 import { type By, Pertanyaan, questions } from "./tanya.ts";
@@ -104,6 +105,7 @@ export class Obrolan {
 	/** Pesan terjadwal yang gilirannya sedang jalan. */
 	private job: string | null = null;
 	private readonly small = new Map<string, Foto>();
+	private readonly looks = new Pratinjauan();
 	/** Kartu rencana yang ditawarkan setelah giliran selesai, bukan dari dalam giliran. */
 	private offering: AbortController | null = null;
 	private planShown = false;
@@ -925,6 +927,10 @@ export class Obrolan {
 			case "media": {
 				const key = this.s.key();
 				return media(this.branch(), m, { project: this.o.folder, ...(key && { known: [key] }) });
+			}
+			case "link": {
+				const key = this.s.key();
+				return this.looks.look(m.url, m.open === true, key ? [key] : []);
 			}
 			case "file.read":
 				return readProject(this.o.folder, this.s.paths.dir, m.path, m.from);

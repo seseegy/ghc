@@ -48,6 +48,7 @@
 {"t":"image","id":62,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"b20d77f1","i":0,"small":true}
 {"t":"image","id":63,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","call":"c6","i":1,"from":524288}
 {"t":"media","id":632,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","kind":"link","after":"https://contoh.id/a","limit":60}
+{"t":"link","id":633,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","url":"https://contoh.id/a","open":true}
 {"t":"file.read","id":64,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","path":"src/ekspor.ts:12"}
 {"t":"chat.info","id":65,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
 {"t":"chat.prompt","id":66,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","text":"Jawab singkat"}

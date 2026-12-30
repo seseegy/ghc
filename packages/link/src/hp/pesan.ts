@@ -92,6 +92,8 @@ export const fromPhone = kinds("t", {
 	image: { id: rid, chat, e: opt(entry), call: opt(str(200, 1)), i: int(0, 100), small: opt(bool), from: opt(int()) },
 	/** Gambar, berkas, atau tautan di chat ini, terbaru lebih dulu. `after`: `key` terakhir yang sudah diterima. */
 	media: { id: rid, chat, kind: one("image", "file", "link"), after: opt(str(5_000, 1)), limit: opt(int(1, 200)) },
+	/** Judul dan status satu tautan. Selain GitHub hanya diambil bila `open`: pengguna mengetuknya. */
+	link: { id: rid, chat, url: str(2_000, 1), open: opt(bool) },
 	/** Isi satu berkas proyek, hanya untuk dibaca. `path` boleh hanya sebagian, asal cocok dengan satu berkas. */
 	"file.read": { id: rid, chat, path, from: opt(int()) },
 	/** Isi konteks, biaya, dan prompt chat ini. */

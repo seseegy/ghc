@@ -92,6 +92,8 @@ object Berkas {
         mapOf("sha" to sha, "mime" to (r.getType(uri) ?: "application/octet-stream"), "size" to ukuran, "path" to berkas.path, "name" to nama.takeLast(200))
     }.getOrNull()
 
+    fun bagikanTeks(teks: String): Intent = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, teks), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     private fun folder(ctx: Context) = File(ctx.cacheDir, "bagikan").also { it.mkdirs() }
 
     fun bagikan(ctx: Context, nama: String, mime: String, isi: ByteArray): Intent {

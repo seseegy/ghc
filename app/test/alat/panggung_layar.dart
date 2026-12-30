@@ -124,6 +124,9 @@ class HpTiruan implements Hp {
   Uint8List tersimpan = Uint8List(0);
   @override
   Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) async => keluar.add(('bagikan', nama, mime, isi.length));
+  final teksDibagikan = <String>[];
+  @override
+  Future<void> bagikanTeks(String teks) async => teksDibagikan.add(teks);
   @override
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async {
     tersimpan = isi;

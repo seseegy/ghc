@@ -4,7 +4,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.17.0 dengan `griphub` 0.15.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.18.0 dengan `griphub` 0.16.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Otomasi](#otomasi) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Ikon](#ikon-ikut-suasana) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Contoh alur kerja](#contoh-alur-kerja) · [Perintah](#perintah) · [Subagent dan tes](#subagent-kerja-latar-dan-tes) · [Instruksi dan ingatan](#instruksi-ingatan-skill-dan-mcp) · [Pencarian web](#pencarian-web) · [Pindah dari OpenCode](#pindah-dari-opencode) · [Endpoint sendiri](#endpoint-sendiri) · [Keamanan](#keamanan-dan-privasi) · [Memperbarui](#memperbarui-app-dan-server) · [Gestur](#gestur-dan-tanda) · [Pertanyaan umum](#pertanyaan-yang-sering-muncul) · [Istilah](#istilah) · [Masalah](#kalau-ada-masalah)
 
@@ -52,6 +52,7 @@ Beranda menawarkan folder yang terakhir dipakai. **Folder lain di server** membu
 
 - **Langkah yang sudah selesai dilipat** supaya jawabannya mudah dibaca. **Buka langkahnya** menampilkannya lagi. Seberapa banyak yang tampil diatur di **Pengaturan > Detail langkah**.
 - **Kode** bisa disalin dari tombolnya, dan baris panjang bisa dipatahkan atau digeser.
+- **Tautan GitHub** tampil di bawah jawaban dengan judul dan statusnya. Situs lain baru diambil judulnya setelah diketuk. Bisa dimatikan di **Pengaturan > Pratinjau tautan**. Perlu `griphub` 0.16.0 di server.
 - **Tabel, diagram, dan rumus** digambar langsung. Ketuk diagram untuk melihatnya sepenuh layar, atau lihat kodenya.
 - **Gambar dari situs lain** baru dimuat setelah kamu mengetuknya, supaya situs itu tidak tahu kamu membukanya.
 - **Nama berkas** di jawaban bisa diketuk untuk melihat isinya. Berkas yang mungkin berisi rahasia dan yang di luar proyek tidak dibuka.

@@ -291,6 +291,8 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
                       a.tulis('rincian', x);
                     }),
                 ]))),
+            if (s.bisa.contains('link'))
+              BarisMenu(ikon: Ikon.tautan, judul: t.pratinjauTautan, sub: t.pratinjauTautanIsi, onTap: () => a.tulis('pratinjau', a.pratinjauTautan ? 'mati' : null), nyala: a.pratinjauTautan, kanan: ExcludeSemantics(child: Saklar(nyala: a.pratinjauTautan, onUbah: (x) => a.tulis('pratinjau', x ? null : 'mati')))),
             if (s.bisa.contains('activity'))
               BarisMenu(ikon: Ikon.kotak, judul: t.kartuAktivitas, sub: t.kartuAktivitasIsi, onTap: () => a.tulis(kunciKartuAktivitas, a.baca(kunciKartuAktivitas) == 'mati' ? null : 'mati'), nyala: a.baca(kunciKartuAktivitas) != 'mati', kanan: ExcludeSemantics(child: Saklar(nyala: a.baca(kunciKartuAktivitas) != 'mati', onUbah: (x) => a.tulis(kunciKartuAktivitas, x ? null : 'mati')))),
             if (s.bisa.contains('suggest')) BarisMenu(ikon: Ikon.bintang, judul: t.saranNama, sub: _saran == null ? null : (_saranSendiri ? _saran : t.saranDari(_saran!)), kanan: panah, onTap: s.tersambung ? _aturSaran : null),

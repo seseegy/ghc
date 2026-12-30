@@ -1,6 +1,6 @@
 # Rencana pengerjaan Draf 12–17
 
-Ditulis 30 Desember 2026 dari kode `griphub` 0.14.0 dan app 0.15.0. Isi fiturnya ada di [nextupdate.md](nextupdate.md); halaman ini urutan kerja, keputusan, dan cara membuktikannya. **Status: desainnya disetujui 30 Desember 2026. Tahap A dan B selesai di app 0.16.0, dan Tahap C di `griphub` 0.15.0 dan app 0.17.0.**
+Ditulis 30 Desember 2026 dari kode `griphub` 0.14.0 dan app 0.15.0. Isi fiturnya ada di [nextupdate.md](nextupdate.md); halaman ini urutan kerja, keputusan, dan cara membuktikannya. **Status: desainnya disetujui 30 Desember 2026. Tahap A dan B selesai di app 0.16.0, Tahap C di `griphub` 0.15.0 dan app 0.17.0, dan Tahap D di `griphub` 0.16.0 dan app 0.18.0.**
 
 **Isi:** [Aturan main](#aturan-main) · [Temuan](#temuan-yang-mengubah-draf) · [Urutan](#urutan) · [Tahap A–G](#tahap-a--lihat-gambar-lampiran-draf-14) · [Keputusan](#keputusan-yang-perlu-disetujui) · [Risiko](#risiko)
 
@@ -35,7 +35,7 @@ Perilaku Vercel dan Figma di atas dibaca dari hasil pencarian, belum dicoba. Ked
 | A | Lihat gambar lampiran, ✕ terpisah (14) | App | Kecil | app 0.16.0, selesai |
 | B | Coret gambar (14) | App | Sedang | app 0.16.0, selesai |
 | C | Media sesi (16) | Server, app | Sedang | griphub 0.15.0, app 0.17.0, selesai |
-| D | Pratinjau tautan GitHub (17) | Server, app | Sedang | griphub 0.16.0, app 0.18.0 |
+| D | Pratinjau tautan GitHub (17) | Server, app | Sedang | griphub 0.16.0, app 0.18.0, selesai |
 | E | Pasang APK dari chat (13) | Server, app, Android | Besar | griphub 0.17.0, app 0.19.0 |
 | F | Dikte (15) | App, Android | Sedang | app 0.20.0 |
 | G | Integrasi Vercel, lalu Cloudflare dan Figma (12) | Core, CLI, server, app | Paling besar | griphub 0.18.0, app 0.21.0 |

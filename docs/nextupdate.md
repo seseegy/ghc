@@ -1312,6 +1312,13 @@ Satu layar berisi semua gambar, berkas, dan tautan dari satu chat, supaya tidak 
 
 Tautan di bawah jawaban menunjukkan isinya dalam satu baris, misalnya judul PR dan statusnya.
 
+**Sudah dikerjakan** di `griphub` 0.16.0 dan app 0.18.0. Yang tadinya belum diputuskan, atau berbeda dari draf ini:
+
+- Menyala dari awal, hanya untuk GitHub. Situs lain, termasuk yang muncul di hasil pencarian, menunggu diketuk.
+- Alamat GitHub disusun ulang di server, jadi query dan fragmen dari model tidak pernah terkirim.
+- Paling banyak tiga baris; sisanya di balik **tautan lainnya** dan baru diambil setelah dibuka.
+- Judulnya juga dipakai di tab **Tautan** di Media.
+
 ### Keadaan sekarang
 
 - Tautan tampil sebagai teks yang bisa diketuk.

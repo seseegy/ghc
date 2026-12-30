@@ -89,6 +89,9 @@ abstract class Hp {
   /// Membuka menu bagikan Android untuk satu berkas.
   Future<void> bagikanBerkas(String nama, String mime, Uint8List isi);
 
+  /// Membuka menu bagikan Android untuk sepotong tulisan, misalnya alamat.
+  Future<void> bagikanTeks(String teks);
+
   /// Menyimpan ke tempat yang dipilih pengguna. False kalau batal.
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi);
 
@@ -239,6 +242,8 @@ class HpAndroid implements Hp {
   Future<List<Foto?>> pilihBerkas(int paling) async => _foto(await _k.invokeListMethod<Object?>('berkas', paling));
   @override
   Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) => _k.invokeMethod('bagikanBerkas', {'nama': nama, 'mime': mime, 'isi': isi});
+  @override
+  Future<void> bagikanTeks(String teks) => _k.invokeMethod('bagikanTeks', teks);
   @override
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async => await _k.invokeMethod<bool>('simpanBerkas', {'nama': nama, 'mime': mime, 'isi': isi}) ?? false;
   @override

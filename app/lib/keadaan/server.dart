@@ -17,6 +17,7 @@ import '../sambungan/penghubung.dart';
 import 'aktivitas.dart';
 import 'chat.dart';
 import 'gambar.dart';
+import 'tautan.dart';
 import 'jadwal.dart';
 import 'pengingat.dart';
 
@@ -85,6 +86,7 @@ class Server extends ChangeNotifier {
   /// Yang dikuasai server ini. Diingat antarsambungan, supaya layarnya tidak berubah-ubah saat app baru dibuka.
   Set<String> bisa = const {};
   late final gambar = PemuatGambar(this);
+  late final tautan = PemuatTautan(this);
   PermintaanPairing? pairing;
   final kabarPairing = StreamController<({String pairing, bool ok, String? nama})>.broadcast();
 

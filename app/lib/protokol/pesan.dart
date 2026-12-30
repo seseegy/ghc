@@ -86,6 +86,7 @@ final dariHp = Jenis('t', {
   'chat.compact': {'id': _nomor, 'chat': _chat},
   'image': {'id': _nomor, 'chat': _chat, 'e': boleh(_entri), 'call': boleh(teks(200, 1)), 'i': bulat(0, 100), 'small': boleh(yaTidak), 'from': boleh(bulat())},
   'media': {'id': _nomor, 'chat': _chat, 'kind': salahSatu(['image', 'file', 'link']), 'after': boleh(teks(5000, 1)), 'limit': boleh(bulat(1, 200))},
+  'link': {'id': _nomor, 'chat': _chat, 'url': teks(2000, 1), 'open': boleh(yaTidak)},
   'file.read': {'id': _nomor, 'chat': _chat, 'path': _path, 'from': boleh(bulat())},
   'chat.info': {'id': _nomor, 'chat': _chat},
   'chat.prompt': {'id': _nomor, 'chat': _chat, 'text': teks(20000)},
