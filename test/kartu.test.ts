@@ -8,6 +8,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mcpAllowed, readFacts, testApproval, trustContent } from "@griphub-code/core";
 import { type Card, card as cardShape, cardSeen, cardText, HpError, QUESTIONS } from "@griphub-code/link/hp";
+import { listReminders, showWib } from "../packages/cli/src/reminders.ts";
 import * as kartu from "../packages/server/src/kartu.ts";
 import { Pertanyaan, questions } from "../packages/server/src/tanya.ts";
 import { CATALOG, ERR, type MockReply } from "./fixtures/mock-router.ts";
@@ -114,6 +115,20 @@ const CASES: Partial<Record<Kind | "selalu", Kasus>> = {
 		first: { ...call("bash", { command: "ls" }), usage: { input: 700_000, output: 1_000 } }, o: { settings: { model: "claude-sonnet-5" } }, before: (b) => void ((b.engine as any).turnCosts = [0.01, 0.01, 0.01]),
 		picks: [["continue", undefined, beres], ["stop", undefined, berhenti]],
 	},
+	remind: {
+		first: call("remind", { text: "cek PR", at: showWib(Date.now() + 86_400_000), repeat: "daily" }),
+		picks: [
+			["yes", undefined, ({ b, results }) => {
+				assert.match(results[0]!, /The reminder is set/);
+				const [r] = listReminders(b.data);
+				assert.deepEqual([r!.text, r!.when.kind, r!.by, r!.chat], ["cek PR", "daily", "agent", b.engine.session.sessionManager.getSessionId()]);
+			}],
+			["no", undefined, ({ b, results }) => {
+				assert.match(results[0]!, /does not want this reminder/);
+				assert.deepEqual(listReminders(b.data), []);
+			}],
+		],
+	},
 	remember: {
 		first: call("remember", { fact: "Pakai pnpm", scope: "user" }),
 		picks: [
@@ -129,6 +144,16 @@ const CASES: Partial<Record<Kind | "selalu", Kasus>> = {
 			["always", undefined, (h) => assert.equal(h.summary.tests.status, "passed")],
 			["once", undefined, (h) => assert.equal(h.summary.tests.status, "passed")],
 			["never", undefined, (h) => assert.equal(h.summary.tests.status, "declined")],
+		],
+	},
+	ask: {
+		first: call("ask", { questions: [{ question: "Backup kunci ikut?", header: "Kunci", options: [{ label: "Ikut", description: "Perlu passphrase" }, { label: "Tidak pernah", description: "Paling aman", recommended: true }] }] }),
+		// Yang disarankan pindah ke depan, jadi o0 adalah "Tidak pernah".
+		picks: [
+			["o0", undefined, (h) => (beres(h), assert.equal(h.results[0], "The user answered:\n1. Backup kunci ikut?\n   - Tidak pernah"))],
+			["o1", undefined, (h) => (beres(h), assert.match(h.results[0]!, /- Ikut$/))],
+			["own", "hanya kunci router", (h) => (beres(h), assert.match(h.results[0]!, /- in their own words: hanya kunci router$/))],
+			["skip", undefined, (h) => (beres(h), assert.match(h.results[0]!, /^The user did not answer\. Go on with the safest assumption/))],
 		],
 	},
 	empty: {
@@ -186,7 +211,7 @@ describe("setiap pilihan sampai ke mesin", () => {
 				assert.equal(p.open("id")!.q, o.q);
 				p.answer({ q: o.q, choice, note, seen: good }, ME, "id");
 				no({}, "closed");
-				assert.deepEqual(closed, [{ q: o.q, choice, label: o.cards.id.options.find((x) => x.id === choice)!.label, by: ME }]);
+				assert.deepEqual(closed, [{ q: o.q, choice, label: kind === "ask" && note ? note : o.cards.id.options.find((x) => x.id === choice)!.label, by: ME }]);
 				await run;
 				await b.until("diam", () => !b.engine.busy);
 				await new Promise((r) => setTimeout(r, 20));

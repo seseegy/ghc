@@ -927,7 +927,7 @@ Urutan pengaruh: flag → environment → setelan proyek yang diizinkan → sete
 |---|---|---|---|
 | **A. Agent di server** | Punya VPS | App dan ghc melihat agent, chat, dan berkas yang sama di server | Bisa bergantian dengan app sekarang; bersamaan butuh app baru |
 | **B. Sinkron GitHub** | Tanpa server | Chat dikirim lewat repo privat `griphub-sync` | Bisa sekarang, sebagai salinan chat baru |
-| **C. Ekspor dan impor** | Pindah sekali | Berkas chat dipindah manual | Bisa sekarang |
+| **C. Ekspor dan impor** | Pindah sekali | `griphub backup --to akun@server`, atau berkas cadangan yang dipulihkan di sana | Bisa sekarang |
 | D. Laptop sebagai host | HP mengendalikan laptop | App tersambung ke laptop | Nanti, perubahan besar |
 | E. Layanan perantara | Tanpa server dan VPN | Butuh layanan baru | Tidak direncanakan |
 

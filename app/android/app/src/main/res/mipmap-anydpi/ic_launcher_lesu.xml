@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nempel, dari rupaIkon di lib/rupa/nempel_ikon.dart. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="72" android:viewportHeight="72">
+  <group android:translateX="-18" android:translateY="-18">
+    <path android:fillColor="#1D1938" android:pathData="M30,18h48a12,12 0 0 1 12,12v48a12,12 0 0 1 -12,12h-48a12,12 0 0 1 -12,-12v-48a12,12 0 0 1 12,-12z"/>
+    <path android:fillColor="#4C76FF" android:pathData="M34,29h10v5h-10zM34,34h10v5h-10zM34,39h5v5h-5zM34,44h5v5h-5z"/>
+    <path android:fillColor="#7867FF" android:pathData="M64,29h10v5h-10zM59,34h10v5h-10zM59,39h10v5h-10zM54,44h10v5h-10zM54,49h5v5h-5zM54,54h5v5h-5zM49,59h10v5h-10zM44,69h10v5h-10z"/>
+    <path android:fillColor="#3E7BFF" android:pathData="M29,34h5v5h-5z"/>
+    <path android:fillColor="#5A72FF" android:pathData="M44,34h5v5h-5zM39,39h10v5h-10zM39,44h10v5h-10zM34,49h5v5h-5zM34,54h5v5h-5zM34,59h5v5h-5zM34,64h5v5h-5z"/>
+    <path android:fillColor="#8B5EFF" android:pathData="M69,34h10v5h-10zM69,39h5v5h-5zM64,44h10v5h-10zM69,49h5v5h-5zM59,59h10v5h-10zM59,64h5v5h-5zM54,69h10v5h-10z"/>
+    <path android:fillColor="#E4EAFF" android:pathData="M24,39h10v5h-10zM74,39h10v5h-10zM24,44h10v5h-10zM74,44h10v5h-10zM24,49h5v5h-5zM79,49h5v5h-5z"/>
+    <path android:fillColor="#686DFF" android:pathData="M49,39h10v5h-10zM49,44h5v5h-5zM49,49h5v5h-5zM49,54h5v5h-5zM39,59h10v5h-10zM39,64h10v5h-10zM39,69h5v5h-5z"/>
+    <path android:fillColor="#17123A" android:pathData="M39,49h10v5h-10zM59,49h10v5h-10zM44,54h5v5h-5zM59,54h5v5h-5zM49,64h10v5h-10z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M39,54h5v5h-5zM64,54h5v5h-5z"/>
+    <path android:fillColor="#9E56FF" android:pathData="M69,54h5v5h-5zM69,59h5v5h-5zM64,64h10v5h-10zM64,69h5v5h-5z"/>
+    <path android:fillColor="#4B3BB8" android:pathData="M39,74h10v5h-10zM59,74h10v5h-10z"/>
+  </group>
+</vector>

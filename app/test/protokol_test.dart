@@ -80,7 +80,7 @@ void main() {
           'open': [for (final MapEntry(key: c, value: o) in k.buka.entries) {'call': c, 'title': o.judul, 'tool': o.alat, 'at': o.waktu, 'out': o.keluaran}],
           'text': k.tulisan,
           'thought': k.pikiran,
-          'question': k.tanya == null ? null : {for (final n in ['q', 'kind', 'at', 'card']) n: k.tanya!.j[n]},
+          'question': k.tanya == null ? null : {for (final n in ['q', 'kind', 'at', 'until', 'card']) if (n != 'until' || k.tanya!.sampai != null) n: k.tanya!.j[n]},
           'closed': k.tertutup?['q'],
           'queue': [for (final a in k.antrean) a.j],
           'jobs': [for (final j in k.latar.values) j.j],

@@ -1,0 +1,2299 @@
+{
+ "kata": {
+  "id": {
+   "belum": "Belum tersambung ke server",
+   "belum_isi": "Buka GripHub Code sekali untuk mengisinya.",
+   "menunggu": "{n} menunggu",
+   "jalan": "{n} jalan",
+   "tenang": "Tenang",
+   "tak_kerja": "Tidak ada yang bekerja",
+   "dtk": "{n} dtk",
+   "mnt": "{n} mnt",
+   "jam": "{n} j",
+   "hari": "{n} hari",
+   "titik": ".",
+   "lalu": "diperbarui {x} lalu",
+   "pada": "diperbarui {x}",
+   "memperbarui": "memperbarui…",
+   "perbarui": "Perbarui",
+   "lama": "Isi lama",
+   "putus": "Putus",
+   "terakhir": "terakhir {x}",
+   "tadi_menunggu": "tadi menunggu",
+   "tadi_jalan": "tadi jalan",
+   "antre": "antre",
+   "menunggu_izin": "Menunggu izinmu",
+   "baru": "Chat baru",
+   "tersembunyi": "Judul chat disembunyikan",
+   "n_menunggu": "{n} chat menunggumu",
+   "n_jalan": "{n} chat sedang jalan",
+   "belum_chat": "Belum ada chat",
+   "belum_chat_isi": "Tekan + untuk memulai yang pertama.",
+   "sudah_ditolak": "Sudah ditolak",
+   "menolak": "Menolak…",
+   "berikutnya": "Izin berikutnya muncul sebentar lagi",
+   "lanjut_tanpa": "Agent lanjut tanpa perintah ini.",
+   "buka_chat": "Buka chat",
+   "server_putus": "Server tidak tersambung",
+   "putus_izin": "Izin belum bisa dijawab. Terakhir tersambung {x}.",
+   "buka_app": "Buka app",
+   "tak_menunggu": "Tidak ada yang menunggu",
+   "tak_menunggu_isi": "Kalau agent minta izin, permintaannya muncul di sini.",
+   "n_izin": "{n} izin menunggu",
+   "izin_rahasia": "Isinya hanya tampil di app, setelah kuncinya dibuka.",
+   "buka_kunci": "Buka kunci",
+   "mungkin_dijawab": "Mungkin sudah dijawab",
+   "periksa": "Periksa di app",
+   "lainnya": "dan {n} lainnya",
+   "minta_izin": "Minta izin",
+   "lihat": "Lihat",
+   "menunggu_lama": "menunggu {x}",
+   "lihat_izinkan": "Lihat & izinkan",
+   "tolak": "Tolak",
+   "lampirkan": "Lampirkan",
+   "lanjut": "Lanjut apa lagi?",
+   "pilih_proyek": "Ketuk untuk memilih proyek",
+   "pilih_proyek_pendek": "Pilih proyek",
+   "tulis": "Tulis pesan",
+   "pilih_chat": "Pilih chat",
+   "pilih_chat_isi": "Pilih chat untuk dipantau di sini.",
+   "chat_dihapus": "Chat ini sudah dihapus",
+   "satu_dipantau": "Satu chat dipantau",
+   "pantau_rahasia": "Judul dan langkah disembunyikan",
+   "sedang_jalan": "Sedang jalan",
+   "selesai": "selesai",
+   "gagal": "gagal",
+   "tetap_bekerja": "Agent tetap bekerja di server. Hasilnya muncul lagi begitu tersambung.",
+   "langkah_terakhir": "Terakhir: {x}",
+   "kredit": "kredit",
+   "aktivitas": "Aktivitas",
+   "aktivitas_belum": "Perlu griphub 0.7.0 di server.",
+   "aktivitas_kosong": "Terisi setiap hari kamu bekerja dengan agent.",
+   "tersisa": "kredit tersisa",
+   "tanpa_kredit": "Tanpa kredit",
+   "tanpa_kredit_isi": "Endpoint khusus tidak memakai kredit GripHub.",
+   "saldo_belum": "Saldo belum diketahui",
+   "server": "Server",
+   "proyek_rahasia": "Proyek disembunyikan",
+   "proyek_rahasia_isi": "Nama folder hanya tampil di app, setelah kuncinya dibuka.",
+   "belum_proyek": "Belum ada proyek",
+   "belum_proyek_isi": "Folder yang kamu pakai untuk chat muncul di sini."
+  },
+  "en": {
+   "belum": "Not connected to a server",
+   "belum_isi": "Open GripHub Code once to fill it.",
+   "menunggu": "{n} waiting",
+   "jalan": "{n} running",
+   "tenang": "All quiet",
+   "tak_kerja": "Nothing at work",
+   "dtk": "{n} s",
+   "mnt": "{n} min",
+   "jam": "{n} h",
+   "hari": "{n} d",
+   "titik": ":",
+   "lalu": "updated {x} ago",
+   "pada": "updated {x}",
+   "memperbarui": "refreshing…",
+   "perbarui": "Refresh",
+   "lama": "Old",
+   "putus": "Offline",
+   "terakhir": "last {x}",
+   "tadi_menunggu": "was waiting",
+   "tadi_jalan": "was running",
+   "antre": "queued",
+   "menunggu_izin": "Waiting for you",
+   "baru": "New chat",
+   "tersembunyi": "Chat titles are hidden",
+   "n_menunggu": "{n} waiting for you",
+   "n_jalan": "{n} at work",
+   "belum_chat": "No chats yet",
+   "belum_chat_isi": "Tap + to start the first one.",
+   "sudah_ditolak": "Denied",
+   "menolak": "Denying…",
+   "berikutnya": "The next one shows up shortly",
+   "lanjut_tanpa": "The agent goes on without it.",
+   "buka_chat": "Open chat",
+   "server_putus": "Server not connected",
+   "putus_izin": "Can’t answer yet. Last connected {x}.",
+   "buka_app": "Open the app",
+   "tak_menunggu": "Nothing is waiting",
+   "tak_menunggu_isi": "When an agent needs permission, it shows up here.",
+   "n_izin": "{n} waiting for permission",
+   "izin_rahasia": "Only shown in the app, once unlocked.",
+   "buka_kunci": "Unlock",
+   "mungkin_dijawab": "May be answered already",
+   "periksa": "Check in the app",
+   "lainnya": "and {n} more",
+   "minta_izin": "Permission",
+   "lihat": "View",
+   "menunggu_lama": "waiting {x}",
+   "lihat_izinkan": "View & allow",
+   "tolak": "Deny",
+   "lampirkan": "Attach",
+   "lanjut": "What next?",
+   "pilih_proyek": "Tap to choose a project",
+   "pilih_proyek_pendek": "Choose project",
+   "tulis": "Write a message",
+   "pilih_chat": "Choose a chat",
+   "pilih_chat_isi": "Choose a chat to follow here.",
+   "chat_dihapus": "This chat was deleted",
+   "satu_dipantau": "Following one chat",
+   "pantau_rahasia": "Title and steps are hidden",
+   "sedang_jalan": "Running",
+   "selesai": "done",
+   "gagal": "failed",
+   "tetap_bekerja": "The agent keeps working on the server. Results return once connected.",
+   "langkah_terakhir": "Last: {x}",
+   "kredit": "credits",
+   "aktivitas": "Activity",
+   "aktivitas_belum": "Needs griphub 0.7.0 on the server.",
+   "aktivitas_kosong": "Fills up each day you work with the agent.",
+   "tersisa": "credits left",
+   "tanpa_kredit": "No credits",
+   "tanpa_kredit_isi": "A custom endpoint does not use GripHub credits.",
+   "saldo_belum": "Balance not known yet",
+   "server": "Servers",
+   "proyek_rahasia": "Projects are hidden",
+   "proyek_rahasia_isi": "Folder names only show in the app, once unlocked.",
+   "belum_proyek": "No projects yet",
+   "belum_proyek_isi": "Folders you use for chats show up here."
+  }
+ },
+ "isi": {
+  "penuh": {
+   "pada": 0,
+   "rahasia": false,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 1,
+   "jalan": 2,
+   "chat": [
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+     "judul": "Rapikan retur pesanan yang masuk setelah stok opname bulan Desember",
+     "proyek": "toko-kopi-cabang-bandung",
+     "ket": "docker compose up -d",
+     "k": "tanya",
+     "sejak": -60000
+    },
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000001",
+     "judul": "Tambah ekspor CSV",
+     "proyek": "pakar",
+     "ket": "Menjalankan npm test",
+     "k": "jalan",
+     "sejak": -120000
+    },
+    {
+     "chat": "c3",
+     "judul": "Cari sumber lambatnya login",
+     "proyek": "pakar",
+     "ket": "Berpikir",
+     "k": "jalan",
+     "sejak": -3660000
+    },
+    {
+     "chat": "c4",
+     "judul": "Perbaiki tampilan struk",
+     "proyek": "toko-kopi",
+     "ket": "3 berkas, tes lulus",
+     "k": "selesai",
+     "kanan": "19.40"
+    },
+    {
+     "chat": "c5",
+     "judul": "Naikkan versi Prisma",
+     "proyek": "pakar",
+     "ket": "",
+     "k": "gagal",
+     "kanan": "17.12"
+    },
+    {
+     "chat": "c6",
+     "judul": "Rapikan README",
+     "proyek": "kasir",
+     "ket": "README lebih pendek",
+     "k": "selesai",
+     "kanan": "16.12"
+    },
+    {
+     "chat": "c7",
+     "judul": "Ganti ikon",
+     "proyek": "kasir",
+     "ket": "Selesai",
+     "k": "selesai",
+     "kanan": "15.12"
+    }
+   ],
+   "izin": {
+    "jumlah": 1,
+    "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+    "judul": "Jalankan perintah ini?",
+    "proyek": "toko-kopi-cabang-bandung",
+    "sejak": -60000,
+    "kode": "docker compose up -d\nMenyalakan tiga layanan.",
+    "di": "di ~/toko-kopi-cabang-bandung",
+    "q": "q_1",
+    "tolak": {
+     "id": "deny",
+     "tanya": "q_1",
+     "sidik": "c62311e7559b9927"
+    }
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "judul": "Tambah ekspor CSV",
+     "tempat": "pakar · vps-utama",
+     "k": "jalan",
+     "sejak": -120000,
+     "langkah": [
+      {
+       "t": "Membaca laporan.ts +3",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah laporan.ts",
+       "kanan": "+24 −6",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah csv.test.ts",
+       "kanan": "+31",
+       "k": "selesai"
+      },
+      {
+       "t": "Cari tabel lain yang serupa",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Menjalankan npm test",
+       "k": "jalan"
+      }
+     ],
+     "model": "",
+     "biaya": "~0,06 kredit",
+     "angka": "~0,06",
+     "hasil": "",
+     "tombol": ""
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0011000000000110000110000000001100001100000000011000011000000000110000110000000001100001100000000011000011000000000110003443100203401430031134302004344300344340020343113003410430200134430004434300034341000344013020310443000143430003434400034431002034014300311343020043443003443400203431130034104302001344300044343000343410003440130203104430001434300034344000344310022    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "Mei"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Agu"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Okt"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Des"
+     ]
+    ],
+    "hari": [
+     "Sen",
+     "Rab",
+     "Jum"
+    ],
+    "kosong": false,
+    "minggu": "minggu ini 38",
+    "angka": "38",
+    "naik": "↑ 12",
+    "turun": false
+   },
+   "kredit": {
+    "sisa": "5,1",
+    "hari": "Hari ini 0,9",
+    "dari": "dari batas 2",
+    "batas": "batas 2",
+    "nada": "aksi",
+    "bagian": 450
+   },
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "1 menunggu",
+     "nada": "tanya"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "terakhir 18.41",
+     "kanan": "Putus",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 dari 2 tersambung",
+   "proyek": [
+    {
+     "server": "",
+     "folder": "/home/kamu/pakar",
+     "nama": "pakar",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/kasir",
+     "nama": "kasir",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi-cabang-bandung",
+     "nama": "toko-kopi-cabang-bandung",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi",
+     "nama": "toko-kopi",
+     "tempat": "vps-utama"
+    }
+   ]
+  },
+  "inggris": {
+   "pada": 0,
+   "rahasia": false,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 1,
+   "jalan": 2,
+   "chat": [
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+     "judul": "Rapikan retur pesanan yang masuk setelah stok opname bulan Desember",
+     "proyek": "toko-kopi-cabang-bandung",
+     "ket": "docker compose up -d",
+     "k": "tanya",
+     "sejak": -60000
+    },
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000001",
+     "judul": "Tambah ekspor CSV",
+     "proyek": "pakar",
+     "ket": "Menjalankan npm test",
+     "k": "jalan",
+     "sejak": -120000
+    },
+    {
+     "chat": "c3",
+     "judul": "Cari sumber lambatnya login",
+     "proyek": "pakar",
+     "ket": "Berpikir",
+     "k": "jalan",
+     "sejak": -3660000
+    },
+    {
+     "chat": "c4",
+     "judul": "Perbaiki tampilan struk",
+     "proyek": "toko-kopi",
+     "ket": "3 berkas, tes lulus",
+     "k": "selesai",
+     "kanan": "19:40"
+    },
+    {
+     "chat": "c5",
+     "judul": "Naikkan versi Prisma",
+     "proyek": "pakar",
+     "ket": "",
+     "k": "gagal",
+     "kanan": "17:12"
+    },
+    {
+     "chat": "c6",
+     "judul": "Rapikan README",
+     "proyek": "kasir",
+     "ket": "README lebih pendek",
+     "k": "selesai",
+     "kanan": "16:12"
+    },
+    {
+     "chat": "c7",
+     "judul": "Ganti ikon",
+     "proyek": "kasir",
+     "ket": "Selesai",
+     "k": "selesai",
+     "kanan": "15:12"
+    }
+   ],
+   "izin": {
+    "jumlah": 1,
+    "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+    "judul": "Jalankan perintah ini?",
+    "proyek": "toko-kopi-cabang-bandung",
+    "sejak": -60000,
+    "kode": "docker compose up -d\nMenyalakan tiga layanan.",
+    "di": "in ~/toko-kopi-cabang-bandung",
+    "q": "q_1",
+    "tolak": {
+     "id": "deny",
+     "tanya": "q_1",
+     "sidik": "c62311e7559b9927"
+    }
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "judul": "Tambah ekspor CSV",
+     "tempat": "pakar · vps-utama",
+     "k": "jalan",
+     "sejak": -120000,
+     "langkah": [
+      {
+       "t": "Membaca laporan.ts +3",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah laporan.ts",
+       "kanan": "+24 −6",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah csv.test.ts",
+       "kanan": "+31",
+       "k": "selesai"
+      },
+      {
+       "t": "Cari tabel lain yang serupa",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Menjalankan npm test",
+       "k": "jalan"
+      }
+     ],
+     "model": "",
+     "biaya": "~0.06 credits",
+     "angka": "~0.06",
+     "hasil": "",
+     "tombol": ""
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0011000000000110000110000000001100001100000000011000011000000000110000110000000001100001100000000011000011000000000110003443100203401430031134302004344300344340020343113003410430200134430004434300034341000344013020310443000143430003434400034431002034014300311343020043443003443400203431130034104302001344300044343000343410003440130203104430001434300034344000344310022    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "May"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Aug"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Oct"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Dec"
+     ]
+    ],
+    "hari": [
+     "Mon",
+     "Wed",
+     "Fri"
+    ],
+    "kosong": false,
+    "minggu": "this week 38",
+    "angka": "38",
+    "naik": "↑ 12",
+    "turun": false
+   },
+   "kredit": {
+    "sisa": "5.1",
+    "hari": "Today 0.9",
+    "dari": "of the 2 limit",
+    "batas": "limit 2",
+    "nada": "aksi",
+    "bagian": 450
+   },
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "1 waiting",
+     "nada": "tanya"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "last 18:41",
+     "kanan": "Offline",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 of 2 connected",
+   "proyek": [
+    {
+     "server": "",
+     "folder": "/home/kamu/pakar",
+     "nama": "pakar",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/kasir",
+     "nama": "kasir",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi-cabang-bandung",
+     "nama": "toko-kopi-cabang-bandung",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi",
+     "nama": "toko-kopi",
+     "tempat": "vps-utama"
+    }
+   ]
+  },
+  "rahasia": {
+   "pada": 0,
+   "rahasia": true,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 1,
+   "jalan": 2,
+   "chat": [],
+   "izin": {
+    "jumlah": 1
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "k": "jalan",
+     "sejak": -120000
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0011000000000110000110000000001100001100000000011000011000000000110000110000000001100001100000000011000011000000000110003443100203401430031134302004344300344340020343113003410430200134430004434300034341000344013020310443000143430003434400034431002034014300311343020043443003443400203431130034104302001344300044343000343410003440130203104430001434300034344000344310022    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "Mei"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Agu"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Okt"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Des"
+     ]
+    ],
+    "hari": [
+     "Sen",
+     "Rab",
+     "Jum"
+    ],
+    "kosong": false,
+    "minggu": "minggu ini 38",
+    "angka": "38",
+    "naik": "↑ 12",
+    "turun": false
+   },
+   "kredit": {
+    "sisa": "5,1",
+    "hari": "Hari ini 0,9",
+    "dari": "dari batas 2",
+    "batas": "batas 2",
+    "nada": "aksi",
+    "bagian": 450
+   },
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "1 menunggu",
+     "nada": "tanya"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "terakhir 18.41",
+     "kanan": "Putus",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 dari 2 tersambung",
+   "proyek": []
+  },
+  "tenang": {
+   "pada": 0,
+   "rahasia": false,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 0,
+   "jalan": 0,
+   "chat": [
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000001",
+     "judul": "Tambah ekspor CSV",
+     "proyek": "pakar",
+     "ket": "Beres",
+     "k": "selesai",
+     "kanan": "20.40"
+    }
+   ],
+   "izin": {
+    "jumlah": 0
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "judul": "Tambah ekspor CSV",
+     "tempat": "pakar · vps-utama",
+     "k": "selesai",
+     "sejak": -1440000,
+     "langkah": [
+      {
+       "t": "6 langkah",
+       "k": "selesai"
+      },
+      {
+       "t": "3 berkas berubah, tes lulus",
+       "k": "selesai"
+      }
+     ],
+     "model": "deepseek-v4.1-flash",
+     "biaya": "",
+     "angka": "0,08",
+     "hasil": "selesai · 2 mnt · 0,08 kredit",
+     "tombol": "Tinjau"
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0011000000000110000110000000001100001100000000011000011000000000110000110000000001100001100000000011000011000000000110003443100203401430031134302004344300344340020343113003410430200134430004434300034341000344013020310443000143430003434400034431002034014300311343020043443003443400203431130034104302001344300044343000343410003440130203104430001434300034344000344310022    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "Mei"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Agu"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Okt"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Des"
+     ]
+    ],
+    "hari": [
+     "Sen",
+     "Rab",
+     "Jum"
+    ],
+    "kosong": false,
+    "minggu": "minggu ini 38",
+    "angka": "38",
+    "naik": "↑ 12",
+    "turun": false
+   },
+   "kredit": {
+    "sisa": "1.235",
+    "hari": "Batas hari ini habis",
+    "dari": "Lanjut lagi besok",
+    "batas": "batas 2",
+    "nada": "gagal",
+    "bagian": 1000
+   },
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "Tenang"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "terakhir 18.41",
+     "kanan": "Putus",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 dari 2 tersambung",
+   "proyek": [
+    {
+     "server": "",
+     "folder": "/home/kamu/pakar",
+     "nama": "pakar",
+     "tempat": "vps-utama"
+    }
+   ]
+  },
+  "kosong": {
+   "pada": 0,
+   "rahasia": false,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 0,
+   "jalan": 0,
+   "chat": [],
+   "izin": {
+    "jumlah": 0
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "hilang": false
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "Mei"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Agu"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Okt"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Des"
+     ]
+    ],
+    "hari": [
+     "Sen",
+     "Rab",
+     "Jum"
+    ],
+    "kosong": true,
+    "minggu": "minggu ini 0",
+    "angka": "0",
+    "naik": "",
+    "turun": false
+   },
+   "kredit": {},
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "Tenang"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "terakhir 18.41",
+     "kanan": "Putus",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 dari 2 tersambung",
+   "proyek": []
+  },
+  "tanpa-batas": {
+   "pada": 0,
+   "rahasia": false,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 1,
+   "jalan": 2,
+   "chat": [
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+     "judul": "Rapikan retur pesanan yang masuk setelah stok opname bulan Desember",
+     "proyek": "toko-kopi-cabang-bandung",
+     "ket": "docker compose up -d",
+     "k": "tanya",
+     "sejak": -60000
+    },
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000001",
+     "judul": "Tambah ekspor CSV",
+     "proyek": "pakar",
+     "ket": "Menjalankan npm test",
+     "k": "jalan",
+     "sejak": -120000
+    },
+    {
+     "chat": "c3",
+     "judul": "Cari sumber lambatnya login",
+     "proyek": "pakar",
+     "ket": "Berpikir",
+     "k": "jalan",
+     "sejak": -3660000
+    },
+    {
+     "chat": "c4",
+     "judul": "Perbaiki tampilan struk",
+     "proyek": "toko-kopi",
+     "ket": "3 berkas, tes lulus",
+     "k": "selesai",
+     "kanan": "19.40"
+    },
+    {
+     "chat": "c5",
+     "judul": "Naikkan versi Prisma",
+     "proyek": "pakar",
+     "ket": "",
+     "k": "gagal",
+     "kanan": "17.12"
+    },
+    {
+     "chat": "c6",
+     "judul": "Rapikan README",
+     "proyek": "kasir",
+     "ket": "README lebih pendek",
+     "k": "selesai",
+     "kanan": "16.12"
+    },
+    {
+     "chat": "c7",
+     "judul": "Ganti ikon",
+     "proyek": "kasir",
+     "ket": "Selesai",
+     "k": "selesai",
+     "kanan": "15.12"
+    }
+   ],
+   "izin": {
+    "jumlah": 1,
+    "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+    "judul": "Jalankan perintah ini?",
+    "proyek": "toko-kopi-cabang-bandung",
+    "sejak": -60000,
+    "kode": "docker compose up -d\nMenyalakan tiga layanan.",
+    "di": "di ~/toko-kopi-cabang-bandung",
+    "q": "q_1",
+    "tolak": {
+     "id": "deny",
+     "tanya": "q_1",
+     "sidik": "c62311e7559b9927"
+    }
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "judul": "Tambah ekspor CSV",
+     "tempat": "pakar · vps-utama",
+     "k": "jalan",
+     "sejak": -120000,
+     "langkah": [
+      {
+       "t": "Membaca laporan.ts +3",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah laporan.ts",
+       "kanan": "+24 −6",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah csv.test.ts",
+       "kanan": "+31",
+       "k": "selesai"
+      },
+      {
+       "t": "Cari tabel lain yang serupa",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Menjalankan npm test",
+       "k": "jalan"
+      }
+     ],
+     "model": "",
+     "biaya": "~0,06 kredit",
+     "angka": "~0,06",
+     "hasil": "",
+     "tombol": ""
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0011000000000110000110000000001100001100000000011000011000000000110000110000000001100001100000000011000011000000000110003443100203401430031134302004344300344340020343113003410430200134430004434300034341000344013020310443000143430003434400034431002034014300311343020043443003443400203431130034104302001344300044343000343410003440130203104430001434300034344000344310022    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "Mei"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Agu"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Okt"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Des"
+     ]
+    ],
+    "hari": [
+     "Sen",
+     "Rab",
+     "Jum"
+    ],
+    "kosong": false,
+    "minggu": "minggu ini 38",
+    "angka": "38",
+    "naik": "↑ 12",
+    "turun": false
+   },
+   "kredit": {
+    "sisa": "5,1",
+    "hari": "Hari ini 1,8",
+    "dari": "tanpa batas harian",
+    "batas": "",
+    "nada": "aksi"
+   },
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "1 menunggu",
+     "nada": "tanya"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "terakhir 18.41",
+     "kanan": "Putus",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 dari 2 tersambung",
+   "proyek": [
+    {
+     "server": "",
+     "folder": "/home/kamu/pakar",
+     "nama": "pakar",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/kasir",
+     "nama": "kasir",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi-cabang-bandung",
+     "nama": "toko-kopi-cabang-bandung",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi",
+     "nama": "toko-kopi",
+     "tempat": "vps-utama"
+    }
+   ]
+  },
+  "hampir": {
+   "pada": 0,
+   "rahasia": false,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 1,
+   "jalan": 2,
+   "chat": [
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+     "judul": "Rapikan retur pesanan yang masuk setelah stok opname bulan Desember",
+     "proyek": "toko-kopi-cabang-bandung",
+     "ket": "docker compose up -d",
+     "k": "tanya",
+     "sejak": -60000
+    },
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000001",
+     "judul": "Tambah ekspor CSV",
+     "proyek": "pakar",
+     "ket": "Menjalankan npm test",
+     "k": "jalan",
+     "sejak": -120000
+    },
+    {
+     "chat": "c3",
+     "judul": "Cari sumber lambatnya login",
+     "proyek": "pakar",
+     "ket": "Berpikir",
+     "k": "jalan",
+     "sejak": -3660000
+    },
+    {
+     "chat": "c4",
+     "judul": "Perbaiki tampilan struk",
+     "proyek": "toko-kopi",
+     "ket": "3 berkas, tes lulus",
+     "k": "selesai",
+     "kanan": "19.40"
+    },
+    {
+     "chat": "c5",
+     "judul": "Naikkan versi Prisma",
+     "proyek": "pakar",
+     "ket": "",
+     "k": "gagal",
+     "kanan": "17.12"
+    },
+    {
+     "chat": "c6",
+     "judul": "Rapikan README",
+     "proyek": "kasir",
+     "ket": "README lebih pendek",
+     "k": "selesai",
+     "kanan": "16.12"
+    },
+    {
+     "chat": "c7",
+     "judul": "Ganti ikon",
+     "proyek": "kasir",
+     "ket": "Selesai",
+     "k": "selesai",
+     "kanan": "15.12"
+    }
+   ],
+   "izin": {
+    "jumlah": 1,
+    "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+    "judul": "Jalankan perintah ini?",
+    "proyek": "toko-kopi-cabang-bandung",
+    "sejak": -60000,
+    "kode": "docker compose up -d\nMenyalakan tiga layanan.",
+    "di": "di ~/toko-kopi-cabang-bandung",
+    "q": "q_1",
+    "tolak": {
+     "id": "deny",
+     "tanya": "q_1",
+     "sidik": "c62311e7559b9927"
+    }
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "judul": "Tambah ekspor CSV",
+     "tempat": "pakar · vps-utama",
+     "k": "jalan",
+     "sejak": -120000,
+     "langkah": [
+      {
+       "t": "Membaca laporan.ts +3",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah laporan.ts",
+       "kanan": "+24 −6",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah csv.test.ts",
+       "kanan": "+31",
+       "k": "selesai"
+      },
+      {
+       "t": "Cari tabel lain yang serupa",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Menjalankan npm test",
+       "k": "jalan"
+      }
+     ],
+     "model": "",
+     "biaya": "~0,06 kredit",
+     "angka": "~0,06",
+     "hasil": "",
+     "tombol": ""
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0011000000000110000110000000001100001100000000011000011000000000110000110000000001100001100000000011000011000000000110003443100203401430031134302004344300344340020343113003410430200134430004434300034341000344013020310443000143430003434400034431002034014300311343020043443003443400203431130034104302001344300044343000343410003440130203104430001434300034344000344310022    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "Mei"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Agu"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Okt"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Des"
+     ]
+    ],
+    "hari": [
+     "Sen",
+     "Rab",
+     "Jum"
+    ],
+    "kosong": false,
+    "minggu": "minggu ini 38",
+    "angka": "38",
+    "naik": "↑ 12",
+    "turun": false
+   },
+   "kredit": {
+    "sisa": "5,1",
+    "hari": "Hari ini 1,8",
+    "dari": "90% dari batas 2",
+    "batas": "batas 2",
+    "nada": "tanya",
+    "bagian": 900
+   },
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "1 menunggu",
+     "nada": "tanya"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "terakhir 18.41",
+     "kanan": "Putus",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 dari 2 tersambung",
+   "proyek": [
+    {
+     "server": "",
+     "folder": "/home/kamu/pakar",
+     "nama": "pakar",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/kasir",
+     "nama": "kasir",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi-cabang-bandung",
+     "nama": "toko-kopi-cabang-bandung",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi",
+     "nama": "toko-kopi",
+     "tempat": "vps-utama"
+    }
+   ]
+  },
+  "ditolak": {
+   "pada": 0,
+   "rahasia": false,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 1,
+   "jalan": 2,
+   "chat": [
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+     "judul": "Rapikan retur pesanan yang masuk setelah stok opname bulan Desember",
+     "proyek": "toko-kopi-cabang-bandung",
+     "ket": "docker compose up -d",
+     "k": "tanya",
+     "sejak": -60000
+    },
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000001",
+     "judul": "Tambah ekspor CSV",
+     "proyek": "pakar",
+     "ket": "Menjalankan npm test",
+     "k": "jalan",
+     "sejak": -120000
+    },
+    {
+     "chat": "c3",
+     "judul": "Cari sumber lambatnya login",
+     "proyek": "pakar",
+     "ket": "Berpikir",
+     "k": "jalan",
+     "sejak": -3660000
+    },
+    {
+     "chat": "c4",
+     "judul": "Perbaiki tampilan struk",
+     "proyek": "toko-kopi",
+     "ket": "3 berkas, tes lulus",
+     "k": "selesai",
+     "kanan": "19.40"
+    },
+    {
+     "chat": "c5",
+     "judul": "Naikkan versi Prisma",
+     "proyek": "pakar",
+     "ket": "",
+     "k": "gagal",
+     "kanan": "17.12"
+    },
+    {
+     "chat": "c6",
+     "judul": "Rapikan README",
+     "proyek": "kasir",
+     "ket": "README lebih pendek",
+     "k": "selesai",
+     "kanan": "16.12"
+    },
+    {
+     "chat": "c7",
+     "judul": "Ganti ikon",
+     "proyek": "kasir",
+     "ket": "Selesai",
+     "k": "selesai",
+     "kanan": "15.12"
+    }
+   ],
+   "izin": {
+    "jumlah": 1,
+    "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+    "judul": "Jalankan perintah ini?",
+    "proyek": "toko-kopi-cabang-bandung",
+    "sejak": -60000,
+    "kode": "docker compose up -d\nMenyalakan tiga layanan.",
+    "di": "di ~/toko-kopi-cabang-bandung",
+    "q": "q_1",
+    "tolak": {
+     "id": "deny",
+     "tanya": "q_1",
+     "sidik": "c62311e7559b9927"
+    }
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "judul": "Tambah ekspor CSV",
+     "tempat": "pakar · vps-utama",
+     "k": "jalan",
+     "sejak": -120000,
+     "langkah": [
+      {
+       "t": "Membaca laporan.ts +3",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah laporan.ts",
+       "kanan": "+24 −6",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah csv.test.ts",
+       "kanan": "+31",
+       "k": "selesai"
+      },
+      {
+       "t": "Cari tabel lain yang serupa",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Menjalankan npm test",
+       "k": "jalan"
+      }
+     ],
+     "model": "",
+     "biaya": "~0,06 kredit",
+     "angka": "~0,06",
+     "hasil": "",
+     "tombol": ""
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0011000000000110000110000000001100001100000000011000011000000000110000110000000001100001100000000011000011000000000110003443100203401430031134302004344300344340020343113003410430200134430004434300034341000344013020310443000143430003434400034431002034014300311343020043443003443400203431130034104302001344300044343000343410003440130203104430001434300034344000344310022    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "Mei"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Agu"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Okt"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Des"
+     ]
+    ],
+    "hari": [
+     "Sen",
+     "Rab",
+     "Jum"
+    ],
+    "kosong": false,
+    "minggu": "minggu ini 38",
+    "angka": "38",
+    "naik": "↑ 12",
+    "turun": false
+   },
+   "kredit": {
+    "sisa": "5,1",
+    "hari": "Hari ini 0,9",
+    "dari": "dari batas 2",
+    "batas": "batas 2",
+    "nada": "aksi",
+    "bagian": 450
+   },
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "1 menunggu",
+     "nada": "tanya"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "terakhir 18.41",
+     "kanan": "Putus",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 dari 2 tersambung",
+   "proyek": [
+    {
+     "server": "",
+     "folder": "/home/kamu/pakar",
+     "nama": "pakar",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/kasir",
+     "nama": "kasir",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi-cabang-bandung",
+     "nama": "toko-kopi-cabang-bandung",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi",
+     "nama": "toko-kopi",
+     "tempat": "vps-utama"
+    }
+   ],
+   "ditolak": {
+    "q": "q_0",
+    "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+    "kode": "docker compose up -d",
+    "pada": 0
+   }
+  },
+  "basi": {
+   "pada": -2520000,
+   "rahasia": false,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 1,
+   "jalan": 2,
+   "chat": [
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+     "judul": "Rapikan retur pesanan yang masuk setelah stok opname bulan Desember",
+     "proyek": "toko-kopi-cabang-bandung",
+     "ket": "docker compose up -d",
+     "k": "tanya",
+     "sejak": -60000
+    },
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000001",
+     "judul": "Tambah ekspor CSV",
+     "proyek": "pakar",
+     "ket": "Menjalankan npm test",
+     "k": "jalan",
+     "sejak": -120000
+    },
+    {
+     "chat": "c3",
+     "judul": "Cari sumber lambatnya login",
+     "proyek": "pakar",
+     "ket": "Berpikir",
+     "k": "jalan",
+     "sejak": -3660000
+    },
+    {
+     "chat": "c4",
+     "judul": "Perbaiki tampilan struk",
+     "proyek": "toko-kopi",
+     "ket": "3 berkas, tes lulus",
+     "k": "selesai",
+     "kanan": "19.40"
+    },
+    {
+     "chat": "c5",
+     "judul": "Naikkan versi Prisma",
+     "proyek": "pakar",
+     "ket": "",
+     "k": "gagal",
+     "kanan": "17.12"
+    },
+    {
+     "chat": "c6",
+     "judul": "Rapikan README",
+     "proyek": "kasir",
+     "ket": "README lebih pendek",
+     "k": "selesai",
+     "kanan": "16.12"
+    },
+    {
+     "chat": "c7",
+     "judul": "Ganti ikon",
+     "proyek": "kasir",
+     "ket": "Selesai",
+     "k": "selesai",
+     "kanan": "15.12"
+    }
+   ],
+   "izin": {
+    "jumlah": 1,
+    "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+    "judul": "Jalankan perintah ini?",
+    "proyek": "toko-kopi-cabang-bandung",
+    "sejak": -60000,
+    "kode": "docker compose up -d\nMenyalakan tiga layanan.",
+    "di": "di ~/toko-kopi-cabang-bandung",
+    "q": "q_1",
+    "tolak": {
+     "id": "deny",
+     "tanya": "q_1",
+     "sidik": "c62311e7559b9927"
+    }
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "judul": "Tambah ekspor CSV",
+     "tempat": "pakar · vps-utama",
+     "k": "jalan",
+     "sejak": -120000,
+     "langkah": [
+      {
+       "t": "Membaca laporan.ts +3",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah laporan.ts",
+       "kanan": "+24 −6",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah csv.test.ts",
+       "kanan": "+31",
+       "k": "selesai"
+      },
+      {
+       "t": "Cari tabel lain yang serupa",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Menjalankan npm test",
+       "k": "jalan"
+      }
+     ],
+     "model": "",
+     "biaya": "~0,06 kredit",
+     "angka": "~0,06",
+     "hasil": "",
+     "tombol": ""
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0011000000000110000110000000001100001100000000011000011000000000110000110000000001100001100000000011000011000000000110003443100203401430031134302004344300344340020343113003410430200134430004434300034341000344013020310443000143430003434400034431002034014300311343020043443003443400203431130034104302001344300044343000343410003440130203104430001434300034344000344310022    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "Mei"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Agu"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Okt"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Des"
+     ]
+    ],
+    "hari": [
+     "Sen",
+     "Rab",
+     "Jum"
+    ],
+    "kosong": false,
+    "minggu": "minggu ini 38",
+    "angka": "38",
+    "naik": "↑ 12",
+    "turun": false
+   },
+   "kredit": {
+    "sisa": "5,1",
+    "hari": "Hari ini 0,9",
+    "dari": "dari batas 2",
+    "batas": "batas 2",
+    "nada": "aksi",
+    "bagian": 450
+   },
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "1 menunggu",
+     "nada": "tanya"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "terakhir 18.41",
+     "kanan": "Putus",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 dari 2 tersambung",
+   "proyek": [
+    {
+     "server": "",
+     "folder": "/home/kamu/pakar",
+     "nama": "pakar",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/kasir",
+     "nama": "kasir",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi-cabang-bandung",
+     "nama": "toko-kopi-cabang-bandung",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi",
+     "nama": "toko-kopi",
+     "tempat": "vps-utama"
+    }
+   ]
+  },
+  "putus": {
+   "pada": -8580000,
+   "rahasia": false,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 1,
+   "jalan": 2,
+   "chat": [
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+     "judul": "Rapikan retur pesanan yang masuk setelah stok opname bulan Desember",
+     "proyek": "toko-kopi-cabang-bandung",
+     "ket": "docker compose up -d",
+     "k": "tanya",
+     "sejak": -60000
+    },
+    {
+     "chat": "0199a2b4-7c1e-7d20-9f00-000000000001",
+     "judul": "Tambah ekspor CSV",
+     "proyek": "pakar",
+     "ket": "Menjalankan npm test",
+     "k": "jalan",
+     "sejak": -120000
+    },
+    {
+     "chat": "c3",
+     "judul": "Cari sumber lambatnya login",
+     "proyek": "pakar",
+     "ket": "Berpikir",
+     "k": "jalan",
+     "sejak": -3660000
+    },
+    {
+     "chat": "c4",
+     "judul": "Perbaiki tampilan struk",
+     "proyek": "toko-kopi",
+     "ket": "3 berkas, tes lulus",
+     "k": "selesai",
+     "kanan": "19.40"
+    },
+    {
+     "chat": "c5",
+     "judul": "Naikkan versi Prisma",
+     "proyek": "pakar",
+     "ket": "",
+     "k": "gagal",
+     "kanan": "17.12"
+    },
+    {
+     "chat": "c6",
+     "judul": "Rapikan README",
+     "proyek": "kasir",
+     "ket": "README lebih pendek",
+     "k": "selesai",
+     "kanan": "16.12"
+    },
+    {
+     "chat": "c7",
+     "judul": "Ganti ikon",
+     "proyek": "kasir",
+     "ket": "Selesai",
+     "k": "selesai",
+     "kanan": "15.12"
+    }
+   ],
+   "izin": {
+    "jumlah": 1,
+    "chat": "0199a2b4-7c1e-7d20-9f00-000000000002",
+    "judul": "Jalankan perintah ini?",
+    "proyek": "toko-kopi-cabang-bandung",
+    "sejak": -60000,
+    "kode": "docker compose up -d\nMenyalakan tiga layanan.",
+    "di": "di ~/toko-kopi-cabang-bandung",
+    "q": "q_1",
+    "tolak": {
+     "id": "deny",
+     "tanya": "q_1",
+     "sidik": "c62311e7559b9927"
+    }
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "judul": "Tambah ekspor CSV",
+     "tempat": "pakar · vps-utama",
+     "k": "jalan",
+     "sejak": -120000,
+     "langkah": [
+      {
+       "t": "Membaca laporan.ts +3",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah laporan.ts",
+       "kanan": "+24 −6",
+       "k": "selesai"
+      },
+      {
+       "t": "Mengubah csv.test.ts",
+       "kanan": "+31",
+       "k": "selesai"
+      },
+      {
+       "t": "Cari tabel lain yang serupa",
+       "kanan": "",
+       "k": "selesai"
+      },
+      {
+       "t": "Menjalankan npm test",
+       "k": "jalan"
+      }
+     ],
+     "model": "",
+     "biaya": "~0,06 kredit",
+     "angka": "~0,06",
+     "hasil": "",
+     "tombol": ""
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0011000000000110000110000000001100001100000000011000011000000000110000110000000001100001100000000011000011000000000110003443100203401430031134302004344300344340020343113003410430200134430004434300034341000344013020310443000143430003434400034431002034014300311343020043443003443400203431130034104302001344300044343000343410003440130203104430001434300034344000344310022    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "Mei"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Agu"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Okt"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Des"
+     ]
+    ],
+    "hari": [
+     "Sen",
+     "Rab",
+     "Jum"
+    ],
+    "kosong": false,
+    "minggu": "minggu ini 38",
+    "angka": "38",
+    "naik": "↑ 12",
+    "turun": false
+   },
+   "kredit": {
+    "sisa": "5,1",
+    "hari": "Hari ini 0,9",
+    "dari": "dari batas 2",
+    "batas": "batas 2",
+    "nada": "aksi",
+    "bagian": 450
+   },
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "1 menunggu",
+     "nada": "tanya"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "terakhir 18.41",
+     "kanan": "Putus",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 dari 2 tersambung",
+   "proyek": [
+    {
+     "server": "",
+     "folder": "/home/kamu/pakar",
+     "nama": "pakar",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/kasir",
+     "nama": "kasir",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi-cabang-bandung",
+     "nama": "toko-kopi-cabang-bandung",
+     "tempat": "vps-utama"
+    },
+    {
+     "server": "",
+     "folder": "/home/kamu/toko-kopi",
+     "nama": "toko-kopi",
+     "tempat": "vps-utama"
+    }
+   ],
+   "putus": -8580000
+  },
+  "putus-rahasia": {
+   "pada": -8580000,
+   "rahasia": true,
+   "hp": false,
+   "judul": "GripHub Code",
+   "menunggu": 1,
+   "jalan": 2,
+   "chat": [],
+   "izin": {
+    "jumlah": 1
+   },
+   "pantau": {
+    "0199a2b4-7c1e-7d20-9f00-000000000001": {
+     "k": "jalan",
+     "sejak": -120000
+    }
+   },
+   "aktivitas": {
+    "tingkat": "0011000000000110000110000000001100001100000000011000011000000000110000110000000001100001100000000011000011000000000110003443100203401430031134302004344300344340020343113003410430200134430004434300034341000344013020310443000143430003434400034431002034014300311343020043443003443400203431130034104302001344300044343000343410003440130203104430001434300034344000344310022    ",
+    "kini": 366,
+    "bulan": [
+     [
+      2,
+      "Jan"
+     ],
+     [
+      6,
+      "Feb"
+     ],
+     [
+      10,
+      "Mar"
+     ],
+     [
+      15,
+      "Apr"
+     ],
+     [
+      19,
+      "Mei"
+     ],
+     [
+      23,
+      "Jun"
+     ],
+     [
+      28,
+      "Jul"
+     ],
+     [
+      32,
+      "Agu"
+     ],
+     [
+      37,
+      "Sep"
+     ],
+     [
+      41,
+      "Okt"
+     ],
+     [
+      45,
+      "Nov"
+     ],
+     [
+      50,
+      "Des"
+     ]
+    ],
+    "hari": [
+     "Sen",
+     "Rab",
+     "Jum"
+    ],
+    "kosong": false,
+    "minggu": "minggu ini 38",
+    "angka": "38",
+    "naik": "↑ 12",
+    "turun": false
+   },
+   "kredit": {
+    "sisa": "5,1",
+    "hari": "Hari ini 0,9",
+    "dari": "dari batas 2",
+    "batas": "batas 2",
+    "nada": "aksi",
+    "bagian": 450
+   },
+   "server": [
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "sambung",
+     "ket": "griphub 0.5.0",
+     "kanan": "1 menunggu",
+     "nada": "tanya"
+    },
+    {
+     "id": "",
+     "nama": "vps-utama",
+     "k": "putus",
+     "ket": "terakhir 18.41",
+     "kanan": "Putus",
+     "nada": "gagal"
+    }
+   ],
+   "server_ket": "1 dari 2 tersambung",
+   "proyek": [],
+   "putus": -8580000
+  },
+  "belum": {
+   "pada": 0,
+   "rahasia": false,
+   "hp": false,
+   "belum": true
+  }
+ }
+}

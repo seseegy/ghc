@@ -251,7 +251,7 @@ void main() {
     p = Panggung();
     p.pesan(beranda);
     final id = Teks.indonesia;
-    await pasang(t, p, Builder(builder: (c) => GestureDetector(onTap: () => unawaited(buka(c, LayarPengaturan(server: p.server))), child: const Text('buka'))), diam: false);
+    await pasang(t, p, Builder(builder: (c) => GestureDetector(onTap: () => unawaited(buka(c, LayarPengaturan(server: p.server))), child: const Text('buka'))), diam: false, ukuran: const Size(390, 1000));
     await t.tap(find.text('buka'));
     for (var i = 0; i < 20; i++) {
       await t.pump(const Duration(milliseconds: 30));

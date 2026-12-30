@@ -9,6 +9,7 @@ import '../aplikasi.dart';
 import '../bagian/isi_dok.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
+import '../keadaan/bantuan.dart' show Topik;
 import '../keadaan/server.dart';
 import '../protokol/kode.dart';
 import '../rupa/ikon.dart';
@@ -20,7 +21,7 @@ const perintahBypass = 'griphub server atur bypass nyala';
 /// [chatBaru]: untuk pekerjaan yang belum dikirim, bukan chat yang sedang terbuka.
 Future<void> pilihMode(BuildContext context, Server s, {required String kini, required void Function(String) pilih, bool chatBaru = false}) {
   final t = context.t;
-  return bukaPilihan(context, judul: t.modeJudul, isi: (tutup) => [
+  return bukaPilihan(context, judul: t.modeJudul, bantuan: Topik.izin, isi: (tutup) => [
         for (final m in const ['ask_risky', 'ask_all', 'plan'])
           BarisMenu(ikon: m == 'plan' ? Ikon.papanKlip : Ikon.perisai, judul: t.mode(m), sub: t.modeIsi(m), terpilih: kini == m, onTap: () {
             tutup();
@@ -32,7 +33,7 @@ Future<void> pilihMode(BuildContext context, Server s, {required String kini, re
           onTap: (boleh) {
             tutup();
             if (kini == 'bypass') return;
-            unawaited(boleh ? _yakin(context, chatBaru, () => pilih('bypass')) : _caranya(context));
+            unawaited(boleh ? yakinBypass(context, chatBaru ? t.bypassSekali : t.bypassChatIni, () => pilih('bypass')) : caraBypass(context));
           },
         ),
       ]);
@@ -82,9 +83,10 @@ class _BarisBypassState extends State<_BarisBypass> {
   }
 }
 
-Future<void> _caranya(BuildContext context) {
+/// Cara mengizinkannya di server.
+Future<void> caraBypass(BuildContext context) {
   final t = context.t;
-  return bukaPilihan(context, judul: t.bypassCaraJudul, isi: (tutup) => [
+  return bukaPilihan(context, judul: t.bypassCaraJudul, bantuan: Topik.server, isi: (tutup) => [
         Text(t.bypassCara, style: Huruf.isi.w(context.w.redup)),
         jarakDok,
         const KotakPerintah(perintahBypass),
@@ -93,12 +95,13 @@ Future<void> _caranya(BuildContext context) {
       ]);
 }
 
-Future<void> _yakin(BuildContext context, bool chatBaru, VoidCallback jadi) {
+/// [berlaku]: untuk apa saja Bypass ini dipakai. Setelah ditekan, kunci HP masih harus dibuka.
+Future<void> yakinBypass(BuildContext context, String berlaku, VoidCallback jadi) {
   final t = context.t, app = Lingkup.baca(context);
   return bukaPilihan(context, judul: t.bypassJudul, isi: (tutup) => [
         Text(t.bypassIsi, style: Huruf.isi.w(context.w.redup)),
         const SizedBox(height: 8),
-        Text(chatBaru ? t.bypassSekali : t.bypassChatIni, style: Huruf.isi.w(context.w.redup)),
+        Text(berlaku, style: Huruf.isi.w(context.w.redup)),
         jarakDok,
         TombolBerdua(
           Tombol(t.bypassTidak, onTap: tutup),

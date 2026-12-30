@@ -3,6 +3,7 @@
  * awal dan akhir, tidak butuh `rg` atau `fd`, dan tidak mewarisi kunci.
  */
 
+import { type Asked, looseQuestions, MAX_CHOICES, MAX_QUESTIONS } from "./ask.ts";
 import type { AgentView } from "./subagents.ts";
 import type { BashOperations, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { COMMAND_TIMEOUT_S, failureNote, globToRegex, looksBlocked, grepFiles, headTail, listFiles, plainText, saveOutput, searchPaths } from "@griphub-code/core";
@@ -257,6 +258,39 @@ export function subagentTool(run: (id: string, o: { title: string; profile: "rea
 	};
 }
 
+/** Hanya untuk agent utama di layar interaktif: di mode skrip dan subagent tidak ada yang menjawab. */
+export function askTool(run: (questions: unknown, signal: AbortSignal | undefined) => Promise<{ text: string; ok: boolean; details?: Asked }>): Tool {
+	const option = object(
+		{
+			label: str("The choice, in at most six words"),
+			description: str("One sentence: what choosing it means"),
+			recommended: { type: "boolean", description: "The one you would choose; at most one per question" },
+		},
+		["label", "description"],
+	);
+	return {
+		name: "ask",
+		label: "ask",
+		description: `Ask the user to decide something, with options they can press, and wait for the answer in this same turn. Only when the answer changes the result and you cannot find it out yourself in the project. Put everything you need to know into one call: 1 to ${MAX_QUESTIONS} questions, each with 2 to ${MAX_CHOICES} options. The user can always write their own answer, so do not add an option like "other". Write it in the user's language. Not for permission: risky actions already have their own approval card.`,
+		executionMode: "sequential",
+		// Batas jumlahnya diperiksa sendiri, supaya penolakannya menyebut apa yang harus dilakukan.
+		parameters: object(
+			{
+				questions: {
+					type: "array",
+					items: object({ question: str("The question, complete on its own"), header: str("One or two words naming the subject"), options: { type: "array", items: option }, multiple: { type: "boolean", description: "Several options may be chosen together" } }, ["question", "options"]),
+				},
+			},
+			["questions"],
+		),
+		prepareArguments: (a: any) => ({ questions: looseQuestions(a?.questions ?? a) }),
+		async execute(_id, p: any, signal) {
+			const r = await run(p.questions, signal);
+			return { content: text(r.text), details: r.details, isError: !r.ok };
+		},
+	};
+}
+
 export interface JobCall {
 	action: "start" | "output" | "stop";
 	title?: string;
@@ -308,6 +342,29 @@ export function rememberTool(run: (o: { fact: string; scope: "user" | "project";
 		prepareArguments: (a: unknown) => lenient(a, parameters),
 		async execute(_id, p: any, signal) {
 			const r = await run({ fact: String(p.fact ?? ""), scope: p.scope === "user" ? "user" : "project", ...(p.replaces && { replaces: String(p.replaces) }) }, signal);
+			return { content: text(r.text), details: undefined, isError: !r.ok };
+		},
+	};
+}
+
+export function remindTool(run: (o: { text: string; at: string; repeat: string }, signal: AbortSignal | undefined) => Promise<{ text: string; ok: boolean }>): Tool {
+	const parameters = object(
+		{
+			text: str("What to remind them of, short and in the user's language"),
+			at: str('When, in WIB (UTC+7), as "YYYY-MM-DD HH:MM"; for a repeating reminder, its first time'),
+			repeat: { type: "string", enum: ["once", "daily", "workdays", "weekly"], description: "once unless the user asked for it to repeat" },
+		},
+		["text", "at"],
+	);
+	return {
+		name: "remind",
+		label: "remind",
+		description: "Set a reminder that shows up as a notification on the user's phone; they approve it on a card first. Only when the user asks to be reminded of something. It only shows the text: it does not start any work.",
+		executionMode: "sequential",
+		parameters,
+		prepareArguments: (a: unknown) => lenient(a, parameters),
+		async execute(_id, p: any, signal) {
+			const r = await run({ text: String(p.text ?? ""), at: String(p.at ?? ""), repeat: String(p.repeat ?? "once") }, signal);
 			return { content: text(r.text), details: undefined, isError: !r.ok };
 		},
 	};

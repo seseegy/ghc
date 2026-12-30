@@ -17,6 +17,30 @@ import 'server.dart';
 import 'susunan.dart';
 
 /// Pertanyaan yang baru saja ditutup dari tempat lain.
+/// Jawaban yang sedang disusun untuk satu kartu pertanyaan agent.
+class DrafJawab {
+  DrafJawab(int n) : dipilih = List.generate(n, (_) => []), tulisan = List.filled(n, null);
+
+  /// Pertanyaan yang sedang dibuka. Sama dengan jumlahnya berarti ringkasan.
+  int di = 0;
+  final List<List<int>> dipilih;
+  final List<String?> tulisan;
+
+  bool ada(int i) => dipilih[i].isNotEmpty || tulisan[i] != null;
+  void centang(int i, int n) => dipilih[i].remove(n) ? null : (dipilih[i]..add(n)..sort());
+  void satu(int i, int n) {
+    dipilih[i] = [n];
+    tulisan[i] = null;
+  }
+
+  void tulis(int i, String teks, {required bool banyak}) {
+    tulisan[i] = teks.isEmpty ? null : teks;
+    if (teks.isNotEmpty && !banyak) dipilih[i] = [];
+  }
+
+  Isi kirim(int i) => {'picked': dipilih[i], 'own': ?tulisan[i]};
+}
+
 class DitutupLain {
   const DitutupLain(this.label, this.nama);
   final String? label, nama;
@@ -34,6 +58,13 @@ class Alir extends ChangeNotifier {
   void beri() => notifyListeners();
 }
 
+/// Satu tempat di chat: entrinya, langkahnya, dan pesan pengguna yang memulai giliran itu.
+class TitikChat {
+  TitikChat(Isi x) : e = x['e']! as String, call = x['call'] as String?, u = x['u'] as String?;
+  final String e;
+  final String? call, u;
+}
+
 class RuangChat extends ChangeNotifier {
   RuangChat(this.server, {this.chat, this.pertama}) : k = KeadaanChat(chat ?? '');
   final Server server;
@@ -41,8 +72,8 @@ class RuangChat extends ChangeNotifier {
   /// Null selama chat barunya belum dibuat server.
   String? chat;
 
-  /// Pesan yang membuat chat ini.
-  final Pesanan? pertama;
+  /// Pesan yang membuat chat ini. Bisa diganti bila pesan itu ditarik/ditolak sebelum sempat dibuat.
+  Pesanan? pertama;
   KeadaanChat k;
   final susunan = Susunan();
   final tulisan = TextEditingController();
@@ -67,6 +98,12 @@ class RuangChat extends ChangeNotifier {
   /// Jawaban yang sudah ditekan dan belum dibalas server.
   ({String q, String pilihan})? menjawab;
   String? galatJawab;
+
+  (String, DrafJawab)? _drafJawab;
+  DrafJawab drafJawab(Tanya t) {
+    if (_drafJawab?.$1 != t.q) _drafJawab = (t.q, DrafJawab(t.kartu.soal.length));
+    return _drafJawab!.$2;
+  }
 
   BarisChat? get baris => chat == null ? null : server.baris[chat];
   String get kunci => chat ?? pertama!.kunciChat;
@@ -251,8 +288,10 @@ class RuangChat extends ChangeNotifier {
   Future<void> tonton() async {
     if (chat == null || !dimuat || !server.tersambung) return;
     final ujung = k.ujung;
+    // Untuk notifikasi atau widget, bukan dibaca orang: chatnya tetap belum dibaca, jadi kabar selesainya tetap datang.
+    final intip = (!dilihat || server.istirahat) && server.bisa.contains('peek');
     try {
-      await server.minta('chat.open', {'chat': chat, 'after': ?ujung});
+      await server.minta('chat.open', {'chat': chat, 'after': ?ujung, if (intip) 'peek': true});
       menonton = true;
     } on GalatServer catch (e) {
       if (e.kode == Kode.tanpaChat) hilang = true;
@@ -282,6 +321,15 @@ class RuangChat extends ChangeNotifier {
     _detik = null;
     _simpanDraf();
     if (chat != null && server.tersambung) server.minta('chat.close', {'chat': chat}).ignore();
+  }
+
+  /// Entrinya sudah ada di HP, jadi bisa dituju.
+  bool memuat(TitikChat x) => k.entri.any((y) => y.e == x.e);
+
+  /// Barang yang memuat [x]. Langkah yang sedang terlipat diwakili pesanmu yang memulainya.
+  String? kunciDi(TitikChat x) {
+    String? cari(bool Function(Barang b) f) => tetap.where(f).firstOrNull?.kunci;
+    return cari((b) => switch (b) { BarangPesan() => b.e == x.e, BarangLangkah() => x.call != null && b.call == x.call, _ => b.kunci.startsWith('teks:${x.e}:') }) ?? cari((b) => b is BarangPesan && b.e == x.u);
   }
 
   Future<void> muatLama() async {
@@ -332,6 +380,7 @@ class RuangChat extends ChangeNotifier {
         server.saatKabar?.call(m['text']! as String);
     }
     if (k.terapkan(m) != Berubah.tulisan) _riwayat = _lain = true;
+    if (k.hidup.saran.isEmpty) _saranLewat = false;
   }
 
   void _ditutup(DitutupLain d) {
@@ -373,13 +422,23 @@ class RuangChat extends ChangeNotifier {
     tulisan.value = TextEditingValue(text: jadi, selection: TextSelection.collapsed(offset: jadi.length));
   }
 
-  void tolakKirim(Pesanan p, GalatServer e) {
+  void tolakKirim(Pesanan p, GalatServer e, {List<Pesanan> lain = const []}) {
     galat = e;
     ditolak = p;
     // Dua sebab ini punya kartu sendiri dan pesannya bisa diteruskan apa adanya.
     if (e.kode != Kode.folderDipakai) {
-      _kembalikan(p.teks, p.foto);
+      final semua = [p, ...lain];
+      _kembalikan(
+        semua.map((x) => x.teks).where((x) => x.isNotEmpty).join('\n'),
+        [for (final x in semua) ...x.foto],
+      );
       ditolak = null;
+    } else if (lain.isNotEmpty) {
+      // Pesan pembuka ditahan di kartu folder; pesan sesudahnya kembali ke kolom tulis.
+      _kembalikan(
+        lain.map((x) => x.teks).where((x) => x.isNotEmpty).join('\n'),
+        [for (final x in lain) ...x.foto],
+      );
     }
     beri();
   }
@@ -393,20 +452,52 @@ class RuangChat extends ChangeNotifier {
 
   // --- yang dilakukan pengguna ---
 
+  /// Isi kolom tulis sudah tersimpan di tempat lain: di kotak keluar, atau sebagai jadwal.
+  void kosongkanTulisan() {
+    tulisan.clear();
+    foto = const [];
+    tempelan = const [];
+    _simpanDraf();
+    beri();
+  }
+
   Future<void> kirim([String? teks]) async {
     final isi = teks ?? gabungTempelan(tulisan.text, tempelan);
     final gambar = teks == null ? foto : const <Foto>[];
     if (isi.isEmpty && gambar.isEmpty) return;
-    if (teks == null) {
-      tulisan.clear();
-      foto = const [];
-      tempelan = const [];
-      _simpanDraf();
-    }
+    if (teks == null) kosongkanTulisan();
     susunan.baru = null;
     _riwayat = true;
     galat = null;
-    await server.kirim(Pesanan(ref: Server.refBaru(), chat: kunci, teks: isi, dibuat: DateTime.now().millisecondsSinceEpoch, cara: k.bekerja ? cara : 'steer', foto: gambar));
+    final induk = chat == null ? pertama : null;
+    final masih = induk != null && server.keluar.contains(induk);
+    final p = Pesanan(
+      ref: Server.refBaru(),
+      chat: chat ?? (masih ? induk.kunciChat : null),
+      teks: isi,
+      dibuat: DateTime.now().millisecondsSinceEpoch,
+      cara: k.bekerja ? cara : 'steer',
+      folder: chat == null ? (induk?.folder ?? folder) : null,
+      model: chat == null ? induk?.model : null,
+      berpikir: chat == null ? induk?.berpikir : null,
+      mode: chat == null ? induk?.mode : null,
+      bersama: chat == null ? (induk?.bersama ?? false) : false,
+      foto: gambar,
+    );
+    if (chat == null && !masih) {
+      // Pembuka lama sudah ditarik/ditolak. Pesan ini menjadi pembuka baru; jangan memakai kunci `baru:` yang yatim.
+      String? lama;
+      for (final e in server.ruang.entries) {
+        if (e.value == this) {
+          lama = e.key;
+          break;
+        }
+      }
+      pertama = p;
+      if (lama != null) server.ruang.remove(lama);
+      server.ruang[p.kunciChat] = this;
+    }
+    await server.kirim(p);
   }
 
   /// `!perintah` atau `!!perintah`: dijalankan di server setelah disetujui di kartu. Tidak pernah diantrekan: kalau tidak
@@ -443,13 +534,13 @@ class RuangChat extends ChangeNotifier {
 
   Future<void> lanjutkan() => server.kirim(Pesanan(ref: Server.refBaru(), chat: chat, teks: '', dibuat: DateTime.now().millisecondsSinceEpoch, lanjut: true));
 
-  Future<void> jawab(Tanya t, Pilihan p, {String? catatan}) async {
+  Future<void> jawab(Tanya t, Pilihan p, {String? catatan, List<Isi>? jawaban}) async {
     if (menjawab != null) return;
     menjawab = (q: t.q, pilihan: p.id);
     galatJawab = null;
     beri();
     try {
-      await server.minta('answer', {'chat': chat, 'q': t.q, 'choice': p.id, 'note': ?catatan, 'seen': sidikKartu(t.kartu)});
+      await server.minta('answer', {'chat': chat, 'q': t.q, 'choice': p.id, 'note': ?catatan, 'answers': ?jawaban, 'seen': sidikKartu(t.kartu)});
     } on GalatServer catch (e) {
       menjawab = null;
       if (e.kode == Kode.berubah && e.data?['question'] is Map) k.tanya = Tanya(e.data!['question']! as Isi);
@@ -532,7 +623,24 @@ class RuangChat extends ChangeNotifier {
     beri();
   }
 
+  /// Sudah menulis yang lain sejak saran ini datang. Berlaku sampai giliran berikutnya.
+  bool _saranLewat = false;
+
+  /// Saran pesan berikutnya yang masih layak ditawarkan.
+  List<Saran> get saran => _saranLewat || k.bekerja || k.tanya != null || server.putusTampak ? const [] : k.hidup.saran;
+
+  /// Balasan dari notifikasi yang tidak sampai, disimpan di kolom tulis chat ini di belakang yang sudah ada.
+  Future<void> titip(String teks) async {
+    for (var i = 0; i < 40 && !dimuat; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    if (teks.trim().isEmpty) return;
+    tulisan.text = [if (tulisan.text.trim().isNotEmpty) tulisan.text, teks].join('\n');
+    _simpanDraf();
+  }
+
   void _catatDraf() {
+    if (tulisan.text.isNotEmpty && !k.hidup.saran.any((x) => x.teks == tulisan.text)) _saranLewat = true;
     _draf?.cancel();
     _draf = Timer(const Duration(seconds: 1), _simpanDraf);
   }

@@ -17,6 +17,8 @@ export class Rumah {
 	child: ChildProcess | null = null;
 	code: number | null | undefined;
 	private rules: Record<string, number>;
+	/** Jam layanan dibanding jam sebenarnya, berlaku mulai [up] berikutnya. */
+	shift = 0;
 	readonly clients: Klien[] = [];
 
 	private constructor(b: Bench, rules: Record<string, number>) {
@@ -42,7 +44,7 @@ export class Rumah {
 
 	async up(): Promise<void> {
 		this.code = undefined;
-		const child = (this.child = spawn(process.execPath, [...PRELOAD, BIN, "server", "jalan"], { cwd: this.b.root, env: { ...env(this.b), MOCK_KEEP: "1", GRIPHUB_TEST_RULES: JSON.stringify(this.rules) }, stdio: ["ignore", "inherit", "inherit"] }));
+		const child = (this.child = spawn(process.execPath, [...PRELOAD, BIN, "server", "jalan"], { cwd: this.b.root, env: { ...env(this.b), MOCK_KEEP: "1", GRIPHUB_TEST_RULES: JSON.stringify(this.rules), ...(this.shift && { MOCK_SHIFT: String(this.shift) }) }, stdio: ["ignore", "inherit", "inherit"] }));
 		child.on("exit", (c) => this.child === child && (this.code = c));
 		await this.until("layanan menyala", async () => {
 			if (this.code !== undefined) throw new Error(`layanan berhenti: ${this.code}`);
@@ -75,8 +77,8 @@ export class Rumah {
 		return s;
 	}
 
-	async phone(device = "d_1", lang: "id" | "en" = "id"): Promise<Klien> {
-		const k = new Klien({ lang });
+	async phone(device = "d_1", lang: "id" | "en" = "id", app?: string): Promise<Klien> {
+		const k = new Klien({ lang, ...(app && { app }) });
 		this.clients.push(k);
 		await k.attach(this.raw(device));
 		return k;

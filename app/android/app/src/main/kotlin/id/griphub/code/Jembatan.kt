@@ -1,5 +1,6 @@
 package id.griphub.code
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -9,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.Encoder
@@ -18,11 +20,15 @@ import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
+import org.json.JSONObject
 
 /** Yang diminta sisi Dart dari Android; pasangannya `lib/hp.dart`. Satu untuk seluruh proses. */
 object Jembatan {
     const val MESIN = "utama"
-    var layar: MainActivity? = null
+    var layar: LayarUtama? = null
+
+    /** App sedang terlihat di layar HP. */
+    var tampak = false
 
     /** Kunci app menyala: isinya tidak tampil di daftar app terakhir. */
     var rahasia = false
@@ -37,6 +43,11 @@ object Jembatan {
 
     /** Notifikasi ditekan, atau tombolnya. */
     fun aksi(x: Map<String, String?>) = aksi.kirim(x)
+
+    /** Kabar yang tidak berarti apa-apa kalau app sedang tidak berjalan. */
+    fun kabariKalauHidup(x: Map<String, String?>) {
+        if (FlutterEngineCache.getInstance().contains(MESIN)) utama.post { aksi.kirimKiniSaja(x) }
+    }
 
     fun siapkan(ctx: Context) {
         if (FlutterEngineCache.getInstance().contains(MESIN)) return
@@ -113,11 +124,14 @@ object Jembatan {
                 }
                 "adaTempelan" -> langsung { Gambar.adaTempelan(ctx) }
                 "tempelan" -> latar { Gambar.tempelan(ctx).take(m.arguments as Int).map { Gambar.simpan(ctx, it) } }
+                "gambarUri" -> latar { Gambar.dariUri(ctx, m.arguments as String) }
+                "gambarIsi" -> latar { Gambar.dariIsi(ctx, m.arguments as ByteArray) }
                 "berkas" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
                     Berkas.pilih(l, m.arguments as Int) { uri -> latar { uri.take(Gambar.PALING).map { Berkas.salin(ctx, it) } } }
                 }
                 "bagikanBerkas" -> latar { ctx.startActivity(Berkas.bagikan(ctx, m.argument<String>("nama")!!, m.argument<String>("mime")!!, m.argument<ByteArray>("isi")!!)); null }
+                "bagikanTeks" -> latar { ctx.startActivity(Berkas.bagikanTeks(m.arguments as String)); null }
                 "simpanBerkas" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(false)
                     Berkas.simpan(l, m.argument<String>("nama")!!, m.argument<String>("mime")!!) { uri ->
@@ -128,21 +142,46 @@ object Jembatan {
                         }
                     }
                 }
+                "keadaanHp" -> langsung { mapOf("android" to Build.VERSION.RELEASE, "baterai" to baterai(ctx)) }
+                "setelanApp" -> langsung {
+                    ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    null
+                }
                 "kabarBoleh" -> langsung { Kabar.boleh(ctx) }
                 "kabarMinta" -> layar?.mintaKabar { jawab.success(Kabar.boleh(ctx)) } ?: jawab.success(Kabar.boleh(ctx))
                 "kabarSetelan" -> langsung { Kabar.bukaSetelan(ctx); null }
                 "kabar" -> langsung { Kabar.tampil(ctx, m.arguments as Map<*, *>); null }
                 "tutupKabar" -> langsung { Kabar.tutup(ctx, m.arguments as String); null }
-                "pasangPapan" -> langsung { Papan.pasang(ctx) }
-                "papan" -> langsung { Papan.isi(ctx, m.arguments as Map<*, *>); null }
+                "papanBisa" -> langsung { IsiPapan.bisa(ctx) }
+                "pasangPapan" -> langsung { IsiPapan.pasang(ctx, m.argument<String>("jenis")!!, m.argument<String>("atur")) }
+                "papanTerpasang" -> langsung { IsiPapan.terpasang(ctx) }
+                "aturPapan" -> langsung { IsiPapan.atur(ctx, m.argument<Int>("id")!!, m.argument<String>("atur")!!); null }
+                "papan" -> langsung { IsiPapan.isi(ctx, m.arguments as Map<*, *>); null }
+                "keLayarUtama" -> langsung { layar?.moveTaskToBack(true); null }
                 "kabarAktif" -> langsung { Kabar.aktif(ctx) }
                 "jagaKerja" -> langsung { PenjagaKerja.atur(ctx, m.argument<Boolean>("nyala") == true, m.argument<String>("judul") ?: "", m.argument<String>("isi") ?: "", m.argument<Boolean>("bangun") != false, m.argument<Map<String, Any?>>("pulau")); null }
+                "periksaJadwal" -> langsung { PemeriksaJadwal.atur(ctx, (m.arguments as Number?)?.toLong()); null }
+                "periksaUsai" -> langsung { PemeriksaJadwal.usai(); null }
+                "ingat" -> langsung { Pengingat.tampil(ctx, JSONObject(m.arguments as String)); null }
+                "aturIngat" -> langsung { Pengingat.atur(ctx, m.argument<Number>("cek")?.toLong(), m.argument<String>("siap")!!); null }
+                "aksiIngat" -> langsung { Pengingat.ambilAksi(ctx) }
+                "tutupIngat" -> langsung { Pengingat.tutup(ctx, m.arguments as String); null }
+                "ingatUsai" -> langsung { HitungIngat.usai(); null }
+                "ikon" -> langsung { Ikon.keadaan(ctx) }
+                "aturIkon" -> langsung { Ikon.atur(ctx, m.argument<String>("mau")!!, m.argument<Boolean>("segera") == true, m.argument<Number>("cek")?.toLong()); null }
                 "pulau" -> langsung { Pulau.keadaan(ctx) }
                 "pulauCoba" -> langsung { Pulau.coba(ctx, m.arguments as List<*>); null }
                 "bersihkanGambar" -> latar { Gambar.bersihkan(ctx, (m.arguments as List<*>).map { "$it" }.toSet()); null }
                 else -> jawab.notImplemented()
             }
         }
+    }
+
+    /** Yang dibatasi pengguna atau Android tidak boleh menjaga sambungan di belakang. */
+    private fun baterai(ctx: Context): String = when {
+        Build.VERSION.SDK_INT >= 28 && ctx.getSystemService(ActivityManager::class.java).isBackgroundRestricted -> "dibatasi"
+        ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) -> "bebas"
+        else -> "biasa"
     }
 
     private fun nama(ctx: Context): String {

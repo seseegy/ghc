@@ -6,6 +6,7 @@ import 'dart:math';
 import '../data/simpanan.dart' show Foto;
 import '../protokol/pesan.dart';
 import 'gambar.dart';
+import 'jadwal.dart';
 import 'reduksi.dart';
 import 'uraian.dart';
 
@@ -34,7 +35,10 @@ class BarangTanda extends Barang {
 }
 
 class BarangPesan extends Barang {
-  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e, this.waktu});
+  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e, this.waktu, this.jadwal});
+
+  /// Dikirim jadwal, dan kapan mestinya.
+  final ({String nama, int pada})? jadwal;
 
   /// Kapan server menerimanya.
   final int? waktu;
@@ -61,7 +65,7 @@ class BarangPesan extends Barang {
 }
 
 class BarangLangkah extends Barang {
-  const BarangLangkah(super.kunci, {required this.call, required this.judul, required this.alat, required this.keadaan, this.samping = '', this.mulai, this.keluaran = '', this.arahan, this.beda, this.bisaDibuka = true, this.jumlah = 1, this.terbuka = false, this.gambar = const []});
+  const BarangLangkah(super.kunci, {required this.call, required this.judul, required this.alat, required this.keadaan, this.samping = '', this.mulai, this.keluaran = '', this.arahan, this.dilewati = false, this.beda, this.bisaDibuka = true, this.jumlah = 1, this.terbuka = false, this.gambar = const []});
 
   /// Gambar yang dibaca langkah ini; kalau digabung, dari semuanya.
   final List<AsalGambar> gambar;
@@ -71,6 +75,9 @@ class BarangLangkah extends Barang {
 
   /// Arahan yang menyertai penolakannya.
   final String? arahan;
+
+  /// Butuh izin di giliran jadwal yang tidak ditunggui, jadi ditolak tanpa bertanya.
+  final bool dilewati;
   final List<int>? beda;
   final bool bisaDibuka;
 
@@ -146,7 +153,7 @@ enum Nada { biasa, baik, awas, buruk }
 class BarangKabar extends Barang {
   const BarangKabar(super.kunci, this.jenis, {this.isi, this.teks = '', this.nada = Nada.biasa, this.waktu, this.sebab});
 
-  /// `compact`, `model`, `undo`, `redo`, `news`, `note`, `error`, `stopped`, `notice`, `ask`.
+  /// `compact`, `model`, `undo`, `redo`, `news`, `note`, `error`, `stopped`, `notice`, `ask`, `dijawab` (pertanyaan agent beserta jawabannya).
   final String jenis;
   final Balok? isi;
   final String teks;
@@ -164,8 +171,11 @@ class BerkasUbah {
 }
 
 class BarangHasil extends Barang {
-  const BarangHasil(super.kunci, this.ringkas, this.tes, this.berkas, {required this.terakhir, this.jawaban = '', this.e, this.waktu});
+  const BarangHasil(super.kunci, this.ringkas, this.tes, this.berkas, {required this.terakhir, this.jawaban = '', this.e, this.waktu, this.jadwal});
   final int? waktu;
+
+  /// Id jadwal yang memulai giliran ini.
+  final String? jadwal;
   final Ringkasan ringkas;
   final HasilTes? tes;
   final List<BerkasUbah> berkas;
@@ -372,7 +382,7 @@ class Susunan {
         switch (b.k) {
           case 'user':
             if (ruas.isNotEmpty) tutup(false);
-            out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, berkas: b.berkas, ref: b.ref, e: x.e, waktu: x.waktu));
+            out.add(BarangPesan(b.ref == null ? 'user:${x.e}' : 'ref:${b.ref}', b.teks, gambar: b.jumlahGambar, berkas: b.berkas, ref: b.ref, e: x.e, waktu: x.waktu, jadwal: b.jadwal));
           case 'text':
             teksAkhir = ruas.length;
             jawaban.add(b.md);
@@ -406,6 +416,7 @@ class Susunan {
               mulai: buka?.waktu,
               keluaran: buka?.keluaran ?? '',
               arahan: h?.j['why'] as String?,
+              dilewati: h?.j['auto'] == true,
               beda: h?.beda,
               gambar: _gambar(b.call, h),
               keadaan: h != null
@@ -418,7 +429,11 @@ class Susunan {
           case 'news':
             ruas.add(BarangKabar('kabar:$kunci', b.k, isi: b, nada: b.j['state'] == 'done' ? Nada.baik : Nada.buruk));
           case 'note':
-            if (b.teks.isNotEmpty) ruas.add(BarangKabar('kabar:$kunci', b.k, teks: b.teks));
+            if (b.j['ask'] != null) {
+              ruas.add(BarangKabar('kabar:$kunci', 'dijawab', isi: b, teks: b.teks));
+            } else if (b.teks.isNotEmpty) {
+              ruas.add(BarangKabar('kabar:$kunci', b.k, teks: b.teks));
+            }
           default:
             break;
         }
@@ -433,7 +448,7 @@ class Susunan {
       } else if (ringkas.dihentikan) {
         out.add(BarangKabar('henti:${ringkas.waktu}', 'stopped', waktu: g.last.waktu));
       }
-      out.add(BarangHasil('hasil:${ringkas.waktu}', ringkas, tes, [for (final MapEntry(:key, value: (a, b)) in berkas.entries) BerkasUbah(key, a, b)], terakhir: akhir, jawaban: jawaban.join('\n\n').trim(), e: g.last.e, waktu: g.last.waktu));
+      out.add(BarangHasil('hasil:${ringkas.waktu}', ringkas, tes, [for (final MapEntry(:key, value: (a, b)) in berkas.entries) BerkasUbah(key, a, b)], terakhir: akhir, jawaban: jawaban.join('\n\n').trim(), e: g.last.e, waktu: g.last.waktu, jadwal: ringkas.jadwal == null ? null : idJadwal([for (final x in g) for (final b in x.isi) if (b.k == 'user' && b.jadwal != null) b.ref].lastOrNull)));
     }
     return out;
   }
@@ -504,7 +519,7 @@ class Susunan {
       for (final MapEntry(key: c, value: o) in k.buka.entries)
         if (!ada.contains(c)) BarangLangkah('call:$c', call: c, judul: o.judul, alat: o.alat, keadaan: KeadaanLangkah.jalan, mulai: o.waktu, keluaran: o.keluaran),
       if (k.tes case final t?) BarangLangkah('tes:hidup', call: '', judul: t.perintah, alat: 'tests', keadaan: KeadaanLangkah.jalan, mulai: null, keluaran: t.ekor, bisaDibuka: false),
-      if (k.tanya != null) const BarangKabar('tanya:hidup', 'ask', nada: Nada.awas),
+      if (k.tanya != null) BarangKabar('tanya:hidup', 'ask', nada: Nada.awas, sebab: k.tanya!.jenis),
     ];
   }
 }

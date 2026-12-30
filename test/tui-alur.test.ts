@@ -63,6 +63,18 @@ describe("alur chat", { concurrency: 4 }, () => {
 			await u.see("■ Dihentikan");
 		}));
 
+	test("kabar terminal: selesai dan gagal sesuai keadaannya, dan yang dihentikan sendiri tidak disebut selesai", () =>
+		withTui([[/bersih/i, [{ tool: bash("rm -rf data") }, { text: "Oke." }]], [/halo/i, [{ text: "Hai juga." }]]], { settled: false }, async (u) => {
+			const kabar = async () => [...(await u.written()).matchAll(/\x1b\]9;GripHub Code: ([^\x07]*)\x07/g)].map((m) => m[1]);
+			await u.say("bersihkan");
+			await u.answer("Jalankan perintah ini?", "\x1b");
+			await u.see("■ Dihentikan");
+			await u.say("halo");
+			await u.see("Hai juga.");
+			for (let i = 0; i < 100 && (await kabar()).length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+			assert.deepEqual(await kabar(), ["butuh izinmu", "selesai"]);
+		}, (b) => b.setting({ language: "id", notify: "always" })));
+
 	test("mode: putaran Shift+Tab tanpa bypass; bypass lewat /mode dan konfirmasi", () =>
 		withTui([], {}, async (u) => {
 			await u.see("Yang berisiko ·");

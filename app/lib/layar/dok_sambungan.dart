@@ -11,17 +11,19 @@ import '../bagian/isi_dok.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
+import '../keadaan/bantuan.dart' show Topik;
 import '../keadaan/server.dart';
 import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
 import '../sambungan/penghubung.dart';
+import 'bantuan.dart';
 
 /// Null: sambungannya tidak meminta apa pun dari pengguna.
 IsiDok? dokSambungan(BuildContext context, Server s, {bool chat = true}) {
   final t = context.t;
   IsiDok berhenti(String judul, String isi, {String? perintah, required List<Widget> tombol, TepiDok tepi = TepiDok.biasa, SikapNempel sikap = SikapNempel.putus}) =>
-      IsiDok('sambungan:${s.fase.name}', DokBerhenti(judul: judul, isi: isi, perintah: perintah, tombol: tombol), tepi: tepi, sikap: sikap, redup: sikap == SikapNempel.putus);
+      IsiDok('sambungan:${s.fase.name}', DokBerhenti(judul: judul, isi: isi, perintah: perintah, tombol: tombol, bantuan: const TombolBantuan(Topik.masalah)), tepi: tepi, sikap: sikap, redup: sikap == SikapNempel.putus);
   void coba() => s.hub.cobaSekarang();
   return switch (s.fase) {
     FaseSambung.layananMati => berhenti(t.layananMati, t.layananMatiIsi, perintah: 'griphub server', tombol: [Tombol(t.cobaLagi, onTap: coba)]),
@@ -92,7 +94,7 @@ class _KepalaPutusState extends State<KepalaPutus> {
 }
 
 /// Menu atau konfirmasi yang naik dari dok. Bukan panel lain: rupa dan geraknya sama dengan dok.
-Future<void> bukaPilihan(BuildContext context, {required String judul, required List<Widget> Function(VoidCallback tutup) isi}) {
+Future<void> bukaPilihan(BuildContext context, {required String judul, required List<Widget> Function(VoidCallback tutup) isi, Topik? bantuan}) {
   final rupa = Rupa.baca(context), bahasa = context.getInheritedWidgetOfExactType<Bahasa>()!;
   return Navigator.of(context).push(PageRouteBuilder<void>(
     opaque: false,
@@ -100,12 +102,13 @@ Future<void> bukaPilihan(BuildContext context, {required String judul, required 
     barrierColor: rupa.warna.latar.withValues(alpha: .55),
     transitionDuration: rupa.diam ? Gerak.cepat : Gerak.dok,
     reverseTransitionDuration: rupa.diam ? Gerak.cepat : Gerak.biasa,
-    pageBuilder: (c, a, _) => _Pilihan(judul: judul, isi: isi, bahasa: bahasa, animasi: a),
+    pageBuilder: (c, a, _) => _Pilihan(judul: judul, isi: isi, bahasa: bahasa, animasi: a, bantuan: bantuan),
   ));
 }
 
 class _Pilihan extends StatelessWidget {
-  const _Pilihan({required this.judul, required this.isi, required this.bahasa, required this.animasi});
+  const _Pilihan({required this.judul, required this.isi, required this.bahasa, required this.animasi, this.bantuan});
+  final Topik? bantuan;
   final String judul;
   final List<Widget> Function(VoidCallback tutup) isi;
   final Bahasa bahasa;
@@ -127,7 +130,10 @@ class _Pilihan extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(padding: const EdgeInsets.fromLTRB(3, 2, 3, 8), child: Semantics(header: true, child: Text(judul, style: Huruf.subjudul.w(w.teks)))),
+              if (bantuan case final b?)
+                Row(children: [const SizedBox(width: 3), Expanded(child: Semantics(header: true, child: Text(judul, style: Huruf.subjudul.w(w.teks)))), TombolBantuan(b)])
+              else
+                Padding(padding: const EdgeInsets.fromLTRB(3, 2, 3, 8), child: Semantics(header: true, child: Text(judul, style: Huruf.subjudul.w(w.teks)))),
               Flexible(child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 // Kalimat biasa rata dengan judulnya.
                 for (final x in isi(() => Navigator.of(context).pop())) x is Text ? Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: x) : x,

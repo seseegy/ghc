@@ -8,16 +8,13 @@ import 'package:griphub_code/app.dart';
 import 'package:griphub_code/aplikasi.dart';
 import 'package:griphub_code/bahasa/teks.dart';
 import 'package:griphub_code/bahasa/yang_baru.dart';
-import 'package:griphub_code/keadaan/papan.dart';
 import 'package:griphub_code/keadaan/rilis.dart';
 import 'package:griphub_code/layar/beranda.dart';
 import 'package:griphub_code/layar/cari.dart';
 import 'package:griphub_code/layar/versi.dart';
-import 'package:griphub_code/protokol/pesan.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'alat/isi.dart' as isi;
-import 'alat/isi.dart' show chatA;
 import 'alat/panggung_layar.dart';
 
 const t0 = Teks.indonesia;
@@ -59,22 +56,22 @@ void main() {
     var diminta = 0;
     PemeriksaRilis.ambil = (_) async {
       diminta++;
-      return jsonEncode([rilis('app-v0.9.0', isi: '- Widget lebih besar\n- Perbaikan sambungan')]);
+      return jsonEncode([rilis('app-v9.9.0', isi: '- Widget lebih besar\n- Perbaikan sambungan')]);
     };
     await p.app.rilis.kalauPerlu();
     await p.app.rilis.kalauPerlu();
     expect(diminta, 1, reason: 'sehari sekali');
     await pasang(t, p, LayarBeranda(server: p.server, kini: kiniUji));
-    expect(find.text(t0.versiTersedia('0.9.0')), findsOneWidget);
+    expect(find.text(t0.versiTersedia('9.9.0')), findsOneWidget);
     await expectLater(find.byType(WidgetsApp), matchesGoldenFile('emas/61-versi-baru.png'));
-    await t.tap(find.text(t0.versiTersedia('0.9.0')));
+    await t.tap(find.text(t0.versiTersedia('9.9.0')));
     await maju(t);
     expect(find.byType(LayarVersi), findsOneWidget);
     expect(find.text(t0.bukaUnduhan), findsOneWidget);
     await expectLater(find.byType(WidgetsApp), matchesGoldenFile('emas/62-yang-baru.png'));
     await t.tap(find.bySemanticsLabel(t0.kembali).last);
     await maju(t);
-    expect(find.text(t0.versiTersedia('0.9.0')), findsNothing, reason: 'cukup dikabarkan sekali');
+    expect(find.text(t0.versiTersedia('9.9.0')), findsNothing, reason: 'cukup dikabarkan sekali');
     expect(p.app.rilis.tersedia, isNotNull);
     await bongkar(t);
   });
@@ -115,18 +112,5 @@ void main() {
     expect(p.app.pintasan.value, isNull);
     await t.pump(const Duration(seconds: 2));
     await bongkar(t);
-  });
-
-  test('widget: yang menunggu di atas, dan tanpa judul kalau app dikunci', () {
-    BarisChat b(String id, String k, int waktu) => BarisChat({'chat': id, 'title': 'Judul $id', 'folder': '/x', 'state': k, 'at': waktu});
-    final l = [b('a', 'done', 9), b(chatA, 'waiting', 1), b('c', 'running', 5), b('d', 'done', 8)];
-    final x = isiPapan(t0, l, nama: 'vps');
-    expect((x['judul'], x['ket']), ('vps', '${t0.papanMenunggu(1)} · ${t0.jalan(1)}'));
-    expect([for (final y in x['baris']! as List) (y as Map)['chat']], [chatA, 'c', 'a']);
-    final y = isiPapan(t0, l, nama: 'vps', rahasia: true);
-    expect('$y', isNot(contains('Judul')));
-    expect(y['baris'], isEmpty);
-    expect(isiPapan(t0, null)['ket'], t0.papanBelum);
-    expect(isiPapan(t0, [b('a', 'done', 1)])['ket'], t0.papanTenang);
   });
 }

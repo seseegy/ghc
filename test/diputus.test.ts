@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { listReminders, showWib } from "../packages/cli/src/reminders.ts";
 import type { EngineHost } from "../packages/cli/src/agent/engine.ts";
 import { png } from "./fixtures/png.ts";
 import { conversation } from "./fixtures/scenario.ts";
@@ -25,19 +26,21 @@ interface Kasus {
 	after?: (b: Awaited<ReturnType<typeof mesin>>) => void;
 	mcp?: boolean;
 }
-type Kind = Exclude<keyof EngineHost, "event" | "errorText" | "limitText" | "noModelText">;
+type Kind = Exclude<keyof EngineHost, "event" | "errorText" | "limitText" | "termsText" | "noModelText">;
 
 const CASES: Record<Kind, Kasus> = {
 	permission: { first: call("bash", { command: "touch jadi.txt" }), mode: "ask_all", after: (b) => assert.equal(existsSync(join(b.project, "jadi.txt")), false) },
 	budget: { first: { text: "tidak sampai" }, limit: { session: 0.000001 } },
 	loop: { first: call("bash", { command: "ls" }) },
 	plan: { first: call("present_plan", { plan: "1. Ubah berkas" }), mode: "plan", after: (b) => assert.notEqual(b.engine.mode, "plan") },
+	question: { first: call("ask", { questions: [{ question: "Backup kunci ikut?", header: "Kunci", options: [{ label: "Ikut", description: "Perlu passphrase" }, { label: "Tidak pernah", description: "Paling aman", recommended: true }] }] }) },
 	site: { first: call("web_fetch", { url: "https://baru.example.com/a" }) },
 	mcp: { first: call("mcp__uji__catat", { isi: "x" }), mcp: true },
 	secret: { first: call("bash", { command: "cat catatan.txt" }), before: (b) => writeFileSync(join(b.project, "catatan.txt"), "token ghp_abcdefghijklmnopqrstuvwxyz0123456789\n") },
 	vision: { first: call("read", { path: "a.png" }), settings: { model: "glm-5.2" }, before: (b) => writeFileSync(join(b.project, "a.png"), png()) },
 	brake: { first: { ...call("bash", { command: "ls" }), usage: { input: 3_000_000, output: 1_000 } }, before: (b) => void ((b.engine as any).turnCosts = [0.01, 0.01, 0.01]) },
 	remember: { first: call("remember", { fact: "Pakai pnpm", scope: "user" }) },
+	remind: { first: call("remind", { text: "cek PR", at: showWib(Date.now() + 86_400_000) }), after: (b) => assert.deepEqual(listReminders(b.data), []) },
 	tests: {
 		first: call("write", { path: "a.js", content: "module.exports = 1\n" }),
 		settings: { verify: true },

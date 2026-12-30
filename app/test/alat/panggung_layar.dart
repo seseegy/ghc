@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -21,6 +22,55 @@ import 'package:griphub_code/sambungan/server.dart';
 import 'package:material_ui/material_ui.dart';
 
 class HpTiruan implements Hp {
+  /// Ikon yang aktif, dan yang diminta app. [tukarIkon] menirukan Android yang menukarnya setelah app ditinggalkan.
+  ({String kini, int turun, int naik}) ikonKini = (kini: 'semangat', turun: 0, naik: 0);
+  final ikonDiminta = <({String mau, bool segera, int? cek})>[];
+  @override
+  Future<({String kini, int turun, int naik})> ikon() async => ikonKini;
+  @override
+  Future<void> aturIkon(String mau, {bool segera = false, int? cek}) async => ikonDiminta.add((mau: mau, segera: segera, cek: cek));
+  void tukarIkon() {
+    final m = ikonDiminta.lastOrNull;
+    if (m == null || m.mau == ikonKini.kini) return;
+    const urut = ['semangat', 'lesu', 'ngantuk', 'pingsan'];
+    final n = Berjalan.jam(), turun = urut.indexOf(m.mau) > urut.indexOf(ikonKini.kini);
+    ikonKini = (kini: m.mau, turun: turun && !m.segera ? n : ikonKini.turun, naik: !turun && !m.segera ? n : ikonKini.naik);
+    aksi.add({'ikon': m.mau});
+  }
+
+  /// Pengingat yang ditampilkan, yang dititipkan ke Android, kapan app minta dibangunkan, dan yang terjadi selagi app mati.
+  final ingatTampil = <Map<String, Object?>>[];
+  List<Map<String, Object?>> ingatSiap = const [];
+  int? ingatCek;
+  int ingatDiatur = 0, ingatSelesai = 0;
+  final ingatAksi = <String>[], ingatDitutup = <String>[];
+  @override
+  Future<void> ingat(String isi) async => ingatTampil.add((jsonDecode(isi) as Map).cast());
+  @override
+  Future<void> aturIngat(int? cek, String siap) async {
+    ingatDiatur++;
+    ingatCek = cek;
+    ingatSiap = [for (final x in jsonDecode(siap) as List) (x as Map).cast()];
+    // Yang sudah waktunya ditampilkan Android saat itu juga, sekali saja.
+    for (final x in ingatSiap) {
+      if ((x['pada']! as int) > Berjalan.jam() || ingatTampil.any((y) => y['nomor'] == x['nomor'])) continue;
+      ingatTampil.add(x);
+      ingatAksi.add('tampil|${x['kunci']}|${x['pada']}');
+    }
+  }
+
+  @override
+  Future<List<String>> aksiIngat() async {
+    final x = [...ingatAksi];
+    ingatAksi.clear();
+    return x;
+  }
+
+  @override
+  Future<void> tutupIngat(String kunci) async => ingatDitutup.add(kunci);
+  @override
+  Future<void> ingatUsai() async => ingatSelesai++;
+
   bool? kunci = kunciAwal;
   @override
   Future<bool?> kunciLayar(String alasan) async {
@@ -51,16 +101,35 @@ class HpTiruan implements Hp {
   @override
   Future<List<Foto?>> gambarTempelan(int paling) async => tempelan;
 
+  /// Gambar yang bisa dibaca dari alamat keyboard; yang tidak ada di sini izinnya sudah dicabut.
+  final dariUri = <String, Foto>{};
+  final uriDiminta = <String>[];
+  @override
+  Future<Foto?> gambarDariUri(String uri) async {
+    uriDiminta.add(uri);
+    return dariUri[uri] ?? (throw PlatformException(code: 'gagal', message: 'SecurityException'));
+  }
+
+  /// Null: isinya bukan gambar.
+  Foto? Function(Uint8List isi) dariIsi = (_) => null;
+  @override
+  Future<Foto?> gambarDariIsi(Uint8List isi) async => dariIsi(isi);
+
   /// Yang dikembalikan pemilih berkas berikutnya.
   List<Foto?> berkas = const [];
   @override
   Future<List<Foto?>> pilihBerkas(int paling) async => berkas;
   final keluar = <(String cara, String nama, String mime, int ukuran)>[];
   bool jadiSimpan = true;
+  Uint8List tersimpan = Uint8List(0);
   @override
   Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) async => keluar.add(('bagikan', nama, mime, isi.length));
+  final teksDibagikan = <String>[];
+  @override
+  Future<void> bagikanTeks(String teks) async => teksDibagikan.add(teks);
   @override
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async {
+    tersimpan = isi;
     keluar.add(('simpan', nama, mime, isi.length));
     return jadiSimpan;
   }
@@ -69,7 +138,24 @@ class HpTiruan implements Hp {
   final kabarTampil = <String, Map<String, Object?>>{};
   final kabarSemua = <Map<String, Object?>>[];
   final penjaga = <(bool, String, String)>[];
+  void Function(String url)? saatBuka;
+  @override
+  Future<void> bukaAlamat(String url) async => saatBuka?.call(url);
+  /// Android 12 ke atas menolak menjaga sambungan yang dimulai dari belakang.
+  bool tolakJaga = false;
+  final periksa = <int?>[];
+  int usaiPeriksa = 0;
+  @override
+  Future<void> periksaJadwal(int? pada) async => periksa.add(pada);
+  @override
+  Future<void> periksaUsai() async => usaiPeriksa++;
   bool izinKabar = true;
+  String baterai = 'bebas';
+  int setelanDibuka = 0;
+  @override
+  Future<({String android, String baterai})> keadaanHp() async => (android: '15', baterai: baterai);
+  @override
+  Future<void> setelanApp() async => setelanDibuka++;
   int dimintaKabar = 0;
   final aksi = StreamController<Map<String, String?>>.broadcast();
   @override
@@ -96,13 +182,31 @@ class HpTiruan implements Hp {
   Stream<String> get tautan => tautanMasuk.stream;
   Map<String, Object?>? papanKini;
   @override
-  Future<bool> pasangPapan() async => false;
+  Future<bool> papanBisa() async => papanMau;
+  bool papanMau = false;
+  final papanDiminta = <(String, Map<String, Object?>?)>[];
+  final papanDiatur = <(int, Map<String, Object?>)>[];
+  List<PapanTerpasang> papanAda = [];
+  int keLuar = 0;
+  @override
+  Future<bool> pasangPapan(String jenis, [Map<String, Object?>? atur]) async {
+    papanDiminta.add((jenis, atur));
+    return papanMau;
+  }
+
+  @override
+  Future<List<PapanTerpasang>> papanTerpasang() async => papanAda;
+  @override
+  Future<void> aturPapan(int id, Map<String, Object?> atur) async => papanDiatur.add((id, atur));
+  @override
+  Future<void> keLayarUtama() async => keLuar++;
   @override
   Future<void> papan(Map<String, Object?> isi) async => papanKini = isi;
   @override
   Future<List<String>> kabarAktif() async => kabarTampil.keys.toList();
   @override
   Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true, Map<String, Object?>? pulau}) async {
+    if (nyala && tolakJaga) throw PlatformException(code: 'gagal', message: 'ForegroundServiceStartNotAllowedException');
     penjaga.add((nyala, judul, isi));
     pulauJaga = pulau;
   }

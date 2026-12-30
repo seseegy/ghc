@@ -182,6 +182,8 @@ export async function run(o: RunOptions): Promise<number> {
 			// Peringatan 90% tidak punya siapa-siapa untuk ditanya; yang akan melewati batas dihentikan.
 			budget: async (c): Promise<BudgetAnswer> => ({ action: c.state === "warn" ? "continue" : "stop" }),
 			loop: async () => ({ action: "stop" }),
+			// Tool-nya tidak ditawarkan di mode skrip.
+			question: async () => null,
 			plan: async () => ({ action: "run" }),
 			tests: async () => "skip",
 			remember: async () => null,

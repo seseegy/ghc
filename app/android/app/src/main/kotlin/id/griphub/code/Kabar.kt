@@ -20,6 +20,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
+import org.json.JSONObject
 
 /** Notifikasi chat. Isinya ditulis sisi Dart (`keadaan/pengabar.dart`); di sini hanya ditampilkan. */
 object Kabar {
@@ -60,7 +61,7 @@ object Kabar {
     }
 
     private fun buka(ctx: Context, chat: String?): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val i = Intent(ctx, LayarUtama::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         // Alamatnya hanya pembeda, supaya notifikasi dua chat tidak berbagi satu tujuan.
         if (chat != null) i.setData(Uri.fromParts("chat", chat, null)).putExtra("chat", chat)
         return PendingIntent.getActivity(ctx, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -80,6 +81,12 @@ object Kabar {
         if (petunjuk != null) b.addRemoteInput(RemoteInput.Builder(BALASAN).setLabel(petunjuk).build())
         if (Build.VERSION.SDK_INT >= 31) b.setAuthenticationRequired(a["aman"] != true)
         return b.build()
+    }
+
+    /** Menolak izin dari pengingatnya. Diperiksa lagi seperti tombol lainnya. */
+    fun tolak(ctx: Context, a: JSONObject, ingat: String): PendingIntent {
+        val x = mapOf("id" to a.getString("id"), "tanya" to a.getString("tanya"), "sidik" to a.getString("sidik"), "aman" to true)
+        return PendingIntent.getBroadcast(ctx, 0, jawab(ctx, a.getString("chat"), x).putExtra("ingat", ingat), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     fun tampil(ctx: Context, x: Map<*, *>) {
@@ -139,10 +146,13 @@ class PenerimaAksi : BroadcastReceiver() {
             return
         }
         val balasan = RemoteInput.getResultsFromIntent(i)?.getCharSequence(Kabar.BALASAN)?.toString()
+        i.getStringExtra("ingat")?.let { Pengingat.tutup(ctx, it) }
+        val asal = i.getStringExtra("asal")
+        if (asal == "papan") IsiPapan.ditolak(ctx, chat, i.getStringExtra("tanya") ?: "")
         // Prosesnya dijaga selama menyambung dan mengirim jawabannya; sisi Dart yang menghentikannya.
         PenjagaKerja.atur(ctx, true, ctx.getString(R.string.app), ctx.getString(R.string.kabar_mengirim))
         Jembatan.siapkan(ctx.applicationContext)
-        Jembatan.aksi(mapOf("chat" to chat, "aksi" to i.getStringExtra("aksi"), "tanya" to i.getStringExtra("tanya"), "sidik" to i.getStringExtra("sidik"), "teks" to balasan))
+        Jembatan.aksi(mapOf("chat" to chat, "aksi" to i.getStringExtra("aksi"), "tanya" to i.getStringExtra("tanya"), "sidik" to i.getStringExtra("sidik"), "teks" to balasan, "asal" to asal))
     }
 }
 
@@ -181,12 +191,15 @@ class PenjagaKerja : Service() {
     override fun onDestroy() {
         if (kini === this) kini = null
         bangun?.let { if (it.isHeld) it.release() }
+        // Ikon yang tadi menunggu agent selesai tidak perlu menunggu pemeriksaan berikutnya.
+        if (kini == null && !Jembatan.tampak) Ikon.ditinggal(applicationContext)
         super.onDestroy()
     }
 
     companion object {
         /** Yang sedang jalan. Hanya disentuh di jalur utama. */
         private var kini: PenjagaKerja? = null
+        val jalan get() = kini != null
 
         fun atur(ctx: Context, nyala: Boolean, judul: String = "", isi: String = "", bangun: Boolean = true, pulau: Map<*, *>? = null) {
             // Yang sudah jalan diperbarui langsung. Memintanya ke Android lagi bisa ditolak selagi app di belakang, padahal

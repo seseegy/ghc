@@ -7,9 +7,10 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { AUTO_MODEL, changeFact, cleanFact, floorOf, MAX_FACT, type MemoryScope, memoryFiles, plainText, readFacts, repoState, RouterFailure, saveTestApproval, type Settings, type UndoPlan } from "@griphub-code/core";
+import { AUTO_MODEL, changeFact, cleanFact, floorOf, MAX_FACT, type MemoryScope, memoryFiles, parseRule, plainText, readFacts, repoState, RouterFailure, saveTestApproval, type Settings, type UndoPlan } from "@griphub-code/core";
 import { type ChatSettings, HpError, type Phone, THINKING } from "@griphub-code/link/hp";
-import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, outOfCredits, outputDir, pastAgents, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
+import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, type Origin, outOfCredits, outputDir, pastAgents, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
+import { LONGEST_WAIT_MS, type TermsMeter, type TurnTerms } from "../../cli/src/agent/terms.ts";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
 import { chosenInstructions, cleanInstructions, MAX_INSTRUCTIONS } from "../../cli/src/agent/entries.ts";
 import { loadPi, type Pi } from "../../cli/src/agent/pi.ts";
@@ -20,14 +21,19 @@ import { noModelText, testLine } from "../../cli/src/messages.ts";
 import { visible } from "../../cli/src/policy-check.ts";
 import type { Services } from "../../cli/src/services.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
-import type { ChatKind, Cut, Hidup, KeChat, Kirim, Masuk, Pilihan } from "./antar.ts";
+import type { ChatKind, Cut, Hidup, KeChat, Kirim, Masuk, Pilihan, Tugas } from "./antar.ts";
 import { BerkasChat, toDisk } from "./berkas.ts";
 import { agentPage, costs, exportText, type Foto, holder, picture, piece, readProject, receive } from "./isi.ts";
 import * as kartu from "./kartu.ts";
+import { media } from "./media.ts";
+import { Pratinjauan } from "./pratinjau.ts";
 import { Siaran } from "./siaran.ts";
 import { drawBranch, type Drawn, Gambar, origins, textOf, typed } from "./tampil.ts";
 import { type By, Pertanyaan, questions } from "./tanya.ts";
 import { Galat, hpErrorText, hpLimitText, TEKS } from "./teks.ts";
+
+/** Asal pesan seperti yang ditulis ke berkas chat. */
+const originOf = (m: Masuk): Origin => ({ ref: m.ref, ...(m.device && { device: m.device }), ...(m.job && { job: { name: m.job.name, at: m.job.at } }) });
 
 export type Mulai = Extract<KeChat, { t: "start" }>;
 
@@ -86,13 +92,20 @@ export class Obrolan {
 	private known = new Set<string>();
 	/** Yang sudah diserahkan dan belum pasti terjawab. */
 	private handed = new Map<string, Masuk>();
-	private slot: "none" | "wanted" | "mine" = "none";
+	private slot: "none" | "wanted" | "mine" | "lent" | "back" = "none";
+	/** Melanjutkan giliran yang jatahnya sudah kembali. */
+	private again: (() => void) | null = null;
+	/** Pesan terjadwal terakhir yang jalan di sini, untuk mencatat biayanya. */
+	private spending: { ref: string; meter: TermsMeter; told: number } | null = null;
 	private draining = false;
 	private stopPrepare: AbortController | null = null;
 	/** Perintah `!` atau tes yang sedang dijalankan atas permintaan pengguna. */
 	private byHand: AbortController | null = null;
 	private over: Hidup["over"];
+	/** Pesan terjadwal yang gilirannya sedang jalan. */
+	private job: string | null = null;
 	private readonly small = new Map<string, Foto>();
+	private readonly looks = new Pratinjauan();
 	/** Kartu rencana yang ditawarkan setelah giliran selesai, bukan dari dalam giliran. */
 	private offering: AbortController | null = null;
 	private planShown = false;
@@ -119,7 +132,7 @@ export class Obrolan {
 		this.file = o.file;
 		this.cut = o.cut;
 		this.waiting = [...o.left];
-		this.held = o.cut !== null || o.left.length > 0;
+		this.held = o.cut !== null || o.left.some((m) => !m.job);
 		this.marks = new OpenChats(services.paths.cache, "server");
 		this.siaran = new Siaran({
 			project: o.folder,
@@ -137,6 +150,7 @@ export class Obrolan {
 					this.siaran.flush();
 					for (const lang of LANGS) this.send({ t: "out", lang, m: { t: "question.closed", ...m(lang) } });
 					this.report();
+					if (this.waiting.some((x) => x.job)) setImmediate(() => this.kick());
 				},
 				text: (code, lang) => TEKS[lang].say[code],
 			},
@@ -157,6 +171,8 @@ export class Obrolan {
 		this.look.unref();
 		this.send({ t: "ready" });
 		this.report();
+		// Pesan jadwal yang belum sempat dibaca sebelum layanan atau proses ini mati. Tidak ada yang akan menekan Lanjutkan.
+		if (this.waiting.some((m) => m.job)) setImmediate(() => this.kick());
 	}
 
 	// --- keadaan --------------------------------------------------------------------------------------------------------
@@ -178,7 +194,7 @@ export class Obrolan {
 		const e = this.engine;
 		if (e?.isOpen) {
 			const percent = e.contextPercent();
-			return { model: e.isAuto ? AUTO_MODEL : e.currentModel(), thinking: level(e.session.thinkingLevel), mode: e.mode, context: percent === null ? null : percent / 100 };
+			return { model: e.isAuto ? AUTO_MODEL : e.currentModel(), thinking: level(e.session.thinkingLevel), mode: e.busy ? e.acting : e.mode, context: percent === null ? null : percent / 100 };
 		}
 		const last = (type: string) => this.branch().findLast((x) => x.type === type);
 		return {
@@ -190,13 +206,23 @@ export class Obrolan {
 	}
 
 	/** Mengabarkan keadaan singkat bila berubah. */
+	/** Giliran sedang jalan di sini, walaupun jatahnya dipinjamkan selama menunggu jawaban. */
+	private get holds(): boolean {
+		return this.slot === "mine" || this.slot === "lent" || this.slot === "back";
+	}
+
 	private report(): void {
 		const q = this.tanya.kind;
 		const phase = this.siaran.phase;
-		const running = this.busy || this.slot === "mine";
+		const running = this.busy || this.holds;
 		const state: Hidup["state"] = this.terminal ? "terminal" : q ? "waiting" : phase === "queued" ? "queued" : running ? "running" : this.held ? "cut" : "idle";
-		const line = (lang: Lang) => (this.tanya.open(lang)?.card.title ?? (running ? this.siaran.now(lang) : "")).slice(0, 1_000);
-		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: this.engine?.jobs.active.length ?? 0, ...(this.over && { over: this.over }) };
+		const asking = (lang: Lang) => {
+			const card = this.tanya.open(lang)?.card;
+			// Pertanyaan agent disebut isinya: judulnya sama untuk semua pertanyaan.
+			return card?.ask ? `${card.title}: ${card.ask[0]!.question.replace(/\s+/g, " ")}` : card?.title;
+		};
+		const line = (lang: Lang) => (asking(lang) ?? (running ? this.siaran.now(lang) : "")).slice(0, 1_000);
+		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: this.engine?.jobs.active.length ?? 0, ...(q && { asked: this.tanya.at! }), ...(this.slot === "lent" && { aside: true as const }), ...(this.over && { over: this.over }) };
 		const now = JSON.stringify(live);
 		if (now === this.lastLive) return;
 		this.lastLive = now;
@@ -244,7 +270,7 @@ export class Obrolan {
 
 	/** Berkasnya bisa sedang dipakai terminal. Selama itu tidak ada yang ditulis dari sini, dan isinya diikuti dari berkas. */
 	private async checkTerminal(): Promise<void> {
-		if (!this.file || this.quitting || this.loading || this.slot === "mine" || this.busy || this.draining) return;
+		if (!this.file || this.quitting || this.loading || this.holds || this.busy || this.draining) return;
 		if (!this.watched && !this.engine) return;
 		const held = this.marks.holder(this.file) !== null;
 		const changed = held !== this.terminal;
@@ -403,7 +429,8 @@ export class Obrolan {
 
 	private host(): EngineHost {
 		const { lang } = this.o;
-		const ask = questions(this.tanya, { project: this.o.folder, settings: () => this.settings, model: () => this.engine!.currentModel(), balance: () => this.s.account.snapshot().account?.balance ?? null });
+		const all = questions(this.tanya, { project: this.o.folder, settings: () => this.settings, model: () => this.engine!.currentModel(), balance: () => this.s.account.snapshot().account?.balance ?? null });
+		const ask = Object.fromEntries(Object.entries(all).map(([k, f]) => [k, (...a: unknown[]) => this.aside(k === "question", () => (f as (...a: unknown[]) => Promise<unknown>)(...a))])) as typeof all;
 		return {
 			...ask,
 			plan: (text, signal) => {
@@ -424,12 +451,13 @@ export class Obrolan {
 			event: (e) => this.on(e),
 			errorText: (e, m) => hpErrorText(e, m, lang),
 			limitText: (c) => hpLimitText(c, lang),
+			termsText: (l) => TEKS[lang].limit.schedule(l),
 			noModelText: (r) => noModelText(r, lang),
 		};
 	}
 
 	private on(e: EngineEvent): void {
-		if (e.type === "session" && e.event.type === "agent_start" && this.slot !== "mine") {
+		if (e.type === "session" && e.event.type === "agent_start" && !this.holds) {
 			// Kerja latar yang selesai membangunkan agent tanpa pesan pengguna.
 			this.slot = "mine";
 			this.engine?.hold(true);
@@ -446,10 +474,42 @@ export class Obrolan {
 		else if (e.type === "settled") {
 			if (this.file) toDisk(this.file);
 			this.left = this.size();
-			if (!this.busy && this.slot !== "mine") this.engine?.hold(false);
+			if (!this.busy && !this.holds) this.engine?.hold(false);
 			this.send({ t: "changed" });
 		}
+		if (e.type === "cost" || e.type === "settled" || e.type === "turn") this.cost();
 		this.report();
+	}
+
+	/** Biaya jadwal dikabarkan setiap kali berubah, supaya batas hariannya tetap benar walau prosesnya mati di tengah kerja. */
+	private cost(): void {
+		const x = this.spending;
+		if (!x || Math.abs(x.meter.spent - x.told) < 1e-9) return;
+		x.told = x.meter.spent;
+		this.send({ t: "job.cost", ref: x.ref, credits: x.told });
+	}
+
+	/**
+	 * Giliran jadwal yang menunggu pengguna tidak memakai apa pun, jadi jatahnya dilepas dan diminta lagi setelah dijawab.
+	 * Giliran biasa tetap memegangnya: penggunanya sedang ada di sana.
+	 */
+	private async aside<T>(choice: boolean, ask: () => Promise<T>): Promise<T> {
+		if (this.job === null || this.slot !== "mine") return ask();
+		this.slot = "lent";
+		this.send({ t: "free" });
+		const { answerAfter, denyAfter } = this.engine!.scheduled?.terms ?? { answerAfter: null, denyAfter: 0 };
+		this.tanya.patience = (choice ? answerAfter : null) ?? (denyAfter || LONGEST_WAIT_MS);
+		try {
+			return await ask();
+		} finally {
+			this.tanya.patience = null;
+			if (this.slot === "lent") {
+				this.slot = "back";
+				this.send({ t: "want" });
+				this.report();
+				await new Promise<void>((done) => (this.again = done));
+			}
+		}
 	}
 
 	private turned(e: Extract<EngineEvent, { type: "turn" }>): void {
@@ -458,6 +518,12 @@ export class Obrolan {
 		// Yang masih mengantre setelah gilirannya gagal atau dihentikan tidak akan dibaca siapa pun.
 		for (const m of engine.takeWaiting()) for (const f of m.from ?? []) this.giveBack(this.handed.get(f.ref) ?? { ref: f.ref, text: m.text, how: m.how });
 		if (!u.unsent) this.handed.clear();
+		if (this.job !== null && u.scheduled !== undefined) {
+			const model = u.models.at(-1) ?? engine.currentModel();
+			const why = u.error && ((l: Lang) => hpErrorText(u.error!, model, l));
+			this.send({ t: "job", ref: this.job, over: u.error ? (u.error.code === "limit_schedule" ? "limit" : "failed") : u.aborted ? "stopped" : "ok", ...(why && { text: { id: why("id"), en: why("en") } }), ms: Math.round(u.ms), ...(u.refused && { refused: u.refused }) });
+			this.job = null;
+		}
 		this.over = u.error ? "failed" : u.aborted ? "stopped" : "ok";
 		if (u.unsent && u.error && !outOfCredits(u.error)) this.notice("unsent", (l) => hpErrorText(u.error!, u.models.at(-1) ?? engine.currentModel(), l));
 		if (this.file) toDisk(this.file);
@@ -469,6 +535,7 @@ export class Obrolan {
 		const planned = !u.error && !u.aborted && engine.mode === "plan" && !this.planShown && looksLikePlan(engine.session.getLastAssistantText() ?? "");
 		this.planShown = this.planShown && engine.mode === "plan";
 		setImmediate(() => {
+			this.siaran.settings();
 			this.rest();
 			if (planned && !this.busy && !this.waiting.length) void this.offerPlan(engine).catch((x) => this.s.log("plan", x));
 		});
@@ -481,6 +548,8 @@ export class Obrolan {
 		if (this.offering === cut) this.offering = null;
 		// Ditutup karena pengguna menulis pesan lain: rencananya masih dibicarakan.
 		if (cut.signal.aborted || this.engine !== engine) return;
+		// Pesan jadwal yang tiba selagi rencananya menunggu jawaban.
+		setImmediate(() => this.kick());
 		if (a.action !== "change") {
 			engine.leavePlan();
 			this.pick = { ...this.pick, mode: engine.mode as NonNullable<Pilihan["mode"]> };
@@ -491,8 +560,12 @@ export class Obrolan {
 
 	/** Giliran selesai: jatahnya dilepas, lalu diminta lagi bila masih ada yang menunggu. */
 	private rest(): void {
-		if (this.busy || this.draining || this.slot !== "mine") return;
+		if (this.busy || this.draining || !this.holds) return;
 		this.slot = "none";
+		this.again?.();
+		this.again = null;
+		// Jadwal yang jalan di chat yang terputus tidak menjalankan pesan lama pengguna.
+		if (this.held && !this.cut && !this.waiting.length) this.held = false;
 		if (this.siaran.phase !== "idle") this.siaran.setPhase("idle");
 		if (!this.engine?.unsettled) {
 			this.left = this.size();
@@ -516,6 +589,14 @@ export class Obrolan {
 	private accept(item: Masuk): void {
 		if (this.known.has(item.ref)) return;
 		this.known.add(item.ref);
+		if (item.job) {
+			if (this.tanya.kind === "empty" && !this.busy) this.tanya.stop();
+			// Tidak menyela apa pun: kartu yang terbuka tetap menunggu pengguna, dan yang terputus tetap terputus.
+			this.waiting.push(item);
+			this.siaran.sendQueue();
+			this.report();
+			return this.kick();
+		}
 		this.offering?.abort();
 		// Kartu saldo habis dari giliran yang lalu tidak boleh menahan yang ini.
 		if (this.tanya.kind === "empty" && !this.busy) this.tanya.stop();
@@ -531,9 +612,31 @@ export class Obrolan {
 		this.kick();
 	}
 
+	/**
+	 * Pesan yang boleh diserahkan sekarang. Pesan jadwal selalu menjadi giliran sendiri, jadi tidak pernah masuk ke giliran
+	 * yang sedang jalan; dan tidak menunggu pengguna menekan Lanjutkan.
+	 */
+	private next(): Masuk | undefined {
+		if (this.busy) return this.held ? undefined : this.waiting.find((m) => !m.job);
+		const job = this.offering || this.tanya.kind ? undefined : this.waiting.find((m) => m.job);
+		if (this.held) return job;
+		return this.waiting[0]?.job ? (job ?? this.waiting.find((m) => !m.job)) : this.waiting[0];
+	}
+
+	private terms(j: Tugas): TurnTerms {
+		const custom = this.s.isCustom();
+		return {
+			name: j.name, perm: j.perm, credits: custom ? null : j.credits, ms: custom ? j.minutes * 60_000 : null, answerAfter: j.answer === null ? null : j.answer * 60_000, denyAfter: j.need === "deny" ? 0 : LONGEST_WAIT_MS,
+			rules: j.allow.flatMap((a) => {
+				const r = parseRule(a, this.o.folder);
+				return typeof r === "string" ? [] : [r];
+			}),
+		};
+	}
+
 	private kick(): void {
-		if (this.held || !this.waiting.length || this.quitting) return;
-		if (this.slot === "mine" || this.busy) void this.drain();
+		if (this.quitting || !this.next()) return;
+		if (this.holds || this.busy) void this.drain();
 		else if (this.slot === "none") {
 			this.slot = "wanted";
 			this.send({ t: "want" });
@@ -545,8 +648,7 @@ export class Obrolan {
 		if (this.draining) return;
 		this.draining = true;
 		try {
-			while (this.waiting.length && !this.held && !this.quitting) {
-				const item = this.waiting[0]!;
+			for (let item = this.next(); item && !this.quitting; item = this.next()) {
 				const first = !this.busy;
 				if (first) {
 					this.siaran.begin();
@@ -557,8 +659,12 @@ export class Obrolan {
 				try {
 					ready = await this.prepare(item, cut.signal);
 				} catch (e) {
-					if (this.waiting[0] === item) {
-						this.waiting.shift();
+					if (this.waiting.includes(item)) {
+						this.waiting = this.waiting.filter((m) => m !== item);
+						if (item.job && !this.quitting) {
+							const { text } = this.fault(e);
+							this.send({ t: "job", ref: item.ref, over: cut.signal.aborted ? "stopped" : "failed", ...(!cut.signal.aborted && { text: { id: text("id"), en: text("en") } }) });
+						}
 						this.giveBack(item);
 						if (!cut.signal.aborted) this.excuse(e);
 					}
@@ -566,15 +672,20 @@ export class Obrolan {
 					if (this.stopPrepare === cut) this.stopPrepare = null;
 				}
 				// Selama disiapkan, pesannya bisa ditarik lagi.
-				if (!ready || this.waiting[0] !== item || this.quitting) continue;
-				this.waiting.shift();
+				if (!ready || !this.waiting.includes(item) || this.quitting) continue;
+				// Selama disiapkan, giliran lain bisa sudah mulai; pesan jadwal menunggu yang itu selesai.
+				if (item.job && ready.engine.busy) continue;
+				this.waiting = this.waiting.filter((m) => m !== item);
 				this.handed.set(item.ref, item);
 				ready.engine.hold(true);
+				if (item.job) this.job = item.ref;
 				if (!ready.engine.busy) this.planShown = false;
-				void ready.engine.send(ready.text, ready.images, item.how, item.text, [{ ref: item.ref, ...(item.device && { device: item.device }) }]).catch((e) => {
+				void ready.engine.send(ready.text, ready.images, item.job ? "queue" : item.how, item.text, [originOf(item)], item.job ? this.terms(item.job) : null).catch((e) => {
 					this.s.log("send", e);
 					if (this.handed.has(item.ref)) this.giveBack(item);
 				});
+				if (item.job && ready.engine.scheduled) this.spending = { ref: item.ref, meter: ready.engine.scheduled, told: 0 };
+				if (item.job) this.siaran.settings();
 				this.siaran.sendQueue();
 				this.report();
 			}
@@ -600,6 +711,7 @@ export class Obrolan {
 		const a = await attach(this.pi!, this.o.folder, this.s.paths.dir, item.text);
 		for (const p of a.problems) this.notice("attach", (l) => TEXT[l].attachProblem(visible(p.path), p.why));
 		for (const x of item.images ?? []) a.images.push(await this.picture(x));
+		if (item.job?.data) a.text = `${a.text}\n\n${item.job.data}`;
 		const sent = (item.files ?? []).map((x) => receive(this.o.images, x));
 		if (sent.length) a.text = `${a.text}\n\n${sent.map((x) => x.block).join("\n\n")}`;
 		const named = [...a.files.map((f) => visible(f.path)), ...(item.files ?? []).map((f) => visible(f.name))];
@@ -628,7 +740,8 @@ export class Obrolan {
 
 	/**
 	 * Pesan yang tersimpan sebagai belum dibaca, padahal sudah masuk ke berkas chat tepat sebelum prosesnya mati. Dicocokkan
-	 * sekali menurut tulisan dan urutannya, lalu catatannya dilengkapi.
+	 * sekali menurut tulisannya, lalu catatannya dilengkapi. Urutannya bukan patokan: pesan yang mengarahkan dibaca lebih
+	 * dulu daripada yang mengantre, walau datang belakangan.
 	 */
 	private repair(): void {
 		if (!this.waiting.length || !this.berkas) return;
@@ -636,21 +749,22 @@ export class Obrolan {
 		const from = origins(branch);
 		for (const o of from.values()) this.arrived(o.ref, [...from].find(([, x]) => x === o)![0]);
 		const last = branch.findLastIndex((e) => e.type === "custom" && e.customType === ENTRY.prompt);
-		let bare = branch.slice(last + 1).filter((e) => e.type === "message" && e.message.role === "user" && !from.has(e.id));
+		const bare = branch.slice(last + 1).filter((e) => e.type === "message" && e.message.role === "user" && !from.has(e.id));
 		for (const m of [...this.waiting]) {
 			const i = bare.findIndex((e) => typed(e.message) === typed({ content: m.text }));
-			if (i < 0) break;
-			const entry = bare[i]!.id;
-			bare = bare.slice(i + 1);
-			this.berkas.append({ type: "custom", customType: ENTRY.prompt, data: { v: 1, ref: m.ref, ...(m.device && { device: m.device }), entry } });
+			if (i < 0) continue;
+			const entry = bare.splice(i, 1)[0]!.id;
+			this.berkas.append({ type: "custom", customType: ENTRY.prompt, data: { v: 1, ...originOf(m), entry } });
 			this.arrived(m.ref, entry);
 		}
-		this.held = this.cut !== null || this.waiting.length > 0;
+		this.held = this.cut !== null || this.waiting.some((m) => !m.job);
 		this.left = this.berkas.size;
 	}
 
 	private arrived(ref: string, e: string): void {
-		if (!this.waiting.some((m) => m.ref === ref)) return;
+		const m = this.waiting.find((x) => x.ref === ref);
+		if (!m) return;
+		if (m.job) this.send({ t: "job", ref, over: "cut" });
 		this.waiting = this.waiting.filter((m) => m.ref !== ref);
 		this.send({ t: "stage", ref, stage: "read", e });
 	}
@@ -668,7 +782,13 @@ export class Obrolan {
 			case "prompt":
 				return this.accept(m.item);
 			case "go":
-				if (this.slot !== "wanted" || !this.waiting.length) {
+				if (this.slot === "back") {
+					this.slot = "mine";
+					this.again?.();
+					this.again = null;
+					return this.report();
+				}
+				if (this.slot !== "wanted" || !this.next()) {
 					this.slot = "none";
 					return this.send({ t: "free" });
 				}
@@ -734,13 +854,13 @@ export class Obrolan {
 	}
 
 	private idle(): void {
-		if (this.busy || this.slot === "mine") throw new Galat("running", "running");
+		if (this.busy || this.holds) throw new Galat("running", "running");
 	}
 
 	/** Setelah mesin yang diam menulis sesuatu ke berkas chat. */
 	private wrote(): void {
 		this.left = this.size();
-		if (!this.busy && this.slot !== "mine") this.engine?.hold(false);
+		if (!this.busy && !this.holds) this.engine?.hold(false);
 		this.send({ t: "changed" });
 	}
 
@@ -806,6 +926,14 @@ export class Obrolan {
 			}
 			case "image":
 				return this.image(m);
+			case "media": {
+				const key = this.s.key();
+				return media(this.branch(), m, { project: this.o.folder, ...(key && { known: [key] }) });
+			}
+			case "link": {
+				const key = this.s.key();
+				return this.looks.look(m.url, m.open === true, key ? [key] : []);
+			}
 			case "file.read":
 				return readProject(this.o.folder, this.s.paths.dir, m.path, m.from);
 			case "chat.info":
@@ -1053,7 +1181,7 @@ export class Obrolan {
 			if (m.do === "remove") {
 				if (i === 0) this.stopPrepare?.abort();
 				this.giveBack(item!);
-				if (!this.waiting.length && this.held && !this.cut) {
+				if (!this.waiting.some((m) => !m.job) && this.held && !this.cut) {
 					this.held = false;
 					this.siaran.setPhase("idle");
 				}
@@ -1108,8 +1236,11 @@ export class Obrolan {
 
 	/** Dimatikan di server: tool berikutnya sudah ditanyakan lagi, juga di giliran yang sedang jalan. */
 	private noBypass(): void {
-		if (this.pick.mode !== "bypass" && this.engine?.mode !== "bypass") return;
-		this.pick = { ...this.pick, mode: this.asking() };
+		// Yang masih mengantre membawa izinnya sendiri, dan baru dibaca saat gilirannya mulai.
+		for (const m of this.waiting) if (m.job?.perm === "bypass") m.job.perm = "ask";
+		if (this.pick.mode !== "bypass" && this.engine?.mode !== "bypass" && this.engine?.acting !== "bypass") return;
+		this.engine?.dropBypass();
+		if (this.pick.mode === "bypass" || this.engine?.mode === "bypass") this.pick = { ...this.pick, mode: this.asking() };
 		if (this.engine?.mode === "bypass") this.engine.setMode(this.asking());
 		this.siaran.settings();
 		this.notice("bypass_off", (l) => TEKS[l].notice.bypass_off);

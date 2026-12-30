@@ -166,8 +166,9 @@ suite("isi yang diminta HP", { concurrency: 3 }, () => {
 		const a = await r.phone();
 		const c = await r.chat(a, { ref: "s1", text: "kerjakan" });
 		await r.until("kerja latar jalan", () => [...c.jobs.values()].some((j) => j.state === "running"));
-		await wait(500);
-		const log = await a.request({ t: "job.log", chat: c.chat, job: 1 });
+		let log: any;
+		// Mesin yang lambat belum tentu selesai menulis semuanya dalam setengah detik.
+		await r.until("log lengkap", async () => /baris-900\n$/.test((log = await a.request({ t: "job.log", chat: c.chat, job: 1 })).text));
 		assert.equal(log.state, "running");
 		assert.match(log.text, /^baris-1\n[\s\S]*baris-900\n$/);
 		assert.equal((await a.request({ t: "job.log", chat: c.chat, job: 1, from: log.size })).text, "");
@@ -211,6 +212,23 @@ suite("isi yang diminta HP", { concurrency: 3 }, () => {
 		assert.equal(n.items[0].action, "delete");
 		await a.request({ t: "undo.file", chat: c.chat, path: "b.txt", plan: n.plan });
 		assert.equal(disk("b.txt"), null);
+	});
+
+	test("widget yang mengintip chat tidak menandainya sudah dibaca, orang yang membukanya iya", async (t) => {
+		const r = await rumah(t);
+		const a = await r.phone("d_1");
+		const c = await r.chat(a, { ref: "i1", text: "satu" });
+		await r.quiet(a, c);
+		await a.leave(c.chat);
+		await a.request({ t: "chat.open", chat: c.chat, peek: true });
+		const n = await a.send(c.chat, { ref: "i2", text: "dua" });
+		assert.equal(n, c.chat);
+		await r.until("selesai dan belum dibaca", () => a.rows.get(c.chat)!.state === "done" && a.rows.get(c.chat)!.unread === true);
+		await a.request({ t: "chat.close", chat: c.chat });
+		await a.request({ t: "chat.open", chat: c.chat, peek: true });
+		assert.equal((await a.request({ t: "chats.list" })).rows.find((x: any) => x.chat === c.chat).unread, true);
+		await a.request({ t: "chat.open", chat: c.chat });
+		await r.until("dibaca", () => !a.rows.get(c.chat)!.unread);
 	});
 
 	test("sematan ikut terminal, bisu dan belum dibaca hanya untuk HP-nya", async (t) => {

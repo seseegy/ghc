@@ -11,22 +11,26 @@ import { fileURLToPath } from "node:url";
 import type { AgentSession, AgentSessionEvent, ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import {
-	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, freeBook, ROUTER_ORIGIN, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, type ReviewItem,
-	type FolderRisk, folderRisk, isLight, type Level, isSecretLine, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling, type PriceBook,
-	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, VALID, type Verdict,
+	analyze, gitPlaces, gitProjects, looksBlocked, probeSandbox, sandboxCommand, sandboxProfile, type SandboxState, changeFact, cleanFact, MAX_FACT, type MemoryScope, memoryFiles, memoryPrompt, readFacts, AUTO_MODEL, COMMAND_TIMEOUT_S, headTail, saveOutput, bandOf, breakEvenTokens, Budget, type BudgetCheck, type CatalogEntry, catalog, freeBook, ROUTER_ORIGIN, type Checkpoints as CheckpointsType, Checkpoints, checkTool, classify, cleanMessage, commitDiff, commitFiles, type CommitResult, allowMcpTool, findSecrets, mcpAllowed, type SecretKind, siteOf, compactAt, CompactionGuard, maskSecrets, type Point, recentSubjects, type RepoState, repoState, type ReviewItem,
+	type FolderRisk, folderRisk, isLight, type Level, isSecretLine, isSecretPath, Ledger, type Mode, isContinuation, nearest, nextState, overcounted, parseRule, permissionStore, plainText, type PolicyRule, priceBands, pruneOutputs, readStore, realTarget, type Rejection, requestCeiling, type PriceBook,
+	type RequestRow, type RouteReason, type RouterError, type RouterState, RunGuard, select, type Settings, START, type TestCommand, type Thinking, tokensOf, totalTokens, type Turn, type UndoPlan, untrusted, updateStore, VALID, type Verdict, nextOf, type When, wibWeekday,
 } from "@griphub-code/core";
+import { type ReminderDraft, ReminderError, readReminder, saveReminder, showWib, wibTime } from "../reminders.ts";
 import { reasons, ruleText } from "../policy-check.ts";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
 import { chosenInstructions, ENTRY, userText } from "./entries.ts";
-import { Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag } from "./gateway.ts";
+import { type Next, NEXT_NOTE, NEXT_PROMPT, NEXT_SECTION, type NextRule, orderNext, parseNext } from "./next.ts";
+import { atOnce, Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag, type Written } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
 import { AGENT_PROMPT, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, INSTRUCTIONS, scriptLimits, sessionInstructions, PLAN_NOTE, PLAN_OFF_NOTE, projectsNote, systemPrompt } from "./prompt.ts";
 import { type AgentRecord, type AgentView, type Subagent, Subagents } from "./subagents.ts";
 import { contextView } from "./context.ts";
 import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
-import { agentTools, type JobCall, jobTool, rememberTool, runShell, type Step, subagentTool } from "./tools.ts";
+import { type AskAnswer, type Asked, asked, askResult, type AskQuestion, MAX_ASKS, parseQuestions, suggested } from "./ask.ts";
+import { LONGEST_WAIT_MS, MAX_REFUSED, type Refused, type TermsLimit, TermsMeter, type TurnTerms } from "./terms.ts";
+import { agentTools, askTool, type JobCall, jobTool, rememberTool, remindTool, runShell, type Step, subagentTool } from "./tools.ts";
 import { McpManager } from "./mcp.ts";
 import { searchers, Web } from "./web.ts";
 import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcome, Verifier, weakenedPrompt } from "./verify.ts";
@@ -45,6 +49,8 @@ export { ENTRY, userText };
 export interface Origin {
 	ref: string;
 	device?: string;
+	/** Dikirim oleh jadwal, bukan diketik: namanya, dan kapan seharusnya. */
+	job?: { name: string; at: number };
 }
 
 /** Ditulis tepat setelah pesan pengguna yang membawa `ref`. */
@@ -138,6 +144,8 @@ export interface TurnSummary {
 	requests: number;
 	floored: number;
 	tokens: number;
+	/** Fase menulis semua jawaban yang berisi teks di chat utama, untuk `tok/s`; tidak ada bila tidak terukur. */
+	written?: Written;
 	credits: number;
 	/** Bagian dari [credits] yang dipakai subagent. */
 	agents: number;
@@ -153,6 +161,10 @@ export interface TurnSummary {
 	route: { level: 0 | 1 | 2; reasons: RouteReason[] } | null;
 	/** Hasil verifikasi; null bila tidak ada kode yang berubah atau verifikasinya dimatikan. */
 	tests: TestOutcome | null;
+	/** Dimulai jadwal dengan nama ini. */
+	scheduled?: string;
+	/** Langkah yang dilewati karena tidak ada yang mengizinkannya; hanya di giliran jadwal. */
+	refused?: Refused[];
 }
 
 export type EngineEvent =
@@ -171,6 +183,8 @@ export type EngineEvent =
 	| { type: "tests"; state: "done"; outcome: TestOutcome; more: boolean }
 	| { type: "settled"; at: number; summary: TurnSummary }
 	| { type: "turn"; at: number; summary: TurnSummary }
+	/** Saran pesan berikutnya, yang terpenting di depan. Kosong berarti yang lama tidak berlaku lagi. */
+	| { type: "next"; items: Next[] }
 	| { type: "notice"; code: "overcounted"; model: string; sent: number; billed: number }
 	| { type: "notice"; code: "no_checkpoint"; why: string }
 	| { type: "notice"; code: "compaction_stopped" }
@@ -197,6 +211,8 @@ export interface EngineHost {
 	budget(c: Exclude<BudgetCheck, { state: "ok" }>, cheaper: string | null, signal: AbortSignal | undefined): Promise<BudgetAnswer>;
 	loop(tool: string, input: Record<string, unknown>, signal: AbortSignal | undefined): Promise<LoopAnswer>;
 	plan(plan: string, signal: AbortSignal | undefined): Promise<PlanAnswer>;
+	/** Agent bertanya dengan pilihan. Null berarti tidak dijawab, dan gilirannya tetap berlanjut. */
+	question(questions: AskQuestion[], signal: AbortSignal | undefined): Promise<AskAnswer>;
 	/** Agent ingin membuka situs yang belum pernah disebut. */
 	site(url: string, agent: string | null, signal: AbortSignal | undefined): Promise<"allow" | "deny" | "stop">;
 	/** Memanggil tool milik server MCP. */
@@ -209,6 +225,8 @@ export interface EngineHost {
 	brake(spent: number, average: number, signal: AbortSignal | undefined): Promise<"continue" | "stop">;
 	/** Agent mengusulkan satu ingatan. Mengembalikan teks yang disetujui, atau null. */
 	remember(fact: string, scope: MemoryScope, replaces: string | null, signal: AbortSignal | undefined): Promise<string | null>;
+	/** Pengingat di HP. Hanya ada bila ada yang membunyikannya. */
+	remind?(text: string, when: When, signal: AbortSignal | undefined): Promise<boolean>;
 	/** Izin pertama untuk menjalankan tes proyek. */
 	tests(cmd: TestCommand, signal: AbortSignal | undefined): Promise<TestAnswer>;
 	/** Saldo akun habis. Tidak ada berarti cukup disebutkan. */
@@ -217,6 +235,8 @@ export interface EngineHost {
 	/** Kalimat untuk pengguna. Kodenya ada di galatnya, supaya tiap tampilan bisa memakai kalimatnya sendiri. */
 	errorText(e: RouterError, model: string): string;
 	limitText(c: Exclude<BudgetCheck, { state: "ok" }>): string;
+	/** Batas milik jadwal tercapai. Hanya layanan yang menjalankan jadwal. */
+	termsText?(l: TermsLimit): string;
 	noModelText(rejected: Partial<Record<Rejection, number>>): string;
 }
 
@@ -268,6 +288,8 @@ export interface Undone {
 interface Pending extends Spent {
 	turnAt: number;
 	ref?: string;
+	/** Jatah jadwal yang membayarnya. */
+	meter?: TermsMeter;
 }
 
 interface Waiting {
@@ -305,7 +327,9 @@ export interface QueuedMessage {
 }
 
 /** Panduan yang ikut terpasang di sebelah programnya, atau di folder docs saat dijalankan dari repo. */
-const GUIDE = ["./panduan.md", "../../../../docs/panduan.md"].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p)) ?? null;
+const guide = (name: string) => [`./${name}`, `../../../../docs/${name}`].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p)) ?? null;
+const GUIDE = guide("panduan.md");
+const APP_GUIDE = guide("app.md");
 
 /** Galat dari mesin sendiri, dengan kode yang tetap. */
 export class EngineError extends Error {
@@ -340,6 +364,8 @@ export class Engine {
 	private checkpoints: CheckpointsType | null = null;
 	private rules: PolicyRule[];
 	private _mode: Mode;
+	/** Syarat giliran terjadwal; bertahan untuk kerja latar yang dimulainya, sampai pengguna memulai giliran sendiri. */
+	private meter: TermsMeter | null = null;
 	/** Mode sebelum mode rencana. */
 	private before: Mode;
 	private planNote: string | null = null;
@@ -375,13 +401,21 @@ export class Engine {
 		/** Kapan galat terakhir datang dari router: jawaban sesudahnya berarti percobaan ulangnya berhasil. */
 		errorAt?: number;
 		braked: boolean;
+		/** Berapa kali agent sudah bertanya dengan pilihan. */
+		asks: number;
 		tests: TestOutcome | null;
 		route: TurnSummary["route"];
 		testing: AbortController | null;
+		/** Saran yang ditulis modelnya sendiri di jawaban terakhir. */
+		next: string[];
+		/** Rencana yang disetujui di giliran ini. */
+		planned: boolean;
 		/** Pesan pengguna yang datang saat model sedang tidak menjawab. */
 		interject: Waiting[];
 		/** Dimulai pekerjaan latar, bukan pesan pengguna. */
 		auto: boolean;
+		meter: TermsMeter | null;
+		refused: Refused[];
 	} | null = null;
 	/** Pesan pengguna yang sudah diserahkan ke pi dan belum dibaca model, urut sampainya. */
 	private readonly waiting: Record<"steer" | "queue", Waiting[]> = { steer: [], queue: [] };
@@ -448,6 +482,12 @@ export class Engine {
 		this.risk = folderRisk(o.project);
 		this.web = new Web({
 			known: () => [this.s.key()].filter((k): k is string => !!k),
+			searxng: () => {
+				const url = (this.s.searxngEnv ?? this.settings.searxngUrl ?? "").trim();
+				if (!url) return null;
+				const lang = this.settings.replyLanguage !== "auto" ? this.settings.replyLanguage : this.settings.language;
+				return { url, ...(lang === "id" ? { language: "id-ID" } : lang === "en" ? { language: "en-US" } : {}) };
+			},
 			search: async (body, usage, signal) => {
 				const book = this.priceBook();
 				const all = searchers(this.catalog(), this.settings.blockedModels, (id) => this.ledger.credits(book, id, 8_000));
@@ -511,10 +551,10 @@ export class Engine {
 				return { ...r, output: `${r.output.trimEnd()}\n\n[These tests ran in a sandbox: they can write only inside the project, the temp folder and package caches. If that is the only reason they fail, do not change the code; tell the user.]` };
 			},
 			policy: (command) => {
-				const v = checkTool("bash", { command }, this.places(), this._mode === "script" ? "script" : "ask_risky", this.rules);
-				return v.forbidden ? "never" : this._mode === "bypass" ? "bypass" : v.decision === "allow" ? "allow" : "ask";
+				const v = checkTool("bash", { command }, this.places(), this.acting === "script" ? "script" : "ask_risky", this.rules);
+				return v.forbidden ? "never" : this.acting === "bypass" ? "bypass" : v.decision === "allow" ? "allow" : "ask";
 			},
-			ask: o.script ? null : (cmd, signal) => this.ask(() => this.host.tests(cmd, signal), signal, () => "skip"),
+			ask: o.script ? null : (cmd, signal) => this.ask((s) => this.host.tests(cmd, s), signal, () => "skip", () => "skip"),
 			started: (command, round) => this.host.event({ type: "tests", state: "running", command, round }),
 			output: (tail) => this.host.event({ type: "tests", state: "output", tail }),
 		});
@@ -580,6 +620,9 @@ export class Engine {
 			owner: (id) => (id === undefined ? { kind: "compact" } : this.owners.get(id) ?? { kind: "main" }),
 			fallback: (m, e, sent, context, tag) => this.fallback(m, e, sent, context.messages.some((x: any) => Array.isArray(x.content) && x.content.some((c: any) => c.type === "image")), tag),
 			spent: (s) => this.spent(s),
+			next: (block) => {
+				if (this.run) this.run.next = parseNext(block);
+			},
 			event: (event) => this.host.event({ type: "gateway", event }),
 			explain: (e, model, tag) => {
 				const text = this.host.errorText(e, model);
@@ -723,7 +766,7 @@ export class Engine {
 			noThemes: true,
 			noSkills: true,
 			additionalSkillPaths: [join(this.s.paths.agent, "skills"), join(homedir(), ".agents", "skills"), ...(this.o.skillDirs ?? [])].filter((d) => existsSync(d)),
-			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true, allowed: this.allowedAlways(), guide: GUIDE }),
+			systemPrompt: systemPrompt({ replyLanguage: this.settings.replyLanguage, script: this.o.script === true, allowed: this.allowedAlways(), guide: GUIDE, appGuide: APP_GUIDE }),
 			appendSystemPrompt: [this.inPrompt, projectsNote(await this.nearby())].filter(Boolean),
 			extensionFactories: [{ name: "griphub", factory: (api: ExtensionAPI) => this.extension(api) } as any],
 		});
@@ -732,7 +775,7 @@ export class Engine {
 		const old = sm.getBranch() as any[];
 		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
-		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal))])];
+		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.agents.run(id, o, signal)), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal)), askTool((q, signal) => this.askUser(q, signal)), ...(this.host.remind ? [remindTool((o, signal) => this.remind(o, signal))] : [])])];
 		const { session } = await pi.createAgentSession({
 			cwd: this.project,
 			agentDir: this.s.paths.agent,
@@ -763,6 +806,7 @@ export class Engine {
 		this.web.reset();
 		this.eyes = null;
 		this.host.event({ type: "steps", steps: this.lastSteps() });
+		this.clearNext();
 		this.host.event({ type: "opened" });
 	}
 
@@ -947,6 +991,20 @@ export class Engine {
 		return this._mode;
 	}
 
+	/** Mode yang sedang berlaku. Giliran terjadwal tidak pernah memakai Bypass milik chatnya, hanya miliknya sendiri. */
+	get acting(): Mode {
+		const perm = this.meter?.terms.perm;
+		if (!perm || this._mode === "plan" || this._mode === "script") return this._mode;
+		if (perm === "read") return "ask_all";
+		if (perm === "bypass") return "bypass";
+		return this._mode === "bypass" ? (this.settings.mode === "ask_all" ? "ask_all" : "ask_risky") : this._mode;
+	}
+
+	/** Bypass dimatikan di server: giliran terjadwal yang sedang jalan pun bertanya lagi. */
+	dropBypass(): void {
+		if (this.meter?.terms.perm === "bypass") this.meter.terms.perm = "ask";
+	}
+
 	setMode(mode: Mode): void {
 		if (mode === this._mode) return;
 		if (mode === "plan") {
@@ -972,18 +1030,55 @@ export class Engine {
 		await updateStore(permissionStore(this.saved), (all) => ({ ...all, [this.project]: (all[this.project] ?? []).filter((r) => !same(r, rule)) }));
 	}
 
-	/** Satu pertanyaan pada satu waktu, walaupun tool berjalan bersamaan. */
-	private ask<T>(ask: () => Promise<T>, signal?: AbortSignal, cut?: () => T): Promise<T> {
+	/**
+	 * Satu pertanyaan pada satu waktu, walaupun tool berjalan bersamaan. [refuse]: jawaban bila tidak ada yang bisa
+	 * ditanya, untuk giliran jadwal; tanpa itu pertanyaannya tetap diajukan, tetapi tidak ditunggu selamanya.
+	 */
+	private ask<T>(ask: (signal: AbortSignal | undefined) => Promise<T>, signal?: AbortSignal, cut?: () => T, refuse?: () => T): Promise<T> {
+		const meter = this.meter;
+		if (meter && refuse && meter.terms.denyAfter === 0) return Promise.resolve(refuse());
 		// Pertanyaan yang diputus dari luar tidak menunggu tampilannya: jawabannya langsung yang paling aman.
-		const run = !signal || !cut ? ask : (): Promise<T> => {
-			if (signal.aborted) return Promise.resolve(cut());
+		const run = !signal || !cut ? ask : (signal: AbortSignal | undefined): Promise<T> => {
+			if (signal!.aborted) return Promise.resolve(cut());
 			let stop: () => void = () => {};
-			const aborted = new Promise<T>((done) => signal.addEventListener("abort", (stop = () => done(cut())), { once: true }));
-			return Promise.race([ask(), aborted]).finally(() => signal.removeEventListener("abort", stop));
+			const aborted = new Promise<T>((done) => signal!.addEventListener("abort", (stop = () => done(cut())), { once: true }));
+			return Promise.race([ask(signal), aborted]).finally(() => signal!.removeEventListener("abort", stop));
 		};
-		const next = this.asking.then(run, run);
+		const timed = !meter ? () => run(signal) : async (): Promise<T> => {
+			// Lama menunggu pengguna bukan lama kerja.
+			meter.pause();
+			const late = new AbortController();
+			const timer = cut && setTimeout(() => late.abort(), meter.terms.denyAfter || LONGEST_WAIT_MS);
+			try {
+				const both = cut ? AbortSignal.any([late.signal, ...(signal ? [signal] : [])]) : signal;
+				const waited = cut && new Promise<T>((done) => late.signal.addEventListener("abort", () => done(cut()), { once: true }));
+				const answer = await (waited ? Promise.race([run(both), waited]) : run(both));
+				return late.signal.aborted && !signal?.aborted ? (refuse ?? cut!)() : answer;
+			} finally {
+				clearTimeout(timer);
+				meter.resume();
+			}
+		};
+		const next = this.asking.then(timed, timed);
 		this.asking = next.catch(() => {});
 		return next;
+	}
+
+	/** Mencatat langkah yang dilewati giliran jadwal, dan mengembalikan yang dibaca model. */
+	private skip(what: string, rule?: string): { block: true; reason: string } {
+		const all = this.run?.refused;
+		const said = [...maskSecrets(plainText(what), (k) => `hidden: ${k.replace("_", " ")}`).text.replace(/\s+/g, " ").trim()].slice(0, 200).join("");
+		if (all && all.length < MAX_REFUSED && !all.some((x) => x.what === said)) all.push({ what: said, ...(rule !== undefined && said === rule && { rule }) });
+		return { block: true, reason: "Refused: this automation runs without anyone to approve it, so this step is skipped. Do not try another way to do the same thing. Continue with the rest, and say at the end what was skipped." };
+	}
+
+	/** Perintah yang bisa diizinkan untuk jadwal ini persis seperti tertulis. */
+	private offer(command: string): string | undefined {
+		const c = command.trim();
+		if (!c || c.length > 200 || c !== c.replace(/\s+/g, " ")) return undefined;
+		const rule = parseRule(c, this.project);
+		if (typeof rule === "string") return undefined;
+		return checkTool("bash", { command: c }, this.places(), this.acting, this.rules, [...(this.meter?.terms.rules ?? []), rule]).decision === "allow" ? c : undefined;
 	}
 
 	private guardTools(pi: ExtensionAPI, who: Actor): void {
@@ -1021,6 +1116,7 @@ export class Engine {
 		pi.on("before_agent_start", (event) => {
 			const own = this.instructions;
 			if (own) event.systemPromptOptions.sections[INSTRUCTIONS] = sessionInstructions(own);
+			if (!this.o.script && this.settings.suggest === "session") event.systemPromptOptions.sections[NEXT_SECTION] = NEXT_NOTE;
 			const content = this.planNote;
 			if (!content) return undefined;
 			// Mode rencana diingatkan di setiap pesan; catatan "selesai" cukup sekali.
@@ -1097,7 +1193,7 @@ export class Engine {
 			return { block: true, reason: "The tool-call limit for this request is used up. Do not call more tools: tell the user what is done and what is left." };
 		}
 		if (count === "loop") {
-			const answer = await this.ask<LoopAnswer>(() => this.host.loop(tool, input, signal), signal, () => ({ action: "stop" }));
+			const answer = await this.ask<LoopAnswer>((s) => this.host.loop(tool, input, s), signal, () => ({ action: "stop" }));
 			if (signal?.aborted) return { block: true, reason: "The user stopped the work here.", terminate: true };
 			if (answer.action === "stop") {
 				if (run) run.stop = "loop";
@@ -1108,7 +1204,7 @@ export class Engine {
 			this.guard.forgive();
 			if (answer.action === "direct") return { block: true, reason: `The user stopped this repeated call and gives this direction: ${answer.note}` };
 		}
-		if (tool === "todo" || tool === "find" || tool === "remember") return undefined;
+		if (tool === "todo" || tool === "find" || tool === "remember" || tool === "ask" || tool === "remind") return undefined;
 		if (tool === "job") {
 			if (input.action !== "start") return undefined;
 			if (typeof input.command !== "string" || !input.command.trim()) return { block: true, reason: "start needs a command." };
@@ -1131,30 +1227,30 @@ export class Engine {
 		const run = this.run;
 		const agent = who.agent;
 		const id = agent?.view.id ?? call;
-		if (tool === "subagent") return this._mode === "plan" && input.profile === "full" ? { block: true, reason: "Plan mode only allows subagents with the read profile." } : undefined;
+		if (tool === "subagent") return this.acting === "plan" && input.profile === "full" ? { block: true, reason: "Plan mode only allows subagents with the read profile." } : undefined;
 		if (tool === "web_search" || tool === "web_fetch") return this.gateWeb(who, call, tool, input, signal);
 		if (tool.startsWith("mcp__")) return this.gateMcp(call, tool, input, signal);
-		if (tool === "present_plan") return this._mode === "plan" ? undefined : { block: true, reason: "Plan mode is off. Continue with the work directly." };
+		if (tool === "present_plan") return this.acting === "plan" ? undefined : { block: true, reason: "Plan mode is off. Continue with the work directly." };
 		const ctx = { project: this.project, home: homedir(), dataDir: this.s.paths.dir };
 		// Tool pencarian ghc melewati berkas rahasia sendiri, jadi yang dinilai hanya letaknya.
-		const verdict = checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, this._mode, this.rules);
+		const verdict = checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, this.acting, this.rules, this.meter?.terms.rules);
 		let asked = false;
 		// Profil baca memakai aturan mode rencana, di atas aturan mode chat; yang lebih ketat selalu menang.
 		if (agent?.view.profile === "read" && checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, "plan", this.rules).decision === "deny") return { block: true, reason: "Refused: this subagent may only read. Report what should be changed instead." };
 		if (verdict.decision === "deny") {
 			this.denied.push(verdict);
 			if (!agent) this.host.event({ type: "decision", id, verdict, answer: "auto-denied" });
-			return { block: true, reason: this._mode === "plan" ? "Refused: plan mode only allows reading. Put this in the plan instead." : deniedNote(reasons(verdict.concerns, "en"), this.o.script === true, this.allowedAlways()) };
+			return { block: true, reason: this.acting === "plan" ? "Refused: plan mode only allows reading. Put this in the plan instead." : deniedNote(reasons(verdict.concerns, "en"), this.o.script === true, this.allowedAlways()) };
 		}
 		// Di luar sandbox selalu ditanyakan, juga untuk perintah yang biasanya jalan sendiri atau sudah disetujui selamanya.
-		const outside = tool === "bash" && input.unsandboxed === true && this.box !== null && this.settings.sandbox && this._mode !== "bypass" && this.profileOf(String(input.command ?? "")) !== "none";
+		const outside = tool === "bash" && input.unsandboxed === true && this.box !== null && this.settings.sandbox && this.acting !== "bypass" && this.profileOf(String(input.command ?? "")) !== "none";
 		if (outside && this.o.script) return { block: true, reason: "Refused: nobody can approve running this without the sandbox. Report what is blocked." };
 		if (outside) {
 			this.host.event({ type: "decision", id, verdict, answer: "asked" });
 			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), unsandboxed: true, ...(agent && { agent: agent.view.title }), ...(background && { background }) }, signal);
 			if (denied) return denied;
 			asked = true;
-		} else if (verdict.decision === "ask" && !(tool === "bash" && this._mode !== "ask_all" && !verdict.redact && (await this.verifier.approved(String(input.command ?? ""))))) {
+		} else if (verdict.decision === "ask" && !(tool === "bash" && (this.acting !== "ask_all" || this.meter?.terms.perm === "read") && !verdict.redact && (await this.verifier.approved(String(input.command ?? ""))))) {
 			this.host.event({ type: "decision", id, verdict, answer: "asked" });
 			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), ...(agent && { agent: agent.view.title }), ...(background && { background }) }, signal);
 			if (denied) return denied;
@@ -1162,7 +1258,7 @@ export class Engine {
 		}
 		if (verdict.writes) {
 			const problem = await this.secure(tool, input);
-			if (problem && !asked && this._mode !== "bypass" && !this.o.script) {
+			if (problem && !asked && this.acting !== "bypass" && !this.o.script) {
 				const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), ...(agent && { agent: agent.view.title }), noUndo: problem }, signal);
 				if (denied) return denied;
 			}
@@ -1180,11 +1276,15 @@ export class Engine {
 		if (tool === "web_fetch") {
 			const url = String(input.url);
 			const texts = this.prompts().map((p) => p.text);
-			if (this._mode !== "bypass" && this.web.unknownSite(url, texts)) {
+			if (this.acting !== "bypass" && this.web.unknownSite(url, texts)) {
 				const id = who.agent?.view.id ?? call;
-				const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id, verdict: { decision: "ask", mode: this._mode, concerns: [], always: [], writes: false, redact: false }, answer, ...(who.agent && { agent: true }) });
+				const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id, verdict: { decision: "ask", mode: this.acting, concerns: [], always: [], writes: false, redact: false }, answer, ...(who.agent && { agent: true }) });
 				if (!this.o.script) shown("asked");
-				const a = await this.ask<"allow" | "deny" | "stop">(async () => (this.web.unknownSite(url, texts) ? this.host.site(url, who.agent?.view.title ?? null, signal) : "allow"), signal, () => "stop");
+				const a = await this.ask<"allow" | "deny" | "stop" | "skip">(async (s) => (this.web.unknownSite(url, texts) ? this.host.site(url, who.agent?.view.title ?? null, s) : "allow"), signal, () => "stop", () => "skip");
+				if (a === "skip") {
+					shown("auto-denied");
+					return this.skip(siteOf(url));
+				}
 				if (a !== "allow") {
 					shown(this.o.script ? "auto-denied" : "denied");
 					// Hanya subagent ini yang dihentikan; giliran utamanya jalan terus.
@@ -1211,17 +1311,21 @@ export class Engine {
 		const { server, tool } = hit;
 		// Keterangan "hanya membaca" datang dari servernya sendiri: cukup untuk boleh ditanyakan, tidak untuk melewatinya.
 		const claimsRead = tool.remote.annotations?.readOnlyHint === true;
-		if (this._mode === "plan" && !claimsRead) return { block: true, reason: "Refused: plan mode only allows reading. Put this in the plan instead." };
-		const saved = () => this._mode !== "ask_all" && mcpAllowed(this.mcpStore, this.project).has(tool.key);
-		if (this._mode !== "bypass" && !saved()) {
-			const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id: call, verdict: { decision: "ask", mode: this._mode, concerns: [], always: [], writes: !claimsRead, redact: false }, answer });
+		if (this.acting === "plan" && !claimsRead) return { block: true, reason: "Refused: plan mode only allows reading. Put this in the plan instead." };
+		const saved = () => this.acting !== "ask_all" && mcpAllowed(this.mcpStore, this.project).has(tool.key);
+		if (this.acting !== "bypass" && !saved()) {
+			const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id: call, verdict: { decision: "ask", mode: this.acting, concerns: [], always: [], writes: !claimsRead, redact: false }, answer });
 			if (this.o.script) {
 				shown("auto-denied");
-				this.denied.push({ decision: "deny", mode: this._mode, concerns: [], always: [], writes: true, redact: false });
+				this.denied.push({ decision: "deny", mode: this.acting, concerns: [], always: [], writes: true, redact: false });
 				return { block: true, reason: "Refused: nobody can approve this MCP tool in a script run." };
 			}
 			shown("asked");
-			const a = await this.ask<"once" | "always" | "deny" | "stop">(async () => (saved() ? "once" : this.host.mcp({ server: server.entry.name, tool: tool.remote.name, description: plainText(tool.remote.description ?? "").slice(0, 600), input, always: this._mode !== "ask_all" }, signal)), signal, () => "stop");
+			const a = await this.ask<"once" | "always" | "deny" | "stop" | "skip">(async (s) => (saved() ? "once" : this.host.mcp({ server: server.entry.name, tool: tool.remote.name, description: plainText(tool.remote.description ?? "").slice(0, 600), input, always: this.acting !== "ask_all" }, s)), signal, () => "stop", () => "skip");
+			if (a === "skip") {
+				shown("auto-denied");
+				return this.skip(`${server.entry.name}: ${tool.remote.name}`);
+			}
 			if (a === "always") await allowMcpTool(this.mcpStore, this.project, tool.key);
 			if (a === "deny" || a === "stop") {
 				shown("denied");
@@ -1252,12 +1356,12 @@ export class Engine {
 		if (!hits.length) return text;
 		const mark = (h: (typeof hits)[number]) => createHash("sha256").update(text.slice(h.start, h.end)).digest("hex");
 		// Diputus sebelum dijawab: disamarkan kali ini saja, dan ditanyakan lagi lain kali.
-		await this.ask<void>(async () => {
+		await this.ask<void>(async (s) => {
 			const fresh = hits.filter((h) => !this.secrets.has(mark(h)));
 			if (!fresh.length) return;
-			const send = !this.o.script && (await this.host.secret([...new Set(fresh.map((h) => h.kind))], where, signal)) === "send";
-			if (!signal?.aborted) for (const h of fresh) this.secrets.set(mark(h), send);
-		}, signal, () => {});
+			const send = !this.o.script && (await this.host.secret([...new Set(fresh.map((h) => h.kind))], where, s)) === "send";
+			if (!s?.aborted) for (const h of fresh) this.secrets.set(mark(h), send);
+		}, signal, () => {}, () => {});
 		const hide = hits.filter((h) => !this.secrets.get(mark(h)));
 		return hide.length ? maskSecrets(text, (k) => `hidden: ${k.replace("_", " ")}`, hide).text : text;
 	}
@@ -1275,7 +1379,7 @@ export class Engine {
 		const reader = this.cheapest(images.length * 1_500 + 500, true);
 		if (this.eyes === null) {
 			const cost = this.ledger.credits(this.priceBook(), reader, images.length * 1_500 + 500);
-			const said = await this.ask<boolean | null>(async () => this.eyes ?? (await this.host.vision(reader, cost, images.length, signal)), signal, () => null);
+			const said = await this.ask<boolean | null>(async (s) => this.eyes ?? (await this.host.vision(reader, cost, images.length, s)), signal, () => null, () => null);
 			if (signal?.aborted) return null;
 			this.eyes = said;
 		}
@@ -1285,18 +1389,23 @@ export class Engine {
 	}
 
 	private async askPermission(id: string, r: PermissionRequest, signal: AbortSignal | undefined): Promise<{ block: true; reason: string; terminate?: boolean } | null> {
-		const answer = await this.ask<PermissionAnswer>(async () => {
+		const answer = await this.ask<PermissionAnswer | { choice: "skip" }>(async (s) => {
 			// Selama menunggu giliran, pertanyaan sebelumnya mungkin sudah dijawab "Selalu" untuk perintah yang sama.
-			const now = checkTool(r.tool, r.input, { project: this.project, home: homedir(), dataDir: this.s.paths.dir }, this._mode, this.rules);
+			const now = checkTool(r.tool, r.input, { project: this.project, home: homedir(), dataDir: this.s.paths.dir }, this.acting, this.rules, this.meter?.terms.rules);
 			if (now.decision === "allow" && !r.noUndo && !r.unsandboxed) return { choice: "once" };
-			return this.host.permission(r, signal);
-		}, signal, () => ({ choice: "stop" }));
+			return this.host.permission(r, s);
+		}, signal, () => ({ choice: "stop" }), () => ({ choice: "skip" }));
 		if (answer.choice === "always") await this.saveRules(r.verdict.always);
 		if (answer.choice === "once" || answer.choice === "always") {
 			this.host.event({ type: "decision", id, verdict: r.verdict, answer: "allowed" });
 			return null;
 		}
 		this.denied.push(r.verdict);
+		if (answer.choice === "skip") {
+			this.host.event({ type: "decision", id, verdict: r.verdict, answer: "auto-denied", ...(r.agent !== undefined && { agent: true }) });
+			const command = r.tool === "bash" ? String(r.input.command ?? "") : null;
+			return this.skip(command ?? `${r.tool} ${relativeTo(this.project, resolve(this.project, expandHome(String(r.input.path ?? ""))))}`, command !== null && !r.unsandboxed && !r.noUndo ? this.offer(command) : undefined);
+		}
 		this.host.event({ type: "decision", id, verdict: r.verdict, answer: "denied", ...(r.agent !== undefined && { agent: true }) });
 		// Hanya subagent ini yang dihentikan; giliran utamanya jalan terus.
 		if (answer.choice === "stop" && r.agent !== undefined && signal?.aborted) return { block: true, reason: "This task was stopped by the user.", terminate: true };
@@ -1411,7 +1520,9 @@ export class Engine {
 	// --- titik simpan --------------------------------------------------------------------------------------------------
 
 	private async points(): Promise<CheckpointsType> {
-		return (this.checkpoints ??= new Checkpoints(this.s.paths.checkpoints, this.project, (await this.risk) === null));
+		const full = (await this.risk) === null;
+		// Diperiksa sesudah menunggu: dua pemanggil bersamaan harus mendapat antrean yang sama.
+		return (this.checkpoints ??= new Checkpoints(this.s.paths.checkpoints, this.project, full));
 	}
 
 	private securing: Promise<string | null> | null = null;
@@ -1515,6 +1626,7 @@ export class Engine {
 		await this.session.navigateTree(entry, { summarize: false });
 		sm.appendCustomEntry(ENTRY.undone, undone);
 		this.host.event({ type: "steps", steps: [] });
+		this.clearNext();
 		this.host.event({ type: "opened" });
 		return text;
 	}
@@ -1565,6 +1677,7 @@ export class Engine {
 		}
 		if (u.leaf) await this.session.navigateTree(u.leaf, { summarize: false });
 		this.host.event({ type: "steps", steps: this.lastSteps() });
+		this.clearNext();
 		this.host.event({ type: "opened" });
 	}
 
@@ -1607,7 +1720,11 @@ export class Engine {
 	}
 
 	async commit(repo: RepoState, paths: string[], message: string, signal: AbortSignal): Promise<CommitResult> {
-		return commitFiles(repo, paths, message, { env: this.shellEnv(), signal });
+		const r = await commitFiles(repo, paths, message, { env: this.shellEnv(), signal });
+		// Commit di luar giliran tidak terlihat di pesan mana pun; dicatat untuk grafik aktivitas.
+		if (r.ok) this.clearNext();
+		if (r.ok) this.session.sessionManager.appendCustomEntry(ENTRY.commit, { v: 1, ...(r.id && { id: r.id }), files: paths.length });
+		return r;
 	}
 
 	// --- permintaan sampingan ------------------------------------------------------------------------------------------
@@ -1818,17 +1935,31 @@ export class Engine {
 			const next = this.ledger.credits(this.priceBook(), model.id, sent) ?? 0;
 			if (this.agents.room(tag.id, next, sent > model.contextWindow * 0.7) === "stop") throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: "limit_agent", message: "the credit limit for this task is reached" });
 		}
-		if (run) await this.brake(run, signal);
+		const meter = run ? this.meter : null;
+		if (run && !meter && tag.kind !== "suggest") await this.brake(run, signal);
 		for (;;) {
 			const next = this.ledger.credits(this.priceBook(), model.id, sent) ?? 0;
+			// Jatah jadwal tidak ditanyakan: tidak ada yang menunggui, jadi kerjanya berhenti dan kabarnya dikirim.
+			const spent = meter?.check(next + this.inflight);
+			if (spent) {
+				this.stopped = "budget";
+				if (!main) queueMicrotask(() => void this.session.abort());
+				throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: "limit_schedule", message: this.host.termsText?.(spent) ?? "the limit of this schedule is reached" });
+			}
 			const check = this.budget.check(next + this.inflight);
 			if (check.state === "ok") break;
+			// Saran bukan alasan untuk bertanya soal batas.
+			if (tag.kind === "suggest") throw new Halt({ kind: "credits_exhausted", recovery: "stop", code: `limit_${check.scope}`, message: this.host.limitText(check) });
+			if (meter && check.state === "warn") {
+				this.budget.accept(check.scope);
+				continue;
+			}
 			const cheaper = this.cheaper();
 			// Kartunya menyebut saldo; yang tersimpan bisa dari sebelum giliran ini.
 			if (!this.o.script) await Promise.race([this.s.account.refresh(5_000).catch(() => {}), new Promise((r) => setTimeout(r, 2_000))]);
 			if (signal?.aborted) throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
 			// Selama mengantre, pertanyaan yang sama mungkin sudah dijawab di sini atau di chat lain.
-			const answer = await this.ask<BudgetAnswer | null>(async () => (this.budget.check(next + this.inflight).state === "ok" ? null : this.host.budget(check, cheaper, signal)), signal, () => ({ action: "stop" }));
+			const answer = await this.ask<BudgetAnswer | null>(async (s) => (this.budget.check(next + this.inflight).state === "ok" ? null : this.host.budget(check, cheaper, s)), signal, () => ({ action: "stop" }));
 			if (signal?.aborted) throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
 			if (!answer) continue;
 			if (answer.action === "raise") {
@@ -1863,14 +1994,14 @@ export class Engine {
 		// Di bawah satu kredit, bertanya lebih mengganggu daripada biayanya.
 		if (spent < 1 || spent < average * 5) return;
 		run.braked = true;
-		if ((await this.ask<"continue" | "stop">(() => this.host.brake(spent, average, signal), signal, () => "stop")) === "continue") return;
+		if ((await this.ask<"continue" | "stop">((s) => this.host.brake(spent, average, s), signal, () => "stop")) === "continue") return;
 		run.stop = "user";
 		queueMicrotask(() => void this.session.abort());
 		throw new Halt({ kind: "aborted", recovery: "stop", message: "aborted" });
 	}
 
 	private spent(s: Spent): void {
-		const p: Pending = { ...s, turnAt: this.run?.at ?? 0 };
+		const p: Pending = { ...s, turnAt: this.run?.at ?? 0, ...(this.run && this.meter && { meter: this.meter }) };
 		this.pending.push(p);
 		if (this.run) {
 			this.run.requests.push(p);
@@ -1885,6 +2016,7 @@ export class Engine {
 			const billed = s.usage.input + s.usage.cacheRead + s.usage.cacheWrite;
 			this.ledger.observe(s.model, s.sent, billed, s.usage.output);
 			this.budget.spend(s.estimate?.credits ?? 0);
+			p.meter?.spend(s.estimate?.credits ?? 0);
 			if (s.estimate?.credits) this.host.event({ type: "spent", credits: s.estimate.credits });
 			if (s.tag.kind === "agent" && s.tag.id) this.agents.spent(s.tag.id, s.estimate?.credits ?? 0, true);
 			if (overcounted(s.sent, billed) && !this.warned.has(`over:${s.model}`)) {
@@ -1931,6 +2063,7 @@ export class Engine {
 				else this.budget.spend(row.credits!);
 				const more = row.credits! - (p.usage ? (p.estimate?.credits ?? 0) : 0);
 				if (more) this.host.event({ type: "spent", credits: more });
+				p.meter?.spend(more);
 				if (p.tag.kind === "agent" && p.tag.id) this.agents.spent(p.tag.id, row.credits! - (p.usage ? (p.estimate?.credits ?? 0) : 0), this.pending.some((x) => x.tag.id === p.tag.id));
 				actual.set(p, row.credits!);
 				(p as any).credits = row.credits!;
@@ -1945,6 +2078,7 @@ export class Engine {
 		const done = run.requests.filter((r) => r.usage);
 		const priced = (r: any): number | null => r.credits ?? r.estimate?.credits ?? null;
 		const answered = done.length > 0;
+		const written = done.flatMap((r) => r.written ?? []);
 		return {
 			ms: Date.now() - run.at,
 			models: run.models,
@@ -1952,16 +2086,20 @@ export class Engine {
 			requests: done.length,
 			floored: done.filter((r) => r.estimate?.floored).length,
 			tokens: done.reduce((n, r) => n + r.usage!.input + r.usage!.output + r.usage!.cacheRead + r.usage!.cacheWrite, 0),
+			...(written.length && { written: { tokens: written.reduce((n, w) => n + w.tokens, 0), ms: written.reduce((n, w) => n + w.ms, 0) } }),
 			credits: run.requests.reduce((n, r) => n + (priced(r) ?? 0), 0),
 			agents: run.requests.reduce((n, r) => n + (r.tag.kind === "agent" ? (priced(r) ?? 0) : 0), 0),
 			settled: done.length > 0 && done.every((r) => (r as any).credits !== undefined),
 			unpriced: done.filter((r) => priced(r) === null).length,
 			aborted,
 			...(run.error && !aborted && { error: run.error }),
-			unsent: !run.auto && !answered && !aborted && run.error !== null,
+			// Pesan jadwal tidak punya kolom tulis untuk dikembalikan; ia tetap di chat bersama sebab gagalnya.
+			unsent: !run.auto && !run.meter && !answered && !aborted && run.error !== null,
 			changed: run.changed,
 			route: run.route,
 			tests: run.tests,
+			...(run.meter && { scheduled: run.meter.terms.name }),
+			...(run.refused.length && { refused: run.refused }),
 		};
 	}
 
@@ -1980,8 +2118,13 @@ export class Engine {
 		return this.run !== null || this.session.isStreaming || this.session.isCompacting;
 	}
 
+	/** Pemakaian giliran jadwal yang terakhir dimulai di sini; null setelah pengguna memulai giliran lain. */
+	get scheduled(): TermsMeter | null {
+		return this.meter;
+	}
+
 	/** Mengirim pesan. Selama agent bekerja, `steer` mengarahkan sekarang dan `queue` menunggu giliran berikutnya. */
-	async send(text: string, images: Waiting["images"] = [], how: "steer" | "queue" = "steer", label = text, from: Origin[] = []): Promise<void> {
+	async send(text: string, images: Waiting["images"] = [], how: "steer" | "queue" = "steer", label = text, from: Origin[] = [], terms: TurnTerms | null = null): Promise<void> {
 		this.autoTurns = 0;
 		if (this.run) {
 			this.guard.forgive();
@@ -1996,6 +2139,7 @@ export class Engine {
 			await this.inOrder(() => this.hand({ text, images, how, from }));
 			return;
 		}
+		this.meter = terms && new TermsMeter(terms);
 		await this.drive(label, images.length, false, (session) => this.tell(session, { text, images, how, from }));
 	}
 
@@ -2045,7 +2189,9 @@ export class Engine {
 
 	private async drive(label: string, images: number, auto: boolean, first: (session: AgentSession) => Promise<unknown>): Promise<void> {
 		this.guard = new RunGuard(this.o.maxToolCalls);
-		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, tests: null, route: null, testing: null, interject: [], auto };
+		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, asks: 0, tests: null, route: null, testing: null, next: [], planned: false, interject: [], auto, meter: this.meter, refused: [] };
+		this.clearNext();
+		this.meter?.start();
 		// Sebab berhenti hanya milik giliran itu; tanpa ini tes tidak pernah jalan lagi setelah satu kali dihentikan.
 		if (!this.o.script) this.stopped = null;
 		this.verifier.fresh();
@@ -2159,7 +2305,7 @@ export class Engine {
 		if (known.includes(c.text)) return { ok: true, text: "This is already remembered." };
 		if (this.refused.has(c.text) || this.refused.size >= 3) return no("The user does not want this remembered. Do not propose it again.");
 		const old = o.replaces ? (known.find((f) => f === plainText(o.replaces!).trim()) ?? null) : null;
-		const said = await this.ask<string | null>(() => this.host.remember(c.text, o.scope, old, signal), signal, () => null);
+		const said = await this.ask<string | null>((s) => this.host.remember(c.text, o.scope, old, s), signal, () => null, () => null);
 		if (said === null && signal?.aborted) return no("The user stopped the work here.");
 		if (said === null) {
 			this.refused.add(c.text);
@@ -2167,6 +2313,25 @@ export class Engine {
 		}
 		await changeFact(file, old, said, this.memoryTitle(o.scope));
 		return { ok: true, text: said === c.text ? "Remembered." : `Remembered, in the user's words: ${said}` };
+	}
+
+	private async remind(o: { text: string; at: string; repeat: string }, signal: AbortSignal | undefined): Promise<{ text: string; ok: boolean }> {
+		const no = (text: string) => ({ ok: false, text });
+		const now = Date.now();
+		const at = wibTime(o.at);
+		if (at === null) return no(`Refused: write the time as "YYYY-MM-DD HH:MM" in WIB. It is now ${showWib(now)} WIB.`);
+		const kind = (["daily", "workdays", "weekly"] as const).find((k) => k === o.repeat) ?? "once";
+		const draft: ReminderDraft = { text: o.text, chat: this.session.sessionManager.getSessionId(), when: kind === "once" ? { kind, at } : { kind, time: showWib(at).slice(11), day: wibWeekday(at) } };
+		if (findSecrets(o.text).length) return no("Refused: a reminder is shown on the lock screen, so it must not contain a key or password.");
+		try {
+			const { text, when } = readReminder(draft, now);
+			if (this.acting !== "bypass" && !(await this.ask<boolean>((s) => this.host.remind!(text, when, s), signal, () => false, () => false))) return no(signal?.aborted ? "The user stopped the work here." : "The user does not want this reminder. Go on without it.");
+			await saveReminder(this.s.paths.dir, draft, "agent");
+			return { ok: true, text: `The reminder is set. It will show on the user's phone at ${showWib(nextOf(when, now)!)} WIB${kind === "once" ? "" : `, then ${kind}`}.` };
+		} catch (e) {
+			if (!(e instanceof ReminderError)) throw e;
+			return no(e.why === "past" ? `Refused: that time has passed. It is now ${showWib(now)} WIB.` : e.why === "far" ? "Refused: at most one year ahead." : e.why === "many" ? "Refused: there are already 50 reminders. Ask the user to remove some." : "Refused: the text or the time is missing.");
+		}
 	}
 
 	memoryTitle(scope: MemoryScope): string {
@@ -2263,6 +2428,7 @@ export class Engine {
 				this.s.log("checkpoint", e);
 			}
 		}
+		run.meter?.stop();
 		const summary = this.summary(run, aborted);
 		if (summary.requests) this.turnCosts = [...this.turnCosts, summary.credits].slice(-20);
 		if (summary.unsent) {
@@ -2282,6 +2448,7 @@ export class Engine {
 		this.run = null;
 		this.saveResult(session, run.at, summary);
 		this.host.event({ type: "turn", at: run.at, summary });
+		const next = this.suggestNext(run, session, summary).catch((e) => this.s.log("suggest", e));
 		if (summary.error && outOfCredits(summary.error)) void this.outOfCredits().catch((e) => this.s.log("empty", e));
 		// Datang tepat saat giliran ini ditutup.
 		const rest = run.interject.splice(0);
@@ -2292,10 +2459,81 @@ export class Engine {
 		if (late.some((m) => m.from?.length)) for (const m of late) void this.send(m.text, m.images, m.how, m.text, m.from).catch((e) => this.s.log("send", e));
 		else if (late.length) void this.send(late.map((m) => m.text).join("\n\n"), late.flatMap((m) => m.images)).catch((e) => this.s.log("send", e));
 		await this.ledger.save().catch(() => {});
+		// Biayanya ikut dicocokkan bersama giliran ini.
+		if (this.settings.suggest !== "session") await next;
 		if (run.requests.length) await this.settle(session).catch((e) => this.s.log("settle", e));
 		const settled = { ...this.summary(run, aborted), ms: summary.ms, unsent: summary.unsent };
 		if (settled.credits !== summary.credits || settled.settled !== summary.settled) this.saveResult(session, run.at, settled);
 		this.host.event({ type: "settled", at: run.at, summary: settled });
+	}
+
+	// --- saran pesan berikutnya -----------------------------------------------------------------------------------------
+
+	private nexting: AbortController | null = null;
+	private nextShown = false;
+
+	/** Giliran baru atau chat lain: saran yang tadi tidak berlaku lagi, juga yang masih ditunggu. */
+	private clearNext(): void {
+		this.nexting?.abort();
+		this.nexting = null;
+		if (this.nextShown) this.host.event({ type: "next", items: [] });
+		this.nextShown = false;
+	}
+
+	private async suggestNext(run: NonNullable<Engine["run"]>, session: AgentSession, sum: TurnSummary): Promise<void> {
+		// Pesan yang dikembalikan sudah ada di kolom tulis, dan jadwal tidak ditunggui siapa pun.
+		if (this.o.script || sum.unsent || run.meter) return;
+		this.clearNext();
+		const quit = (this.nexting = new AbortController());
+		const show = (items: Next[]) => {
+			if (quit.signal.aborted || this.run || session !== this._session) return;
+			this.nextShown = items.length > 0;
+			this.host.event({ type: "next", items });
+		};
+		const rules: NextRule[] = [];
+		const quota = sum.error && (sum.error.kind === "rate_limit" || outOfCredits(sum.error));
+		if (sum.tests && (sum.tests.status === "failed" || sum.tests.status === "timeout")) rules.push("fix_tests");
+		if (sum.error) rules.push("retry", ...(quota ? ["later" as const] : []));
+		else if (sum.aborted) rules.push("continue");
+		else if (run.planned && !sum.changed) rules.push("plan");
+		if (await this.uncommitted()) rules.push("review", "commit");
+		const fine = !sum.error && !sum.aborted;
+		const { suggest } = this.settings;
+		if (suggest === "session" || suggest === "off" || !fine) return show(orderNext(rules, fine && suggest === "session" ? run.next : []));
+		// Yang dari keadaan tampil dulu; kolom tulis tidak menunggu jawaban model.
+		show(orderNext(rules, []));
+		if (quit.signal.aborted || !this.s.key()) return;
+		const text = await this.askNext(session, sum, suggest, quit.signal).catch((e) => (quit.signal.aborted || this.s.log("suggest", e), ""));
+		const model = parseNext(text);
+		if (model.length) show(orderNext(rules, model));
+	}
+
+	/** Hanya pesan terakhir pengguna, jawaban akhirnya, dan ringkasan keadaan; bukan seluruh chat. */
+	private async askNext(session: AgentSession, sum: TurnSummary, model: string, signal: AbortSignal): Promise<string> {
+		const said = this.prompts().at(-1)?.text ?? "";
+		const final: any = session.messages.findLast((m: any) => m.role === "assistant");
+		const answer = (final?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+		const hide = (x: string, max: number) => maskSecrets(shorten(x, max), () => "secret").text;
+		const text = [
+			`The user's last message:\n${hide(said, 2_000)}`,
+			`The agent's final answer:\n${hide(answer, 4_000)}`,
+			`State: tests ${sum.tests?.status ?? "not run"}; files ${sum.changed ? "changed in this turn" : "not changed in this turn"}; mode ${this._mode}.`,
+		].join("\n\n");
+		return (await this.side({ purpose: "suggest", system: NEXT_PROMPT, text, signal, ...(model !== "cheapest" && { model }) })).text;
+	}
+
+	/** Ada perubahan agent di chat ini yang belum di-commit. */
+	private async uncommitted(): Promise<boolean> {
+		if (!this.turns().length) return false;
+		try {
+			const repo = await repoState(this.project);
+			if (!repo || repo.busy || !repo.changes.length) return false;
+			const mine = new Set((await this.review()).map((i) => repo.prefix + i.path));
+			return repo.changes.some((c) => mine.has(c.path));
+		} catch (e) {
+			this.s.log("suggest", e);
+			return false;
+		}
 	}
 
 	/** Memutus pertanyaan saldo habis, yang muncul saat tidak ada giliran berjalan. */
@@ -2306,7 +2544,7 @@ export class Engine {
 		const cheaper = this.cheaper();
 		const cut = (this.emptying = new AbortController());
 		try {
-			if ((await this.ask<"cheaper" | "stop">(() => this.host.empty!(cheaper, cut.signal), cut.signal, () => "stop")) === "cheaper" && cheaper) await this.setModel(cheaper);
+			if ((await this.ask<"cheaper" | "stop">((s) => this.host.empty!(cheaper, s!), cut.signal, () => "stop")) === "cheaper" && cheaper) await this.setModel(cheaper);
 		} finally {
 			this.emptying = null;
 		}
@@ -2327,15 +2565,36 @@ export class Engine {
 	}
 
 	private async presentPlan(plan: string, signal: AbortSignal | undefined): Promise<string> {
-		const a = await this.ask<PlanAnswer>(() => this.host.plan(plan, signal), signal, () => ({ action: "exit" }));
+		const a = await this.ask<PlanAnswer>((s) => this.host.plan(plan, s), signal, () => ({ action: "exit" }));
 		if (a.action === "run") {
 			this.leavePlan();
+			if (this.run) this.run.planned = true;
 			this.planNote = null;
 			return "The user approved the plan. Plan mode is off: carry it out now, step by step, and keep the todo list current.";
 		}
 		if (a.action === "change") return `The user wants changes to the plan: ${a.note}\nRevise it and call present_plan again.`;
 		this.leavePlan();
 		return "The user closed the plan without running it. Do not change anything now. Reply with one short sentence and wait.";
+	}
+
+	/** Menunggu jawaban di dalam giliran yang sama, juga di mode Bypass: ini soal arah kerja, bukan izin. */
+	private async askUser(raw: unknown, signal: AbortSignal | undefined): Promise<{ text: string; ok: boolean; details?: Asked }> {
+		const questions = parseQuestions(raw);
+		if (typeof questions === "string") return { ok: false, text: questions };
+		const run = this.run;
+		if (run && run.asks >= MAX_ASKS) return { ok: false, text: `Refused: you already asked ${MAX_ASKS} times in this turn. Stop asking and do the work: decide the rest yourself and say what you assumed.` };
+		if (run) run.asks++;
+		const after = this.meter?.terms.answerAfter ?? null;
+		const late = new AbortController();
+		const both = after === null ? signal : AbortSignal.any([late.signal, ...(signal ? [signal] : [])]);
+		let timer: NodeJS.Timeout | undefined;
+		const a = await this.ask<AskAnswer>((s) => {
+			if (after !== null) timer = setTimeout(() => late.abort(), after);
+			return this.host.question(questions, s);
+		}, both, () => null).finally(() => clearTimeout(timer));
+		if (signal?.aborted) return { ok: false, text: "The user stopped the work here." };
+		const details = a === null && late.signal.aborted ? { ...asked(questions, suggested(questions)), auto: true as const } : asked(questions, a);
+		return { ok: true, text: askResult(details), details };
 	}
 
 	/** `!perintah`: dijalankan atas nama pengguna, jadi tanpa pemeriksa izin. Hasilnya masuk konteks kecuali [silent]. */
@@ -2493,11 +2752,10 @@ export class Engine {
 		const { sentAt, replyAt } = this.gateway;
 		if (sentAt === null) return { ms: Math.max(1, Math.round(ms)) };
 		const end = ended ?? performance.now();
-		// Satu kiriman bisa terpecah oleh jaringan atau mesin yang sibuk, jadi batasnya sebanding dengan lama menunggu.
-		const atOnce = Math.max(50, Math.min(500, (end - sentAt) * 0.05));
-		if (ms >= atOnce) return { ms: Math.round(ms) };
+		const least = atOnce(end - sentAt);
+		if (ms >= least) return { ms: Math.round(ms) };
 		// Router sudah mulai menjawab jauh sebelum pikirannya tiba: jeda itulah waktu berpikirnya.
-		if (replyAt !== null && replyAt >= sentAt && end - replyAt >= atOnce) return { ms: Math.round(end - replyAt) };
+		if (replyAt !== null && replyAt >= sentAt && end - replyAt >= least) return { ms: Math.round(end - replyAt) };
 		return { ms: Math.round(end - sentAt), atMost: true };
 	}
 

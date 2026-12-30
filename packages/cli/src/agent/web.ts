@@ -1,7 +1,7 @@
-/** `web_search` dan `web_fetch`: mencari lewat model yang punya pencarian bawaan, dan membaca satu halaman. */
+/** `web_search` dan `web_fetch`: mencari lewat SearXNG bila dikonfigurasi (atau model dengan pencarian bawaan), dan membaca satu halaman. */
 
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { type CatalogEntry, checkUrl, fetchPage, findSecrets, MAX_PAGE_CHARS, pageText, plainText, siteOf, sitesIn, untrusted, type Usage, WebError, type WebProblem } from "@griphub-code/core";
+import { type CatalogEntry, checkUrl, fetchPage, findSecrets, MAX_PAGE_CHARS, pageText, plainText, searchSearxng, type SearxngReply, siteOf, sitesIn, untrusted, type Usage, WebError, type WebProblem } from "@griphub-code/core";
 import { lenient } from "./tools.ts";
 
 type Tool = ToolDefinition<any, any, any>;
@@ -13,9 +13,18 @@ export interface Source {
 	url: string;
 }
 
+export interface SearxngConfig {
+	/** Alamat dasar SearXNG yang dipilih pengguna. */
+	url: string;
+	/** Bahasa hasil, misalnya `id-ID`. */
+	language?: string | undefined;
+}
+
 export interface WebHost {
 	/** Satu permintaan pencarian lewat gerbang. Melempar kalimat untuk model bila gagal. */
 	search: (body: (model: string) => { path: string; body: Record<string, unknown> }, usage: (reply: any) => Usage | null, signal: AbortSignal | undefined) => Promise<any>;
+	/** Bila mengembalikan alamat, `web_search` memakai SearXNG tanpa memanggil model. */
+	searxng?: (() => SearxngConfig | null) | undefined;
 	/** Rahasia yang tidak boleh ada di alamat atau kata pencarian. */
 	known: () => string[];
 }
@@ -32,7 +41,7 @@ export function readSearch(reply: any): { text: string; sources: Source[]; searc
 		try {
 			const u = new URL(url);
 			if (u.protocol !== "https:" && u.protocol !== "http:") return;
-			u.searchParams.delete("utm_source");
+			if (u.searchParams.has("utm_source")) u.searchParams.delete("utm_source");
 			const key = u.href;
 			if (!sources.has(key)) sources.set(key, { url: key, title: plainText(String(title ?? "")).replace(/\s+/g, " ").trim().slice(0, 150) || u.hostname });
 		} catch {}
@@ -63,6 +72,19 @@ export const searchers = (models: CatalogEntry[], blocked: string[], price: (id:
 
 const str = (description: string) => ({ type: "string", description });
 const text = (t: string) => [{ type: "text" as const, text: t }];
+
+/** Hasil SearXNG untuk model: daftar bernomor berisi judul, alamat, dan cuplikan. */
+function searxngText(reply: { hits: { title: string; url: string; snippet: string }[]; answers: string[] }): string {
+	const lines: string[] = [];
+	if (reply.answers.length) lines.push("Direct answers:", ...reply.answers.map((a) => `- ${a}`), "");
+	if (reply.hits.length) {
+		lines.push("Results:");
+		reply.hits.forEach((h, i) => {
+			lines.push(`${i + 1}. ${h.title}`, `   ${h.url}`, ...(h.snippet ? [`   ${h.snippet}`] : []));
+		});
+	}
+	return lines.join("\n").trim();
+}
 
 /** Halaman yang sudah diambil di chat ini, supaya membaca lanjutannya tidak mengambil ulang. */
 export class Web {
@@ -107,16 +129,32 @@ export class Web {
 	tools(): Tool[] {
 		const searchParams: any = { type: "object", properties: { query: str("What to look for, in plain words. Never put secrets or private code in it") }, required: ["query"], additionalProperties: false };
 		const fetchParams: any = { type: "object", properties: { url: str("The https address"), from: { type: "number", description: "Continue a long page from this character" } }, required: ["url"], additionalProperties: false };
+		const local = this.h.searxng?.() ?? null;
 		return [
 			{
 				name: "web_search",
 				label: "web_search",
-				description: "Search the web and get a short summary with sources. Use it for facts that may have changed: current versions, documentation, error messages. Each search is one separate paid request, so ask one precise question instead of several vague ones.",
+				description: local
+					? "Search the web through SearXNG and get titles, addresses and snippets with sources. Use it for facts that may have changed: current versions, documentation, error messages. Call web_fetch to read a page you need to verify, and name the sources in your answer."
+					: "Search the web and get a short summary with sources. Use it for facts that may have changed: current versions, documentation, error messages. Each search is one separate paid request, so ask one precise question instead of several vague ones.",
 				annotations: { readOnlyHint: true },
 				parameters: searchParams,
 				prepareArguments: (a: unknown) => lenient(a, searchParams),
 				execute: async (_id, p: any, signal) => {
 					const query = plainText(String(p.query)).trim().slice(0, 500);
+					const searxng = this.h.searxng?.() ?? null;
+					if (searxng) {
+						let reply: SearxngReply;
+						try {
+							reply = await searchSearxng(searxng.url, query, { signal, ...(searxng.language && { language: searxng.language }) });
+						} catch (e) {
+							return { content: text(`Web search failed: ${(e as Error).message}. Do not retry it now; continue without it and tell the user what you could not check.`), details: { sources: [], problem: "search" }, isError: true };
+						}
+						if (!reply.hits.length && !reply.answers.length) return { content: text("No web results were found for this query. Do not present anything as found on the web."), details: { sources: [], problem: "search" }, isError: true };
+						for (const h of reply.hits) this.sites.add(siteOf(h.url));
+						const sources = reply.hits.map(({ title, url }) => ({ title, url }));
+						return { content: text(untrusted("web-search", searxngText(reply))), details: { sources } };
+					}
 					let reply: any;
 					try {
 						reply = await this.h.search((model) => ({ path: "/v1/responses", body: { model, input: [{ role: "user", content: [{ type: "input_text", text: PROMPT(query) }] }], tools: [{ type: "web_search" }], tool_choice: "auto", reasoning: { effort: "low" }, max_output_tokens: 3_000, stream: false, store: false } }), usageOf, signal);

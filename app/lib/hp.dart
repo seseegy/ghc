@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
@@ -22,6 +23,14 @@ class Kamera {
 
   /// Seperempat putaran searah jarum jam.
   final int putar;
+}
+
+/// Satu widget di layar utama HP. [atur] berisi yang dipilih saat memasangnya, dan null kalau belum dipilih.
+class PapanTerpasang {
+  const PapanTerpasang(this.id, this.jenis, [this.atur]);
+  final int id;
+  final String jenis;
+  final Map<String, Object?>? atur;
 }
 
 abstract class Hp {
@@ -68,14 +77,29 @@ abstract class Hp {
   Future<bool> adaGambarTempelan();
   Future<List<Foto?>> gambarTempelan(int paling);
 
+  /// Gambar yang disisipkan keyboard, dari alamat `content://`-nya. Null: tidak bisa dibaca.
+  Future<Foto?> gambarDariUri(String uri);
+
+  /// Sama, dari isinya. Dibuat ulang seperti gambar lain, jadi lokasi dan data kameranya tidak ikut.
+  Future<Foto?> gambarDariIsi(Uint8List isi);
+
   /// Membuka pemilih berkas Android. Null di dalamnya: berkas itu tidak bisa dibaca, atau terlalu besar.
   Future<List<Foto?>> pilihBerkas(int paling);
 
   /// Membuka menu bagikan Android untuk satu berkas.
   Future<void> bagikanBerkas(String nama, String mime, Uint8List isi);
 
+  /// Membuka menu bagikan Android untuk sepotong tulisan, misalnya alamat.
+  Future<void> bagikanTeks(String teks);
+
   /// Menyimpan ke tempat yang dipilih pengguna. False kalau batal.
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi);
+
+  /// Versi Android, dan `bebas`, `biasa`, atau `dibatasi` untuk pemakaian baterai di belakang.
+  Future<({String android, String baterai})> keadaanHp();
+
+  /// Halaman app ini di setelan Android, tempat baterainya diatur.
+  Future<void> setelanApp();
 
   /// Apakah Android mengizinkan notifikasi app ini.
   Future<bool> kabarBoleh();
@@ -94,17 +118,54 @@ abstract class Hp {
   /// Layanan di depan Android, supaya sambungannya tidak diputus selama app di belakang.
   Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true, Map<String, Object?>? pulau});
 
+  /// Kapan paling cepat app dibangunkan untuk menanyakan hasil pesan terjadwal. Null membatalkannya.
+  Future<void> periksaJadwal(int? pada);
+
+  /// Yang dibangunkan itu sudah selesai, jadi Android boleh menidurkannya lagi.
+  Future<void> periksaUsai();
+
+  /// Menampilkan satu pengingat (`keadaan/pengatur_ingat.dart`), sebagai JSON.
+  Future<void> ingat(String isi);
+
+  /// [cek]: kapan paling cepat app diminta menghitung pengingatnya lagi. [siap]: pengingat yang isinya sudah pasti, JSON,
+  /// dan ditampilkan Android tepat waktu walau app mati. Menggantikan yang dipasang sebelumnya.
+  Future<void> aturIngat(int? cek, String siap);
+
+  /// Yang terjadi pada pengingat selagi app mati: `tampil|kunci|waktu`, `tunda|kunci|sampai`, atau `mati|jenis`.
+  Future<List<String>> aksiIngat();
+  Future<void> tutupIngat(String kunci);
+
+  /// Hitungan yang diminta [aturIngat] sudah selesai.
+  Future<void> ingatUsai();
+
+  /// Ikon app yang sedang aktif, dan kapan terakhir berganti ke yang lebih lesu ([turun]) atau lebih segar ([naik]). 0: belum pernah.
+  Future<({String kini, int turun, int naik})> ikon();
+
+  /// Ikon yang diinginkan. Android menukarnya setelah app ditinggalkan; [segera] tanpa menunggu lama. [cek]: kapan paling
+  /// cepat app diminta menghitung suasananya lagi. Null: tidak perlu lagi.
+  Future<void> aturIkon(String mau, {bool segera = false, int? cek});
+
   /// `tidak` (HP ini tidak punya), `dilarang`, atau `boleh`.
   Future<String> pulau();
 
   /// Menampilkan contoh-contoh itu bergantian di Hyper Island.
   Future<void> cobaPulau(List<Map<String, Object?>> contoh);
 
-  /// Isi widget di layar utama: `judul`, `ket`, dan paling banyak tiga `baris`.
+  /// Isi semua widget di layar utama (`keadaan/papan.dart`). Yang menggambarnya Android, juga setelah app ditutup.
   Future<void> papan(Map<String, Object?> isi);
 
-  /// Meminta Android menaruh widgetnya di layar utama. False kalau layar utamanya tidak bisa.
-  Future<bool> pasangPapan();
+  /// Apakah layar utama HP ini menerima widget yang dipasang dari dalam app.
+  Future<bool> papanBisa();
+
+  /// Meminta Android menaruh satu widget di layar utama, dengan pilihannya. False kalau layar utamanya tidak bisa.
+  Future<bool> pasangPapan(String jenis, [Map<String, Object?>? atur]);
+
+  /// Widget yang terpasang, dengan pilihannya masing-masing.
+  Future<List<PapanTerpasang>> papanTerpasang();
+  Future<void> aturPapan(int id, Map<String, Object?> atur);
+
+  /// App ke belakang, jadi yang tampil layar utama HP.
+  Future<void> keLayarUtama();
 
   /// Pintasan ikon (`pintasan`), atau notifikasi ditekan (`aksi` null) atau salah satu tombolnya.
   Stream<Map<String, String?>> get aksiKabar;
@@ -174,11 +235,25 @@ class HpAndroid implements Hp {
   @override
   Future<List<Foto?>> gambarTempelan(int paling) async => _foto(await _k.invokeListMethod<Object?>('tempelan', paling));
   @override
+  Future<Foto?> gambarDariUri(String uri) async => _foto([await _k.invokeMethod<Object?>('gambarUri', uri)]).single;
+  @override
+  Future<Foto?> gambarDariIsi(Uint8List isi) async => _foto([await _k.invokeMethod<Object?>('gambarIsi', isi)]).single;
+  @override
   Future<List<Foto?>> pilihBerkas(int paling) async => _foto(await _k.invokeListMethod<Object?>('berkas', paling));
   @override
   Future<void> bagikanBerkas(String nama, String mime, Uint8List isi) => _k.invokeMethod('bagikanBerkas', {'nama': nama, 'mime': mime, 'isi': isi});
   @override
+  Future<void> bagikanTeks(String teks) => _k.invokeMethod('bagikanTeks', teks);
+  @override
   Future<bool> simpanBerkas(String nama, String mime, Uint8List isi) async => await _k.invokeMethod<bool>('simpanBerkas', {'nama': nama, 'mime': mime, 'isi': isi}) ?? false;
+  @override
+  Future<({String android, String baterai})> keadaanHp() async {
+    final m = (await _k.invokeMapMethod<String, String>('keadaanHp'))!;
+    return (android: m['android']!, baterai: m['baterai']!);
+  }
+
+  @override
+  Future<void> setelanApp() => _k.invokeMethod('setelanApp');
   @override
   Future<bool> kabarBoleh() async => await _k.invokeMethod<bool>('kabarBoleh') ?? false;
   @override
@@ -190,13 +265,43 @@ class HpAndroid implements Hp {
   @override
   Future<void> tutupKabar(String chat) => _k.invokeMethod('tutupKabar', chat);
   @override
-  Future<bool> pasangPapan() async => await _k.invokeMethod<bool>('pasangPapan') ?? false;
+  Future<bool> papanBisa() async => await _k.invokeMethod<bool>('papanBisa') ?? false;
+  @override
+  Future<bool> pasangPapan(String jenis, [Map<String, Object?>? atur]) async => await _k.invokeMethod<bool>('pasangPapan', {'jenis': jenis, 'atur': atur == null ? null : jsonEncode(atur)}) ?? false;
+  @override
+  Future<List<PapanTerpasang>> papanTerpasang() async => [for (final x in await _k.invokeListMethod<Map<Object?, Object?>>('papanTerpasang') ?? const []) PapanTerpasang(x['id']! as int, x['jenis']! as String, switch (x['atur']) { final String s => (jsonDecode(s) as Map).cast(), _ => null })];
+  @override
+  Future<void> aturPapan(int id, Map<String, Object?> atur) => _k.invokeMethod('aturPapan', {'id': id, 'atur': jsonEncode(atur)});
+  @override
+  Future<void> keLayarUtama() => _k.invokeMethod('keLayarUtama');
   @override
   Future<void> papan(Map<String, Object?> isi) => _k.invokeMethod('papan', isi);
   @override
   Future<List<String>> kabarAktif() async => await _k.invokeListMethod<String>('kabarAktif') ?? const [];
   @override
   Future<void> jagaKerja(bool nyala, {String judul = '', String isi = '', bool bangun = true, Map<String, Object?>? pulau}) => _k.invokeMethod('jagaKerja', {'nyala': nyala, 'judul': judul, 'isi': isi, 'bangun': bangun, 'pulau': pulau});
+  @override
+  Future<void> periksaJadwal(int? pada) => _k.invokeMethod('periksaJadwal', pada);
+  @override
+  Future<void> periksaUsai() => _k.invokeMethod('periksaUsai');
+  @override
+  Future<void> ingat(String isi) => _k.invokeMethod('ingat', isi);
+  @override
+  Future<void> aturIngat(int? cek, String siap) => _k.invokeMethod('aturIngat', {'cek': cek, 'siap': siap});
+  @override
+  Future<List<String>> aksiIngat() async => (await _k.invokeListMethod<String>('aksiIngat')) ?? const [];
+  @override
+  Future<void> tutupIngat(String kunci) => _k.invokeMethod('tutupIngat', kunci);
+  @override
+  Future<void> ingatUsai() => _k.invokeMethod('ingatUsai');
+  @override
+  Future<({String kini, int turun, int naik})> ikon() async {
+    final m = (await _k.invokeMapMethod<String, Object?>('ikon'))!;
+    return (kini: m['kini']! as String, turun: m['turun']! as int, naik: m['naik']! as int);
+  }
+
+  @override
+  Future<void> aturIkon(String mau, {bool segera = false, int? cek}) => _k.invokeMethod('aturIkon', {'mau': mau, 'segera': segera, 'cek': cek});
   @override
   Future<String> pulau() async => await _k.invokeMethod<String>('pulau') ?? 'tidak';
   @override

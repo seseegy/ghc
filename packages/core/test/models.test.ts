@@ -99,6 +99,39 @@ test("modalitas masukan OpenRouter menentukan gambar dan PDF", () => {
 	assert.equal(gpt?.canDisableThinking, true, "none berarti boleh mati");
 });
 
+test("capabilities berupa array dari endpoint OpenAI-compatible lain ikut terbaca", () => {
+	const [m] = parseModels({
+		data: [
+			{
+				id: "op/deepseek-v4.1-flash-1214",
+				name: "DeepSeek V4.1 Flash 1214",
+				context_window: 1_000_000,
+				max_output_tokens: 131_072,
+				capabilities: ["vision", "reasoning", "tool_calling", "structured_output", "context_caching"],
+				pricing: { input: 0.0599, cached_input: 0.006, output: 0.2398, unit: "per_1m_tokens" },
+			},
+		],
+	});
+	assert.equal(m?.vision, true);
+	assert.equal(m?.reasoning, true);
+	assert.equal(m?.reasoningUnknown, undefined);
+	assert.equal(m?.tools, true);
+	assert.equal(m?.pdf, false);
+	assert.equal(m?.search, false);
+});
+
+test("daftar capabilities yang tidak menyebut kemampuan apa pun dibaca sebagai tidak diketahui, bukan tidak bisa", () => {
+	const satu = (x: object) => parseModels({ data: [{ id: "op/m", ...x }] })[0]!;
+	for (const capabilities of [[], ["chat"], ["chat", "completion"]]) {
+		const m = satu({ capabilities });
+		assert.deepEqual([m.tools, m.vision, m.pdf, m.search, m.reasoningUnknown], [undefined, undefined, undefined, undefined, true], capabilities.join());
+	}
+	// Ejaan lain, dan keterangan lain di jawaban yang sama tetap dipakai.
+	const lain = satu({ capabilities: ["tool-use", "Image Input"] });
+	assert.deepEqual([lain.tools, lain.vision, lain.reasoning], [true, true, false]);
+	assert.equal(satu({ capabilities: ["tools"], architecture: { input_modalities: ["text", "image"] } }).vision, true);
+});
+
 test("model yang selalu berpikir tidak menawarkan Mati", () => {
 	assert.ok(!thinkingLevels(entry("claude-opus-5.6")).includes("off"));
 	assert.ok(thinkingLevels(entry("claude-opus-5")).includes("off"));

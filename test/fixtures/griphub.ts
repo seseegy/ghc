@@ -74,7 +74,14 @@ export class Bench {
 		const walk = (dir: string) => {
 			for (const e of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
 				if (e.isDirectory()) walk(join(dir, e.name));
-				else if (e.isFile()) out.set(join(dir, e.name), readFileSync(join(dir, e.name), "utf8"));
+				else if (e.isFile()) {
+					try {
+						out.set(join(dir, e.name), readFileSync(join(dir, e.name), "utf8"));
+					} catch (x) {
+						// Berkas sementara git milik titik simpan bisa sudah dihapus git di antara didaftar dan dibaca.
+						if ((x as NodeJS.ErrnoException).code !== "ENOENT") throw x;
+					}
+				}
 			}
 		};
 		walk(this.root);
@@ -90,6 +97,15 @@ export class Bench {
 
 	async stop(): Promise<void> {
 		await this.mock.stop();
-		rmSync(this.root, { recursive: true, force: true, maxRetries: 12, retryDelay: 100 });
+		// git milik titik simpan bisa masih menulis sebentar setelah griphub dimatikan, dan di mesin Mac GitHub itu bisa
+		// belasan detik. Ditunggu tanpa menahan proses tes, bukan dihapus paksa sekali.
+		for (let left = 60; ; left--) {
+			try {
+				return rmSync(this.root, { recursive: true, force: true });
+			} catch (e) {
+				if (left === 0 || !/^(?:ENOTEMPTY|EBUSY|EPERM)$/.test((e as NodeJS.ErrnoException).code ?? "")) throw e;
+				await new Promise((r) => setTimeout(r, 500));
+			}
+		}
 	}
 }

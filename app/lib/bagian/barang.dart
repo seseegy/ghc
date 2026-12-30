@@ -14,6 +14,7 @@ import '../keadaan/susunan.dart';
 import '../keadaan/uraian.dart';
 import '../laporan.dart';
 import '../layar/berkas.dart' show sebutanBerkas;
+import '../protokol/bentuk.dart' show Isi;
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'kode.dart';
@@ -22,6 +23,7 @@ import 'pewarna.dart';
 import 'diagram.dart';
 import 'gambar_jauh.dart';
 import 'pikiran.dart';
+import 'pratinjau.dart';
 import 'rel.dart';
 import 'rumus.dart';
 import 'salin.dart';
@@ -30,11 +32,18 @@ import 'tombol.dart';
 
 /// Yang bisa dilakukan dari isi chat. Kosong berarti sedang tidak bisa.
 class AksiChat {
-  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas, this.rincian});
+  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas, this.rincian, this.izinkan, this.sudahDiizinkan, this.pratinjau});
+
+  /// Judul dan status tautan di bawah jawaban. Null: servernya belum bisa.
+  final AksiTautan? pratinjau;
 
   /// `ringkas`, `sedang`, atau `lengkap`.
   final String Function()? rincian;
   bool get lengkap => rincian?.call() == 'lengkap';
+
+  /// Mengizinkan satu perintah untuk satu jadwal, dan apakah itu sudah dilakukan.
+  final void Function(String jadwal, String izin)? izinkan;
+  final bool Function(String jadwal, String izin)? sudahDiizinkan;
 
   /// Membuka berkas yang disebut di jawaban, misalnya `src/bayar.ts:12`.
   final ValueChanged<String>? berkas;
@@ -194,7 +203,23 @@ class GambarBarang extends StatelessWidget {
     return Semantics(
       container: true,
       label: t.aPesanmu,
-      child: Padding(padding: EdgeInsets.only(top: sebelum == null ? 12 : 16, bottom: sesudah is BarangPesan ? 0 : 12), child: baru ? PudarMasuk(geser: 40, lama: Gerak.kirim, child: isi) : isi),
+      child: Padding(
+        padding: EdgeInsets.only(top: sebelum == null ? 12 : 16, bottom: sesudah is BarangPesan ? 0 : 12),
+        child: switch ((baru ? PudarMasuk(geser: 40, lama: Gerak.kirim, child: isi) : isi, b.jadwal)) {
+          (final x, null) => x,
+          (final x, final j?) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              x,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, Letak.kanan, 0),
+                child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  GambarIkon(Ikon.jam, ukuran: 14, warna: w.redup),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(t.dikirimTerjadwal(t.jamWib(j.pada)), textAlign: TextAlign.right, style: Huruf.kecil.w(w.redup))),
+                ]),
+              ),
+            ]),
+        },
+      ),
     );
   }
 
@@ -248,6 +273,7 @@ class GambarBarang extends StatelessWidget {
                 kanan: jalan ? (b.mulai == null ? null : Berjalan(b.mulai!, (ms) => Text(t.lama(ms), style: Huruf.monoKecil.w(w.gelap ? w.inti : w.tautan)))) : (samping == null || samping.isEmpty ? null : Text(samping, textAlign: TextAlign.right, style: Huruf.monoKecil.w(b.keadaan == KeadaanLangkah.gagal ? w.gagal : w.redup))),
               ),
               if (b.arahan != null && b.arahan!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text('“${b.arahan}”', style: Huruf.kecil.w(w.redup))),
+              if (b.dilewati) Padding(padding: const EdgeInsets.only(top: 2), child: Text(t.langkahDilewati, style: Huruf.kecil.w(w.tanya))),
               if (_deret(b.gambar, b.jumlah > 1 ? null : b.judul) case final d?) Padding(padding: const EdgeInsets.only(top: 8, bottom: 4), child: d),
               if (ekor.isNotEmpty)
                 Container(
@@ -344,9 +370,30 @@ class GambarBarang extends StatelessWidget {
   }
 
   // --- kabar di rel ---
+  /// Pertanyaan agent dan jawabannya, seperti yang dibaca agent.
+  Widget _dijawab(BuildContext context, Isi x) {
+    final w = context.w, t = context.t;
+    final semua = (x['items']! as List).cast<Isi>();
+    final utuh = x['said'] as String? ?? (x['none'] == true ? t.tidakDijawab : null);
+    Widget jawab(String s, {bool redup = false}) => Text(s, style: Huruf.isi.copyWith(color: redup ? w.redup : w.teks, fontWeight: redup ? null : FontWeight.w600));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(t.agentBertanya, style: Huruf.isi.w(w.redup)),
+        for (final s in semua) ...[
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text(s['q']! as String, style: Huruf.kecil.w(w.redup))),
+          if (utuh == null) switch ([...(s['a']! as List).cast<String>(), ?s['own'] as String?].join(', ')) { '' => jawab(t.dilewati, redup: true), final a => jawab(a) },
+        ],
+        if (utuh != null) Padding(padding: const EdgeInsets.only(top: 6), child: jawab(utuh, redup: x['none'] == true)),
+        if (x['auto'] == true) Padding(padding: const EdgeInsets.only(top: 2), child: Text(t.dijawabOtomatis, style: Huruf.kecil.w(w.redup))),
+      ],
+    );
+  }
+
   Widget _kabar(BuildContext context, BarangKabar b, Garis atas, Garis bawah) {
     final w = context.w, t = context.t;
     final j = b.isi?.j ?? const {};
+    if (b.jenis == 'dijawab') return BarisRel(butir: Butir.selesai, atas: atas, bawah: bawah, masuk: baru, child: Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: _dijawab(context, j['ask']! as Isi)));
     final teks = switch (b.jenis) {
       'compact' => t.diringkas(t.token(j['tokens']! as int)),
       'model' => t.pindahModel(j['to']! as String),
@@ -354,7 +401,7 @@ class GambarBarang extends StatelessWidget {
       'redo' => t.diulangi(j['files']! as int),
       'news' => j['state'] == 'done' ? t.latarSelesai(j['title']! as String) : t.latarGagal(j['title']! as String),
       'stopped' => t.giliranHenti,
-      'ask' => t.menungguIzin,
+      'ask' => b.sebab == 'ask' ? t.menungguJawabmu : t.menungguIzin,
       _ => b.teks,
     };
     final sub = b.jenis == 'model' ? j['why'] as String? : null;
@@ -370,7 +417,7 @@ class GambarBarang extends StatelessWidget {
           children: [
             Text(teks, style: Huruf.isi.w(b.nada == Nada.buruk ? w.gagal : (b.jenis == 'ask' ? w.teks : w.redup))),
             if (sub != null && sub.isNotEmpty) Text(sub, style: Huruf.kecil.w(w.redup)),
-            if (b.sebab case final sebab? when aksi.saatGagal != null) _tindakan(context, sebab, b.teks),
+            if (b.sebab case final sebab? when aksi.saatGagal != null && b.jenis != 'ask') _tindakan(context, sebab, b.teks),
           ],
         ),
       ),
@@ -454,23 +501,40 @@ class GambarBarang extends StatelessWidget {
     final bersih = r.dihentikan || r.galat != null;
     final kartu = b.berkas.isNotEmpty || (tes != null && const {'passed', 'failed', 'timeout', 'error'}.contains(tes.status));
     final biaya = [if (r.kredit > 0) t.biaya(t.angka(r.kredit), r.pasti), if (r.model.isNotEmpty) r.model.join(', ')].join(' · ');
-    final teks = Text(biaya, style: Huruf.kecil.w(w.redup));
+    final laju = [t.lama(max(1000, r.ms)), if (r.tulis case final x?) t.kecepatan(x)].join(' · ');
     final Widget baris;
     if (b.jawaban.isNotEmpty && aksi.pilihan != null) {
       // Tombolnya di kiri, tepat di bawah tulisan yang disalin.
-      baris = Row(
-        children: [
-          Transform.translate(offset: const Offset(-13, 0), child: Row(mainAxisSize: MainAxisSize.min, children: [
-            TombolSalin(() => b.jawaban, label: t.salinJawaban),
-            TombolIkon(Ikon.titikTiga, label: t.pilihanLain, onTap: () => aksi.pilihan!(b)),
-          ])),
-          Expanded(child: Align(alignment: Alignment.centerRight, child: teks)),
-        ],
-      );
+      baris = _BarisMeta(laju, biaya, tombol: [
+        TombolSalin(() => b.jawaban, label: t.salinJawaban),
+        TombolIkon(Ikon.titikTiga, label: t.pilihanLain, onTap: () => aksi.pilihan!(b)),
+      ]);
     } else {
-      baris = biaya.isEmpty ? const SizedBox(height: 8) : Padding(padding: const EdgeInsets.only(top: 10, bottom: 8), child: teks);
+      baris = biaya.isEmpty ? const SizedBox(height: 8) : Padding(padding: const EdgeInsets.only(top: 10, bottom: 8), child: _BarisMeta(laju, biaya));
     }
-    if (!kartu) return BarisRel(atas: atas, bawah: bawah, child: baris);
+    final Widget kaki = switch ((b.jadwal, aksi.izinkan, aksi.pemuat)) {
+      (final id?, final izinkan?, final p?) when r.bisaDiizinkan.isNotEmpty => ListenableBuilder(
+          // Hilang begitu diizinkan, juga dari layar atau HP lain.
+          listenable: p.server,
+          builder: (_, anak) {
+            final izin = [for (final x in r.bisaDiizinkan) if (!(aksi.sudahDiizinkan?.call(id, x) ?? false)) x];
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              if (izin.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: DeretCip([for (final x in izin) Cip(t.izinkanPerintah(x), ikon: Ikon.perisai, onTap: () => izinkan(id, x))])),
+              ?anak,
+            ]);
+          },
+          child: baris,
+        ),
+      _ => baris,
+    };
+    final app = Lingkup.baca(context), tautan = aksi.pratinjau;
+    final Widget bawahnya = tautan == null || b.jawaban.isEmpty
+        ? kaki
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            ListenableBuilder(listenable: app, builder: (_, _) => app.pratinjauTautan ? DeretTautan(b.jawaban, aksi: tautan) : const SizedBox()),
+            kaki,
+          ]);
+    if (!kartu) return BarisRel(atas: atas, bawah: bawah, child: bawahnya);
     final judul = [
       if (!gagal && b.berkas.isNotEmpty) t.berkasBerubah(b.berkas.length),
       if (tes != null && tes.bersih) t.tesLulus,
@@ -531,7 +595,7 @@ class GambarBarang extends StatelessWidget {
             ),
           )),
         ),
-        BarisRel(atas: bawah, bawah: bawah, child: baris),
+        BarisRel(atas: bawah, bawah: bawah, child: bawahnya),
       ],
     );
   }
@@ -841,3 +905,46 @@ class _TeksKayaState extends State<TeksKaya> {
       );
 }
 
+/// `12 dtk · 1.580 tok/s · 0,72 kredit · model` di bawah jawaban. Kalau tidak muat, [biaya] turun ke baris kedua. Kalau di
+/// sebelah tombolnya pun tidak muat, baris itu memakai seluruh lebar dan mengecil sedikit, supaya nama model tetap utuh.
+class _BarisMeta extends StatelessWidget {
+  const _BarisMeta(this.laju, this.biaya, {this.tombol = const []});
+  final String laju, biaya;
+  final List<Widget> tombol;
+
+  /// Lebih kecil dari ini sudah sulit dibaca; lebih baik melipat lagi.
+  static const _terkecil = 10.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final gaya = Huruf.kecil.w(context.w.redup), skala = MediaQuery.textScalerOf(context), kiri = tombol.isEmpty;
+        final ruang = c.maxWidth - tombol.length * 44;
+        double lebar(String s) {
+          final p = TextPainter(text: TextSpan(text: s, style: DefaultTextStyle.of(context).style.merge(gaya)), textDirection: TextDirection.ltr, textScaler: skala, maxLines: 1)..layout();
+          final l = p.width.ceilToDouble();
+          p.dispose();
+          return l;
+        }
+
+        Widget teks(String s) => Text(s, style: gaya, textAlign: kiri ? TextAlign.left : TextAlign.right);
+        Widget selebar(String s) {
+          final k = c.maxWidth / lebar(s);
+          return k < 1 && skala.scale(gaya.fontSize!) * k >= _terkecil ? FittedBox(fit: BoxFit.scaleDown, child: teks(s)) : teks(s);
+        }
+
+        final satu = biaya.isEmpty ? laju : '$laju · $biaya', muat = lebar(satu) <= ruang;
+        final bertumpuk = muat || max(lebar(laju), lebar(biaya)) <= ruang, sebelah = bertumpuk || lebar(laju) <= ruang;
+        final atas = teks(muat ? satu : (bertumpuk ? '$laju\n$biaya' : laju));
+        if (kiri && bertumpuk) return atas;
+        final baris = Row(children: [
+          Transform.translate(offset: const Offset(-13, 0), child: Row(mainAxisSize: MainAxisSize.min, children: tombol)),
+          if (sebelah) Expanded(child: Align(alignment: Alignment.centerRight, child: atas)),
+        ]);
+        if (bertumpuk) return baris;
+        return Column(crossAxisAlignment: kiri ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
+          if (!kiri) baris,
+          if (kiri || !sebelah) selebar(laju),
+          Padding(padding: EdgeInsets.only(bottom: kiri ? 0 : 8), child: selebar(biaya)),
+        ]);
+      });
+}

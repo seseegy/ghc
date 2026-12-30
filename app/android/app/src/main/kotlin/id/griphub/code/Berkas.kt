@@ -22,7 +22,7 @@ object Berkas {
     private var dipilih: ((List<Uri>) -> Unit)? = null
     private var disimpan: ((Uri?) -> Unit)? = null
 
-    fun pilih(l: MainActivity, paling: Int, lalu: (List<Uri>) -> Unit) {
+    fun pilih(l: LayarUtama, paling: Int, lalu: (List<Uri>) -> Unit) {
         dipilih?.invoke(emptyList())
         dipilih = lalu
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, paling > 1)
@@ -35,7 +35,7 @@ object Berkas {
     }
 
     /** Tempatnya dipilih pengguna, jadi app tidak perlu izin menulis ke penyimpanan. */
-    fun simpan(l: MainActivity, nama: String, mime: String, lalu: (Uri?) -> Unit) {
+    fun simpan(l: LayarUtama, nama: String, mime: String, lalu: (Uri?) -> Unit) {
         disimpan?.invoke(null)
         disimpan = lalu
         val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, nama)
@@ -91,6 +91,8 @@ object Berkas {
         berkas.setLastModified(System.currentTimeMillis())
         mapOf("sha" to sha, "mime" to (r.getType(uri) ?: "application/octet-stream"), "size" to ukuran, "path" to berkas.path, "name" to nama.takeLast(200))
     }.getOrNull()
+
+    fun bagikanTeks(teks: String): Intent = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, teks), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     private fun folder(ctx: Context) = File(ctx.cacheDir, "bagikan").also { it.mkdirs() }
 

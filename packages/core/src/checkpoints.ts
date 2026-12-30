@@ -117,26 +117,53 @@ export class Checkpoints {
 		return r.out;
 	}
 
+	/**
+	 * Beberapa proses bisa membuka folder yang sama pada saat yang sama: terminal, layanan, dan chat dari HP. Jadi yang baru
+	 * disusun di tempat lain lalu dipindahkan utuh, dan yang sudah benar tidak ditulis lagi.
+	 */
 	private async init(): Promise<void> {
 		if (this.ready) return;
 		if (!existsSync(join(this.dir, "HEAD"))) {
-			mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-			const r = await git(["init", "-q", "--bare", this.dir], { cwd: this.project });
-			if (r.code !== 0) throw new CheckpointError(r.err || "git init failed");
-			writeFileSync(join(this.dir, "gc"), "");
+			const fresh = `${this.dir}.${process.pid}.${randomBytes(3).toString("hex")}`;
+			mkdirSync(fresh, { recursive: true, mode: 0o700 });
+			try {
+				const r = await git(["init", "-q", "--bare", fresh], { cwd: this.project });
+				if (r.code !== 0) throw new CheckpointError(r.err || "git init failed");
+				writeFileSync(join(fresh, "gc"), "");
+				await this.prepare(fresh);
+				// Folder kosong sisa pembuatan yang terputus boleh ditimpa; yang sudah berisi milik proses lain tidak.
+				if (existsSync(this.dir) && !existsSync(join(this.dir, "HEAD"))) rmSync(this.dir, { recursive: true, force: true });
+				renameSync(fresh, this.dir);
+			} catch (e) {
+				rmSync(fresh, { recursive: true, force: true });
+				if (!existsSync(join(this.dir, "HEAD"))) throw e;
+			}
 		}
-		mkdirSync(join(this.dir, "info"), { recursive: true });
-		// info/attributes mengalahkan .gitattributes proyek: tidak ada konversi atau filter yang boleh mengubah isi.
-		writeFileSync(join(this.dir, "info", "attributes"), "* -text -eol -filter -ident -working-tree-encoding -diff\n");
-		writeFileSync(join(this.dir, "info", "exclude"), "");
-		writeFileSync(join(this.dir, "project"), `${this.project}\n`);
-		await this.run(["config", "core.bare", "false"], this.project);
-		await this.run(["config", "core.autocrlf", "false"], this.project);
-		await this.run(["config", "core.untrackedCache", "true"], this.project);
-		await this.run(["config", "gc.auto", "0"], this.project);
-		// Berjalan di latar selagi pengguna mulai bekerja, jadi tidak boleh memakai semua inti.
-		await this.run(["config", "pack.threads", "1"], this.project);
+		await this.prepare(this.dir);
 		this.ready = true;
+	}
+
+	private async prepare(dir: string): Promise<void> {
+		mkdirSync(join(dir, "info"), { recursive: true });
+		const put = (name: string, text: string) => {
+			const file = join(dir, name);
+			if (!existsSync(file) || readFileSync(file, "utf8") !== text) atomicWrite(file, text);
+		};
+		// info/attributes mengalahkan .gitattributes proyek: tidak ada konversi atau filter yang boleh mengubah isi.
+		put("info/attributes", "* -text -eol -filter -ident -working-tree-encoding -diff\n");
+		put("info/exclude", "");
+		put("project", `${this.project}\n`);
+		const now = new Map((await git(["config", "--file", join(dir, "config"), "--list", "-z"], { cwd: this.project })).out.toString().split("\0").map((l) => l.split("\n") as [string, string]));
+		// pack.threads: berjalan di latar selagi pengguna mulai bekerja, jadi tidak boleh memakai semua inti.
+		for (const [key, value] of [["core.bare", "false"], ["core.autocrlf", "false"], ["core.untrackedCache", "true"], ["gc.auto", "0"], ["pack.threads", "1"]] as const) {
+			if (now.get(key.toLowerCase()) === value) continue;
+			for (let left = 40; ; left--) {
+				const r = await git(["config", "--file", join(dir, "config"), key, value], { cwd: this.project });
+				if (r.code === 0) break;
+				if (left === 0 || !/could not lock/.test(r.err)) throw new CheckpointError(r.err || "git config failed");
+				await new Promise((ok) => setTimeout(ok, 25));
+			}
+		}
 	}
 
 	private indexFor(sub: string): string {

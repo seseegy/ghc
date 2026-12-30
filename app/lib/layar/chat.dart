@@ -9,13 +9,16 @@ import '../aplikasi.dart';
 import '../bagian/barang.dart';
 import '../bagian/daftar.dart';
 import '../bagian/isi_dok.dart';
+import '../bagian/kartu_agent.dart';
 import '../bagian/kerangka.dart';
 import '../bagian/kode.dart';
 import '../bagian/kolom.dart';
 import '../bagian/perintah.dart';
+import '../bagian/pratinjau.dart';
 import '../bagian/rel.dart';
 import '../bagian/salin.dart';
 import '../bagian/saran_berkas.dart';
+import '../bagian/saran_lanjutan.dart';
 import '../bagian/tombol.dart';
 import '../bahasa/teks.dart';
 import '../keadaan/chat.dart';
@@ -28,6 +31,8 @@ import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
+import 'bantuan.dart';
+import 'aktivitas.dart';
 import 'alat_chat.dart';
 import 'berkas.dart';
 import 'cari.dart';
@@ -36,8 +41,10 @@ import 'gambar.dart';
 import 'info_chat.dart';
 import 'langkah.dart';
 import 'latar.dart';
+import 'jadwal.dart';
 import 'kredit.dart';
 import 'mode.dart';
+import 'media.dart';
 import 'model.dart';
 import 'pengaturan.dart';
 import 'pilih_teks.dart';
@@ -142,6 +149,7 @@ class _LayarChatState extends State<LayarChat> {
     pesan: _pesan,
     tautan: _tautan,
     pilihan: _pilihan,
+    pratinjau: !s.tautan.bisa ? null : AksiTautan(pemuat: s.tautan, chat: () => r.chat ?? '', buka: _tautan, pilihan: _pilihanTautan),
     bungkus: (k) {
       _daftar.currentState?.tahanDi('$k#0');
       r.tukar('bungkus:$k');
@@ -150,6 +158,8 @@ class _LayarChatState extends State<LayarChat> {
     pemuat: s.gambar,
     chat: () => r.chat ?? '',
     rincian: () => r.susunan.rincian,
+    izinkan: !s.bisa.contains('automation') ? null : (id, izin) => unawaited(_izinkan(id, izin)),
+    sudahDiizinkan: (id, izin) => s.jadwal.any((x) => x.id == id && x.izinkan.contains(izin)),
     berkas: (x) => unawaited(bukaBerkas(context, r, x)),
     gambar: (l, i, judul) => unawaited(buka(context, LayarGambar(pemuat: s.gambar, chat: r.chat ?? '', asal: l, awal: i, judul: judul))),
     saatGagal: (x) => unawaited(switch (x) {
@@ -160,6 +170,12 @@ class _LayarChatState extends State<LayarChat> {
       _ => buka<void>(context, LayarModel(server: s, ruang: r)),
     }),
   );
+
+  Future<void> _izinkan(String id, String izin) async {
+    if (await s.coba('schedule.allow', {'sched': id, 'rule': izin}) == null || !mounted) return;
+    unawaited(s.ambilJadwal());
+    s.saatKabar?.call(s.teks.izinDitambah(izin));
+  }
 
   void _latar() => unawaited(buka(context, LayarLatar(ruang: r, aksi: _aksi)));
 
@@ -221,6 +237,24 @@ class _LayarChatState extends State<LayarChat> {
         ),
       ]));
 
+  void _pilihanTautan(String url, String judul) {
+    final t = context.t, hp = Lingkup.baca(context).hp;
+    unawaited(HapticFeedback.selectionClick());
+    unawaited(bukaPilihan(context, judul: judul, isi: (tutup) => [
+          KotakPerintah(url),
+          const SizedBox(height: 6),
+          BarisMenu(ikon: Ikon.keluar, judul: t.bukaBrowser, onTap: () {
+            tutup();
+            unawaited(hp.bukaAlamat(url));
+          }),
+          BarisSalin(t.salinAlamat, url, tutup: tutup),
+          BarisMenu(ikon: Ikon.bagikan, judul: t.bagikan, onTap: () {
+            tutup();
+            unawaited(hp.bagikanTeks(url));
+          }),
+        ]));
+  }
+
   void _pesan(BarangPesan b) {
     final t = context.t;
     unawaited(bukaPilihan(context, judul: t.pesanAntreJudul, isi: (tutup) => [
@@ -240,6 +274,12 @@ class _LayarChatState extends State<LayarChat> {
         ]));
   }
 
+  Future<void> _media() async {
+    final x = await buka<TitikChat>(context, LayarMedia(ruang: r, onTautan: _tautan));
+    if (x == null || !mounted) return;
+    if (r.kunciDi(x) case final kunci?) _daftar.currentState?.keBarang(kunci);
+  }
+
   void _menu() {
     final t = context.t;
     final set = r.k.setelan;
@@ -252,6 +292,11 @@ class _LayarChatState extends State<LayarChat> {
       return [
         BarisMenu(ikon: Ikon.centang, judul: t.tinjauPerubahan, onTap: r.chat == null ? null : ke(LayarTinjau(ruang: r))),
         if (r.baris?.cabang != null) BarisMenu(ikon: Ikon.cabang, judul: t.simpanGit, sub: t.keCabang(r.baris!.cabang!), onTap: r.chat == null || r.k.terminal ? null : ke(LayarSimpanGit(ruang: r))),
+        if (r.chat != null && s.bisa.contains('media'))
+          BarisMenu(ikon: Ikon.gambar, judul: t.media, sub: t.mediaIsi, onTap: () {
+            tutup();
+            unawaited(_media());
+          }),
         BarisMenu(ikon: Ikon.subagent, judul: t.subagentLatar, sub: hidup > 0 ? t.jalan(hidup) : null, onTap: r.chat == null ? null : ke(LayarLatar(ruang: r, aksi: _aksi))),
         if (r.chat != null) BarisMenu(ikon: Ikon.info, judul: t.infoChat, sub: set?.konteks == null ? null : t.konteks((set!.konteks! * 100).round()), onTap: ke(LayarInfo(ruang: r))),
         BarisMenu(ikon: Ikon.bintang, judul: t.modelBerpikir, sub: set == null ? null : namaModel(set.model, t), onTap: ke(LayarModel(server: s, ruang: r))),
@@ -330,6 +375,7 @@ class _LayarChatState extends State<LayarChat> {
       Perintah('resume', alias: const ['lanjut'], (_) => ke(LayarCari(server: s))),
       Perintah('balance', alias: const ['saldo'], (_) => ke(LayarKredit(server: s))),
       Perintah('limit', alias: const ['batas'], (_) => ke(LayarKredit(server: s))),
+      if (s.bisa.contains('activity')) Perintah('stats', alias: const ['aktivitas'], (_) => ke(LayarAktivitas(server: s))),
       Perintah('reload', alias: const ['muatulang'], sebab: chat == null ? kerja : putus, (_) => unawaited(r.muatUlang().then((ya) {
             if (ya) s.saatKabar?.call(s.teks.dimuatUlang);
           }))),
@@ -350,12 +396,14 @@ class _LayarChatState extends State<LayarChat> {
       Perintah('skills', alias: const ['skill'], sebab: isi('skills', 'Skill'), (_) => ke(LayarSkill(ruang: r))),
       Perintah('mcp', sebab: isi('mcp', 'MCP'), (_) => ke(LayarMcp(ruang: r))),
       Perintah('test', alias: const ['tes'], sebab: isi('test', '/test') ?? (k.bekerja ? t.hentikanDulu : null), (_) => unawaited(_tes())),
+      Perintah('automation', alias: const ['otomasi', 'schedule', 'jadwal'], isian: true, sebab: isi('schedule', t.jadwalNama), (x) => x.isEmpty ? ke(LayarJadwal(server: s, chat: chat)) : unawaited(kirimNanti(context, s, chat: chat, folder: r.folder, teks: x, lampiran: false, jadi: () {}))),
       Perintah('pin', alias: const ['sematkan'], sebab: isi('mark', t.menandaiChat), (_) async {
         final ya = !(r.baris?.disematkan ?? false);
         if (await s.coba('chat.mark', {'chat': chat, 'pin': ya}) != null) s.saatKabar?.call(ya ? s.teks.disematkan : s.teks.lepasSemat);
       }),
       Perintah('export', alias: const ['ekspor'], sebab: isi('export', t.ekspor), (_) => unawaited(eksporChat(context, r))),
       Perintah('settings', alias: const ['setelan'], (_) => ke(LayarPengaturan(server: s))),
+      Perintah('help', alias: const ['bantuan'], (_) => ke(const LayarBantuan())),
     ];
   }
 
@@ -447,7 +495,7 @@ class _LayarChatState extends State<LayarChat> {
         'lipat:${q.q}',
         tepi: q.jenis == 'empty' ? TepiDok.biasa : TepiDok.tanya,
         sikap: SikapNempel.bertanya,
-        KepalaDok(judul: q.kartu.judul, sub: Text(context.t.agentMenunggu), kanan: Tombol(context.t.jawabKartu, jenis: JenisTombol.tanya, onTap: () => setState(() => _dilipat = null))),
+        KepalaDok(judul: q.kartu.soal.firstOrNull?.tanya ?? q.kartu.judul, sub: Text([q.jenis == 'ask' ? context.t.agentBertanya : context.t.agentMenunggu, if (q.sampai case final x?) context.t.tungguSampai(x)].join(' · ')), kanan: Tombol(context.t.jawabKartu, jenis: JenisTombol.tanya, onTap: () => setState(() => _dilipat = null))),
       );
     }
     return IsiDok(
@@ -462,7 +510,20 @@ class _LayarChatState extends State<LayarChat> {
               setState(() => _dilipat = q.q);
               return false;
             },
-      KartuTanya(
+      q.jenis == 'ask' && q.kartu.soal.isNotEmpty
+          ? KartuAgent(
+              key: ValueKey(q.q),
+              tanya: q,
+              draf: r.drafJawab(q),
+              mati: putus,
+              menjawab: r.menjawab?.pilihan,
+              galat: s.putusTampak ? context.t.putusJudul : r.galatJawab,
+              siapSejakAwal: widget.uji != null,
+              onLipat: () => setState(() => _dilipat = q.q),
+              onCatat: (ya) => setState(() => _dicatat = ya ? q.q : null),
+              onJawab: (p, {catatan, jawaban}) => unawaited(r.jawab(q, p, catatan: catatan, jawaban: jawaban)),
+            )
+          : KartuTanya(
         key: ValueKey(q.q),
         tanya: q,
         mati: putus,
@@ -568,6 +629,7 @@ class _LayarChatState extends State<LayarChat> {
           if (set?.mode == 'bypass') KalauMuat(Padding(padding: const EdgeInsets.only(bottom: 12), child: KepalaBypass(onTanya: s.tersambung && !k.terminal ? () => unawaited(r.atur(mode: 'ask_risky')) : null))),
           if (r.chat case final c?) SaranBerkas(key: ValueKey(c), tulis: r.tulisan, server: s, chat: c),
           SaranPerintah(tulis: r.tulisan, semua: _perintah, fokus: r.fokus, kabar: (x) => s.saatKabar?.call(x), shell: r.chat == null ? null : s.bisa.contains('shell')),
+          SaranLanjutan(r),
           KolomTulis(
             isi: r.tulisan,
             fokus: r.fokus,
@@ -579,6 +641,7 @@ class _LayarChatState extends State<LayarChat> {
                 unawaited(Lingkup.baca(context).pengabar.tawarkan());
               }
             },
+            onNanti: !s.bisa.contains('schedule') || r.chat == null ? null : () => unawaited(kirimNanti(context, s, chat: r.chat, folder: r.folder, teks: gabungTempelan(r.tulisan.text, r.tempelan), lampiran: r.foto.isNotEmpty, jadi: r.kosongkanTulisan)),
             berkas: s.bisa.contains('file'),
             tempelan: r.tempelan,
             onTempelan: r.aturTempelan,
@@ -591,7 +654,8 @@ class _LayarChatState extends State<LayarChat> {
               s.buangFoto([for (final f in lama) if (!x.any((y) => y.sha == f.sha)) f]);
             },
           ),
-          KalauMuat(Padding(
+          // Di HP pendek, deret cip memberi tempatnya kepada isi chat selama papan ketik terbuka.
+          KalauMuat(sisa: _sisaLega, Padding(
             padding: const EdgeInsets.only(top: 8),
             child: DeretCip([
               if (k.bekerja) Cip(r.cara == 'steer' ? t.cipArahkan : t.cipAntre, ikon: r.cara == 'steer' ? Ikon.bawah : Ikon.jam, onTap: () {
@@ -613,15 +677,22 @@ class _LayarChatState extends State<LayarChat> {
   }
 }
 
+/// Tinggi di atas papan ketik yang di bawahnya isi chat hampir tidak kebagian tempat.
+const _sisaLega = 450.0;
+
+/// Papan ketik terbuka dan yang tersisa di atasnya kurang dari [sisa].
+bool _sempit(BuildContext context, double sisa) {
+  final papan = MediaQuery.viewInsetsOf(context).bottom;
+  return papan > 0 && MediaQuery.sizeOf(context).height - papan < sisa;
+}
+
 /// Hilang kalau papan ketik hanya menyisakan sedikit tempat. Terpisah, supaya papan ketik yang naik tidak membangun ulang seluruh layar.
 class KalauMuat extends StatelessWidget {
-  const KalauMuat(this.child, {super.key});
+  const KalauMuat(this.child, {super.key, this.sisa = 300});
   final Widget child;
+  final double sisa;
   @override
-  Widget build(BuildContext context) {
-    final papan = MediaQuery.viewInsetsOf(context).bottom;
-    return papan > 0 && MediaQuery.sizeOf(context).height - papan < 300 ? const SizedBox.shrink() : child;
-  }
+  Widget build(BuildContext context) => _sempit(context, sisa) ? const SizedBox.shrink() : child;
 }
 
 /// Apa yang sedang dikerjakan, sudah berapa lama, dan tombol berhenti.
@@ -650,6 +721,7 @@ class _KepalaKerja extends StatelessWidget {
       final biaya = h.kredit > 0 ? t.perkiraan(t.angka(h.kredit)) : null;
       sub = h.sejak == null ? Text([?awal, ?biaya].join(' · ')) : Berjalan(h.sejak!, (ms) => Text([?awal, t.hitungan(ms), ?biaya].join(' · ')));
     }
-    return KepalaDok(judul: judul, sub: sub, kanan: TombolHenti(label: h.fase == 'tests' ? t.hentikanTes : null, onTap: bisa ? r.henti : null));
+    // Di tempat yang sempit cukup judulnya. Hitungan mundur mencoba lagi tetap tampil.
+    return KepalaDok(judul: judul, sub: h.coba == null && _sempit(context, _sisaLega) ? null : sub, kanan: TombolHenti(label: h.fase == 'tests' ? t.hentikanTes : null, onTap: bisa ? r.henti : null));
   }
 }

@@ -5,6 +5,7 @@
 
 import type { Mode } from "@griphub-code/core";
 import type { Code, Phone, PhoneKind, QuestionKind, THINKING } from "@griphub-code/link/hp";
+import type { Refused, TermsPerm } from "../../cli/src/agent/terms.ts";
 import type { Lang } from "../../cli/src/text.ts";
 import type { Isi } from "./siaran.ts";
 import type { By } from "./tanya.ts";
@@ -20,6 +21,24 @@ export interface Masuk {
 	lang?: Lang;
 	/** Tombol Lanjutkan: tidak membawa tulisan. */
 	resume?: true;
+	/** Dikirim jadwal: selalu menjadi giliran sendiri, dengan syaratnya sendiri. */
+	job?: Tugas;
+}
+
+/** Syarat satu pesan terjadwal. Kredit atau menit: yang berlaku mengikuti endpoint yang dipakai chatnya. */
+export interface Tugas {
+	name: string;
+	/** Kapan seharusnya dikirim. */
+	at: number;
+	credits: number;
+	minutes: number;
+	perm: TermsPerm;
+	allow: string[];
+	answer: number | null;
+	/** Yang butuh izin: ditolak lalu lanjut, atau ditunggu. */
+	need: "deny" | "wait";
+	/** Keluaran perintah yang membangunkan agent, sudah dibingkai sebagai data. */
+	data?: string;
 }
 
 /** Pilihan milik chat, tetap ada setelah prosesnya ditutup. */
@@ -37,7 +56,7 @@ export type Cut = { at: number; why: "restart" | "crash" };
 export const CHAT_KINDS = [
 	"chat.older", "queue.change", "answer", "stop", "set", "output", "diff", "diff.mark", "undo.plan", "undo", "redo",
 	"commit.plan", "commit.title", "commit", "chat.name", "chat.fork", "chat.compact",
-	"image", "file.read", "chat.info", "chat.prompt", "chat.export", "agents", "job.log", "undo.file", "test", "memory", "skills", "mcp", "shell",
+	"image", "media", "link", "file.read", "chat.info", "chat.prompt", "chat.export", "agents", "job.log", "undo.file", "test", "memory", "skills", "mcp", "shell",
 ] as const satisfies readonly PhoneKind[];
 export type ChatKind = (typeof CHAT_KINDS)[number];
 
@@ -87,6 +106,10 @@ export interface Hidup {
 	line: Record<Lang, string>;
 	pick: Pilihan;
 	cut: Cut | null;
+	/** Pertanyaan yang terbuka sejak kapan. */
+	asked?: number;
+	/** Giliran jadwal yang sedang menunggu jawaban, jadi tidak mengerjakan apa pun di foldernya. */
+	aside?: true;
 	/** Kerja latar yang masih jalan. */
 	jobs: number;
 	/** Cara giliran terakhir berakhir. */
@@ -111,6 +134,10 @@ export type DariChat =
 	| { t: "free" }
 	| { t: "live"; live: Hidup }
 	| { t: "file"; path: string }
+	/** Giliran milik pesan terjadwal [ref] berakhir. */
+	| { t: "job"; ref: string; over: "ok" | "failed" | "limit" | "stopped" | "cut"; text?: Record<Lang, string>; ms?: number; refused?: Refused[] }
+	/** Kredit yang terpakai pesan terjadwal [ref] sejauh ini, termasuk kerja latar yang ia mulai. */
+	| { t: "job.cost"; ref: string; credits: number }
 	| { t: "spent"; credits: number }
 	| { t: "daily"; limit: number }
 	/** Isi berkas chat berubah: judul, waktu, dan ujungnya perlu dibaca lagi. */

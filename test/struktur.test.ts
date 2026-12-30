@@ -62,3 +62,7 @@ test("cek-biaya.mjs dan cek-alir.mjs di repo sama dengan hasil bangun dari sumbe
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("panduan di dalam app Android sama dengan yang di docs", () => {
+	for (const f of ["app.md", "app.en.md"]) assert.equal(readFileSync(join(root, "app/bantuan", f), "utf8"), readFileSync(join(root, "docs", f), "utf8"), `jalankan \`npm run build\` lalu simpan app/bantuan/${f}`);
+});

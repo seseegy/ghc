@@ -43,11 +43,11 @@ void main() {
       await pasang(t, p, LayarPengaturan(server: p.server, awal: const [], kini: kiniUji));
       await t.pumpAndSettle();
       // Barisnya di bawah lipatan.
-      for (var i = 0; i < 20 && find.text(hp == 'tidak' ? t0.pasangWidget : t0.pulauNama).evaluate().isEmpty; i++) {
+      for (var i = 0; i < 20 && find.text(hp == 'tidak' ? t0.widget : t0.pulauNama).evaluate().isEmpty; i++) {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -200));
         await t.pumpAndSettle();
       }
-      await t.ensureVisible(find.text(t0.pasangWidget));
+      await t.ensureVisible(find.text(t0.widget));
       await t.pumpAndSettle();
       expect(find.text(t0.pulauNama), hp == 'tidak' ? findsNothing : findsOneWidget);
       if (hp == 'tidak') continue;
@@ -55,7 +55,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text(t0.pulauCoba));
       await t.pumpAndSettle();
-      expect(p.hp.pulauDicoba.single.map((x) => x['bentuk']), ['kerja', 'kertas', 'pensil', 'gir', 'tanya', 'centang']);
+      expect(p.hp.pulauDicoba.single.map((x) => x['bentuk']), ['kerja', 'kertas', 'pensil', 'gir', 'tanya', 'centang', 'colokan']);
       await t.tap(find.text(t0.pulauNama));
       await t.pumpAndSettle();
       await t.tap(find.text(t0.pulauNyala).last);

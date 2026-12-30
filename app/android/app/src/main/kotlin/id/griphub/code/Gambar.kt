@@ -31,7 +31,7 @@ object Gambar {
     private var jawab: ((List<Uri>) -> Unit)? = null
 
     /** Pemilih gambar bisa membuat layar app dibuat ulang, jadi yang menunggu disimpan di sini, bukan di layarnya. */
-    fun pilih(l: MainActivity, paling: Int, lalu: (List<Uri>) -> Unit) {
+    fun pilih(l: LayarUtama, paling: Int, lalu: (List<Uri>) -> Unit) {
         jawab?.invoke(emptyList())
         jawab = lalu
         val baru = if (Build.VERSION.SDK_INT >= 33) {
@@ -52,7 +52,7 @@ object Gambar {
     }
 
     /** Foto baru lewat app kamera milik HP. Hasilnya ditulis ke satu berkas sementara, yang dihapus begitu selesai dibaca. */
-    fun potret(l: MainActivity, lalu: (List<Uri>) -> Unit) {
+    fun potret(l: LayarUtama, lalu: (List<Uri>) -> Unit) {
         jawab?.invoke(emptyList())
         jawab = lalu
         PenyediaBerkas.potret(l).delete()
@@ -67,7 +67,7 @@ object Gambar {
         }
     }
 
-    fun dipotret(l: MainActivity, jadi: Boolean) {
+    fun dipotret(l: LayarUtama, jadi: Boolean) {
         val ada = jadi && PenyediaBerkas.potret(l).length() > 0
         jawab?.invoke(if (ada) listOf(PenyediaBerkas.alamatPotret(l)) else emptyList())
         jawab = null
@@ -79,6 +79,20 @@ object Gambar {
     fun tempelan(ctx: Context): List<Uri> {
         val c = ctx.getSystemService(ClipboardManager::class.java).primaryClip ?: return emptyList()
         return List(c.itemCount) { c.getItemAt(it).uri }.filterNotNull().filter { it.scheme == "content" }
+    }
+
+    /** Gambar yang disisipkan keyboard. Selain `content://` tidak dibuka, supaya berkas app ini sendiri tidak bisa ditunjuk. */
+    fun dariUri(ctx: Context, alamat: String) = Uri.parse(alamat).takeIf { it.scheme == "content" }?.let { simpan(ctx, it) }
+
+    /** Isinya lewat berkas sementara, supaya jalurnya sama dengan gambar lain. */
+    fun dariIsi(ctx: Context, isi: ByteArray): Map<String, Any>? {
+        val f = File.createTempFile("papan", null, ctx.cacheDir)
+        try {
+            f.writeBytes(isi)
+            return simpan(ctx, Uri.fromFile(f))
+        } finally {
+            f.delete()
+        }
     }
 
     fun dipilih(data: Intent?) {

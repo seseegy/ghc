@@ -47,8 +47,8 @@ class Naskah {
     entri([{'k': 'result', 'call': call, 'ok': ok, 'side': ?samping, 'diff': ?beda, 'state': ?keadaan}]);
   }
 
-  void usai({int ms = 120000, double kredit = .08, String model = 'deepseek-v4.1-flash', bool henti = false}) => entri([
-        {'k': 'turn', 'ms': ms, 'at': jam(21, 3) + _n, 'models': [model], 'auto': true, 'requests': 4, 'tokens': 9000, 'credits': kredit, 'agents': 0, 'settled': true, 'aborted': henti, 'changed': true}
+  void usai({int ms = 120000, double kredit = .08, String model = 'deepseek-v4.1-flash', bool henti = false, Isi? tulis, Isi lain = const {}}) => entri([
+        {'k': 'turn', 'ms': ms, 'at': jam(21, 3) + _n, 'models': [model], 'auto': true, 'requests': 4, 'tokens': 9000, 'written': ?tulis, 'credits': kredit, 'agents': 0, 'settled': true, 'aborted': henti, 'changed': true, ...lain}
       ], waktu: jam(21, 3));
 
   void hidup({String fase = 'idle', List<Isi> buka = const [], String teks = '', Isi? tanya, List<Isi> antre = const [], List<Isi> latar = const [], List<Isi> agent = const [], Isi lain = const {}, Isi set = setelan, bool terminal = false}) => pesan.add({
@@ -104,7 +104,7 @@ Naskah selesai({bool gagal = false}) {
     ..langkah('c6', 'Menjalankan npm test', 'bash', samping: '4,2 dtk')
     ..entri([{'k': 'tests', 'status': gagal ? 'failed' : 'passed', 'clean': !gagal, 'line': gagal ? '2 dari 14 tes gagal' : 'Tes lulus, 14 dari 14', 'notes': gagal ? ['Tesnya ikut berubah: 1 dihapus.'] : <String>[], 'failed': gagal ? ['migrasi › kolom nullable', 'migrasi › indeks unik'] : <String>[]}])
     ..teks('Tombol ekspor sudah ada di pojok kanan tabel. Pemisahnya titik koma dan angkanya memakai koma, jadi langsung terbaca di Excel.')
-    ..usai();
+    ..usai(tulis: {'tokens': 1580, 'ms': 1000});
   return n..hidup();
 }
 
@@ -115,6 +115,26 @@ Isi pilih(String id, String label, {bool utama = false, bool tahan = false, bool
 
 final _tolak = pilih('deny', 'Tolak dan beri arahan', catatan: {'title': 'Apa yang sebaiknya dilakukan?', 'hint': 'Misalnya: pakai pnpm'});
 final _henti = pilih('stop', 'Hentikan', henti: true);
+
+/// Pertanyaan agent, dengan bentuk yang dibuat `ask` di `kartu.ts`.
+Isi tanyaAgent(List<Isi> soal) {
+  final satu = soal.length == 1 && soal.single['multiple'] != true;
+  final o = (soal.first['options']! as List).cast<Isi>();
+  return {
+    ...tanya('ask', 'Agent bertanya', isi: [for (final (i, s) in soal.indexed) {'text': '${soal.length > 1 ? '${i + 1}. ' : ''}${s['question']}'}], pilihan: [
+      if (satu) for (final (i, x) in o.indexed) pilih('o$i', x['label']! as String, rincian: x['detail'] as String?),
+      satu ? pilih('own', 'Tulis sendiri…', catatan: {'title': soal.single['question'], 'needed': true}) : pilih('send', 'Kirim jawaban', utama: true, catatan: {'title': 'Kirim jawaban', 'needed': true}),
+      pilih('skip', 'Jangan jawab'),
+    ]),
+  }..update('card', (c) => {...c! as Isi, 'ask': soal});
+}
+
+final soalKunci = <String, Object?>{'question': 'Backup kunci API ikut atau tidak?', 'header': 'Kunci', 'options': [{'label': 'Tidak pernah', 'detail': 'Paling aman; kunci dimasukkan ulang setelah pulih', 'recommended': true}, {'label': 'Ikut, terenkripsi', 'detail': 'Perlu passphrase saat pulih'}]};
+final soalBeberapa = <Isi>[
+  soalKunci,
+  {'question': 'Yang ikut dicadangkan apa saja?', 'header': 'Isi', 'multiple': true, 'options': [{'label': 'Chat', 'detail': 'Semua riwayat di server ini'}, {'label': 'Ingatan', 'detail': 'Umum dan per proyek'}, {'label': 'Setelan', 'detail': 'Tanpa kunci'}]},
+  {'question': 'Simpan di mana?', 'options': [{'label': 'Berkas', 'detail': 'Di folder rumah'}, {'label': 'GitHub', 'detail': 'Repo privat milikmu'}]},
+];
 
 /// Tiga belas pertanyaan, dengan bentuk yang dibuat `kartu.ts`.
 final pertanyaan = <String, Isi>{

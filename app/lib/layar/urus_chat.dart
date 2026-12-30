@@ -17,6 +17,7 @@ import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'chat.dart';
 import 'dok_sambungan.dart';
+import 'pengingat.dart';
 import 'rute.dart';
 
 /// Menu dari daftar chat. [sesudah] dipanggil kalau barisnya berubah, untuk daftar yang tidak mengikuti [Server.baris].
@@ -48,6 +49,7 @@ List<Widget> menuChat(BuildContext context, Server s, VoidCallback tutup, {requi
       BarisMenu(ikon: tanda.bisu ? Ikon.lonceng : Ikon.loncengMati, judul: tanda.bisu ? t.bunyikan : t.bisukan, onTap: kalau(true, () => menandai({'mute': !tanda.bisu}, tanda.bisu ? t.dibunyikan : t.dibisukan))),
       if (!diDalam && !tanda.belumDibaca) BarisMenu(ikon: Ikon.bintang, judul: t.tandaiBelum, onTap: kalau(true, () => menandai({'unread': true}, null))),
     ],
+    if (s.bisa.contains('remind')) BarisMenu(ikon: Ikon.jam, judul: t.ingatkanAku, onTap: kalau(true, () => buka<void>(context, LayarAturPengingat(server: s, chat: chat)))),
     BarisMenu(ikon: Ikon.pensil, judul: t.gantiNama, onTap: kalau(!terminal, () => gantiNama(context, s, chat, judul, sesudah: sesudah))),
     BarisMenu(ikon: Ikon.cabang, judul: t.forkChat, onTap: kalau(!bekerja && ujung != null, () => forkChat(context, s, chat, ujung!, folder: folder, ganti: diDalam))),
     if (pilih != null) BarisMenu(ikon: Ikon.pilih, judul: t.pilihBeberapa, onTap: () {

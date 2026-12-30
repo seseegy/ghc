@@ -14,12 +14,14 @@ import 'keadaan/papan.dart';
 import 'keadaan/rilis.dart';
 import 'keadaan/chat.dart';
 import 'keadaan/pengabar.dart';
+import 'keadaan/pengatur_ingat.dart';
+import 'keadaan/pengatur_suasana.dart';
 import 'keadaan/server.dart';
 import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
-const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.3.0');
+const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.18.0');
 const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.
@@ -63,9 +65,22 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
 
   late final pengabar = Pengabar(this);
   late final rilis = PemeriksaRilis(this);
-  late final papan = PenulisPapan(hp, () => isiPapan(teks, server == null ? null : [for (final s in servers) ...s.baris.values], nama: servers.length == 1 ? server!.kenal.nama : '', rahasia: kunciApp));
+  late final papan = PenulisPapan(this);
+  late final ingat = PengaturIngat(this);
+  late final ikon = PengaturSuasana(this);
 
-  /// Pintasan ikon atau widget yang ditekan: `baru` atau `cari`, menunggu dikerjakan oleh layar.
+  /// Seperti [tulis], untuk catatan yang tidak mengubah layar mana pun, jadi tidak dikabarkan.
+  void catat(String k, String? v) {
+    if (_setelan[k] == v) return;
+    v == null ? _setelan.remove(k) : _setelan[k] = v;
+    simpanan?.simpanSetelan(k, v);
+  }
+
+  /// Kapan isi widget terakhir benar.
+  void catatPapan(int ms) => catat('papan:pada', '$ms');
+
+  /// Pintasan ikon atau widget yang ditekan, menunggu dikerjakan oleh layar: `baru`, `lampir`, `cari`, atau tujuan lain
+  /// yang diurus `app.dart`.
   final pintasan = ValueNotifier<String?>(null);
 
   /// Versi app yang baru saja menggantikan yang lama, sampai kabarnya dibaca atau ditutup.
@@ -83,6 +98,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Null sebelum Android mengabarkan apa pun; sambungan pertama tidak perlu diulang karena kabar pertama itu.
   bool? _adaJaringan;
+  bool get adaJaringan => _adaJaringan != false;
   Timer? _keBelakang;
   Uint8List? _titik;
   bool _diBelakang = false;
@@ -116,6 +132,8 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
 
   String get tema => baca('tema') ?? 'ikut';
   bool gelap(Brightness hp) => switch (tema) { 'gelap' => true, 'terang' => false, _ => hp == Brightness.dark };
+  /// Judul dan status tautan di bawah jawaban. Menyala dari awal.
+  bool get pratinjauTautan => baca('pratinjau') != 'mati';
   bool get kurangiGerak => baca('gerak') == 'kurang';
   Teks get teks => Teks.untuk(baca('bahasa') ?? (PlatformDispatcher.instance.locale.languageCode == 'en' ? 'en' : (const {'id', 'in', 'ms', 'jv', 'su'}.contains(PlatformDispatcher.instance.locale.languageCode) ? 'id' : 'en')));
 
@@ -194,6 +212,10 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         pintasan.value = p;
         return;
       }
+      if (x['jadwal'] != null) return pengabar.periksaJadwal();
+      if (x['ingat'] case final p?) return p == 'periksa' ? ingat.dibangunkan(lalu: ikon.dibangunkan) : ingat.terimaAksi();
+      if (x['ikon'] != null) return ikon.berganti();
+      if (x['papan'] case final p?) return p == 'segarkan' ? pengabar.segarkanPapan() : papan.segarkanTerpasang();
       bukaChat.value = await pengabar.aksi(x) ?? bukaChat.value;
     });
     if (baca('versi') != versiApp) {
@@ -202,6 +224,9 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
       tulis('versi', versiApp);
     }
     papan.tulis();
+    unawaited(papan.segarkanTerpasang());
+    unawaited(ingat.mulai());
+    unawaited(ikon.mulai());
     unawaited(rilis.kalauPerlu());
     // Sisa gambar dari pesan yang batal ditulis sebelum app ditutup.
     unawaited(hp.bersihkanGambar([for (final s in servers) for (final p in s.keluar) for (final f in p.foto) f.sha]).catchError((Object _) {}));
@@ -248,7 +273,10 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     }
     await baru.mulai();
     pengabar.pasang(baru);
-    baru.addListener(papan.berubah);
+    baru
+      ..addListener(papan.berubah)
+      ..addListener(ingat.berubah)
+      ..addListener(ikon.berubah);
     papan.berubah();
     _jaringan ??= hp.jaringan.listen((j) {
       final ganti = j.ada && _idJaringan != null && j.id != _idJaringan;
@@ -296,7 +324,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     _semua.remove(s);
     if (identical(server, s)) server = null;
     // Gambar yang belum terkirim ikut hilang bersama salinan lainnya.
-    for (final f in [...s.fotoBaru, for (final p in s.keluar) ...p.foto, for (final r in s.ruang.values) ...r.foto]) {
+    for (final f in [...s.fotoBaru, for (final p in [...s.keluar, ...s.tersangkut]) ...p.foto, for (final r in s.ruang.values) ...r.foto]) {
       File(f.jalur).delete().ignore();
     }
     s.dispose();
@@ -368,6 +396,13 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// Membuka kolom tulis beranda dengan awal pertanyaan; pengguna yang melanjutkan dan mengirimnya.
+  void tanyakan(String awal) {
+    titipan = awal;
+    pintasan.value = 'baru';
+    notifyListeners();
+  }
+
   /// Gambar [baru] di belakang yang sudah ada: tidak dobel, tidak lewat batas, dan yang tidak ikut disebutkan.
   List<Foto> tambahFoto(List<Foto> lama, List<Foto?> baru, {bool berkas = false}) {
     final ada = {for (final f in lama) f.sha};
@@ -395,6 +430,8 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         _keBelakang?.cancel();
         _keBelakang = null;
         pengabar.keDepan();
+        ingat.keDepan();
+        ikon.keDepan();
         _kunciKalauLama();
         unawaited(rilis.kalauPerlu());
         for (final s in servers) {
@@ -408,6 +445,8 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
         }
         if (kunciApp && !terkunci) _pergi ??= DateTime.now().millisecondsSinceEpoch;
         if (!pengabar.keBelakang()) lepasJaga();
+        ingat.keBelakang();
+        ikon.keBelakang();
       default:
         break;
     }
@@ -416,10 +455,10 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
   bool get diDepan => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   /// Tidak ada lagi yang dijaga. Sebentar berpindah app tidak perlu menyambung ulang, jadi baru diputus setelah semenit.
-  void lepasJaga() {
+  void lepasJaga({bool langsung = false}) {
     if (diDepan) return;
     _keBelakang?.cancel();
-    _keBelakang = Timer(const Duration(seconds: 60), () {
+    _keBelakang = Timer(langsung ? Duration.zero : const Duration(seconds: 60), () {
       if (pengabar.menjaga) return;
       _diBelakang = true;
       for (final s in servers) {
@@ -465,6 +504,7 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     bukaChat.dispose();
     pintasan.dispose();
     papan.lepas();
+    ingat.lepas();
     kabar.dispose();
     super.dispose();
   }

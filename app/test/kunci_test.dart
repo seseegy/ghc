@@ -60,6 +60,7 @@ void pulang(WidgetTester t) {
 Future<void> selesai(WidgetTester t) async {
   await t.pump(const Duration(seconds: 70));
   await bongkar(t);
+  p.app.dispose();
 }
 
 void main() {

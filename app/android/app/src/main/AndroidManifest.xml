@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Supaya hasil pesan terjadwal tetap ditanyakan, dan pengingat tetap muncul, setelah HP dinyalakan ulang. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Pengingat yang waktunya dipilih pengguna. Tanpa ini Android boleh menundanya sampai satu jam. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <application
@@ -14,8 +19,9 @@
         android:dataExtractionRules="@xml/cadangan"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Satu-satunya layar app. Pintasan, widget, dan notifikasi menunjuk ke sini, bukan ke ikonnya. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".LayarUtama"
             android:exported="true"
             android:launchMode="singleTask"
             android:theme="@style/LaunchTheme"
@@ -28,11 +34,6 @@
               />
             <!-- Tautan pairing dibaca MainActivity, bukan navigasi bawaan Flutter. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -55,6 +56,66 @@
                 <data android:mimeType="application/*"/>
             </intent-filter>
         </activity>
+        <!-- Ikon di layar utama HP, satu per suasana dan selalu tepat satu yang aktif; yang menukarnya Ikon.kt. Yang pertama
+             tetap bernama MainActivity: nama itulah yang diingat layar utama HP sejak versi sebelum ikonnya bisa berganti.
+             Flutter membaca setelan layarnya dari ikon yang dipakai membuka app, jadi setelan itu ditulis di semuanya. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".LayarUtama"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonLesu"
+            android:targetActivity=".LayarUtama"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lesu">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonNgantuk"
+            android:targetActivity=".LayarUtama"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ngantuk">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonPingsan"
+            android:targetActivity=".LayarUtama"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_pingsan">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/pintasan"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <service android:name=".PenukarIkon" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service
             android:name=".PenjagaPairing"
             android:exported="false"
@@ -71,13 +132,82 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Menjaga sambungan SSH ke server milik pengguna selama agent di sana bekerja, supaya permintaan izinnya bisa dijawab. Berhenti begitu kerjaannya selesai"/>
         </service>
+        <service android:name=".PemeriksaJadwal" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <receiver android:name=".PenerimaAksi" android:exported="false"/>
-        <receiver android:name=".Papan" android:exported="false" android:label="@string/app">
+        <service android:name=".HitungIngat" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <receiver android:name=".PenerimaIngat" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <!-- Widget layar utama. Nama kelas Papan tidak boleh berubah: itu yang dikenal widget yang sudah terpasang. -->
+        <receiver android:name=".Papan" android:exported="false" android:label="@string/papan_chat">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan"/>
         </receiver>
+        <receiver android:name=".PapanIzin" android:exported="false" android:label="@string/papan_izin">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_izin"/>
+        </receiver>
+        <receiver android:name=".PapanTulis" android:exported="false" android:label="@string/papan_tulis">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_tulis"/>
+        </receiver>
+        <receiver android:name=".PapanPantau" android:exported="false" android:label="@string/papan_pantau">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_pantau"/>
+        </receiver>
+        <receiver android:name=".PapanNempel" android:exported="false" android:label="@string/papan_nempel">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_nempel"/>
+        </receiver>
+        <receiver android:name=".PapanAktivitas" android:exported="false" android:label="@string/papan_aktivitas">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_aktivitas"/>
+        </receiver>
+        <receiver android:name=".PapanKredit" android:exported="false" android:label="@string/papan_kredit">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_kredit"/>
+        </receiver>
+        <receiver android:name=".PapanServer" android:exported="false" android:label="@string/papan_server">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_server"/>
+        </receiver>
+        <receiver android:name=".PapanProyek" android:exported="false" android:label="@string/papan_proyek">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/papan_proyek"/>
+        </receiver>
+        <receiver android:name=".PenerimaPapan" android:exported="false"/>
+        <!-- Dibuka layar utama HP saat widget yang perlu dipilih isinya dipasang dari daftar widget. Langsung diteruskan ke app. -->
+        <activity
+            android:name=".AturWidget"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+            </intent-filter>
+        </activity>
         <!-- Hanya berkas yang baru saja dibagikan pengguna, dan hanya untuk app yang dipilihnya. -->
         <provider
             android:name=".PenyediaBerkas"

@@ -14,8 +14,12 @@ import '../data/simpanan.dart';
 import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../sambungan/penghubung.dart';
+import 'aktivitas.dart';
 import 'chat.dart';
 import 'gambar.dart';
+import 'tautan.dart';
+import 'jadwal.dart';
+import 'pengingat.dart';
 
 /// Sambungan putus sebelum jawabannya tiba.
 class Terputus implements Exception {
@@ -69,16 +73,37 @@ class Server extends ChangeNotifier {
   bool chatLagi = false;
   String? _chatBerikut;
   Akun? akun;
+
+  /// Grafik semua proyek yang terakhir diterima; disimpan supaya beranda langsung utuh saat app dibuka.
+  Aktivitas? aktivitas;
+  /// Semua pesan terjadwal di server ini, untuk mengetahui kapan hasilnya perlu dikabarkan.
+  List<PesanTerjadwal> jadwal = const [];
+
+  /// Bahan pengingat yang terakhir diterima; disimpan supaya pengingatnya bisa dihitung tanpa sambungan.
+  FaktaIngat? ingat;
   String versi = '';
 
   /// Yang dikuasai server ini. Diingat antarsambungan, supaya layarnya tidak berubah-ubah saat app baru dibuka.
   Set<String> bisa = const {};
   late final gambar = PemuatGambar(this);
+  late final tautan = PemuatTautan(this);
   PermintaanPairing? pairing;
   final kabarPairing = StreamController<({String pairing, bool ok, String? nama})>.broadcast();
 
   final ruang = <String, RuangChat>{};
   final keluar = <Pesanan>[];
+
+  /// Pesan dari app lama yang chatnya tidak pernah ada dan foldernya tidak tercatat, jadi tidak bisa dikirim. Tetap di
+  /// simpanan sampai [ambilTersangkut], supaya tulisannya tidak hilang walau app mati sebelum sempat dilihat.
+  final tersangkut = <Pesanan>[];
+  List<Pesanan> ambilTersangkut() {
+    final l = [...tersangkut];
+    tersangkut.clear();
+    for (final p in l) {
+      unawaited(simpanan?.hapusKeluar(p.ref));
+    }
+    return l;
+  }
 
   /// Gambar di kolom tulis beranda, untuk chat yang belum dibuat.
   List<Foto> fotoBaru = const [];
@@ -96,12 +121,15 @@ class Server extends ChangeNotifier {
   Future<void> mulai() async {
     final s = simpanan;
     if (s != null) {
-      final (c, k, b) = await (s.chat(), s.keluar(), s.satu('bisa')).wait;
+      final (c, k, b, g, i) = await (s.chat(), s.keluar(), s.satu('bisa'), s.satu('aktivitas:isi'), s.satu('ingat:isi')).wait;
+      ingat ??= FaktaIngat.baca(i);
+      aktivitas ??= Aktivitas.baca(g);
       if (bisa.isEmpty && b != null) bisa = b.split(' ').toSet();
       for (final b in c) {
         baris.putIfAbsent(b.chat, () => b);
       }
       keluar.insertAll(0, k);
+      _rapikanKeluar();
     }
     dimuat = true;
     notifyListeners();
@@ -164,6 +192,10 @@ class Server extends ChangeNotifier {
       if (dulu == FaseSambung.tersambung) {
         sejak = null;
         terakhir = DateTime.now().millisecondsSinceEpoch;
+        // Server melupakan siapa yang menonton begitu sambungannya putus.
+        for (final r in ruang.values) {
+          r.menonton = false;
+        }
       }
       if (dulu == FaseSambung.tersambung || _tunggu.isNotEmpty) {
         final semua = _tunggu.values.toList();
@@ -185,7 +217,7 @@ class Server extends ChangeNotifier {
       }
     }
     _semua();
-    if (fase == FaseSambung.dicabut) saatDicabut?.call([for (final p in keluar) if (!p.diterima && !p.lanjut) p], k.teks);
+    if (fase == FaseSambung.dicabut) saatDicabut?.call([for (final p in [...keluar, ...tersangkut]) if (!p.diterima && !p.lanjut) p], k.teks);
   }
 
   void _semua() {
@@ -220,6 +252,7 @@ class Server extends ChangeNotifier {
     for (final r in ruang.values) {
       if (r.dilihat && r.chat != null && !_istirahat) unawaited(r.tonton());
     }
+    _rapikanKeluar();
     // Yang sudah diterima juga: tahapnya bisa berubah selama putus, dan server mengenali ref yang sama.
     for (final p in List.of(keluar)) {
       p.dikirim = false;
@@ -234,6 +267,8 @@ class Server extends ChangeNotifier {
         bisa = (m['can']! as List).cast<String>().toSet();
         simpanan?.simpanSetelan('bisa', bisa.join(' '));
         Berjalan.selisih = (m['now']! as int) - DateTime.now().millisecondsSinceEpoch;
+        if (bisa.contains('schedule')) unawaited(ambilJadwal());
+        unawaited(ambilIngat());
         final nama = m['nama']! as String;
         if (nama != _kenal.nama) {
           _kenal = _kenal.ganti(nama: nama);
@@ -273,6 +308,7 @@ class Server extends ChangeNotifier {
         return (true, null);
       case 'notice' when m['chat'] == null:
         saatKabar?.call(m['text']! as String);
+        if ((m['code'] as String? ?? '').startsWith('schedule')) unawaited(ambilJadwal());
         return (false, null);
       case 'prompt.ack':
         return (true, _terima(m));
@@ -321,6 +357,52 @@ class Server extends ChangeNotifier {
     akun = Akun(d);
     notifyListeners();
     return d;
+  }
+
+  /// Aktivitas setahun, dari semua proyek atau satu [folder].
+  Future<Aktivitas> mintaAktivitas([String? folder]) async {
+    final a = Aktivitas(await minta('activity', {'folder': ?folder}) as Isi);
+    if (folder == null) {
+      aktivitas = a;
+      simpanan?.simpanSetelan('aktivitas:isi', jsonEncode(a.mentah));
+      notifyListeners();
+    }
+    return a;
+  }
+
+  /// Untuk kartu di beranda: gagal berarti yang lama tetap tampil.
+  Future<void> ambilAktivitas() async {
+    if (!bisa.contains('activity')) return;
+    try {
+      await mintaAktivitas();
+    } on GalatServer catch (_) {
+    } on Terputus catch (_) {}
+  }
+
+  /// Gagal berarti yang lama tetap dipakai.
+  Future<bool> ambilJadwal() async {
+    if (!bisa.contains('schedule')) return true;
+    try {
+      jadwal = DaftarJadwal(await minta('schedules') as Isi).isi;
+      notifyListeners();
+      return true;
+    } on GalatServer catch (_) {
+    } on Terputus catch (_) {}
+    return false;
+  }
+
+  /// Gagal berarti yang lama tetap dipakai.
+  Future<bool> ambilIngat() async {
+    if (!bisa.contains('remind')) return false;
+    try {
+      final f = FaktaIngat(await minta('reminders') as Isi, Berjalan.kiniServer.millisecondsSinceEpoch);
+      ingat = f;
+      simpanan?.simpanSetelan('ingat:isi', f.tulis());
+      notifyListeners();
+      return true;
+    } on GalatServer catch (_) {
+    } on Terputus catch (_) {}
+    return false;
   }
 
   /// Chat yang cocok dengan [cari], dari server. Tidak masuk ke beranda.
@@ -377,9 +459,17 @@ class Server extends ChangeNotifier {
 
   void _pos(Pesanan p) {
     if (!tersambung || p.dikirim || !keluar.contains(p)) return;
-    final chat = p.chat;
+    var chat = p.chat;
     // Chatnya sendiri belum dibuat server; dikirim setelah pesan pertamanya diterima.
-    if (chat != null && chat.startsWith('baru:')) return;
+    if (chat != null && chat.startsWith('baru:')) {
+      final kunci = chat;
+      final induk = kunci.substring(5);
+      if (keluar.any((x) => x.ref == induk)) return;
+      final ganti = _lepasDariInduk(p, asal: ruang[kunci]?.pertama);
+      if (ganti == null) return notifyListeners();
+      p = ganti;
+      chat = p.chat;
+    }
     // Pesan sesudahnya tidak boleh mendahului pesan yang gambarnya masih diunggah.
     if (chat != null && keluar.takeWhile((x) => x != p).any((x) => x.mengunggah && x.chat == chat)) return;
     p.dikirim = true;
@@ -393,13 +483,85 @@ class Server extends ChangeNotifier {
       p.dikirim = false;
       // Putus: tetap di kotak keluar dan dikirim lagi. Ditolak: pengguna yang memutuskan.
       if (e is! GalatServer) return;
+      final followers = p.chat == null ? keluar.where((q) => q != p && q.chat == 'baru:${p.ref}').toList() : const <Pesanan>[];
+      for (final q in followers) {
+        _buang(q, foto: false);
+      }
       _buang(p, foto: false);
       final r = ruang[p.kunciChat];
-      r?.tolakKirim(p, e);
+      r?.tolakKirim(p, e, lain: followers);
       if (r == null) saatKabar?.call(e.teks);
       notifyListeners();
       if (p.foto.isNotEmpty) _posBelakang(p);
     });
+  }
+
+  /// Melepas pesan dari kelompok chat baru yang pesan pembukanya sudah tidak ada. Mengembalikan penggantinya, atau null
+  /// bila pesan itu menunggu dikembalikan ke kolom tulis ([tersangkut]). Pesan seperti ini tidak akan pernah dikirim dan
+  /// dulu menahan penjaga sambungan selamanya.
+  Pesanan? _lepasDariInduk(Pesanan p, {Pesanan? asal}) {
+    final chat = p.chat;
+    if (chat == null || !chat.startsWith('baru:')) return p;
+    final r = ruang.remove(chat);
+    final Pesanan ganti;
+    if (p.folder != null) {
+      p.chat = null;
+      unawaited(simpanan?.simpanKeluar(p));
+      ganti = p;
+    } else if (asal != null && asal.folder != null) {
+      ganti = Pesanan(
+        ref: p.ref,
+        teks: p.teks,
+        dibuat: p.dibuat,
+        cara: p.cara,
+        folder: asal.folder,
+        model: asal.model,
+        berpikir: asal.berpikir,
+        mode: asal.mode,
+        bersama: p.bersama || asal.bersama,
+        lanjut: p.lanjut,
+        foto: p.foto,
+      );
+      final i = keluar.indexOf(p);
+      if (i >= 0) keluar[i] = ganti;
+      unawaited(simpanan?.simpanKeluar(ganti));
+    } else {
+      if (p.teks.isEmpty && p.foto.isEmpty) {
+        _buang(p);
+      } else {
+        keluar.remove(p);
+        tersangkut.add(p);
+      }
+      return null;
+    }
+    if (r != null) {
+      r.pertama = ganti;
+      ruang[ganti.kunciChat] = r;
+    }
+    // Pesan sesudahnya di kelompok yang sama ikut pindah ke pembuka baru ini.
+    for (final q in keluar) {
+      if (q != ganti && q.chat == chat) {
+        q.chat = 'baru:${ganti.ref}';
+        unawaited(simpanan?.simpanKeluar(q));
+      }
+    }
+    return ganti;
+  }
+
+  /// Membetulkan pesan yatim dari data lama: pembuka chat barunya sudah hilang, jadi pesan itu tidak pernah terkirim.
+  void _rapikanKeluar() {
+    var ulang = true;
+    while (ulang) {
+      ulang = false;
+      for (final p in List.of(keluar)) {
+        final chat = p.chat;
+        if (chat == null || !chat.startsWith('baru:')) continue;
+        if (keluar.any((x) => x.ref == chat.substring(5))) continue;
+        final asal = ruang[chat]?.pertama;
+        _lepasDariInduk(p, asal: asal);
+        ulang = true;
+      }
+    }
   }
 
   /// Gambarnya dikirim lebih dulu, sepotong demi sepotong. Yang sudah ada di server tidak dikirim dua kali.
@@ -467,17 +629,21 @@ class Server extends ChangeNotifier {
   Future<void> kosongkanSalinan() async {
     final s = simpanan;
     if (s == null) return;
-    await (s.kosongkan(), gambar.kosongkan()).wait;
+    // Ruang yang tidak dipakai dilepas dulu, supaya entri yang menyusul tidak tersimpan sebagai salinan yang bolong.
+    final dipakai = <String, RuangChat>{};
     for (final MapEntry(key: id, value: r) in ruang.entries.toList()) {
-      final dipakai = r.dilihat || r.foto.isNotEmpty || r.ditolak != null || r.tulisan.text.isNotEmpty || r.milikku.isNotEmpty;
       if (r.chat == null) continue;
-      if (dipakai) {
-        for (final e in r.k.entri) {
-          s.simpanEntri(id, e.e, jsonEncode(e.j));
-        }
+      if (r.dilihat || r.foto.isNotEmpty || r.ditolak != null || r.tulisan.text.isNotEmpty || r.milikku.isNotEmpty) {
+        dipakai[id] = r;
       } else {
         ruang.remove(id);
         r.dispose();
+      }
+    }
+    await (s.kosongkan(), gambar.kosongkan()).wait;
+    for (final MapEntry(key: id, value: r) in dipakai.entries) {
+      for (final e in r.k.entri) {
+        s.simpanEntri(id, e.e, jsonEncode(e.j));
       }
     }
   }
@@ -485,7 +651,7 @@ class Server extends ChangeNotifier {
   /// Berkas gambar yang tidak dipakai pesan lain dihapus dari HP.
   void buangFoto(Iterable<Foto> l) {
     for (final f in l) {
-      final dipakai = [for (final x in keluar) x.foto, for (final r in ruang.values) ...[r.foto, r.ditolak?.foto ?? const <Foto>[]], fotoBaru];
+      final dipakai = [for (final x in [...keluar, ...tersangkut]) x.foto, for (final r in ruang.values) ...[r.foto, r.ditolak?.foto ?? const <Foto>[]], fotoBaru];
       if (dipakai.any((l) => l.any((y) => y.sha == f.sha))) continue;
       File(f.jalur).delete().ignore();
     }

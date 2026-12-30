@@ -7,6 +7,7 @@ import { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@ea
 import {
 	AUTO_MODEL, probeSandbox, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
+import { answered, type AskAnswer, type AskPick, type AskQuestion } from "../agent/ask.ts";
 import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
 import type { Job } from "../agent/jobs.ts";
 import type { AgentRecord, AgentView } from "../agent/subagents.ts";
@@ -213,6 +214,104 @@ export async function vision(app: App, reader: string, cost: number | null, imag
 		],
 	}, signal);
 	return a === true;
+}
+
+/** Pertanyaan agent: satu per layar, lalu ringkasannya sebelum dikirim. Null berarti tidak dijawab. */
+export async function question(app: App, all: AskQuestion[], signal?: AbortSignal): Promise<AskAnswer> {
+	const t = app.t.question;
+	const many = all.length > 1;
+	const said: AskPick[] = all.map(() => ({ picked: [] }));
+	const words = (q: AskQuestion, p: AskPick) => [...p.picked.map((n) => q.options[n]!.label), ...(p.own ? [p.own] : [])].map(visible).join(", ");
+	// Hanya kartu pertama yang bisa mengejutkan orang yang sedang mengetik.
+	let first = true;
+	let start: number | undefined;
+	for (let i = 0; ; ) {
+		if (i >= all.length) {
+			const a = await app.card<"send" | "change">({
+				title: t.ready,
+				tone: "warn",
+				body: (width, s) => all.flatMap((q, n) => [...(n ? [""] : []), ...wrap(s.dim(`${n + 1}. ${visible(q.question)}`), width), ...wrap(answered(said[n]) ? s.bold(words(q, said[n]!)) : s.warn(t.skipped), width - 3).map((l) => `   ${l}`)]),
+				options: [
+					{ label: t.send, value: "send" },
+					{ label: t.change, value: "change" },
+				],
+				key: (data, card) => matchesKey(data, "left") && (card.choose("change"), true),
+			}, signal);
+			if (a === null) return null;
+			if (a === "send") return { answers: said };
+			i = 0;
+			continue;
+		}
+		const q = all[i]!;
+		const now = said[i]!;
+		const own = q.options.length;
+		const box = (on: boolean) => (q.multiple ? (on ? "[x] " : "[ ] ") : "");
+		const toggle = (n: number) => (now.picked = now.picked.includes(n) ? now.picked.filter((x) => x !== n) : [...now.picked, n].sort((a, b) => a - b));
+		const a = await app.card<number | "prev" | "next" | "done">({
+			title: `? ${t.name}${many ? ` ${app.style.sym.dot} ${t.of(i + 1, all.length)}` : ""}`,
+			...(q.header && { aside: visible(q.header) }),
+			tone: "warn",
+			below: true,
+			careful: first,
+			...(first && { armMs: 300 }),
+			start: start ?? (q.multiple ? 0 : now.own ? own : Math.max(0, now.picked[0] ?? 0)),
+			hint: q.multiple ? (many ? t.hintCheckMany : t.hintCheck) : many ? t.hintMany : t.hint,
+			body: (width, s) => [...q.question.split("\n").flatMap((l) => wrap(s.bold(visible(l)), width)), ...(q.multiple ? wrap(s.dim(t.pickMany), width) : [])],
+			options: [
+				...q.options.map((o, n) => ({
+					// Dibaca setiap kali digambar: centangnya berubah tanpa menutup kartu.
+					get label() {
+						return `${box(now.picked.includes(n))}${visible(o.label)}${o.recommended ? `  ${app.style.warn(`${app.style.sym.auto} ${t.recommended}`)}` : ""}`;
+					},
+					detail: visible(o.description),
+					value: n,
+					current: !q.multiple && now.picked[0] === n,
+				})),
+				{ label: box(Boolean(now.own)) + (now.own ? t.ownNow(visible(now.own)) : t.own), value: own, current: !q.multiple && Boolean(now.own) },
+			],
+			key: (data, card) => {
+				if (many && matchesKey(data, "left")) return i > 0 && card.choose("prev"), true;
+				if (many && matchesKey(data, "right")) return card.choose("next"), true;
+				if (!q.multiple) return false;
+				const at = /^[1-9]$/.test(data) ? Number(data) - 1 : data === " " || matchesKey(data, "enter") ? card.selected()?.value : undefined;
+				if (typeof at !== "number" || at > own) return false;
+				if (matchesKey(data, "enter")) {
+					if (at === own && !now.own) card.choose(own);
+					else if (answered(now)) card.choose("done");
+					else app.say(t.first, 3_000);
+				} else if (at === own) card.choose(own);
+				else toggle(at);
+				return true;
+			},
+		}, signal);
+		first = false;
+		start = undefined;
+		if (a === null) return null;
+		if (a === "prev") i--;
+		else if (a === "next") i++;
+		else if (a === "done") i++;
+		else if (a === own) {
+			const v = await app.ask({ title: t.own.replace("…", ""), body: (width, s) => wrap(s.dim(visible(q.question)), width), placeholder: t.ownHint, ...(now.own && { initial: now.own }) }, signal);
+			if (signal?.aborted) return null;
+			if (v === null) {
+				start = own;
+				continue;
+			}
+			if (v) now.own = v.slice(0, 20_000);
+			else delete now.own;
+			if (q.multiple || !v) {
+				start = own;
+				continue;
+			}
+			now.picked = [];
+			i++;
+		} else {
+			now.picked = [a];
+			delete now.own;
+			i++;
+		}
+		if (!many && i === 1) return { answers: said };
+	}
 }
 
 /** Izin pertama untuk perintah tes proyek. Isinya ditampilkan, karena namanya saja tidak mengatakan apa yang jalan. */
@@ -819,12 +918,14 @@ export async function settings(app: App): Promise<void> {
 			if (k === "testCommand") return String(v);
 			if (k === "model") return v === AUTO_MODEL ? app.t.models.auto : String(v);
 			if (k === "baseUrl") return app.s.endpointFromEnv ? `${app.s.baseUrl() ?? "?"} (GRIPHUB_BASE_URL)` : String(v) || "GripHub Router";
+			if (k === "searxngUrl") return app.s.searxngEnv ? `${app.s.searxngEnv} (GRIPHUB_SEARXNG_URL)` : String(v) || t.searxngUrlOff;
 			if (k === "thinking") return app.t.thinking.level[v as Thinking];
 			if (k === "mode") return app.t.mode[v as Mode];
+			if (k === "suggest") return (t.values.suggest as Record<string, string>)[String(v)] ?? String(v);
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
-		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "sandbox"];
+		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "searxngUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "suggest", "sandbox"];
 		// Batas dalam kredit tidak berlaku di endpoint khusus.
 		if (app.s.isCustom()) for (const x of ["dailyLimit", "sessionLimit", "agentCredits"] as const) keys.splice(keys.indexOf(x), 1);
 		const k = await app.card<Key>({ title: t.title, start: at, values: true, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: x === "sandbox" && app.s.settings.sandbox && box.why ? app.t.sandbox.off[box.why] : words(x, app.s.settings[x]), value: x })) });
@@ -839,8 +940,23 @@ export async function settings(app: App): Promise<void> {
 			const v = await askEndpoint(app);
 			if (v !== null) await useEndpoint(app, v);
 		}
+		else if (k === "searxngUrl") {
+			if (app.s.searxngEnv) {
+				app.note(t.searxngUrlFromEnv, "warn");
+				continue;
+			}
+			const v = await app.ask({
+				title: t.names[k],
+				body: (w) => wrap(t.searxngUrlBody, w),
+				placeholder: "http://127.0.0.1:8888",
+				initial: app.s.settings.searxngUrl,
+				check: (x) => (x.trim() === "" || VALID.searxngUrl(x.trim()) ? null : t.searxngUrlBad),
+			});
+			if (v !== null) await app.saveSetting({ searxngUrl: v.trim() });
+		}
 		else if (k === "thinking") await thinking(app);
 		else if (k === "blockedModels") await blockedModels(app);
+		else if (k === "suggest") await suggest(app);
 		else if (k === "dailyLimit") {
 			const v = await app.ask({ title: t.names[k], body: (w) => wrap(app.t.limits.askBody, w), placeholder: "50", check: (x) => (parseLimit(x) ? null : app.t.limits.usage) });
 			if (v) await setLimit(app, "daily", parseLimit(v)!.value);
@@ -861,6 +977,22 @@ export async function settings(app: App): Promise<void> {
 			app.restyle();
 		}
 	}
+}
+
+/** Siapa yang menulis saran pesan berikutnya. */
+async function suggest(app: App): Promise<void> {
+	const t = app.t.settings;
+	const now = app.s.settings.suggest;
+	const all = ["session", "cheapest", "other", "off"] as const;
+	const own = !["session", "cheapest", "off"].includes(now);
+	const v = await app.card<(typeof all)[number]>({
+		title: t.names.suggest,
+		options: all.map((x) => ({ label: x === "other" && own ? `${t.values.suggest.other}: ${now}` : t.values.suggest[x], detail: t.suggestNote[x], value: x, current: x === "other" ? own : now === x })),
+	});
+	if (!v) return;
+	if (v !== "other") return app.saveSetting({ suggest: v });
+	const id = await app.card<string>({ title: t.values.suggest.other, search: true, options: orderModels(allModels(app.s)).map((m) => ({ label: m.id, detail: app.s.isCustom() ? "" : price(m, app.lang), value: m.id, current: now === m.id })) });
+	if (id) await app.saveSetting({ suggest: id });
 }
 
 /** Model yang tidak boleh dipilih Router Pintar. */

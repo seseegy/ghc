@@ -3,6 +3,106 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.16.0": {
+		id: ["Di app Android 0.18.0: tautan GitHub di jawaban tampil dengan judul dan statusnya. Yang mengambil server ini, lewat gh bila sudah masuk, jadi repo privat juga terbaca."],
+		en: ["In Android app 0.18.0: GitHub links in answers show their title and status. This server fetches them, through gh when it is signed in, so private repos work too."],
+	},
+	"0.15.0": {
+		id: ["Di app Android 0.17.0: menu chat punya Media, yaitu semua gambar, berkas, dan tautan dari satu chat. Tekan lama satu butir untuk lompat ke pesannya."],
+		en: ["In Android app 0.17.0: the chat menu has Media, with every image, file, and link from one chat. Long-press an item to jump to its message."],
+	},
+	"0.14.0": {
+		id: [
+			"Otomasi bisa memakai selang: griphub automation add \"...\" --every 30m --per-day 30, atau beberapa hari dan jam: --weekly \"senin,kamis 08:00,20:00\".",
+			"Hemat kredit: --if \"npm test\" menjalankan perintahnya dulu tanpa agent, dan agent hanya dibangunkan bila gagal. --when memilih syarat lain.",
+			"--run \"npm audit\" menjalankan perintah saja, tanpa agent dan tanpa kredit. Perintahnya kamu setujui sekali; kalau skripnya berubah, kamu ditanya lagi.",
+		],
+		en: [
+			"Automations can run on an interval: griphub automation add \"...\" --every 30m --per-day 30, or on several days and times: --weekly \"monday,thursday 08:00,20:00\".",
+			"Save credits: --if \"npm test\" runs the command first without the agent, and only wakes the agent when it fails. --when picks another condition.",
+			"--run \"npm audit\" runs just the command, with no agent and no credits. You approve it once; if its script changes, you are asked again.",
+		],
+	},
+	"0.13.0": {
+		id: [
+			"Pesan terjadwal sekarang bernama otomasi: /automation di chat, griphub automation di luar. griphub schedule dan jadwal lamamu tetap jalan.",
+			"Yang rutin tidak lagi macet saat butuh izin: langkah itu dilewati, sisanya selesai, dan yang dilewati dilaporkan. Mau ditunggu seperti dulu, paling lama 12 jam: pilih \"tunggu jawabanku\" atau --wait.",
+			"Batas kredit sehari (--per-day), 20 jalan terakhir (griphub automation history), dan jalankan sekarang (griphub automation run).",
+		],
+		en: [
+			"Scheduled messages are now called automations: /automation in a chat, griphub automation outside. griphub schedule and your existing schedules still work.",
+			"Routines no longer get stuck when they need permission: that step is skipped, the rest gets done, and what was skipped is reported. To wait as before, at most 12 hours, choose \"wait for me\" or --wait.",
+			"A daily credit limit (--per-day), the last 20 runs (griphub automation history), and run now (griphub automation run).",
+		],
+	},
+	"0.12.1": {
+		id: ["Giliran yang kamu hentikan sendiri tidak lagi dikabarkan terminal sebagai \"selesai\"."],
+		en: ["A turn you stop yourself is no longer announced by the terminal as \"done\"."],
+	},
+	"0.12.0": {
+		id: [
+			"Pencarian web bisa lewat SearXNG milikmu, tanpa permintaan model tambahan: isi alamatnya di /settings atau GRIPHUB_SEARXNG_URL. Format JSON harus menyala di SearXNG.",
+			"griphub import opencode menyalin chat dari OpenCode 2, dan chatnya bisa dilanjutkan di sini atau di HP.",
+			"Endpoint khusus: kemampuan model dari lebih banyak penyedia terbaca.",
+		],
+		en: [
+			"Web search can go through your own SearXNG, without an extra model request: set its address in /settings or GRIPHUB_SEARXNG_URL. SearXNG needs its JSON format turned on.",
+			"griphub import opencode copies chats from OpenCode 2, and you can continue them here or on the phone.",
+			"Custom endpoints: model abilities from more providers are recognized.",
+		],
+	},
+	"0.11.1": {
+		id: ["Panduan app 0.12.0: ikon app yang ikut suasana. Agent bisa menjawab soal cara menyalakannya."],
+		en: ["Guide for app 0.12.0: an app icon that changes with your mood. The agent can tell you how to turn it on."],
+	},
+	"0.11.0": {
+		id: ["Saran lanjutan: setelah agent selesai, kolom tulis yang kosong menawarkan pesan berikutnya. Tab atau → mengisinya, Tab lagi berganti, dan tidak ada yang terkirim sendiri. Ditulis model sesi tanpa permintaan tambahan; bisa diganti atau dimatikan di /settings."],
+		en: ["Follow-up suggestions: when the agent finishes, the empty message box offers your next message. Tab or → fills it in, Tab again moves on, and nothing is sent on its own. The session model writes them with no extra request; change that or turn it off in /settings."],
+	},
+	"0.10.0": {
+		id: ["Pengingat di app 0.10.0: izin yang lama menunggu, perubahan yang belum di-commit, kuota pulih, kunci yang perlu diganti, dan lainnya. Dari HP, minta agent mengingatkan, misalnya \"ingatkan aku besok jam 9 cek PR\"."],
+		en: ["Reminders in app 0.10.0: permissions left waiting, changes not committed, quota that is back, keys to replace, and more. From the phone, ask the agent to remind you, for example \"remind me tomorrow at 9 to check the PR\"."],
+	},
+	"0.9.0": {
+		id: [
+			"Pesan terjadwal: /schedule mengirim pesan nanti, setiap hari, hari kerja, atau setiap minggu (WIB). Layanan server yang menjalankannya, jadi tetap jalan walau terminal dan HP mati. Di luar chat: griphub schedule.",
+			"Setiap jadwal punya batas kredit sendiri, dan izinnya tidak ikut dari chat. App 0.9.0: tahan tombol kirim.",
+		],
+		en: [
+			"Scheduled messages: /schedule sends a message later, every day, on workdays, or every week (Jakarta time). The server service runs them, even while your terminal and phone are off. Outside a chat: griphub schedule.",
+			"Every schedule has its own credit limit, and its permissions do not come from the chat. App 0.9.0: hold the send button.",
+		],
+	},
+	"0.8.0": {
+		id: ["Agent sekarang bertanya dengan pilihan di tengah pekerjaan, lalu langsung melanjutkan dengan jawabanmu. Bisa memilih beberapa, menulis sendiri, atau Esc kalau tidak mau menjawab. App 0.8.0 menampilkannya sebagai kartu."],
+		en: ["The agent now asks with options in the middle of its work, then carries on with your answer. Pick several, write your own, or press Esc to not answer. App 0.8.0 shows it as a card."],
+	},
+	"0.7.1": {
+		id: ["Panduan app 0.7.0: sembilan widget layar utama, dari chat yang menunggu sampai kredit. Agent bisa menjawab soal cara memasangnya."],
+		en: ["Guide for app 0.7.0: nine home screen widgets, from waiting chats to credits. The agent can tell you how to add them."],
+	},
+	"0.7.0": {
+		id: ["/stats dan griphub stats menampilkan aktivitasmu per hari selama setahun: giliran, hasil, atau kredit, untuk semua proyek atau satu proyek. App 0.6.0 menampilkannya juga di beranda."],
+		en: ["/stats and griphub stats show your activity per day for a year: turns, output, or credits, for all projects or just one. App 0.6.0 shows it on the home screen too."],
+	},
+	"0.6.1": {
+		id: ["Agent sekarang bisa menjawab soal app Android dari panduannya sendiri. Di app 0.5.0: Pengaturan > Bantuan > Tanya soal app."],
+		en: ["The agent can now answer questions about the Android app from its own guide. In app 0.5.0: Settings > Help > Ask about the app."],
+	},
+	"0.6.0": {
+		id: [
+			"griphub backup menyimpan chat, ingatan, dan setelan ke satu berkas, ke repo GitHub privat, atau langsung ke mesin lain lewat SSH. griphub restore menggabungkannya tanpa menimpa yang sudah ada.",
+			"griphub update sekarang menyimpan chat dan setelan dulu. Kalau versi baru bermasalah: griphub restore --last.",
+		],
+		en: [
+			"griphub backup saves chats, memory, and settings to one file, to a private GitHub repo, or straight to another machine over SSH. griphub restore merges it without overwriting what is already there.",
+			"griphub update now saves your chats and settings first. If a new version misbehaves: griphub restore --last.",
+		],
+	},
+	"0.5.3": {
+		id: ["Di bawah jawaban sekarang ada kecepatan model menulis (tok/s), dihitung dari token keluaran selama ia menulis saja. App GripHub Code 0.3.1 menampilkannya juga."],
+		en: ["Below each answer you now see how fast the model wrote it (tok/s), counted from output tokens only while it was writing. The GripHub Code 0.3.1 phone app shows it too."],
+	},
 	"0.5.2": {
 		id: ["Di endpoint sendiri, model yang tidak menawarkan tingkat berpikir ditulis apa adanya (tidak berpikir), bukan belum diketahui lagi."],
 		en: ["On your own endpoint, models that do not offer thinking levels now say so (no thinking) instead of unknown."],

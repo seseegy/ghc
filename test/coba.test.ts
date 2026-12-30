@@ -41,7 +41,7 @@ suite("griphub server coba", { skip: canRunSshd() && canRunPty() ? false : "tida
 		};
 		const join2 = async (n: number) => {
 			const server = run({ ...env(r.b), MOCK_KEEP: "1", LANG: "id_ID.UTF-8", SSH_CONNECTION: `127.0.0.1 5 127.0.0.1 ${s.port}` }, "hp", "--alamat", `127.0.0.1:${s.port}`);
-			const [link] = await server.see(/griphub-code:\/\/sambung\?\S+/);
+			const [link] = await server.see(/griphub-code:\/\/sambung\?\S+(?=\s)/);
 			const p = run(pc(n), "server", "coba", link);
 			const words = /1\. (\w+) {3}2\. (\w+) {3}3\. (\w+) {3}4\. (\w+)/;
 			assert.deepEqual((await p.see(words)).slice(1), (await server.see(words)).slice(1));

@@ -1,13 +1,15 @@
 /** Perintah `/` di dalam chat (rancangan 6.2). Tombol pintas memakai daftar yang sama. */
 
-import { type Mode, floorOf } from "@griphub-code/core";
+import { firstDay, type Mode, floorOf, wibDay } from "@griphub-code/core";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { balanceLines, costLines, doctor, doctorLines, sessionRows, tokenLines } from "../info.ts";
+import { openActivity, readStatsArgs, shortFolder, STATS, statsLines } from "../stats.ts";
 import type { App } from "./app.ts";
 import * as cards from "./cards.ts";
 import * as changes from "./changes.ts";
 import * as more from "./more.ts";
 import { login } from "./onboarding.ts";
+import { schedule } from "./schedule.ts";
 
 export interface Command {
 	name: string;
@@ -89,6 +91,25 @@ export const COMMANDS: Command[] = [
 			app.showPanel("cost", (width, s) => [...warning(problem, width, s), ...costLines({ session, cache: a, width, s, lang: app.lang })]);
 		},
 	},
+	{
+		name: "stats",
+		aliases: ["aktivitas"],
+		needs: "nothing",
+		panel: true,
+		run: async (app, args) => {
+			const t = STATS[app.lang];
+			const want = readStatsArgs(args, app.project);
+			if (typeof want === "string") return app.note(t.badBy(want), "warn");
+			if (want.by === "credits" && app.s.isCustom()) return app.note(t.noCredits, "warn");
+			const a = openActivity(app.s);
+			const r = await app.fetching(t.reading, () => a.refresh());
+			if (r.stopped) return;
+			const today = wibDay(Date.now());
+			const days = a.days({ folder: want.folder, from: firstDay(today), to: today });
+			app.showPanel("stats", (width, s) => statsLines({ days, today, by: want.by, project: want.folder && shortFolder(want.folder), width, s, lang: app.lang }));
+		},
+	},
+	{ name: "automation", aliases: ["otomasi", "schedule", "jadwal"], needs: "ready", run: (app, args) => schedule(app, args) },
 	{ name: "limit", credits: true, aliases: ["batas"], needs: "ready", run: (app, args) => (app.s.isCustom() ? app.note(app.t.customBalance(app.s.baseUrl()!), "ok") : cards.limit(app, args)) },
 	{ name: "prompt", aliases: ["instruksi"], needs: "ready", run: (app, args) => more.prompt(app, args) },
 	{ name: "undo", aliases: ["urungkan"], needs: "idle", switches: true, run: (app) => cards.undo(app) },

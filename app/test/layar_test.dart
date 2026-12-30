@@ -70,6 +70,39 @@ void main() {
   for (final MapEntry(key: nama, value: q) in pertanyaan.entries) {
     gambar(nama, (p) => bukaChat(p, izin(q), uji: const UjiDok()));
   }
+  gambar('84-agent-bertanya', (p) => bukaChat(p, izin(tanyaAgent([soalKunci])), uji: const UjiDok()));
+  gambar('85-agent-centang', (p) => bukaChat(p, izin(tanyaAgent(soalBeberapa)), uji: const UjiDok()), lalu: (t) async {
+    await t.tap(find.text('Tidak pernah'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 20));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.tap(find.text('Chat'));
+    await t.tap(find.text('Setelan'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 20));
+    await t.pump(const Duration(milliseconds: 700));
+  });
+  gambar('86-agent-ringkasan', (p) => bukaChat(p, izin(tanyaAgent(soalBeberapa)), uji: const UjiDok()), lalu: (t) async {
+    await t.tap(find.text('Tidak pernah'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 20));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.tap(find.text('Ingatan'));
+    await t.pump();
+    await t.tap(find.text('Lanjut'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 20));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.tap(find.text('Lewati'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 20));
+    await t.pump(const Duration(milliseconds: 700));
+  });
+  gambar('87-agent-dijawab', (p) => bukaChat(p, izin()
+    ..entri([{'k': 'note', 'text': 'Agent bertanya', 'ask': {'items': [{'q': 'Backup kunci API ikut atau tidak?', 'a': ['Tidak pernah']}, {'q': 'Yang ikut dicadangkan apa saja?', 'a': ['Chat', 'Setelan'], 'own': 'juga berkas skill'}]}}])
+    ..teks('Oke, kunci tidak ikut. Saya lanjutkan ke format berkasnya.')
+    ..hidup()));
+  gambar('u7-agent-besar', (p) => bukaChat(p, izin(tanyaAgent(soalBeberapa)), uji: const UjiDok()), ukuran: const Size(360, 640), huruf: 1.5, tema: [true]);
   gambar('p03-arahan', (p) => bukaChat(p, izin(), uji: const UjiDok(catatan: 'deny')));
   gambar('p14-dijawab-lain', (p) {
     final l = bukaChat(p, izin());
@@ -239,6 +272,26 @@ void main() {
     p.pesan(beranda);
     return LayarBeranda(server: p.server, kini: kiniUji);
   }, ukuran: const Size(430, 932), tema: [true]);
+  for (final (papan, ada) in const [(260.0, false), (0.0, true)]) {
+    testWidgets('HP pendek, papan ketik $papan: cip ${ada ? 'tampil' : 'disembunyikan'}', (t) async {
+      final p = Panggung();
+      await pasang(t, p, bukaChat(p, bekerja()), ukuran: const Size(360, 640), papan: papan);
+      expect(find.text('Arahkan sekarang'), ada ? findsOneWidget : findsNothing);
+      expect(find.textContaining('Langkah 3 dari 4'), ada ? findsOneWidget : findsNothing);
+      expect(find.text('Hentikan'), findsOneWidget);
+      await bongkar(t);
+    });
+  }
+
+  // Peringatan undo tidak boleh tergulir ke luar pandangan selagi tombol izinkannya ada.
+  for (final (ukuran, huruf) in const [(Size(360, 640), 1.0), (Size(360, 640), 1.5), (Size(360, 640), 2.0), (Size(390, 844), 1.5), (Size(390, 844), 2.0)]) {
+    testWidgets('peringatan undo terlihat di ${ukuran.width.round()}x${ukuran.height.round()} huruf $huruf', (t) async {
+      final p = Panggung();
+      await pasang(t, p, bukaChat(p, izin(), uji: const UjiDok()), ukuran: ukuran, huruf: huruf);
+      expect(find.text('tidak bisa mengembalikan yang ini').hitTestable(), findsOneWidget);
+      await bongkar(t);
+    });
+  }
   gambar('u4-huruf-15', (p) => bukaChat(p, izin(), uji: const UjiDok()), huruf: 1.5, tema: [true]);
   gambar('u5-huruf-2', (p) => bukaChat(p, selesai()), huruf: 2, tema: [true]);
   gambar('u6-mendatar', (p) => bukaChat(p, bekerja()), ukuran: const Size(844, 390), tema: [true]);

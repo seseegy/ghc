@@ -36,21 +36,24 @@ export interface Verdict {
 
 const reads = (u: Unit) => !u.writes && u.findings.length === 0;
 
-export function judge(analysis: Analysis, mode: Mode, rules: PolicyRule[], project: string): Verdict {
+/** [listed]: perintah yang disebut satu per satu untuk giliran ini saja; berlaku juga di mode yang menanyakan semuanya. */
+export function judge(analysis: Analysis, mode: Mode, rules: PolicyRule[], project: string, listed: PolicyRule[] = []): Verdict {
 	const { units, redact } = analysis;
 	const base = { mode, redact: redact && mode !== "bypass", writes: units.some((u) => u.writes || u.findings.length > 0) };
 	const forbidden = rules.find((r) => r.effect === "deny" && units.some((u) => ruleMatches(r, u, project)));
 	if (forbidden) return { ...base, decision: "deny", concerns: units.filter((u) => ruleMatches(forbidden, u, project)), always: [], forbidden };
 	if (mode === "bypass") return { ...base, decision: "allow", concerns: [], always: [] };
-	if (mode === "plan" || mode === "ask_all") {
-		const concerns = units.filter((u) => !reads(u));
-		return { ...base, decision: concerns.length ? (mode === "plan" ? "deny" : "ask") : "allow", concerns, always: [] };
-	}
 	// Isi skrip yang disetujui dibaca sekarang. Bila perintah sebelumnya di baris yang sama bisa mengubahnya, persetujuan
 	// itu tidak berlaku: `echo … > package.json && npm test`.
 	const rewritten = (u: Unit) =>
 		units.some((b, i) => b !== u && b.touches.some((t) => (t === "*" && (i < units.indexOf(u) || u.repeats)) || DEFINES_SCRIPTS.test(t) || u.argv?.some((a) => a.split(/[/=]/).at(-1) === t.split("/").at(-1))));
-	const approved = (u: Unit) => u.findings.every((f) => f.always) && rules.some((r) => r.effect === "allow" && ruleMatches(r, u, project) && !(rewritten(u) && definitionOf(u.argv ?? [], project, u.at) !== undefined));
+	const approvedBy = (list: PolicyRule[]) => (u: Unit) => u.findings.every((f) => f.always) && list.some((r) => r.effect === "allow" && ruleMatches(r, u, project) && !(rewritten(u) && definitionOf(u.argv ?? [], project, u.at) !== undefined));
+	if (mode === "plan" || mode === "ask_all") {
+		const named = approvedBy(listed);
+		const concerns = units.filter((u) => !reads(u) && !(mode === "ask_all" && named(u)));
+		return { ...base, decision: concerns.length ? (mode === "plan" ? "deny" : "ask") : "allow", concerns, always: [] };
+	}
+	const approved = approvedBy(listed.length ? [...rules, ...listed] : rules);
 	const concerns = units.filter((u) => u.findings.length > 0 && !approved(u));
 	if (!concerns.length) return { ...base, decision: "allow", concerns: [], always: [] };
 	const suggested = concerns.map((u) => suggestRule(u, project));
@@ -58,8 +61,8 @@ export function judge(analysis: Analysis, mode: Mode, rules: PolicyRule[], proje
 	return { ...base, decision: mode === "script" ? "deny" : "ask", concerns, always };
 }
 
-export function checkCommand(command: string, ctx: PolicyContext, mode: Mode = "ask_risky", rules: PolicyRule[] = []): Verdict {
-	return judge(analyze(command, ctx), mode, rules, ctx.project);
+export function checkCommand(command: string, ctx: PolicyContext, mode: Mode = "ask_risky", rules: PolicyRule[] = [], listed: PolicyRule[] = []): Verdict {
+	return judge(analyze(command, ctx), mode, rules, ctx.project, listed);
 }
 
 const READ_TOOLS = new Set(["read", "grep", "find", "ls"]);
@@ -87,8 +90,8 @@ function toolPaths(raw: unknown, home: string): string[] {
 }
 
 /** Keputusan untuk satu panggilan tool. Tool yang tidak dikenal, termasuk `powershell` dan MCP, selalu ditanyakan. */
-export function checkTool(tool: string, input: Record<string, unknown>, ctx: PolicyContext, mode: Mode = "ask_risky", rules: PolicyRule[] = []): Verdict {
-	if (tool === "bash") return checkCommand(String(input.command ?? ""), ctx, mode, rules);
+export function checkTool(tool: string, input: Record<string, unknown>, ctx: PolicyContext, mode: Mode = "ask_risky", rules: PolicyRule[] = [], listed: PolicyRule[] = []): Verdict {
+	if (tool === "bash") return checkCommand(String(input.command ?? ""), ctx, mode, rules, listed);
 	const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 	const units: Unit[] = [];
 	let redact = false;

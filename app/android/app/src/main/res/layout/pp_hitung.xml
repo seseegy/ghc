@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/hitung" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="horizontal">
+    <ImageView android:id="@+id/tanda" android:layout_width="22dp" android:layout_height="22dp" android:importantForAccessibility="no"/>
+    <TextView android:id="@+id/judul" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/papan_teks" android:textSize="17sp" android:textStyle="bold" android:layout_marginStart="5dp"/>
+    <ImageView android:id="@+id/gambar" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="10dp" android:importantForAccessibility="no"/>
+    <TextView android:id="@+id/ket" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/papan_teks" android:textSize="17sp" android:textStyle="bold" android:layout_marginStart="5dp"/>
+</LinearLayout>

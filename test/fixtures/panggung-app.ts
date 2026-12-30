@@ -24,7 +24,8 @@ const say = (m: unknown) => void process.stdout.write(`${JSON.stringify(m)}\n`);
 let scripts: { when: string; steps: MockReply[]; /** Langkah maju di tiap permintaan, bukan di tiap hasil tool. */ each?: boolean; n?: number }[] = [];
 const reply = (body: unknown): MockReply => {
 	const { user, rounds } = conversation(body);
-	const hit = scripts.find((s) => user.includes(s.when));
+	// Papan ketik emulator kadang membesarkan huruf pertamanya.
+	const hit = scripts.find((s) => user.toLowerCase().includes(s.when.toLowerCase()));
 	if (hit?.each) return hit.steps[Math.min((hit.n = (hit.n ?? -1) + 1), hit.steps.length - 1)]!;
 	return hit ? hit.steps[Math.min(rounds, hit.steps.length - 1)]! : { text: `Jawaban untuk ${user.slice(0, 200)}` };
 };
@@ -38,6 +39,13 @@ await s.start();
 const [type, blob] = readFileSync(join(s.dir, "host.pub"), "utf8").trim().split(" ") as [string, string];
 const print = createHash("sha256").update(Buffer.from(blob, "base64")).digest("base64").replace(/=+$/, "");
 let term: Socket | null = null;
+
+/** Gambar di satu permintaan ke model, dan apakah lokasi atau data kameranya masih ikut. */
+const pictures = (body: unknown) =>
+	[...JSON.stringify(body ?? null).matchAll(/data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)/g)].map(([, mime, data]) => {
+		const raw = Buffer.from(data!, "base64");
+		return { mime, size: raw.length, meta: raw.includes("Exif") || raw.includes("KAMERA-UJI") };
+	});
 
 const tasks: Record<string, (m: any) => unknown> = {
 	/** Seperti `griphub hp` di terminal server. [port]: penerus yang dilewati HP. */
@@ -90,9 +98,26 @@ const tasks: Record<string, (m: any) => unknown> = {
 			a.on("data", (b) => done(JSON.parse(String(b).split("\n")[0]!)));
 			a.write(`${JSON.stringify({ t: "admin", do: "revoke", device: m.device })}\n`);
 		}),
+	/** `griphub schedule`: daftar, atau dengan `save` mengubah [sched]. */
+	schedules: (m) =>
+		new Promise((done) => {
+			const a = connect(r.socket);
+			a.on("error", () => {});
+			a.on("data", (b) => {
+				const v = JSON.parse(String(b).split("\n")[0]!);
+				done(v.ok ? { data: v.data } : { error: v.text });
+			});
+			a.write(`${JSON.stringify({ t: "admin", do: "schedules", lang: "id", save: m.save, sched: m.sched })}\n`);
+		}),
 	down: async (m) => void (await r.down(m.signal)),
 	up: async () => void (await r.up()),
-	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user), images: r.b.mock.calls.map((c) => JSON.stringify(c.body ?? null).split("data:image/").length - 1) }),
+	/** Server yang jamnya beberapa hari di depan. */
+	clock: async (m) => {
+		await r.down();
+		r.shift = m.days * 86_400_000;
+		await r.up();
+	},
+	calls: () => ({ n: r.b.mock.calls.length, users: r.b.mock.calls.map((c) => conversation(c.body).user), images: r.b.mock.calls.map((c) => JSON.stringify(c.body ?? null).split("data:image/").length - 1), pictures: pictures(r.b.mock.calls.findLast((c) => JSON.stringify(c.body ?? null).includes("data:image/"))?.body) }),
 	log: () => ({ text: r.log() }),
 };
 

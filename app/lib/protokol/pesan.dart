@@ -46,19 +46,27 @@ final _pesanan = <String, Object>{'ref': _ref, 'text': teks(Batas.teks), 'images
 
 // --- dari app --------------------------------------------------------------------------------------------------------
 
+final _waktu = benda({'kind': salahSatu(['once', 'daily', 'workdays', 'weekly']), 'at': boleh(bulat()), 'time': boleh(teks(5, 5)), 'day': boleh(bulat(0, 6))});
+
+/// Waktu otomasi: juga selang, dan beberapa hari serta jam. Hanya kalau server bisa `check`.
+final _irama = benda({
+  'kind': salahSatu(['once', 'daily', 'workdays', 'weekly', 'every', 'days']), 'at': boleh(bulat()), 'time': boleh(teks(5, 5)), 'day': boleh(bulat(0, 6)), //
+  'every': boleh(bulat(1, 1440)), 'from': boleh(teks(5, 5)), 'to': boleh(teks(5, 5)), 'days': boleh(daftar(bulat(0, 6), 7)), 'times': boleh(daftar(teks(5, 5), 24)),
+});
+
 final dariHp = Jenis('t', {
   'hello': {'id': _nomor, 'v': bulat(1, 1000), 'app': teks(40, 1), 'lang': salahSatu(['id', 'en']), 'tz': boleh(teks(64)), 'can': boleh(daftar(teks(32), 64))},
   'ping': {'id': _nomor, 'bg': boleh(yaTidak)},
   'pong': {},
   'chats.list': {'id': _nomor, 'q': boleh(teks(200)), 'folder': boleh(_path), 'archived': boleh(yaTidak), 'after': boleh(teks(80)), 'limit': boleh(bulat(1, 200))},
   'chat.new': {'id': _nomor, 'folder': _path, 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)), 'mode': boleh(salahSatu(_modeHp)), ..._pesanan, 'shared': boleh(yaTidak)},
-  'chat.open': {'id': _nomor, 'chat': _chat, 'after': boleh(_entri), 'limit': boleh(bulat(1, 1000))},
+  'chat.open': {'id': _nomor, 'chat': _chat, 'after': boleh(_entri), 'limit': boleh(bulat(1, 1000)), 'peek': boleh(yaTidak)},
   'chat.older': {'id': _nomor, 'chat': _chat, 'before': _entri, 'limit': boleh(bulat(1, 1000))},
   'chat.close': {'id': _nomor, 'chat': _chat},
   'prompt': {'id': _nomor, 'chat': _chat, ..._pesanan, 'how': salahSatu(['steer', 'queue']), 'shared': boleh(yaTidak)},
   'chat.continue': {'id': _nomor, 'chat': _chat, 'ref': _ref, 'shared': boleh(yaTidak)},
   'queue.change': {'id': _nomor, 'chat': _chat, 'ref': _ref, 'do': salahSatu(['now', 'remove'])},
-  'answer': {'id': _nomor, 'chat': _chat, 'q': id(), 'choice': id(), 'note': boleh(teks(20000)), 'seen': teks(16, 16)},
+  'answer': {'id': _nomor, 'chat': _chat, 'q': id(), 'choice': id(), 'note': boleh(teks(20000)), 'seen': teks(16, 16), 'answers': boleh(daftar(benda({'picked': daftar(bulat(0, 4), 5), 'own': boleh(teks(20000))}), 10))},
   'stop': {'id': _nomor, 'chat': _chat, 'what': salahSatu(['turn', 'job', 'agent', 'wrap']), 'which': boleh(teks(200, 1))},
   'set': {'id': _nomor, 'chat': _chat, 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)), 'mode': boleh(salahSatu(_modeHp))},
   'limits.set': {'id': _nomor, 'daily': boleh(angka(0, 1000000)), 'chat': boleh(_chat), 'session': boleh(angka(0, 1000000))},
@@ -77,6 +85,8 @@ final dariHp = Jenis('t', {
   'chat.fork': {'id': _nomor, 'chat': _chat, 'e': _entri},
   'chat.compact': {'id': _nomor, 'chat': _chat},
   'image': {'id': _nomor, 'chat': _chat, 'e': boleh(_entri), 'call': boleh(teks(200, 1)), 'i': bulat(0, 100), 'small': boleh(yaTidak), 'from': boleh(bulat())},
+  'media': {'id': _nomor, 'chat': _chat, 'kind': salahSatu(['image', 'file', 'link']), 'after': boleh(teks(5000, 1)), 'limit': boleh(bulat(1, 200))},
+  'link': {'id': _nomor, 'chat': _chat, 'url': teks(2000, 1), 'open': boleh(yaTidak)},
   'file.read': {'id': _nomor, 'chat': _chat, 'path': _path, 'from': boleh(bulat())},
   'chat.info': {'id': _nomor, 'chat': _chat},
   'chat.prompt': {'id': _nomor, 'chat': _chat, 'text': teks(20000)},
@@ -97,7 +107,25 @@ final dariHp = Jenis('t', {
   'folders': {'id': _nomor, 'path': boleh(_path), 'q': boleh(teks(200))},
   'models': {'id': _nomor},
   'modes': {'id': _nomor},
+  'schedules': {'id': _nomor, 'chat': boleh(_chat)},
+  'schedule.save': {
+    'id': _nomor, 'sched': boleh(id()), 'name': boleh(teks(200)), 'text': teks(Batas.teks, 1), 'chat': boleh(_chat), 'folder': boleh(_path), //
+    'when': _irama,
+    'credits': angka(0, 1000000), 'minutes': boleh(angka(0, 1440)), 'perm': salahSatu(['read', 'ask', 'bypass']), 'allow': boleh(daftar(teks(200), 50)), //
+    'answer': boleh(angka(0, 1440)), 'late': boleh(salahSatu(['run', 'skip'])), 'branch': boleh(yaTidak), 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)), //
+    'perDay': boleh(angka(0, 1000000)), 'need': boleh(salahSatu(['deny', 'wait'])),
+    'check': boleh(benda({'command': teks(2000, 1), 'on': salahSatu(['failed', 'ok', 'changed', 'always']), 'approved': boleh(yaTidak)})), 'only': boleh(yaTidak),
+  },
+  'schedule.do': {'id': _nomor, 'sched': id(), 'do': salahSatu(['pause', 'resume', 'remove', 'run', 'approve'])},
+  'schedule.history': {'id': _nomor, 'sched': id()},
+  'schedule.allow': {'id': _nomor, 'sched': id(), 'rule': teks(200, 1)},
+  'reminders': {'id': _nomor},
+  'reminder.save': {'id': _nomor, 'remind': boleh(id()), 'text': teks(2000, 1), 'chat': boleh(_chat), 'when': _waktu},
+  'reminder.remove': {'id': _nomor, 'remind': id()},
+  'suggest': {'id': _nomor, 'to': boleh(teks(120, 1))},
   'account': {'id': _nomor},
+  'activity': {'id': _nomor, 'folder': boleh(_path)},
+  'activity.day': {'id': _nomor, 'day': teks(10, 10), 'folder': boleh(_path)},
   'blob.put': {'id': _nomor, 'sha': _hex64, 'size': bulat(1, Batas.gambar), 'i': bulat(0, 1000), 'n': bulat(1, 1000), 'data': teks((512 * 1024 / 3).ceil() * 4)},
   'devices': {'id': _nomor},
   'device.remove': {'id': _nomor, 'device': id()},
@@ -119,6 +147,7 @@ final _balok = Jenis('k', {
     'files': boleh(daftar(benda({'name': teks(200), 'size': bulat()}), 100)),
     'ref': boleh(_ref),
     'device': boleh(teks(80)),
+    'job': boleh(benda({'name': teks(200), 'at': bulat()})),
   },
   'text': {'md': teks(_besar)},
   'call': {'call': teks(200), 'title': teks(4000), 'tool': teks(200), 'arg': boleh(teks(20000))},
@@ -126,6 +155,7 @@ final _balok = Jenis('k', {
     'call': teks(200),
     'ok': yaTidak,
     'state': boleh(salahSatu(['denied', 'stopped'])),
+    'auto': boleh(yaTidak),
     'why': boleh(teks(20000)),
     'side': boleh(teks(200)),
     'tail': boleh(teks(16384)),
@@ -146,11 +176,14 @@ final _balok = Jenis('k', {
     'agents': angka(0),
     'settled': yaTidak,
     'aborted': yaTidak,
+    'written': boleh(benda({'tokens': bulat(1), 'ms': bulat(1)})),
     'why': boleh(teks(1000)),
     'changed': yaTidak,
     'unsent': boleh(yaTidak),
     'error': boleh(benda({'kind': teks(40), 'text': teks(4000)})),
     'tests': boleh(teks(4000)),
+    'job': boleh(teks(200)),
+    'refused': boleh(daftar(benda({'what': teks(200), 'rule': boleh(teks(200))}), 20)),
   },
   'tests': {'status': teks(20), 'clean': yaTidak, 'line': teks(4000), 'notes': daftar(teks(2000), 20), 'failed': daftar(teks(500), 200), 'tail': boleh(teks(16384))},
   'undo': {'what': salahSatu(['both', 'files', 'chat']), 'files': bulat(), 'label': boleh(teks(200))},
@@ -158,7 +191,7 @@ final _balok = Jenis('k', {
   'compact': {'tokens': bulat()},
   'model': {'from': boleh(teks(200)), 'to': teks(200), 'why': boleh(teks(1000))},
   'news': {'job': bulat(), 'title': teks(500), 'state': teks(20), 'code': kosong(bulat(-1000, 1000)), 'ms': bulat()},
-  'note': {'text': teks(4000)},
+  'note': {'text': teks(4000), 'ask': boleh(benda({'items': daftar(benda({'q': teks(1000), 'a': daftar(teks(200), 5), 'own': boleh(teks(20000))}), 10), 'said': boleh(teks(20000)), 'none': boleh(yaTidak), 'auto': boleh(yaTidak)}))},
 });
 
 /// Jenis isi yang baru ada di layanan lebih baru: kalimatnya ditampilkan bila ada, bukan membuat seluruh entri ditolak.
@@ -196,8 +229,9 @@ final _kartu = benda({
   'body': daftar(_barisKartu, 5000),
   'facts': boleh(daftar(_fakta, 20)),
   'options': daftar(_pilihan, 12),
+  'ask': boleh(daftar(benda({'question': teks(1000, 1), 'header': boleh(teks(60)), 'multiple': boleh(yaTidak), 'options': daftar(benda({'label': teks(200, 1), 'detail': boleh(teks(500)), 'recommended': boleh(yaTidak)}), 5)}), 10)),
 });
-final _tanya = <String, Object>{'q': id(), 'kind': teks(40, 1), 'at': bulat(), 'card': _kartu};
+final _tanya = <String, Object>{'q': id(), 'kind': teks(40, 1), 'at': bulat(), 'until': boleh(bulat()), 'card': _kartu};
 
 // --- keadaan hidup ---------------------------------------------------------------------------------------------------
 
@@ -213,6 +247,7 @@ final _keadaan = <String, Object>{
   'retry': boleh(benda({'until': bulat(), 'attempt': bulat(), 'of': bulat(), 'why': teks(1000)})),
   'place': boleh(bulat(1)),
   'cut': boleh(benda({'at': bulat(), 'why': salahSatu(['restart', 'crash'])})),
+  'next': boleh(daftar(benda({'label': teks(200, 1), 'text': teks(200, 1), 'ai': boleh(yaTidak)}), 3)),
 };
 final _antre = benda({'ref': _ref, 'text': teks(_besar), 'how': salahSatu(['steer', 'queue']), 'device': boleh(teks(80)), 'images': boleh(bulat())});
 final _setelan = benda({'model': teks(200), 'thinking': salahSatu(tingkatBerpikir), 'mode': teks(20), 'context': boleh(kosong(angka(0, 1)))});
@@ -369,6 +404,9 @@ extension type const Balok(Isi j) implements Object {
   bool get lagi => j['more'] == true;
   int? get ms => j['ms'] as int?;
   String? get ref => j['ref'] as String?;
+
+  /// Pesan ini dikirim jadwal, bukan diketik.
+  ({String nama, int pada})? get jadwal => switch (j['job']) { final Map m => (nama: m['name'] as String, pada: m['at'] as int), _ => null };
   List<int>? get beda => (j['diff'] as List?)?.cast<int>();
   List<({String nama, int ukuran})> get berkas => [for (final f in _benda(j['files'])) (nama: f['name']! as String, ukuran: f['size']! as int)];
   int get jumlahGambar => switch (j['images']) { final List l => l.length, final int n => n, _ => 0 };
@@ -379,6 +417,9 @@ extension type const Ringkasan(Isi j) implements Object {
   int get waktu => j['at']! as int;
   int get ms => j['ms']! as int;
   num get kredit => j['credits']! as num;
+
+  /// Token keluaran dan lama fase menulisnya. Null: tidak ada teksnya, tidak terukur, atau servernya belum mengirimnya.
+  ({int token, int ms})? get tulis => switch (j['written']) { {'tokens': final int token, 'ms': final int ms} when token > 0 && ms > 0 => (token: token, ms: ms), _ => null };
   List<String> get model => (j['models']! as List).cast();
   bool get dihentikan => j['aborted'] == true;
   bool get berubah => j['changed'] == true;
@@ -389,6 +430,12 @@ extension type const Ringkasan(Isi j) implements Object {
   String? get alasan => j['why'] as String?;
   ({String jenis, String teks})? get galat => switch (j['error']) { final Map m => (jenis: m['kind'] as String, teks: m['text'] as String), _ => null };
   String? get tes => j['tests'] as String?;
+
+  /// Nama jadwal yang memulai giliran ini.
+  String? get jadwal => j['job'] as String?;
+
+  /// Perintah yang ditolak karena tidak ada yang mengizinkan, dan masih bisa diizinkan untuk jalan berikutnya.
+  List<String> get bisaDiizinkan => [for (final x in _benda(j['refused'])) ?x['rule'] as String?];
 }
 
 extension type const HasilTes(Isi j) implements Object {
@@ -403,6 +450,9 @@ extension type const HasilTes(Isi j) implements Object {
 extension type const Tanya(Isi j) implements Object {
   String get q => j['q']! as String;
   String get jenis => j['kind']! as String;
+
+  /// Lewat dari ini dianggap ditolak dan kerjanya lanjut. Hanya di giliran jadwal.
+  int? get sampai => j['until'] as int?;
   Kartu get kartu => Kartu(j['card']! as Isi);
 }
 
@@ -412,6 +462,16 @@ extension type const Kartu(Isi j) implements Object {
   List<Isi> get isi => _benda(j['body']);
   List<List<Object?>> get fakta => (j['facts'] as List?)?.cast<List<Object?>>() ?? const [];
   List<Pilihan> get pilihan => _benda(j['options']).cast<Pilihan>();
+
+  /// Pertanyaan agent, hanya di kartu `ask`.
+  List<Soal> get soal => _benda(j['ask']).cast<Soal>();
+}
+
+extension type const Soal(Isi j) implements Object {
+  String get tanya => j['question']! as String;
+  String? get judul => j['header'] as String?;
+  bool get banyak => j['multiple'] == true;
+  List<({String label, String? rincian, bool disarankan})> get pilihan => [for (final o in _benda(j['options'])) (label: o['label']! as String, rincian: o['detail'] as String?, disarankan: o['recommended'] == true)];
 }
 
 extension type const Pilihan(Isi j) implements Object {
@@ -428,6 +488,8 @@ extension type const Pilihan(Isi j) implements Object {
       };
 }
 
+typedef Saran = ({String label, String teks, bool model});
+
 extension type const Hidup(Isi j) implements Object {
   String get fase => j['phase']! as String;
   (int, int)? get langkah => switch (j['step']) { [final int a, final int b] => (a, b), _ => null };
@@ -441,6 +503,8 @@ extension type const Hidup(Isi j) implements Object {
         _ => null,
       };
   int? get tempat => j['place'] as int?;
+  /// Saran pesan berikutnya; [model] berarti ditulis model, bukan dari keadaan chatnya.
+  List<Saran> get saran => [for (final x in _benda(j['next'])) (label: x['label']! as String, teks: x['text']! as String, model: x['ai'] == true)];
   ({int waktu, String sebab})? get putus => switch (j['cut']) { final Map m => (waktu: m['at'] as int, sebab: m['why'] as String), _ => null };
 }
 

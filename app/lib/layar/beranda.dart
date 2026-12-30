@@ -2,6 +2,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../aplikasi.dart';
@@ -25,17 +26,21 @@ import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/nempel.dart';
 import '../rupa/rupa.dart';
+import 'aktivitas.dart';
+import 'bantuan.dart';
 import '../sambungan/penghubung.dart';
 import 'cari.dart';
 import 'chat.dart';
 import 'dok_sambungan.dart';
 import 'folder.dart';
+import 'jadwal.dart';
 import 'kredit.dart';
 import 'mode.dart';
 import 'model.dart';
 import 'pengaturan.dart';
 import 'rute.dart';
 import 'urus_chat.dart';
+import 'widget.dart';
 import 'servers.dart';
 import 'versi.dart';
 
@@ -62,11 +67,55 @@ class _LayarBerandaState extends State<LayarBeranda> {
 
   Server get s => widget.server;
 
+  final _kolom = GlobalKey<KolomTulisState>();
+  AppLifecycleListener? _tungguDepan;
+
   @override
   void initState() {
     super.initState();
-    s.addListener(_perluFolder);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _perluFolder());
+    s
+      ..addListener(_perluFolder)
+      ..addListener(_kembalikanTersangkut)
+      ..addListener(_tawarkan);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _perluFolder();
+      _kembalikanTersangkut();
+      _tawarkan();
+    });
+  }
+
+  /// Pesan lama yang tidak bisa dikirim kembali ke kolom tulis. Hanya selagi app di depan: yang diambil di belakang bisa
+  /// hilang bersama prosesnya sebelum sempat dibaca.
+  void _kembalikanTersangkut() {
+    final di = WidgetsBinding.instance.lifecycleState;
+    if (!mounted || s.tersangkut.isEmpty || (di != null && di != AppLifecycleState.resumed)) return;
+    final a = Lingkup.baca(context), l = s.ambilTersangkut();
+    setState(() {
+      s.fotoBaru = a.tambahFoto(s.fotoBaru, [for (final p in l) ...p.foto]);
+      for (final p in l) {
+        if (p.teks.isNotEmpty) _tambahTulisan(p.teks);
+      }
+    });
+    a.beriTahu(context.t.pesanTersangkut);
+  }
+
+  /// Yang sudah ditulis di sini tidak dihapus.
+  void _tambahTulisan(String x) {
+    if (x.length >= tempelanPanjang) {
+      _tempelan = [..._tempelan, x];
+      return;
+    }
+    final isi = _tulis.text.trim().isEmpty ? x : '${_tulis.text.trimRight()}\n$x';
+    _tulis.value = TextEditingValue(text: isi, selection: TextSelection.collapsed(offset: isi.length));
+  }
+
+  bool _menawarkan = false;
+
+  /// Widget layar utama ditawarkan sekali, begitu ada chat yang selesai.
+  void _tawarkan() {
+    if (_menawarkan || !mounted || Lingkup.baca(context).baca('papan:tawar') != null || !s.baris.values.any((b) => b.keadaan == 'done')) return;
+    _menawarkan = true;
+    unawaited(tawarkanWidget(context).whenComplete(() => _menawarkan = false));
   }
 
   /// Folder yang sering dipakai, untuk beranda yang masih kosong.
@@ -92,7 +141,11 @@ class _LayarBerandaState extends State<LayarBeranda> {
 
   @override
   void dispose() {
-    s.removeListener(_perluFolder);
+    s
+      ..removeListener(_perluFolder)
+      ..removeListener(_kembalikanTersangkut)
+      ..removeListener(_tawarkan);
+    _tungguDepan?.dispose();
     _tulis.dispose();
     _fokus.dispose();
     super.dispose();
@@ -127,6 +180,21 @@ class _LayarBerandaState extends State<LayarBeranda> {
     _tahanDobel = false;
   }
 
+  /// Tombol kirim ditahan: pesannya memulai chat baru nanti, atau secara rutin.
+  Future<void> _nanti(Aplikasi a, [String? teks]) async {
+    var f = _pilihan(a);
+    if (f == null) {
+      await _gantiFolder(a);
+      f = a.baca('baru:folder');
+      if (f == null || !mounted) return;
+    }
+    await kirimNanti(context, s, folder: f, teks: teks ?? gabungTempelan(_tulis.text, _tempelan), lampiran: teks == null && s.fotoBaru.isNotEmpty, jadi: () {
+      if (teks != null || !mounted) return;
+      _tulis.clear();
+      setState(() => _tempelan = const []);
+    });
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([...Lingkup.of(context).servers, s, Lingkup.baca(context).pintasan]), builder: (context, _) => _bangun(context));
 
@@ -134,24 +202,36 @@ class _LayarBerandaState extends State<LayarBeranda> {
     final a = Lingkup.of(context), t = context.t;
     if (a.titipan case final x?) {
       a.titipan = null;
-      // Yang sudah ditulis di sini tidak dihapus.
-      if (x.length >= tempelanPanjang) {
-        _tempelan = [..._tempelan, x];
-      } else {
-        final isi = _tulis.text.trim().isEmpty ? x : '${_tulis.text.trimRight()}\n$x';
-        _tulis.value = TextEditingValue(text: isi, selection: TextSelection.collapsed(offset: isi.length));
-      }
+      _tambahTulisan(x);
     }
     final kosong = s.dimuat && s.baris.isEmpty && s.keluar.isEmpty;
     final folder = _pilihan(a);
     final khusus = dokSambungan(context, s, chat: false);
     final jalan = s.yangJalan;
     if (_pilih != null) return _memilih(context);
-    if (a.pintasan.value == 'baru') {
+    if (a.pintasan.value case final p? when p == 'baru' || p == 'lampir') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || a.pintasan.value != 'baru') return;
+        if (!mounted || a.pintasan.value != p) return;
+        // Ditekan di layar utama: permintaannya tiba sebelum app kembali ke depan, dan keyboard yang diminta saat itu
+        // diabaikan Android. Dikerjakan begitu app-nya benar-benar di depan.
+        final di = WidgetsBinding.instance.lifecycleState;
+        if (di != null && di != AppLifecycleState.resumed) {
+          _tungguDepan ??= AppLifecycleListener(onResume: () {
+            _tungguDepan?.dispose();
+            _tungguDepan = null;
+            if (mounted) setState(() {});
+          });
+          return;
+        }
         a.pintasan.value = null;
-        _fokus.requestFocus();
+        if (p == 'baru') {
+          _fokus.requestFocus();
+          // Kolom yang masih terpilih sejak keyboardnya ditutup tidak membukanya lagi sendiri.
+          WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show')));
+          WidgetsBinding.instance.scheduleFrame();
+          return;
+        }
+        if (_kolom.currentState case final k?) unawaited(k.pilihLampiran(k.context));
       });
     }
     return Kerangka(
@@ -170,9 +250,9 @@ class _LayarBerandaState extends State<LayarBeranda> {
                     if (s.putusTampak) ...[KepalaPutus(s: s, isi: jalan > 0 ? t.putusIsi : t.putusDiam), jarakDok],
                     if (folder != null) SaranBerkas(key: ValueKey(folder), tulis: _tulis, server: s, folder: folder),
                     SaranPerintah(tulis: _tulis, semua: () => _perintah(a), fokus: _fokus, kabar: a.beriTahu),
-                    KolomTulis(isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () {
+                    KolomTulis(key: _kolom, isi: _tulis, fokus: _fokus, petunjuk: kosong && folder != null ? t.kerjaanPertama(namaTerakhir(folder)) : t.tulisKerjaan, onKirim: () {
                       if (!jalankanPerintah(_tulis, _perintah(a), t, a.beriTahu)) unawaited(_kirim(a));
-                    }, berkas: s.bisa.contains('file'), tempelan: _tempelan, onTempelan: (x) => setState(() => _tempelan = x), foto: s.fotoBaru, onFoto: (x) {
+                    }, onNanti: !s.bisa.contains('schedule') ? null : () => unawaited(_nanti(a)), berkas: s.bisa.contains('file'), tempelan: _tempelan, onTempelan: (x) => setState(() => _tempelan = x), foto: s.fotoBaru, onFoto: (x) {
                       final lama = s.fotoBaru;
                       setState(() => s.fotoBaru = x);
                       s.buangFoto([for (final f in lama) if (!x.any((y) => y.sha == f.sha)) f]);
@@ -296,7 +376,10 @@ class _LayarBerandaState extends State<LayarBeranda> {
       Perintah('resume', alias: const ['lanjut'], (_) => ke(LayarCari(server: s))),
       Perintah('balance', alias: const ['saldo'], (_) => ke(LayarKredit(server: s))),
       Perintah('limit', alias: const ['batas'], (_) => ke(LayarKredit(server: s))),
+      if (s.bisa.contains('activity')) Perintah('stats', alias: const ['aktivitas'], (_) => ke(LayarAktivitas(server: s))),
+      if (s.bisa.contains('schedule')) Perintah('automation', alias: const ['otomasi', 'schedule', 'jadwal'], isian: true, (x) => x.isEmpty ? ke(LayarJadwal(server: s, folder: _pilihan(a))) : unawaited(_nanti(a, x))),
       Perintah('settings', alias: const ['setelan'], (_) => ke(LayarPengaturan(server: s))),
+      Perintah('help', alias: const ['bantuan'], (_) => ke(const LayarBantuan())),
     ];
   }
 
@@ -343,6 +426,8 @@ class _LayarBerandaState extends State<LayarBeranda> {
       if (antre.isNotEmpty || baru.isNotEmpty) () => _Bagian(t.antre, awal: menunggu.isEmpty && jalan.isEmpty),
       for (final p in baru) () => _barisBaru(p),
       for (final b in antre) () => BarisDaftar(butir: Butir.diam, judul: b.judul, sub: _sub(b), onTap: () => _bukaChat(b.chat), onLongPress: () => _urus(b)),
+      // Di bawah yang sedang bekerja atau menunggu, supaya yang perlu dijawab tetap paling atas.
+      if (!memilih && s.bisa.contains('activity') && a.baca(kunciKartuAktivitas) != 'mati') () => BarisRel(tepi: EdgeInsets.zero, child: KartuAktivitas(s)),
       if (semat.isNotEmpty) () => _Bagian(t.disematkan, awal: menunggu.isEmpty && jalan.isEmpty && antre.isEmpty && baru.isEmpty),
       for (final b in semat) () => _barisSelesai(b),
       for (final (i, b) in selesai.indexed) ...[

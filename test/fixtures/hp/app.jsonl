@@ -47,6 +47,8 @@
 {"t":"prompt","id":61,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","ref":"p_01JAG","text":"Baca ini","files":[{"sha":"9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b9f2b","name":"laporan.pdf","size":20480}],"how":"queue"}
 {"t":"image","id":62,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","e":"b20d77f1","i":0,"small":true}
 {"t":"image","id":63,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","call":"c6","i":1,"from":524288}
+{"t":"media","id":632,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","kind":"link","after":"https://contoh.id/a","limit":60}
+{"t":"link","id":633,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","url":"https://contoh.id/a","open":true}
 {"t":"file.read","id":64,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","path":"src/ekspor.ts:12"}
 {"t":"chat.info","id":65,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
 {"t":"chat.prompt","id":66,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","text":"Jawab singkat"}
@@ -68,3 +70,24 @@
 {"t":"files","id":82,"folder":"/home/kamu/pakar","q":""}
 {"t":"modes","id":83}
 {"t":"set","id":84,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","mode":"bypass"}
+{"t":"activity","id":85}
+{"t":"activity","id":86,"folder":"/home/kamu/pakar"}
+{"t":"activity.day","id":87,"day":"2026-12-26","folder":"/home/kamu/pakar"}
+{"t":"schedules","id":101}
+{"t":"schedules","id":102,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"schedule.save","id":103,"text":"jalankan semua tes","folder":"/home/kamu/pakar","when":{"kind":"weekly","time":"02:00","day":1},"credits":10,"minutes":30,"perm":"read","allow":["npm test"],"answer":15,"late":"run","branch":true,"model":"auto","thinking":"high"}
+{"t":"schedule.save","id":104,"sched":"j_0a1b2c3d4e5f","name":"Tes malam","text":"lanjutkan","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","when":{"kind":"once","at":1798077900000},"credits":2.5,"perm":"ask"}
+{"t":"schedule.do","id":105,"sched":"j_0a1b2c3d4e5f","do":"pause"}
+{"t":"reminders","id":106}
+{"t":"reminder.save","id":107,"text":"cek PR 10","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","when":{"kind":"once","at":1798077900000}}
+{"t":"reminder.save","id":108,"remind":"r_0a1b2c3d4e5f","text":"minum air","when":{"kind":"daily","time":"14:00"}}
+{"t":"reminder.remove","id":109,"remind":"r_0a1b2c3d4e5f"}
+{"t":"suggest","id":110}
+{"t":"suggest","id":111,"to":"glm-5.1"}
+{"t":"schedule.save","id":112,"text":"jalankan semua tes","folder":"/home/kamu/pakar","when":{"kind":"daily","time":"02:00"},"credits":10,"perm":"ask","perDay":30,"need":"wait"}
+{"t":"schedule.do","id":113,"sched":"j_0a1b2c3d4e5f","do":"run"}
+{"t":"schedule.history","id":114,"sched":"j_0a1b2c3d4e5f"}
+{"t":"schedule.allow","id":115,"sched":"j_0a1b2c3d4e5f","rule":"git push origin main"}
+{"t":"schedule.save","id":116,"text":"perbaiki tesnya","folder":"/home/kamu/pakar","when":{"kind":"every","every":30,"from":"08:00","to":"22:00","days":[1,5]},"credits":10,"perm":"ask","perDay":30,"check":{"command":"npm test","on":"failed","approved":true}}
+{"t":"schedule.save","id":117,"text":"npm audit","folder":"/home/kamu/pakar","when":{"kind":"days","days":[1,4],"times":["08:00","20:00"]},"credits":10,"perm":"ask","check":{"command":"npm audit","on":"always"},"only":true}
+{"t":"schedule.do","id":118,"sched":"j_0a1b2c3d4e5f","do":"approve"}

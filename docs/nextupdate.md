@@ -1,10 +1,17 @@
 # Rencana pembaruan berikutnya
 
-Dibuat 27 Desember 2026. Isinya rencana yang belum dikerjakan, ditulis sebagai draf: belum tentu jadi, dan urutannya bisa berubah. Setiap butir berdiri sendiri, jadi satu butir bisa dikerjakan tanpa menunggu yang lain.
+Dibuat 27 Desember 2026. Setiap draf ditulis sebelum dikerjakan. Yang sudah selesai ditandai **Sudah dikerjakan** di awalnya; sisanya belum tentu jadi, dan urutannya ada di [rencana Draf 12–17](rencana-draf-12-17.md). Setiap butir berdiri sendiri, jadi satu butir bisa dikerjakan tanpa menunggu yang lain.
 
 Keadaan terakhir sebelum draf ini ditulis: `griphub` 0.5.1 dan app Android 0.3.0.
 
 ## Draf 1 — Kecepatan jawaban (tok/s) di CLI dan APK
+
+**Sudah dikerjakan** di `griphub` 0.5.3 dan app 0.3.1. Yang tadinya belum diputuskan:
+
+- Ringkasan giliran punya kolom baru `written` (`tokens`, `ms`) dari fase menulis di chat utama. Subagent dan jawaban tanpa teks tidak ikut.
+- Angkanya tersimpan bersama ringkasan di riwayat chat, jadi tetap sama saat chat dibuka lagi.
+- Rata-rata per model belum dicatat di ledger.
+- Tidak ditampilkan kalau tidak bisa dipercaya: jawaban tiba sekaligus, dihentikan sebelum token dihitung, atau token berpikirnya tersembunyi.
 
 ### Keadaan sekarang
 
@@ -66,6 +73,12 @@ Bila layarnya sempit, baris APK melipat jadi dua: `12 dtk · 1.580 tok/s` di ata
 
 ## Draf 2 — Tempel gambar dari keyboard di APK
 
+**Sudah dikerjakan** di app 0.3.1. Yang tadinya belum diputuskan:
+
+- Cukup lewat keyboard dan 📎. Tekan lama → **Tempel** tetap hanya untuk teks.
+- GIF diterima dan dikirim sebagai gambar diam.
+- Izin membaca uri dicabut Flutter begitu isinya diserahkan, jadi bytes yang ikut diserahkan dipakai kalau uri-nya sudah tidak bisa dibaca.
+
 ### Keadaan sekarang
 
 Gambar dari clipboard hanya bisa masuk lewat 📎 → **Tempel gambar** (`app/lib/bagian/kolom.dart:137`). Pilihan itu muncul hanya kalau isi clipboard terakhir berupa gambar (`Gambar.adaTempelan`, `app/android/app/src/main/kotlin/id/griphub/code/Gambar.kt:77`).
@@ -101,9 +114,18 @@ Menempel dari panel **Papan klip** keyboard (Gboard dan sejenisnya), atau dari s
 - Gambar yang ditempel lewat keyboard tidak membawa EXIF/lokasi.
 - Melebihi `Batas.gambarSekali` memberi pesan yang sama seperti lewat 📎.
 - Uri yang tidak bisa dibaca memberi pesan, bukan galat diam.
-- Build APK tetap di bawah 20 MB (tidak ada plugin baru).
+- Build APK tetap di bawah 30 MB (tidak ada plugin baru).
 
 ## Draf 3 — Backup dan pulihkan
+
+**Sudah dikerjakan** di `griphub` 0.6.0 dan app 0.4.0; cara pakainya di [cadangan.md](cadangan.md). Yang tadinya belum diputuskan:
+
+- Kunci API boleh ikut lewat `--with-keys`, dan berkasnya selalu terenkripsi.
+- Checkpoint tidak ikut secara bawaan. `--with-checkpoints` juga selalu terenkripsi, karena isinya salinan berkas proyek yang tidak bisa dipindai.
+- Tidak ada kunci pemulihan. Passphrase diketik dua kali, dan peringatannya ditulis setiap kali.
+- Folder proyek dipetakan dari proyek git yang sama, folder home yang baru, `--map`, atau ditanyakan.
+- Ide 3 memakai repo sendiri, `griphub-backup`, bukan `griphub-sync`: cadangan yang besar tidak ikut terunduh ke HP.
+- Ide 4 memakai pemilih berkas. HP tidak menitipkan cadangan ke server, karena chatnya memang sudah di sana.
 
 ### Keadaan sekarang
 
@@ -175,6 +197,14 @@ Belum ada backup. Yang ada hanya `/export` (satu chat ke Markdown atau HTML) dan
 
 ## Draf 4 — Pusat bantuan di APK
 
+**Sudah dikerjakan** di app 0.5.0 dan `griphub` 0.6.1, keenam idenya. Yang tadinya belum diputuskan:
+
+- Panduan Inggris ditulis sekarang, di [app.en.md](app.en.md). Tes menjaga bagian, daftar, tabel, dan perintahnya sama dengan yang Indonesia.
+- Tanpa gambar contoh, jadi panduannya hanya menambah beberapa KB. Ikon dan tanda di daftarnya digambar langsung oleh app.
+- Panduannya hanya yang dibundel: selalu cocok dengan versi app, dan terbaca tanpa sambungan.
+- **Tanya soal app** tidak mengirim panduan dari HP. Agent membacanya dari paket `griphub` di server, jadi pesannya tetap pendek.
+- Asetnya disalin `npm run build` dan ikut disimpan di repo, seperti `cek-biaya.mjs`, supaya app bisa dibangun tanpa Node.
+
 ### Keadaan sekarang
 
 APK belum punya pusat bantuan. Yang ada hanya **Yang baru** (`app/lib/layar/versi.dart`, dibuka dari Pengaturan dan kartu di beranda), isinya catatan perubahan per versi.
@@ -224,7 +254,7 @@ Panduan lengkapnya sudah ditulis di `docs/app.md` (menyambungkan, memulai kerjaa
 ### Yang belum diputuskan
 
 - Panduan Inggris ditulis sekarang atau menyusul.
-- Ukuran APK: panduan berupa teks hanya beberapa puluh KB, tetapi gambar contoh (misalnya dari `app/test/emas/`) bisa menambah banyak; batas 20 MB tetap berlaku.
+- Ukuran APK: panduan berupa teks hanya beberapa puluh KB, tetapi gambar contoh (misalnya dari `app/test/emas/`) bisa menambah banyak; batas 30 MB tetap berlaku.
 - Bantuan juga disediakan dari server (selalu terbaru) atau hanya yang dibundel (selalu cocok dengan versi app).
 
 ### Uji yang perlu ada
@@ -238,6 +268,15 @@ Panduan lengkapnya sudah ditulis di `docs/app.md` (menyambungkan, memulai kerjaa
 ## Draf 5 — Grafik aktivitas harian
 
 Kotak per hari selama setahun, seperti grafik kontribusi GitHub: makin banyak aktivitas, makin hijau.
+
+**Sudah dikerjakan** di `griphub` 0.7.0 dan app 0.6.0. Yang tadinya belum diputuskan:
+
+- Kartu di beranda tampil bawaan, di bawah yang menunggu dan yang sedang jalan, dan bisa dimatikan di Pengaturan.
+- Aktivitas dihitung per mesin. Laptop dan VPS tidak digabung.
+- Hasil adalah berkas diubah ditambah commit untuk warna kotaknya; di rincian hari keduanya disebut terpisah.
+- "Minggu ini" dibandingkan dengan jumlah hari yang sama minggu lalu, supaya hari Senin tidak selalu terlihat turun.
+- Giliran masuk ke hari saat ia selesai. Chat yang dihapus ikut hilang dari grafik.
+- Commit dihitung sejak 0.7.0, karena sebelumnya tidak tercatat di riwayat.
 
 ### Keadaan sekarang
 
@@ -372,6 +411,13 @@ minggu ini 38 ↑12 · paling sibuk Kam 26 Des (14)
 
 ## Draf 6 — Widget layar utama APK
 
+**Sudah dikerjakan** di app 0.7.0, dengan desain yang disetujui 27 Desember 2026. Yang tadinya belum diputuskan:
+
+- Tolak langsung dari widget hanya selama kunci app mati. Izinkan selalu lewat app.
+- Warna GripHub sebagai bawaan; ikut warna HP bisa dipilih di Pengaturan > Widget, untuk Android 12 ke atas.
+- Yang ditawarkan hanya Chat aktif, sekali, setelah chat pertama selesai. Kesembilannya bisa dipasang dari Pengaturan > Widget.
+- Isi Pantau, Izin, dan Aktivitas hanya dikumpulkan kalau widgetnya terpasang, supaya tidak menambah pemakaian data dan baterai.
+
 ### Keadaan sekarang
 
 Ada satu widget: `Papan.kt` dengan `res/layout/papan.xml` dan `res/xml/papan.xml`, diisi dari `app/lib/keadaan/papan.dart`. Isinya judul, satu keterangan ("2 menunggu · 1 jalan"), tombol +, dan paling banyak tiga chat dengan tanda teks `? … × ✓`.
@@ -393,7 +439,7 @@ Yang kurang:
 - **Mode rahasia** (kunci app menyala): judul chat, nama proyek, isi izin, dan perintah tidak ikut, seperti `isiPapan` sekarang. Yang tampil hanya jumlah dan keadaan.
 - **Pratinjau**: `previewLayout` untuk Android 12 ke atas, `previewImage` untuk peluncur lama, supaya daftar widget tidak menampilkan kotak kosong.
 - **Aksi** lewat `PenerimaAksi` yang sudah ada; aksi yang mengubah sesuatu di server tetap melewati kunci app bila menyala.
-- Semuanya XML dan Kotlin tanpa plugin, jadi batas APK 20 MB aman.
+- Semuanya XML dan Kotlin tanpa plugin, jadi batas APK 30 MB aman.
 
 ### Widget 1 — Chat aktif (perbaikan widget sekarang)
 
@@ -489,6 +535,16 @@ Yang kurang:
 
 Ikon APK berubah menurut seberapa lama pengguna tidak bekerja dengan agent: semangat kalau hari ini sudah ngoding, lesu kalau belum, sampai pingsan kalau sudah berhari-hari.
 
+**Sudah dikerjakan** di app 0.12.0. Di HP prosdi (HyperOS), uji kecilnya menunjukkan ikon berganti di tempat yang sama; setelah HP dinyalakan ulang belum diketahui. Yang tadinya belum diputuskan, atau berbeda dari draf ini:
+
+- Batas harinya tetap: hari ini, kemarin, 2 sampai 6 hari (bukan 2 sampai 3, supaya tidak ada hari yang tanpa rupa), dan 7 hari atau lebih.
+- Tidak ada ikon musiman, dan namanya selalu GripHub Code.
+- Paling banyak sekali memburuk dan sekali pulih dalam sehari, supaya ikonnya bisa pulih di hari yang sama.
+- Letaknya di layar sendiri, di bawah Tema.
+- Ditukar sekitar tiga menit setelah app ditinggalkan, bukan saat itu juga: Android menutup layar yang dibuka dari ikon lama sekitar sedetik setelah ditukar. Setelah sakelarnya ditekan cukup sepuluh detik. Tidak pernah selagi agent bekerja.
+- Sebelum memburuk, server ditanya dulu. Tanpa jawaban, hitungannya dilonggarkan sehari.
+- Ikon Semangat memakai nama `MainActivity`, dan layar aslinya menjadi `LayarUtama`: layar utama HP mengingat nama itu, jadi ikon yang sudah ada tidak hilang saat app diperbarui.
+
 ### Keadaan sekarang
 
 Satu ikon: `android:icon="@mipmap/ic_launcher"` di `AndroidManifest.xml:16`, adaptive (`res/mipmap-anydpi-v26/ic_launcher.xml`) dengan lapis latar `@color/ikon`, depan `@drawable/ic_depan`, dan `monochrome` `@drawable/ic_satu_warna`.
@@ -566,6 +622,13 @@ Bila HyperOS menghapus ikon dari layar utama saat alias ditukar, fitur ini tidak
 - Pintasan dan widget tetap berfungsi setelah alias ditukar.
 
 ## Draf 8 — Agent bertanya dengan pilihan
+
+**Sudah dikerjakan** di `griphub` 0.8.0 dan app 0.8.0. Yang tadinya belum diputuskan:
+
+- Paling banyak 5 pilihan per pertanyaan, ditambah Tulis sendiri.
+- Hanya agent utama yang bisa bertanya. Subagent melaporkan yang belum jelas, lalu agent utama yang menanyakannya.
+- Pertanyaan yang tidak dijawab tetap menunggu, tanpa batas waktu. Pilihan yang disarankan tidak pernah dipakai sendiri.
+- App lama tetap bisa menjawab: satu pertanyaan dengan tombol, beberapa pertanyaan dengan satu tulisan.
 
 ### Keadaan sekarang
 
@@ -679,6 +742,17 @@ Memakai sistem kartu yang sudah ada, dengan jenis baru `ask` di `QUESTIONS`, jad
 
 ## Draf 9 — Pesan terjadwal ke agent
 
+**Sudah dikerjakan** di `griphub` 0.9.0 dan app 0.9.0. Yang tadinya belum diputuskan:
+
+- Jadwal hanya dibuat pengguna, bukan agent.
+- Hanya jalan dengan layanan server. `griphub schedule list` tetap bisa dibaca saat layanannya mati.
+- Batas bawaan 10 kredit sekali jalan, atau 30 menit kerja di endpoint sendiri. Tercapainya batas dihitung sebagai gagal.
+- Lewat dari 5 menit dianggap terlewat: yang sekali dijalankan begitu server hidup, yang rutin dilewati.
+- Yang butuh izin menunggu tanpa batas waktu. Sejak `griphub` 0.13.0: yang rutin melewati langkah itu lalu melaporkannya, yang sekali menunggu paling lama 12 jam, dan yang menunggu tidak menahan jadwal lain.
+- Sejak `griphub` 0.13.0 dan app 0.14.0 namanya Otomasi, dengan batas kredit sehari, 20 jalan terakhir, dan Jalankan sekarang.
+- Sejak `griphub` 0.14.0 dan app 0.15.0: selang (paling rapat 5 menit), beberapa hari dan jam, perintah sebagai syarat, dan perintah saja tanpa agent. Belum ada: mencoba lagi sendiri setelah jaringan putus.
+- Selagi app tertutup, Android membangunkannya sebentar setelah jadwalnya tiba. HP yang tidur bisa menundanya.
+
 ### Keadaan sekarang
 
 Belum ada. Yang sudah ada dan bisa dipakai: layanan server yang selalu hidup (`griphub server jalan`, dijaga systemd atau `@reboot` di crontab, `packages/server/src/unit.ts`), dan antrean pesan (`/queue`).
@@ -753,6 +827,17 @@ Belum ada. Yang sudah ada dan bisa dipakai: layanan server yang selalu hidup (`g
 ## Draf 10 — Notifikasi pengingat
 
 Pengingat yang jarang dan relevan: setiap notifikasi berisi sesuatu yang bisa langsung dikerjakan. Pengingat yang hanya "ayo ngoding" tidak dibuat, karena notifikasi yang mengganggu membuat pengguna mematikan semuanya, termasuk izin yang menunggu.
+
+**Sudah dikerjakan** di `griphub` 0.10.0 dan app 0.10.0. Yang tadinya belum diputuskan:
+
+- Angkanya 90 menit untuk sesi panjang, 2 hari untuk kerjaan terakhir, dan 30 hari untuk backup.
+- Hanya di HP. CLI tidak menampilkan pengingat.
+- Jam tenang punya jamnya sendiri, tidak mengikuti mode Jangan Ganggu.
+- Pengingat buatan sendiri juga menunggu jam tenang selesai, dan app menyebutnya saat dibuat.
+- Jadwal besar adalah yang batasnya dua kali bawaan atau lebih, atau yang jalan tanpa bertanya.
+- "Menunggu agent" muncul setelah agent bekerja 10 menit, karena lamanya tidak bisa diperkirakan di awal.
+- Selagi app dipakai, jeda sehat muncul sebagai kartu kecil dari Nempel, bukan notifikasi.
+- Pengingat yang waktunya dipilih pengguna membangunkan HP dengan alarm tepat waktu (izin `USE_EXACT_ALARM`), karena alarm biasa boleh ditunda Android sampai satu jam. Yang lain menunggu HP bangun sendiri.
 
 ### Keadaan sekarang
 
@@ -850,6 +935,15 @@ Dipicu aktivitas ngoding yang nyata, bukan penghitung waktu biasa.
 ## Draf 11 — Saran prompt lanjutan
 
 Setelah agent selesai, kolom tulis menawarkan 1–3 langkah berikutnya: teks samar di CLI, chip di APK.
+
+**Sudah dikerjakan** di `griphub` 0.11.0 dan app 0.11.0. Yang tadinya belum diputuskan:
+
+- Paling banyak 3 saran, juga di HP sempit, karena cipnya bisa digeser.
+- Urutannya: yang mendesak dari keadaan (tes gagal, coba lagi, lanjutkan), lalu dari model, lalu "Tinjau perubahan" dan "Commit".
+- Setelan untuk semua tugas sampingan belum dikerjakan. Hanya saran lanjutan yang punya setelan.
+- `Tab` mengisi kolom, dan `Tab` lagi sebelum diubah berganti ke saran berikutnya.
+- Saran dari model yang diawali `/` atau `!` dibuang, supaya mengirimnya tidak pernah menjalankan perintah.
+- Giliran dari pesan terjadwal tidak meminta saran.
 
 ### Keadaan sekarang
 
@@ -957,3 +1051,310 @@ Masing-masing bisa diisi model sesi, termurah yang sanggup, atau model tertentu.
 - Mengetik menghapus saran; membuka chat lain tidak membawa saran chat sebelumnya.
 - Saran tidak tampil saat kartu `ask` terbuka dan di mode skrip.
 - Saran berisi rahasia dibuang.
+
+## Draf 12 — Integrasi dan pratinjau web (Vercel, Cloudflare, Figma)
+
+Sambungkan akun sekali, lalu hasil kerja agent bisa dilihat di HP sebagai website yang sudah jalan. Ditulis di `griphub` 0.13.0 dan app 0.14.0.
+
+### Keadaan sekarang
+
+- Server MCP ditambahkan sendiri dengan `griphub mcp add`. Klien MCP mendukung program lokal dan HTTP dengan header. Login OAuth belum didukung (`needsLogin` di `packages/cli/src/text-p2.ts`).
+- Gambar di hasil tool sudah tampil di chat app (`DeretGambar`, gambar uji `45-gambar-agent.png`).
+- Agent sudah bisa deploy lewat CLI dengan `bash`, tetapi tokennya diurus sendiri dan alamat pratinjaunya hanya berupa teks di jawaban.
+
+### Yang mau ditambahkan
+
+**Layar Integrasi** (di app dan `/settings`), satu kartu per layanan: sambungkan, uji, putuskan. Pengguna tidak perlu tahu mana yang MCP dan mana yang CLI.
+
+| Layanan | Cara | Catatan |
+|---|---|---|
+| Vercel | CLI dengan access token | Server MCP-nya memakai OAuth, jadi tidak dipakai dulu |
+| Cloudflare | MCP `https://mcp.cloudflare.com/mcp` dengan API token di header | Belum dicoba dengan griphub |
+| Figma | REST API dengan personal access token, untuk mengambil gambar frame dan keterangannya | Server MCP jarak jauhnya dilaporkan hanya menerima klien yang terdaftar di katalog Figma |
+
+**Kartu "Pratinjau siap"** di bawah jawaban setelah deploy berhasil: alamat, layanan, proyek, tombol **Buka** (browser HP), **Salin**, dan **Terbitkan** bila masih pratinjau.
+
+### Aturan
+
+- Token disimpan di server seperti kunci API (keychain atau berkas 0600). Tidak dikirim ke HP setelah disimpan, tidak masuk chat, log, cadangan tanpa `--with-keys`, atau environment perintah agent yang tidak memerlukannya.
+- Deploy bawaannya pratinjau. Terbit ke produksi selalu ditanyakan dengan tombol tahan, di mode mana pun selain Bypass.
+- Token diminta dengan izin sesempit mungkin. Tool `execute` Cloudflare bisa memanggil seluruh API akun, jadi kartu izinnya menampilkan kode yang akan dijalankan.
+- Alamat pratinjau bisa dibuka siapa saja yang mengetahuinya, kecuali layanannya melindungi. Kartunya menyebut itu.
+- Alamat di kartu hanya diambil dari keluaran tool deploy dan domain layanannya, bukan dari teks jawaban model.
+
+### Urutan yang disarankan
+
+1. Token dan kartu pratinjau untuk satu layanan (Vercel atau Cloudflare).
+2. Layanan kedua.
+3. Figma.
+4. Login OAuth di klien MCP, kalau nanti mau menyambung server lain.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/core/src/` (modul baru, misalnya `integrasi.ts`) | Simpanan token dan daftar layanan |
+| `packages/cli/src/agent/` | Alat deploy, penanda hasil pratinjau, izin terbit |
+| `packages/server/src/`, `packages/link/src/hp/pesan.ts` | Pesan protokol integrasi dan kartu pratinjau |
+| `app/lib/layar/` (baru `integrasi.dart`), `app/lib/bagian/barang.dart` | Layar dan kartu |
+
+### Yang belum diputuskan
+
+- Layanan pertama: Vercel atau Cloudflare.
+- Token per server atau per proyek.
+- Token diisi dari HP (lewat sambungan SSH) atau hanya dari terminal server.
+
+### Uji yang perlu ada
+
+- Token tidak muncul di chat, log, ekspor, maupun pesan ke HP.
+- Terbit ke produksi selalu memunculkan kartu izin.
+- Deploy gagal tidak menghasilkan kartu pratinjau.
+- Alamat palsu di jawaban model tidak menjadi tombol **Buka**.
+- Token salah atau dicabut memberi pesan yang menyebut layanannya.
+
+## Draf 13 — Pasang APK dari chat
+
+Untuk proyek Android: agent membangun APK, pengguna mengetuk **Pasang** di HP dan mencobanya.
+
+### Keadaan sekarang
+
+- Agent bisa membangun APK bila server punya alatnya.
+- `file.read` hanya mengirim teks dan gambar. Berkas biner seperti APK dibalas `binary: true` (`packages/server/src/isi.ts`), jadi belum bisa diambil dari HP.
+
+### Yang mau ditambahkan
+
+- **Kartu APK** di bawah jawaban bila giliran itu menghasilkan APK: nama app, id paket, versi, ukuran, tombol **Unduh dan pasang**.
+- Unduhan per potongan lewat sambungan SSH yang sudah ada, dengan kemajuan, bisa dilanjutkan setelah sinyal putus, dan dicocokkan sha256-nya.
+- Pemasangan memakai pemasang bawaan Android, yang tetap meminta persetujuan. App tidak pernah memasang sendiri.
+
+### Aturan
+
+- Hanya berkas `.apk` di dalam folder proyek chat itu.
+- Izin Android `REQUEST_INSTALL_PACKAGES` diminta saat pertama kali memasang, bukan saat app dibuka.
+- Kartu menyebut bahwa APK ini buatan agent dan belum diperiksa siapa pun.
+- APK yang tanda tangannya beda dari yang sudah terpasang ditolak Android. Pesannya menjelaskan bahwa app lama harus dihapus dulu, beserta datanya.
+- Unduhan di data seluler ditanyakan dulu bila besar. Berkas di HP dihapus setelah dipasang atau sesudah tujuh hari.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/link/src/hp/pesan.ts`, `packages/server/src/isi.ts` | Pesan unduh berkas biner per potongan |
+| `app/android/app/src/main/AndroidManifest.xml`, `Berkas.kt` | Izin dan memanggil pemasang |
+| `app/lib/bagian/barang.dart`, `app/lib/hp.dart` | Kartu dan unduhan |
+
+### Yang belum diputuskan
+
+- Batas ukuran APK.
+- Ikut menerima AAB (tidak bisa dipasang langsung) atau APK saja.
+- griphub membantu menyiapkan Android SDK di server atau tidak. Ukurannya besar, dan dukungan server arm64 belum dicek.
+
+### Uji yang perlu ada
+
+- Berkas di luar proyek, dan yang bukan APK, ditolak.
+- Unduhan yang terputus dilanjutkan, dan sha256 yang tidak cocok dibuang.
+- Pemasang tidak pernah dibuka tanpa ketukan pengguna.
+- Server lama: kartu tidak muncul, tanpa galat.
+
+## Draf 14 — Lihat dan coret gambar lampiran di APK
+
+Gambar di kolom tulis bisa dilihat penuh layar dan dicoret sebelum dikirim, misalnya melingkari bagian tangkapan layar yang salah.
+
+**Sudah dikerjakan** di app 0.16.0. Yang tadinya belum diputuskan:
+
+- Enam warna dan tiga ketebalan. Tebalnya mengikuti ukuran gambar, bukan perbesaran layar.
+- Gambar di riwayat chat belum bisa dicoret. Potong, kotak, dan panah juga belum ada.
+- Gerak kembali dan Batal bertanya dulu kalau sudah ada coretan. Di layar coret tidak ada geser turun untuk menutup, karena satu jari dipakai mencoret.
+
+### Keadaan sekarang
+
+- Seluruh thumbnail di draft adalah satu tombol hapus (`DeretFoto` di `app/lib/bagian/kolom.dart`). Mengetuk gambarnya menghapusnya, dan tanda ✕ hanya gambar. Lampiran berkas sama.
+- Gambar tidak bisa dilihat lebih besar atau diedit sebelum dikirim. `LayarGambar` (`app/lib/layar/gambar.dart`) hanya untuk gambar yang diambil dari server.
+- Sebagai pembanding, app Android OpenCode (`anomalyco/opencode-mobile`) membuka foto draft penuh layar, dan punya pena bebas 6 warna dengan urungkan (`feature/media/.../ImageDrawingEditor.kt`). Hasilnya ditambahkan sebagai salinan. Dibaca dari kodenya, belum dijalankan.
+
+### Yang mau ditambahkan
+
+- **Ketuk gambar:** penuh layar, bisa diperbesar, geser untuk pindah antar gambar draft.
+- **✕ jadi tombol sendiri** untuk menghapus, dengan area sentuh 48 dp.
+- **Coret:** pena bebas, beberapa warna, urungkan, dan zoom dengan dua jari.
+- **Selesai:** gambar yang sudah dicoret **menggantikan** yang di draft, supaya tidak terkirim dua gambar tanpa sengaja.
+
+### Aturan
+
+- Hasilnya tetap JPEG dengan sisi paling panjang 2048, tanpa EXIF/lokasi, seperti lampiran lain.
+- Coretan digambar pada ukuran piksel gambar, bukan ukuran layar, jadi letaknya tetap setelah diputar atau diperbesar.
+- Keluar dengan coretan yang belum disimpan ditanyakan dulu.
+- Tanpa plugin baru (`CustomPaint`), jadi batas APK 30 MB aman.
+
+### Urutan yang disarankan
+
+1. Ketuk untuk melihat dan tombol ✕ terpisah. Ini memperbaiki gambar yang terhapus tanpa sengaja.
+2. Pena, warna, dan urungkan.
+3. Potong, kotak, dan panah bila masih terasa perlu.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `app/lib/bagian/kolom.dart` | Pisahkan ketuk gambar dan tombol hapus |
+| `app/lib/layar/gambar.dart` | Menampilkan berkas yang masih ada di HP |
+| `app/lib/layar/` (baru `coret.dart`) | Editor coretan dan menyimpan hasilnya |
+| `app/lib/bahasa/teks.dart` | Kalimat Indonesia dan Inggris |
+| `app/test/` | Uji layar dan gambar acuan |
+
+### Yang belum diputuskan
+
+- Jumlah warna.
+- Coret juga untuk gambar di riwayat chat, lalu dilampirkan ke draft.
+
+### Uji yang perlu ada
+
+- Mengetuk gambar tidak menghapusnya; hanya ✕ yang menghapus.
+- Gambar setelah dicoret menggantikan yang lama, dan jumlah lampiran tetap.
+- Urungkan menghapus satu goresan.
+- Keluar tanpa menyimpan tidak mengubah draft.
+- Hasilnya paling besar 2048 di sisi panjang dan tanpa EXIF.
+
+## Draf 15 — Dikte pesan di APK
+
+Bicara, teksnya muncul di kolom tulis, periksa, lalu kirim. Berguna saat memberi arahan sambil berjalan.
+
+### Keadaan sekarang
+
+- App tidak punya tombol mikrofon dan tidak meminta izin mikrofon. Yang bisa dipakai sekarang hanya dikte bawaan keyboard.
+- App Android OpenCode memakai `SpeechRecognizer` bawaan Android, mengutamakan pengenalan di HP (`DictationClient.kt` di `anomalyco/opencode-mobile`).
+
+### Yang mau ditambahkan
+
+- **Tombol mikrofon** di kolom tulis. Teks sementara tampil selagi bicara, dan ketuk lagi untuk berhenti.
+- Hasilnya **mengisi** kolom tulis di posisi kursor, tidak menimpa dan tidak terkirim sendiri.
+- Bahasa mengikuti bahasa app (Indonesia atau Inggris), bisa diganti di Pengaturan.
+
+### Aturan
+
+- Tanpa layanan suara berbayar dan tanpa API key.
+- Pengenalan di HP dipakai bila ada. Kalau tidak, layanan bawaan HP bisa mengirim rekaman ke penyedianya; itu disebut saat pertama memakai.
+- Rekaman tidak disimpan dan tidak dikirim ke server griphub.
+- Izin mikrofon diminta saat tombol pertama kali ditekan.
+- Rekaman berhenti saat app ditinggalkan.
+- HP tanpa layanan pengenal suara: tombolnya tidak tampil.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `app/android/app/src/main/AndroidManifest.xml` | `RECORD_AUDIO` dan `<queries>` untuk layanan pengenal suara |
+| Kotlin baru (misalnya `Dikte.kt`), `Jembatan.kt`, `app/lib/hp.dart` | Pengenal suara dan teks sementara |
+| `app/lib/bagian/kolom.dart` | Tombol dan keadaan merekam |
+| `app/lib/bahasa/teks.dart`, `docs/privasi.md` | Kalimat dan penjelasan privasi |
+
+### Yang belum diputuskan
+
+- Tahan untuk bicara, atau ketuk mulai dan ketuk berhenti.
+- Seberapa baik istilah teknis campuran Indonesia-Inggris dikenali. Perlu dicoba di HP asli sebelum dikerjakan penuh.
+
+### Uji yang perlu ada
+
+- Hasil dikte tidak pernah terkirim sendiri.
+- Teks yang sudah ada di kolom tidak hilang.
+- Izin ditolak memberi pesan, bukan galat diam.
+- Meninggalkan app menghentikan rekaman.
+
+## Draf 16 — Media sesi
+
+Satu layar berisi semua gambar, berkas, dan tautan dari satu chat, supaya tidak perlu menggulir riwayat.
+
+**Sudah dikerjakan** di `griphub` 0.15.0 dan app 0.17.0. Yang tadinya belum diputuskan, atau berbeda dari draf ini:
+
+- Keluaran panjang dan diagram tidak ikut: bukan berkas, dan sudah punya layarnya.
+- Berkas yang diubah agent adalah yang lewat alat ubah dan tulis. Yang diubah perintah, misalnya formatter, ada di **Tinjau perubahan**.
+- Tautan di dalam blok kode, yang menuju jaringan sendiri, dan yang memuat rahasia tidak didaftar.
+- Lompat ke langkah yang sedang terlipat membuka pesanmu yang memulainya.
+
+### Keadaan sekarang
+
+- Gambar tampil di tempatnya di chat, baik dari pengguna maupun dari hasil tool. Tidak ada daftar gabungannya.
+- App hanya memuat sebagian riwayat chat yang panjang (sisanya dimuat saat digulir ke atas), jadi daftarnya harus disusun server.
+
+### Yang mau ditambahkan
+
+- Menu chat **⋯ → Media**, dengan tiga tab: **Gambar**, **Berkas**, **Tautan**.
+- Gambar berupa petak, dibuka penuh layar dan bisa digeser antar gambar.
+- Berkas: yang dikirim pengguna dan yang diubah agent di chat itu.
+- Ketuk lama satu butir: lompat ke pesan asalnya, salin, atau bagikan.
+
+### Aturan
+
+- Dimuat bertahap; gambar kecil dulu (`small` di pesan `image`).
+- Berkas rahasia tidak bisa dibuka, sama seperti `file.read`.
+- Kiriman yang sudah dihapus dari server (setelah tujuh hari) ditandai, bukan galat.
+- Chat hasil ringkasan tetap menyertakan media lama selama masih ada di berkas chat.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/link/src/hp/pesan.ts`, `packages/server/src/chat.ts` | Pesan daftar media |
+| `app/lib/layar/` (baru `media.dart`), `app/lib/layar/urus_chat.dart` | Layar dan menu |
+| `app/lib/layar/gambar.dart` | Penampil penuh layar |
+
+### Yang belum diputuskan
+
+- Keluaran panjang dan diagram ikut ditampilkan atau tidak.
+
+### Uji yang perlu ada
+
+- Media dari bagian riwayat yang belum dimuat app ikut muncul.
+- Lompat ke pesan asal membuka tempat yang benar.
+- Server lama: menunya tidak muncul.
+
+## Draf 17 — Pratinjau tautan
+
+Tautan di bawah jawaban menunjukkan isinya dalam satu baris, misalnya judul PR dan statusnya.
+
+**Sudah dikerjakan** di `griphub` 0.16.0 dan app 0.18.0. Yang tadinya belum diputuskan, atau berbeda dari draf ini:
+
+- Menyala dari awal, hanya untuk GitHub. Situs lain, termasuk yang muncul di hasil pencarian, menunggu diketuk.
+- Alamat GitHub disusun ulang di server, jadi query dan fragmen dari model tidak pernah terkirim.
+- Paling banyak tiga baris; sisanya di balik **tautan lainnya** dan baru diambil setelah dibuka.
+- Judulnya juga dipakai di tab **Tautan** di Media.
+
+### Keadaan sekarang
+
+- Tautan tampil sebagai teks yang bisa diketuk.
+- Gambar dari situs lain baru dimuat setelah diketuk, supaya situs itu tidak tahu dibuka. Pratinjau tautan harus menjaga sikap yang sama.
+
+### Yang mau ditambahkan
+
+- Paling banyak tiga baris pratinjau di bawah jawaban, sisanya di balik **lainnya**.
+- **GitHub** lebih dulu: PR, issue, commit, dan repo, dengan judul serta status Open, Merged, atau Closed.
+- Tautan lain: judul halaman.
+- Ketuk lama: salin atau bagikan.
+
+### Aturan
+
+- Yang mengambil **server**, bukan HP, dan hasilnya disimpan sementara.
+- Bawaannya hanya GitHub dan alamat yang muncul di hasil pencarian atau disebut pengguna. Situs lain diambil setelah diketuk, karena model bisa menulis alamat yang membawa isi rahasia.
+- Alamat yang memuat sesuatu yang mirip kunci tidak diambil.
+- Alamat lokal dan jaringan privat ditolak, termasuk setelah pengalihan.
+- Judul diperlakukan sebagai data, dipotong, dan tidak pernah dikirim ke model.
+- Repo privat memakai `gh` di server bila sudah masuk; kalau tidak, tautannya tetap tampil biasa.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `packages/server/src/` (baru, misalnya `tautan.ts`) | Mengambil judul dan status, dengan pagar alamat |
+| `packages/link/src/hp/pesan.ts` | Pesan minta pratinjau |
+| `app/lib/bagian/barang.dart`, `app/lib/layar/pengaturan.dart` | Baris pratinjau dan sakelar mati |
+
+### Yang belum diputuskan
+
+- Pratinjau menyala dari awal atau tidak.
+- Situs selain GitHub ikut atau tidak di tahap pertama.
+
+### Uji yang perlu ada
+
+- Situs di luar daftar tidak diambil sebelum diketuk.
+- Alamat privat, pengalihan ke alamat privat, dan alamat berisi kunci ditolak.
+- Gagal mengambil tetap menampilkan tautan biasa.

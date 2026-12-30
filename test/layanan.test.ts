@@ -7,6 +7,9 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { suite, type TestContext, test } from "node:test";
+import { BerkasChat } from "../packages/server/src/berkas.ts";
+import { Indeks } from "../packages/server/src/indeks.ts";
+import { KotakMasuk } from "../packages/server/src/masuk.ts";
 import { Pemotong } from "../packages/server/src/sambungan.ts";
 import { defaultLimits, readLimits, serverPaths, socketPlace } from "../packages/server/src/tempat.ts";
 import { BIN } from "./fixtures/griphub.ts";
@@ -75,7 +78,8 @@ suite("layanan", { concurrency: 3 }, () => {
 		await r.quiet(a, c);
 		await r.quiet(b, d);
 		assert.ok(!existsSync(join(r.b.project, "lama")));
-		assert.deepEqual(c.entries.map((e) => e.e), d.entries.map((e) => e.e));
+		// Biaya pastinya ditulis setelah giliran selesai, dan tiba di kedua HP tidak tepat bersamaan.
+		await r.until("entrinya sama", () => String(c.entries.map((e) => e.e)) === String(d.entries.map((e) => e.e)));
 		await r.until("ujungnya sama", () => a.rows.get(c.chat)!.tip === c.tip);
 		assert.deepEqual([a.rows.get(c.chat)!.title, a.rows.get(c.chat)!.line], ["hapus lama", "Sudah."]);
 		await r.until("biaya ikut", () => a.account!.today > 0);
@@ -229,6 +233,42 @@ suite("layanan", { concurrency: 3 }, () => {
 		}
 		const calmAgain = await other.open(calm.chat);
 		assert.ok(calmAgain.entries.some((e) => e.v.some((v) => v.k === "text" && v.md === "Jawaban untuk tenang")));
+	});
+
+	test("mati tepat setelah pesan yang mengarahkan masuk ke chat: tidak dikirim dua kali, walau ada antrean yang lebih dulu", async (t) => {
+		const r = await rumah(t);
+		const k = await r.phone();
+		const c = await r.chat(k, { ref: "p1", text: "halo" });
+		await r.quiet(k, c);
+		k.close();
+		const chats = r.pids();
+		await r.down("SIGKILL");
+		// Proses chatnya masih hidup sebentar tanpa layanan, dan catatan terakhirnya bisa membuat cabang di berkas yang diubah di bawah.
+		const alive = (pid: number) => {
+			try {
+				return process.kill(pid, 0);
+			} catch {
+				return false;
+			}
+		};
+		await r.until("proses chatnya berhenti", () => !chats.some(alive));
+		// Seperti prosesnya mati di antara tulisan pesan dan catatan asalnya di berkas chat.
+		const file = new Indeks({ sessions: serverPaths(r.b.data).sessions, store: join(r.b.root, "indeks-uji.json") });
+		await file.scan();
+		new BerkasChat(file.path(c.chat)!).append({ type: "message", message: { role: "user", content: [{ type: "text", text: "yang mengarahkan" }], timestamp: Date.now() } });
+		const box = new KotakMasuk(join(r.b.data, "server", "chat", c.chat));
+		box.add({ ref: "antre", text: "yang mengantre", how: "queue", device: "d_1" });
+		box.add({ ref: "arah", text: "yang mengarahkan", how: "steer", device: "d_1" });
+		await r.up();
+		await k.attach(r.raw());
+		await k.open(c.chat, c.tip ?? undefined);
+		const users = () => c.entries.flatMap((e) => e.v.flatMap((v) => (v.k === "user" ? [`${v.ref} ${v.text}`] : [])));
+		await r.until("terputus", () => c.state.phase === "cut");
+		assert.deepEqual(users(), ["p1 halo", "arah yang mengarahkan"]);
+		await k.request({ t: "chat.continue", chat: c.chat, ref: "lanjut", shared: true });
+		await r.until("antreannya dibaca", () => users().includes("antre yang mengantre"));
+		await r.quiet(k, c);
+		assert.equal(users().filter((u) => u.endsWith("yang mengarahkan")).length, 1);
 	});
 
 	test("chat yang mati tiga kali berturut-turut tidak dibuka lagi sendiri, sampai pengguna yang memintanya", async (t) => {

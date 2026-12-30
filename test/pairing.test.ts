@@ -299,7 +299,7 @@ suite("griphub hp di terminal, HP lewat sshd asli", { concurrency: 2, skip: canR
 		const term = open(r, s, ["--alamat", `127.0.0.1:${s.port}`]);
 		// Y yang telanjur diketik sebelum katanya muncul tidak pernah menjadi jawaban.
 		term.type("y");
-		const link = readLink((await term.see(/griphub-code:\/\/sambung\?\S+/))[0])!;
+		const link = readLink((await term.see(/griphub-code:\/\/sambung\?\S+(?=\s)/))[0])!;
 		assert.deepEqual([link.address, link.port], ["127.0.0.1", s.port]);
 		assert.match(term.text, /█/);
 		await term.see(/hanya bisa dibuka dari jaringan yang sama/);
@@ -365,7 +365,7 @@ suite("griphub hp di terminal, HP lewat sshd asli", { concurrency: 2, skip: canR
 		const known = join(s.dir, "known-hp");
 		writeFileSync(known, `[127.0.0.1]:${s.port} ${readFileSync(join(s.dir, "host.pub"), "utf8")}`);
 		const term = open(r, s, ["--alamat", `127.0.0.1:${s.port}`]);
-		const link = readLink((await term.see(/griphub-code:\/\/sambung\?\S+/))[0])!;
+		const link = readLink((await term.see(/griphub-code:\/\/sambung\?\S+(?=\s)/))[0])!;
 		const once = oneTimeKey(link.seed);
 		const file = join(s.dir, "sekali");
 		writeFileSync(file, once.file, { mode: 0o600 });
@@ -384,7 +384,7 @@ suite("griphub hp di terminal, HP lewat sshd asli", { concurrency: 2, skip: canR
 		again.type("salah alamat\r");
 		await again.see(/salah alamat bukan alamat yang benar/);
 		again.type("vps.contoh.id\r");
-		const second = readLink((await again.see(/griphub-code:\/\/sambung\?\S+/))[0])!;
+		const second = readLink((await again.see(/griphub-code:\/\/sambung\?\S+(?=\s)/))[0])!;
 		assert.deepEqual([second.address, second.port], ["vps.contoh.id", s.port]);
 		assert.doesNotMatch(again.text, /hanya bisa dibuka dari jaringan yang sama/);
 		assert.equal(lines(s).length, 1);

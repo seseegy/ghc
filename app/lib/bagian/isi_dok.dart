@@ -6,7 +6,9 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../bahasa/teks.dart';
+import '../keadaan/bantuan.dart' show Topik;
 import '../keadaan/uraian.dart';
+import '../layar/bantuan.dart' show TombolBantuan;
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
@@ -65,11 +67,14 @@ class TombolHenti extends StatelessWidget {
 
 /// Judul besar, satu kalimat penyebab, dan langkah berikutnya.
 class DokBerhenti extends StatelessWidget {
-  const DokBerhenti({super.key, required this.judul, this.isi, this.perintah, this.tombol = const [], this.tambahan});
+  const DokBerhenti({super.key, required this.judul, this.isi, this.perintah, this.tombol = const [], this.tambahan, this.bantuan});
   final String judul;
   final String? isi, perintah;
   final List<Widget> tombol;
   final Widget? tambahan;
+
+  /// Tombol kecil di kanan judul.
+  final Widget? bantuan;
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +88,7 @@ class DokBerhenti extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(liveRegion: true, header: true, child: Text(judul, style: Huruf.judul.w(w.teks))),
+                Row(children: [Expanded(child: Semantics(liveRegion: true, header: true, child: Text(judul, style: Huruf.judul.w(w.teks)))), ?bantuan]),
                 if (isi != null && isi!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(isi!, style: Huruf.isi.w(w.redup))),
                 if (perintah != null) Padding(padding: const EdgeInsets.only(top: 12), child: KotakPerintah(perintah!)),
                 if (tambahan != null) Padding(padding: const EdgeInsets.only(top: 12), child: tambahan),
@@ -174,19 +179,26 @@ class DaftarFakta extends StatelessWidget {
 
 /// Baris menu di dalam dok.
 class BarisMenu extends StatelessWidget {
-  const BarisMenu({super.key, this.ikon, required this.judul, this.sub, required this.onTap, this.kanan, this.warnaIkon, this.warnaSub, this.terpilih = false});
+  const BarisMenu({super.key, this.ikon, this.gambar, required this.judul, this.sub, required this.onTap, this.kanan, this.warnaIkon, this.warnaSub, this.terpilih = false, this.nyala});
   final Ikon? ikon;
+
+  /// Menggantikan [ikon].
+  final Widget? gambar;
   final String judul;
   final String? sub;
   final VoidCallback? onTap;
   final Widget? kanan;
   final Color? warnaIkon, warnaSub;
   final bool terpilih;
+
+  /// Untuk baris yang ujungnya sakelar.
+  final bool? nyala;
   @override
   Widget build(BuildContext context) {
     final w = context.w;
     return Tekan(
       onTap: onTap,
+      nyala: nyala,
       terpilih: terpilih ? true : null,
       skala: .985,
       child: Opacity(
@@ -197,7 +209,7 @@ class BarisMenu extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
-                if (ikon case final i?) ...[SizedBox(width: 26, child: Center(child: GambarIkon(i, ukuran: 20, warna: warnaIkon ?? w.redup))), const SizedBox(width: 14)] else const SizedBox(width: 3),
+                if (gambar case final g?) ...[g, const SizedBox(width: 14)] else if (ikon case final i?) ...[SizedBox(width: 26, child: Center(child: GambarIkon(i, ukuran: 20, warna: warnaIkon ?? w.redup))), const SizedBox(width: 14)] else const SizedBox(width: 3),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -312,9 +324,11 @@ class _KartuTanyaState extends State<KartuTanya> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (c == null && widget.tanya.sampai != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(context.t.menungguSampai(widget.tanya.sampai!), style: Huruf.kecil.w(w.tanya))),
                   Row(
                     children: [
                       Expanded(child: Semantics(liveRegion: true, header: true, child: Text(c?.catatan!.judul ?? _k.judul, style: Huruf.judul.w(w.teks)))),
+                      if (c == null && const {'permission', 'shell'}.contains(widget.tanya.jenis)) const TombolBantuan(Topik.izin),
                       if (c == null && widget.onLipat != null) TombolIkon(Ikon.bawah, label: context.t.lipatKartu, ukuran: 20, onTap: widget.onLipat),
                     ],
                   ),
@@ -323,6 +337,9 @@ class _KartuTanyaState extends State<KartuTanya> {
               ),
             ),
           ),
+          // Fakta yang berupa peringatan, seperti "Undo tidak bisa mengembalikan", tidak ikut digulir: ia harus terlihat
+          // selama tombolnya bisa ditekan.
+          if (c == null && _fakta(true).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8, bottom: 2), child: DaftarFakta(_fakta(true))),
           if (widget.galat != null) Padding(padding: const EdgeInsets.only(top: 10), child: Semantics(liveRegion: true, child: Text(widget.galat!, style: Huruf.kecil.w(w.gagal)))),
           if (c != null) ..._catatan(context, c) else ..._tombol(context),
         ],
@@ -378,13 +395,21 @@ class _KartuTanyaState extends State<KartuTanya> {
       }
     }
     if (kotak.isNotEmpty) yield tutup();
-    final fakta = [for (final f in _k.fakta) (f[0]! as String, f[1]! as String, switch (f.length > 2 ? f[2] : null) { 'warn' => w.tanya, 'bad' => w.gagal, _ => null })];
+    final fakta = _fakta(false);
     if (fakta.isEmpty) return;
+    final adaPeringatan = _fakta(true).isNotEmpty;
     // Di HP pendek, Alasan disembunyikan supaya tombolnya tidak terdesak; ditekan untuk membukanya.
-    final pendek = MediaQuery.sizeOf(context).height < 700 && fakta.length > 2 && !_alasan;
-    final isi = Padding(padding: const EdgeInsets.only(top: 14, bottom: 2), child: DaftarFakta(pendek ? [fakta.first, fakta.last] : fakta));
+    final pendek = MediaQuery.sizeOf(context).height < 700 && _k.fakta.length > 2 && !_alasan;
+    final tampil = !pendek ? fakta : [fakta.first, if (!adaPeringatan) fakta.last];
+    final isi = Padding(padding: EdgeInsets.only(top: 14, bottom: adaPeringatan ? 0 : 2), child: DaftarFakta(tampil));
     yield pendek ? Tekan(tombol: false, petunjuk: t.bukaSemua, onTap: () => setState(() => _alasan = true), skala: 1, child: isi) : isi;
   }
+
+  /// Fakta kartu: yang berupa peringatan, atau yang lain.
+  List<(String, String, Color?)> _fakta(bool peringatan) => [
+        for (final f in _k.fakta)
+          if ((f.length > 2 && (f[2] == 'warn' || f[2] == 'bad')) == peringatan) (f[0]! as String, f[1]! as String, !peringatan ? null : (f[2] == 'bad' ? context.w.gagal : context.w.tanya)),
+      ];
 
   Iterable<Widget> _catatan(BuildContext context, Pilihan p) sync* {
     final t = context.t;

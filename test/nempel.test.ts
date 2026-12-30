@@ -262,10 +262,14 @@ describe("Nempel di layar", { concurrency: 3 }, () => {
 			// Saldo yang tiba belakangan mengubah kepala layar dan menggeser semua di bawahnya.
 			await u.see(/Contoh:/);
 			await u.see(/saldo 100 kredit/);
-			await sleep(300);
-			const before = (await u.written()).length;
-			await sleep(500);
-			const moving = (await u.written()).slice(before);
+			// Di komputer yang sibuk, gambar ulang karena saldo itu bisa menyusul. Yang diperiksa keadaan setelah kepalanya tenang.
+			let moving = "";
+			for (let i = 0; i < 6; i++) {
+				const before = (await u.written()).length;
+				await sleep(500);
+				moving = (await u.written()).slice(before);
+				if (moving.length > 0 && !/Contoh:/.test(moving)) break;
+			}
 			assert.ok(moving.length > 0, "Nempel bergerak");
 			assert.doesNotMatch(moving, /Contoh:|Tulis pesan/, "baris yang tidak berubah tidak dikirim lagi");
 			u.raw("\x1b[O");

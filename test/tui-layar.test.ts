@@ -174,8 +174,7 @@ describe("panel info", { concurrency: 4 }, () => {
 			await u.see("╭─ Bantuan");
 			swipe(u, "down", 5);
 			await u.see(/Bantuan ─+ 6-/);
-			u.key("pageDown");
-			u.key("pageDown");
+			for (let i = 0; i < 3; i++) u.key("pageDown");
 			await u.see("!!perintah");
 			u.type("apa ini?");
 			await u.see("› apa ini?");
@@ -301,7 +300,8 @@ describe("isi pembuka", { concurrency: 3 }, () => {
 		withTui([], { columns: 66, rows: 30 }, async (u) => {
 			await u.see("Contoh:");
 			await u.say("!echo tujuh");
-			await u.see("tujuh");
+			// Selama masih jalan, /baru dijawab "tunggu dulu"; tulisan perintahnya sendiri sudah memuat kata itu.
+			await u.see(/✓ \$ echo tujuh/);
 			await u.gone("Contoh:");
 			await u.say("/baru");
 			await u.see(/Contoh:|Chat terakhir:/);

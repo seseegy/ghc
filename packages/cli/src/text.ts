@@ -1,5 +1,6 @@
 /** Semua teks yang dibaca pengguna, dalam bahasa Indonesia dan Inggris. Kuncinya sama di kedua bahasa (dijaga tipe). */
 
+import type { NextRule } from "./agent/next.ts";
 import type { SortBy } from "./info.ts";
 import type { Decision, ErrorKind, Mode, Reason, Rejection, RouteReason, Scope, Thinking } from "@griphub-code/core";
 
@@ -13,6 +14,17 @@ export function systemLang(env: NodeJS.ProcessEnv = process.env): Lang {
 }
 
 const id = {
+	remind: { name: "Pengingat", ask: "Agent mau membuat pengingat", when: (t: string) => `Muncul di HP-mu ${t} WIB`, yes: "Buat pengingat", no: "Jangan" },
+	/** Saran pesan berikutnya dari keadaan. Yang kedua mengisi kolom tulis. */
+	next: {
+		fix_tests: ["Perbaiki tes yang gagal", "Perbaiki tes yang gagal"],
+		retry: ["Coba lagi", "Coba lagi"],
+		later: ["Kirim nanti setelah kuota pulih", "/automation"],
+		continue: ["Lanjutkan", "Lanjutkan"],
+		plan: ["Kerjakan rencananya", "Kerjakan rencananya"],
+		review: ["Tinjau perubahan", "/diff"],
+		commit: ["Commit", "/commit"],
+	} as Record<NextRule, [label: string, text: string]>,
 	...id2,
 	usage: `GripHub Code: agent coding di terminal untuk GripHub Router
 
@@ -25,8 +37,12 @@ const id = {
   griphub key rotate          ganti kunci; kunci lama mati di semua perangkat
   griphub balance [--json]    saldo dan pemakaian
   griphub models [--json]     daftar model
+  griphub stats [--json]      grafik aktivitas harian (griphub stats --help)
+  griphub automation          otomasi: list, add, run, history, pause, resume, remove (griphub automation --help)
   griphub doctor              pemeriksaan
   griphub update              pasang versi terbaru
+  griphub backup, restore     cadangkan dan pulihkan chat, ingatan, dan setelan (griphub backup --help)
+  griphub import opencode     impor chat dari OpenCode (griphub import opencode --help)
   griphub server              chat tetap jalan di server dan bisa dibuka dari HP (griphub server --help)
   griphub hp                  sambungkan HP dengan kode QR
   griphub pair                daftarkan mesin ini ke agent GripHub di server
@@ -177,6 +193,9 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		costUnknown: "biaya belum diketahui",
 		cost: (x: string) => `${x} kredit`,
 		tokens: (x: string) => `${x} token`,
+		speed: (x: string) => `${x} tok/s`,
+		scheduled: "otomasi",
+		scheduledAt: (time: string) => `Otomasi · ${time}`,
 		/** Kenapa Router Pintar memilih model ini. */
 		route: (level: 0 | 1 | 2, why: string) => `Dipilih otomatis: kelas ${["ringan", "sedang", "berat"][level]}${why ? ` (${why})` : ""}`,
 		routeWhy: { heavy_words: "pekerjaan sulit", very_long: "pesan sangat panjang", long: "pesan panjang", code: "ada kode di pesannya", long_chat: "chat sudah panjang", image: "ada gambar", continued: "melanjutkan yang tadi", raised: "naik setelah gagal atau dikoreksi", capped: "dibatasi setelanmu", below: "tidak ada yang sanggup di kelas itu", coding: "", cheapest: "termurah yang sanggup" } satisfies Record<RouteReason, string>,
@@ -283,7 +302,7 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		runPlan: "Jalankan rencana ini.",
 		dismissed: "Pengumuman ditutup",
 		nothingToDismiss: "Tidak ada pengumuman",
-		notify: { permission: "butuh izinmu", budget: "batas kredit hampir tercapai", question: "butuh arahanmu", plan: "rencananya siap", done: "selesai", failed: "berhenti karena galat" },
+		notify: { permission: "butuh izinmu", budget: "batas kredit hampir tercapai", question: "butuh arahanmu", ask: "bertanya kepadamu", plan: "rencananya siap", done: "selesai", failed: "berhenti karena galat" },
 	},
 	login: {
 		title: "Kunci API GripHub",
@@ -365,7 +384,7 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		stop: "Berhenti di sini",
 	},
 	panel: {
-		title: { help: "Bantuan", balance: "Saldo", topup: "Isi saldo", cost: "Biaya", doctor: "Pemeriksaan", context: "Isi konteks", skills: "Skill" },
+		title: { help: "Bantuan", balance: "Saldo", topup: "Isi saldo", cost: "Biaya", stats: "Aktivitas", doctor: "Pemeriksaan", context: "Isi konteks", skills: "Skill" },
 		scroll: "geser",
 		close: "Esc tutup",
 		closeHelp: "? atau Esc tutup",
@@ -403,6 +422,28 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		stop: "Hentikan",
 	},
 	plan: { title: "Jalankan rencana ini?", run: "Setujui dan jalankan", runDetail: (m: string) => `dengan mode ${m}`, change: "Ubah rencananya", changeHint: "apa yang perlu diubah", exit: "Keluar dari mode rencana" },
+	question: {
+		name: "Agent bertanya",
+		of: (i: number, n: number) => `${i} dari ${n}`,
+		own: "Tulis sendiri…",
+		ownNow: (text: string) => `Tulis sendiri: ${text}`,
+		ownHint: "jawabanmu dengan kata-katamu sendiri",
+		recommended: "disarankan",
+		ready: "Kirim jawaban ini?",
+		send: "Kirim",
+		change: "Ubah jawaban",
+		cancel: "Batal, jangan jawab",
+		none: "tidak dijawab",
+		auto: "tidak dijawab sampai batas waktunya, jadi yang disarankan dipakai",
+		skipped: "dilewati, agent memutuskan sendiri",
+		pick: "Pilih satu",
+		pickMany: "Boleh pilih beberapa",
+		first: "Centang dulu paling sedikit satu dengan Spasi.",
+		hint: "↑↓ pilih · Enter jawab · Esc batal",
+		hintMany: "↑↓ pilih · Enter jawab · ← → pertanyaan lain · Esc batal",
+		hintCheck: "↑↓ pilih · Spasi centang · Enter jawab · Esc batal",
+		hintCheckMany: "↑↓ · Spasi centang · Enter jawab · ← → pindah · Esc batal",
+	},
 	models: {
 		title: "Model",
 		auto: "Otomatis (Pintar)",
@@ -519,6 +560,7 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		default: "bawaan",
 		names: {
 			baseUrl: "Endpoint API khusus",
+			searxngUrl: "Layanan pencarian SearXNG",
 			language: "Bahasa",
 			replyLanguage: "Bahasa jawaban",
 			model: "Model",
@@ -539,6 +581,7 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 			agentCredits: "Batas kredit subagent",
 			memory: "Ingatan",
 			sandbox: "Sandbox untuk perintah agent",
+			suggest: "Saran lanjutan",
 		},
 		baseUrlBody: "Alamat API OpenAI-compatible, misalnya https://api.example.com/v1. Kosongkan untuk kembali ke GripHub Router.\nEndpoint khusus memakai kunci sendiri (griphub login, atau GRIPHUB_CUSTOM_API_KEY) dan tidak menampilkan saldo kredit GripHub.",
 		baseUrlBad: {
@@ -548,6 +591,10 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 			extras: "Hapus nama pengguna, kata sandi, ?query, atau #fragmen dari alamat.",
 		},
 		baseUrlFromEnv: "Diatur oleh GRIPHUB_BASE_URL. Ubah atau hapus variabel itu, lalu buka griphub lagi.",
+		searxngUrlBody: "Alamat SearXNG untuk web_search, misalnya http://127.0.0.1:8888. Kosongkan untuk memakai pencarian bawaan model. Format JSON harus aktif di SearXNG.",
+		searxngUrlBad: "Alamatnya tidak valid. Contoh: http://127.0.0.1:8888",
+		searxngUrlFromEnv: "Diatur oleh GRIPHUB_SEARXNG_URL. Ubah atau hapus variabel itu, lalu buka griphub lagi.",
+		searxngUrlOff: "Cari web bawaan model",
 		values: {
 			language: { auto: "Mengikuti sistem", id: "Indonesia", en: "Inggris" },
 			replyLanguage: { auto: "Mengikuti pesan", id: "Indonesia", en: "Inggris" },
@@ -560,7 +607,9 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 			verify: { true: "Nyala", false: "Mati" },
 			memory: { true: "Nyala", false: "Mati" },
 			sandbox: { true: "Nyala", false: "Mati" },
+			suggest: { session: "Model sesi", cheapest: "Termurah yang sanggup", other: "Model tertentu", off: "Mati" },
 		},
+		suggestNote: { session: "ditulis di akhir jawaban, tanpa permintaan tambahan", cheapest: "satu permintaan kecil setiap giliran", other: "satu permintaan setiap giliran", off: "hanya dari keadaan: tes, commit, dan yang terputus" },
 		count: (n: number) => (n ? `${n} model` : "tidak ada"),
 		rounds: (n: number) => (n ? `${n} putaran` : "hanya melaporkan"),
 		blocked: "tidak dipilih otomatis",
@@ -639,7 +688,7 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		requests: "permintaan",
 		floored: "kena minimum",
 		included: "Termasuk:",
-		purpose: { compact: "ringkasan", commit: "pesan commit", search: "cari web", vision: "baca gambar", agent: "subagent" },
+		purpose: { compact: "ringkasan", commit: "pesan commit", search: "cari web", vision: "baca gambar", agent: "subagent", suggest: "saran" },
 		tokens: "token",
 		noPrice: "Harga endpoint khusus tidak diketahui. Tagihannya ada di penyedianya.",
 		credits: "kredit",
@@ -683,6 +732,8 @@ Endpoint khusus OpenAI-compatible: GRIPHUB_BASE_URL dan GRIPHUB_CUSTOM_API_KEY, 
 		balance: "saldo, tier, dan masa berlaku",
 		topup: "isi saldo",
 		cost: "rincian biaya chat ini dan hari ini",
+		stats: "grafik aktivitas harian: /stats hasil, /stats .",
+		automation: "kirim pesan nanti atau rutin lewat server",
 		limit: "batas kredit chat ini atau harian",
 		prompt: "instruksimu untuk agent, hanya di chat ini",
 		undo: "kembalikan berkas dan chat",
@@ -764,6 +815,16 @@ export type Text = Loose<typeof id>;
 type Loose<T> = T extends (...a: infer A) => infer R ? (...a: A) => Loose<R> : T extends string ? string : T extends readonly (infer U)[] ? Loose<U>[] : { [K in keyof T]: Loose<T[K]> };
 
 const en: Text = {
+	remind: { name: "Reminder", ask: "The agent wants to set a reminder", when: (t) => `Shows on your phone ${t} WIB`, yes: "Set the reminder", no: "No" },
+	next: {
+		fix_tests: ["Fix the failing tests", "Fix the failing tests"],
+		retry: ["Try again", "Try again"],
+		later: ["Send later when the quota is back", "/automation"],
+		continue: ["Continue", "Continue"],
+		plan: ["Carry out the plan", "Carry out the plan"],
+		review: ["Review the changes", "/diff"],
+		commit: ["Commit", "/commit"],
+	},
 	...en2,
 	usage: `GripHub Code: a coding agent in your terminal for GripHub Router
 
@@ -776,8 +837,12 @@ const en: Text = {
   griphub key rotate          replace the key; the old key stops working everywhere
   griphub balance [--json]    balance and usage
   griphub models [--json]     list models
+  griphub stats [--json]      daily activity graph (griphub stats --help)
+  griphub automation          automations: list, add, run, history, pause, resume, remove (griphub automation --help)
   griphub doctor              checks
   griphub update              install the latest version
+  griphub backup, restore     back up and restore chats, memory, and settings (griphub backup --help)
+  griphub import opencode     import chats from OpenCode (griphub import opencode --help)
   griphub server              keep chats running on the server, open them from a phone (griphub server --help)
   griphub hp                  connect a phone with a QR code
   griphub pair                register this machine with the GripHub agent on your server
@@ -926,6 +991,9 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		costUnknown: "cost not known yet",
 		cost: (x) => `${x} credits`,
 		tokens: (x) => `${x} tokens`,
+		speed: (x) => `${x} tok/s`,
+		scheduled: "automation",
+		scheduledAt: (time) => `Automation · ${time}`,
 		route: (level, why) => `Chosen automatically: ${["light", "medium", "heavy"][level]} class${why ? ` (${why})` : ""}`,
 		routeWhy: { heavy_words: "hard task", very_long: "very long message", long: "long message", code: "code in the message", long_chat: "the chat is long", image: "there is an image", continued: "continues the last task", raised: "raised after a failure or correction", capped: "limited by your settings", below: "nothing fits in that class", coding: "", cheapest: "cheapest that can do it" },
 		requests: (n, floored) => `${n} model requests${floored ? `, ${floored} at the minimum charge` : ""}`,
@@ -1030,7 +1098,7 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		runPlan: "Carry out this plan.",
 		dismissed: "Announcements closed",
 		nothingToDismiss: "There are no announcements",
-		notify: { permission: "needs your approval", budget: "credit limit almost reached", question: "needs your direction", plan: "the plan is ready", done: "done", failed: "stopped by an error" },
+		notify: { permission: "needs your approval", budget: "credit limit almost reached", question: "needs your direction", ask: "has a question for you", plan: "the plan is ready", done: "done", failed: "stopped by an error" },
 	},
 	login: {
 		title: "GripHub API key",
@@ -1111,7 +1179,7 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		stop: "Stop here",
 	},
 	panel: {
-		title: { help: "Help", balance: "Balance", topup: "Add credits", cost: "Cost", doctor: "Checkup", context: "Context", skills: "Skills" },
+		title: { help: "Help", balance: "Balance", topup: "Add credits", cost: "Cost", stats: "Activity", doctor: "Checkup", context: "Context", skills: "Skills" },
 		scroll: "scroll",
 		close: "Esc to close",
 		closeHelp: "? or Esc to close",
@@ -1142,6 +1210,28 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		ceilingUnknown: "A request that was already sent cannot be taken back, so one request can pass the limit.",
 	},
 	loop: { title: "The agent is going in circles", body: "The same command ran 5 times without a new result. Want to give direction?", direct: "Give direction", continue: "Let it continue", stop: "Stop" },
+	question: {
+		name: "The agent asks",
+		of: (i, n) => `${i} of ${n}`,
+		own: "Write your own…",
+		ownNow: (text) => `Your own: ${text}`,
+		ownHint: "your answer in your own words",
+		recommended: "recommended",
+		ready: "Send these answers?",
+		send: "Send",
+		change: "Change an answer",
+		cancel: "Cancel, do not answer",
+		none: "not answered",
+		auto: "not answered in time, so the recommended options were used",
+		skipped: "skipped, the agent decides",
+		pick: "Pick one",
+		pickMany: "Pick any number",
+		first: "Tick at least one with Space first.",
+		hint: "↑↓ choose · Enter answer · Esc cancel",
+		hintMany: "↑↓ choose · Enter answer · ← → other questions · Esc cancel",
+		hintCheck: "↑↓ choose · Space tick · Enter answer · Esc cancel",
+		hintCheckMany: "↑↓ · Space tick · Enter answer · ← → move · Esc cancel",
+	},
 	plan: { title: "Carry out this plan?", run: "Approve and run", runDetail: (m) => `in mode ${m}`, change: "Change the plan", changeHint: "what should change", exit: "Leave plan mode" },
 	models: {
 		title: "Model",
@@ -1254,6 +1344,7 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		default: "default",
 		names: {
 			baseUrl: "Custom API endpoint",
+			searxngUrl: "SearXNG search service",
 			language: "Language",
 			replyLanguage: "Reply language",
 			model: "Model",
@@ -1274,6 +1365,7 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 			agentCredits: "Subagent credit limit",
 			memory: "Memory",
 			sandbox: "Sandbox for agent commands",
+			suggest: "Follow-up suggestions",
 		},
 		baseUrlBody: "OpenAI-compatible API base URL, e.g. https://api.example.com/v1. Leave empty to go back to GripHub Router.\nA custom endpoint has its own key (griphub login, or GRIPHUB_CUSTOM_API_KEY) and no GripHub credit balance.",
 		baseUrlBad: {
@@ -1283,6 +1375,10 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 			extras: "Remove the user name, password, ?query or #fragment from the address.",
 		},
 		baseUrlFromEnv: "Set by GRIPHUB_BASE_URL. Change or remove that variable, then open griphub again.",
+		searxngUrlBody: "SearXNG address for web_search, for example http://127.0.0.1:8888. Leave empty to use the model's built-in search. JSON format must be enabled in SearXNG.",
+		searxngUrlBad: "The address is not valid. Example: http://127.0.0.1:8888",
+		searxngUrlFromEnv: "Set by GRIPHUB_SEARXNG_URL. Change or remove that variable, then open griphub again.",
+		searxngUrlOff: "Built-in model web search",
 		values: {
 			language: { auto: "Follow the system", id: "Indonesian", en: "English" },
 			replyLanguage: { auto: "Follow the message", id: "Indonesian", en: "English" },
@@ -1295,7 +1391,9 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 			verify: { true: "On", false: "Off" },
 			memory: { true: "On", false: "Off" },
 			sandbox: { true: "On", false: "Off" },
+			suggest: { session: "Session model", cheapest: "Cheapest that can", other: "A specific model", off: "Off" },
 		},
+		suggestNote: { session: "written at the end of the answer, with no extra request", cheapest: "one small request every turn", other: "one request every turn", off: "only from the state: tests, commits, and work that stopped" },
 		count: (n) => (n ? `${n} ${n === 1 ? "model" : "models"}` : "none"),
 		rounds: (n) => (n ? `${n} ${n === 1 ? "round" : "rounds"}` : "only report"),
 		blocked: "never chosen automatically",
@@ -1374,7 +1472,7 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		requests: "requests",
 		floored: "at minimum",
 		included: "Included:",
-		purpose: { compact: "summaries", commit: "commit messages", search: "web search", vision: "reading images", agent: "subagents" },
+		purpose: { compact: "summaries", commit: "commit messages", search: "web search", vision: "reading images", agent: "subagents", suggest: "suggestions" },
 		noPrice: "Custom endpoint prices are not known. Billing is with that provider.",
 		tokens: "tokens",
 		credits: "credits",
@@ -1418,6 +1516,8 @@ Custom OpenAI-compatible endpoint: GRIPHUB_BASE_URL and GRIPHUB_CUSTOM_API_KEY, 
 		balance: "balance, tier, and expiry",
 		topup: "add credits",
 		cost: "cost of this chat and today",
+		stats: "daily activity graph: /stats output, /stats .",
+		automation: "send a message later or on a routine, from the server",
 		limit: "credit limit for this chat or per day",
 		prompt: "your instructions for the agent, in this chat only",
 		undo: "restore files and chat",

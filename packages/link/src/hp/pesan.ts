@@ -36,6 +36,18 @@ const image = obj({ sha: hex64, mime: one("image/png", "image/jpeg", "image/webp
 /** Berkas lain, dikirim dengan cara yang sama. Namanya hanya nama, tanpa folder. */
 const file = obj({ sha: hex64, name: str(200, 1), size: int(1, LIMITS.image) });
 
+/** Sekali di `at`, atau berulang pada jam `time` WIB; `day` 0 = Minggu. */
+const when = obj({ kind: one("once", "daily", "workdays", "weekly"), at: opt(int()), time: opt(str(5, 5)), day: opt(int(0, 6)) });
+
+/**
+ * Waktu otomasi. `every`: tiap sekian menit, di antara jam `from` dan `to` bila disebut. `days`: beberapa hari dan beberapa
+ * jam `times`. Keduanya hanya bila server bisa `check`.
+ */
+const rhythm = obj({
+	kind: one("once", "daily", "workdays", "weekly", "every", "days"), at: opt(int()), time: opt(str(5, 5)), day: opt(int(0, 6)),
+	every: opt(int(1, 1_440)), from: opt(str(5, 5)), to: opt(str(5, 5)), days: opt(list(int(0, 6), 7)), times: opt(list(str(5, 5), 24)),
+});
+
 const prompt = { ref, text: str(LIMITS.text), images: opt(list(image, LIMITS.images)), files: opt(list(file, LIMITS.files)) };
 
 // --- dari app ---------------------------------------------------------------------------------------------------------
@@ -47,14 +59,16 @@ export const fromPhone = kinds("t", {
 	pong: {},
 	"chats.list": { id: rid, q: opt(str(200)), folder: opt(path), archived: opt(bool), after: opt(str(80)), limit: opt(int(1, 200)) },
 	"chat.new": { id: rid, folder: path, model: opt(str(200, 1)), thinking: opt(one(...THINKING)), mode: opt(one(...MODES_HP)), ...prompt, shared: opt(bool) },
-	"chat.open": { id: rid, chat, after: opt(entry), limit: opt(int(1, 1_000)) },
+	/** [peek]: isinya dibutuhkan widget atau notifikasi, bukan dibaca orang, jadi chatnya tetap belum dibaca. */
+	"chat.open": { id: rid, chat, after: opt(entry), limit: opt(int(1, 1_000)), peek: opt(bool) },
 	"chat.older": { id: rid, chat, before: entry, limit: opt(int(1, 1_000)) },
 	"chat.close": { id: rid, chat },
 	prompt: { id: rid, chat, ...prompt, how: one("steer", "queue"), shared: opt(bool) },
 	/** Melanjutkan giliran yang terputus, beserta pesan yang belum sempat dibaca. */
 	"chat.continue": { id: rid, chat, ref, shared: opt(bool) },
 	"queue.change": { id: rid, chat, ref, do: one("now", "remove") },
-	answer: { id: rid, chat, q: id(), choice: id(), note: opt(str(20_000)), seen: str(16, 16) },
+	/** [answers]: jawaban per pertanyaan untuk kartu `ask`, sebagai nomor pilihannya dan tulisan sendiri. */
+	answer: { id: rid, chat, q: id(), choice: id(), note: opt(str(20_000)), seen: str(16, 16), answers: opt(list(obj({ picked: list(int(0, 4), 5), own: opt(str(20_000)) }), 10)) },
 	stop: { id: rid, chat, what: one("turn", "job", "agent", "wrap"), which: opt(str(200, 1)) },
 	set: { id: rid, chat, model: opt(str(200, 1)), thinking: opt(one(...THINKING)), mode: opt(one(...MODES_HP)) },
 	/** `daily` untuk semua chat, `session` untuk satu chat. Nol berarti tanpa batas. */
@@ -76,6 +90,10 @@ export const fromPhone = kinds("t", {
 	"chat.compact": { id: rid, chat },
 	/** Isi satu gambar di chat: di pesan pengguna (`e`) atau di hasil tool (`call`). `small`: diperkecil untuk pratinjau. */
 	image: { id: rid, chat, e: opt(entry), call: opt(str(200, 1)), i: int(0, 100), small: opt(bool), from: opt(int()) },
+	/** Gambar, berkas, atau tautan di chat ini, terbaru lebih dulu. `after`: `key` terakhir yang sudah diterima. */
+	media: { id: rid, chat, kind: one("image", "file", "link"), after: opt(str(5_000, 1)), limit: opt(int(1, 200)) },
+	/** Judul dan status satu tautan. Selain GitHub hanya diambil bila `open`: pengguna mengetuknya. */
+	link: { id: rid, chat, url: str(2_000, 1), open: opt(bool) },
 	/** Isi satu berkas proyek, hanya untuk dibaca. `path` boleh hanya sebagian, asal cocok dengan satu berkas. */
 	"file.read": { id: rid, chat, path, from: opt(int()) },
 	/** Isi konteks, biaya, dan prompt chat ini. */
@@ -104,7 +122,41 @@ export const fromPhone = kinds("t", {
 	models: { id: rid },
 	/** Mode yang boleh dipilih dari HP di server ini. */
 	modes: { id: rid },
+	/** Pesan terjadwal di server ini, atau hanya yang menuju `chat`. */
+	schedules: { id: rid, chat: opt(chat) },
+	/** Tanpa `sched`: jadwal baru. Tepat salah satu dari `chat` dan `folder`: yang kedua berarti chat baru setiap kali. */
+	"schedule.save": {
+		id: rid, sched: opt(id()), name: opt(str(200)), text: str(LIMITS.text, 1), chat: opt(chat), folder: opt(path),
+		when: rhythm,
+		credits: num(0, 1_000_000), minutes: opt(num(0, 1_440)), perm: one("read", "ask", "bypass"), allow: opt(list(str(200), 50)), answer: opt(num(0, 1_440)), late: opt(one("run", "skip")), branch: opt(bool),
+		/** Untuk chat baru; tanpa ini memakai bawaan server. */
+		model: opt(str(200, 1)), thinking: opt(one(...THINKING)),
+		/** Batas kredit semua jalannya dalam sehari, nol berarti tanpa; dan yang dilakukan bila satu langkah butuh izin. Hanya bila server bisa `automation`. */
+		perDay: opt(num(0, 1_000_000)), need: opt(one("deny", "wait")),
+		/**
+		 * Perintah yang dijalankan server sendiri, tanpa model: agent hanya dibangunkan bila hasilnya sesuai `on`. Dengan `only`
+		 * tidak ada agent, dan `on` berarti kapan dikabarkan. `approved`: pengguna baru saja menyetujuinya. Hanya bila server
+		 * bisa `check`.
+		 */
+		check: opt(obj({ command: str(2_000, 1), on: one("failed", "ok", "changed", "always"), approved: opt(bool) })), only: opt(bool),
+	},
+	/** `run`: jalankan sekali sekarang, tanpa menggeser waktu berikutnya. `approve`: perintahnya disetujui lagi setelah isinya berubah. */
+	"schedule.do": { id: rid, sched: id(), do: one("pause", "resume", "remove", "run", "approve") },
+	/** Dua puluh jalan terakhir satu jadwal, terbaru lebih dulu. */
+	"schedule.history": { id: rid, sched: id() },
+	/** Mengizinkan satu perintah yang tadinya ditolak, hanya untuk jadwal ini. */
+	"schedule.allow": { id: rid, sched: id(), rule: str(200, 1) },
+	/** Bahan pengingat di HP: yang perlu ditinjau, keadaan server, dan pengingat buatan sendiri. */
+	reminders: { id: rid },
+	/** Tanpa `remind`: pengingat baru. `chat`: yang dibuka bila ditekan. */
+	"reminder.save": { id: rid, remind: opt(id()), text: str(2_000, 1), chat: opt(chat), when },
+	"reminder.remove": { id: rid, remind: id() },
+	/** Siapa yang menulis saran pesan berikutnya: `session`, `cheapest`, `off`, atau id model. Tanpa `to`: hanya bacaannya. */
+	suggest: { id: rid, to: opt(str(120, 1)) },
 	account: { id: rid },
+	/** Aktivitas per hari setahun terakhir, atau chat di satu hari. `folder`: hanya proyek itu. */
+	activity: { id: rid, folder: opt(path) },
+	"activity.day": { id: rid, day: str(10, 10), folder: opt(path) },
 	"blob.put": { id: rid, sha: hex64, size: int(1, LIMITS.image), i: int(0, 1_000), n: int(1, 1_000), data: str(Math.ceil(LIMITS.blobChunk / 3) * 4) },
 	devices: { id: rid },
 	"device.remove": { id: rid, device: id() },
@@ -126,17 +178,23 @@ export type Phone<K extends PhoneKind> = Extract<FromPhone, { t: K }>;
 
 const testNames = list(str(500), 200);
 export const block = kinds("k", {
-	/** `device`: id perangkat pengirimnya; namanya dari `devices`. */
-	user: { text: str(1 << 24), images: opt(list(obj({ mime: str(40), size: int() }), 100)), files: opt(list(obj({ name: str(200), size: int() }), 100)), ref: opt(ref), device: opt(str(80)) },
+	/** `device`: id perangkat pengirimnya; namanya dari `devices`. `job`: dikirim jadwal, bukan diketik. */
+	user: { text: str(1 << 24), images: opt(list(obj({ mime: str(40), size: int() }), 100)), files: opt(list(obj({ name: str(200), size: int() }), 100)), ref: opt(ref), device: opt(str(80)), job: opt(obj({ name: str(200), at: int() })) },
 	text: { md: str(1 << 24) },
 	call: { call: str(200), title: str(4_000), tool: str(200), arg: opt(str(20_000)) },
 	/** `state`: ditolak atau dihentikan, bukan gagal. `why`: arahan yang menyertai penolakannya. */
-	result: { call: str(200), ok: bool, state: opt(one("denied", "stopped")), why: opt(str(20_000)), side: opt(str(200)), tail: opt(str(16_384)), more: opt(bool), ms: opt(int()), diff: opt(pair(int(), int())), images: opt(int()) },
+	result: { call: str(200), ok: bool, state: opt(one("denied", "stopped")), /** Ditolak sendiri karena giliran jadwal tidak ditunggui. */ auto: opt(bool), why: opt(str(20_000)), side: opt(str(200)), tail: opt(str(16_384)), more: opt(bool), ms: opt(int()), diff: opt(pair(int(), int())), images: opt(int()) },
 	thought: { ms: int(), atMost: opt(bool), text: opt(str(16_384)) },
 	turn: {
 		ms: int(), at: int(), models: list(str(200)), auto: bool, requests: int(), tokens: int(), credits: num(0), agents: num(0), settled: bool, aborted: bool,
+		/** Token keluaran dan lama fase menulisnya saja, untuk `tok/s`. Tidak ada: tanpa teks, tidak terukur, atau server lama. */
+		written: opt(obj({ tokens: int(1), ms: int(1) })),
 		/** Kenapa Router Pintar memilih model itu. */
 		why: opt(str(1_000)), changed: bool, unsent: opt(bool), error: opt(obj({ kind: str(40), text: str(4_000) })), tests: opt(str(4_000)),
+		/** Nama jadwal yang memulainya. */
+		job: opt(str(200)),
+		/** Yang dilewati karena butuh izin. `rule`: bisa diizinkan dengan `schedule.allow`. */
+		refused: opt(list(obj({ what: str(200), rule: opt(str(200)) }), 20)),
 	},
 	tests: { status: str(20), clean: bool, line: str(4_000), notes: list(str(2_000), 20), failed: testNames, tail: opt(str(16_384)) },
 	undo: { what: one("both", "files", "chat"), files: int(), label: opt(str(200)) },
@@ -145,14 +203,15 @@ export const block = kinds("k", {
 	model: { from: opt(str(200)), to: str(200), why: opt(str(1_000)) },
 	news: { job: int(), title: str(500), state: str(20), code: nullable(int(-1_000, 1_000)), ms: int() },
 	/** Jenis yang belum dikenal app: cukup tampilkan kalimatnya. */
-	note: { text: str(4_000) },
+	/** `ask`: pertanyaan agent beserta jawabannya; [text] memuat isi yang sama untuk app yang belum mengenalnya. */
+	note: { text: str(4_000), ask: opt(obj({ items: list(obj({ q: str(1_000), a: list(str(200), 5), own: opt(str(20_000)) }), 10), said: opt(str(20_000)), none: opt(bool), auto: opt(bool) })) },
 });
 export type Block = Of<typeof block>;
 export type BlockOf<K extends Block["k"]> = Extract<Block, { k: K }>;
 
 // --- pertanyaan -------------------------------------------------------------------------------------------------------
 
-export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell"] as const;
+export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell", "ask", "remind"] as const;
 export type QuestionKind = (typeof QUESTIONS)[number];
 
 const line = str(200_000);
@@ -178,13 +237,16 @@ const option = obj({
 	/** Menghentikan giliran. */
 	stop: opt(bool),
 });
-export const card = obj({ title: str(2_000, 1), tone: opt(one("warn", "bad")), body: list(cardLine, 5_000), facts: opt(list(fact, 20)), options: list(option, 12) });
+/** Pertanyaan agent. Isinya juga tertulis di `body` dan `options`, jadi app lama tetap bisa menampilkan dan menjawabnya. */
+const asks = list(obj({ question: str(1_000, 1), header: opt(str(60)), multiple: opt(bool), options: list(obj({ label: str(200, 1), detail: opt(str(500)), recommended: opt(bool) }), 5) }), 10);
+export const card = obj({ title: str(2_000, 1), tone: opt(one("warn", "bad")), body: list(cardLine, 5_000), facts: opt(list(fact, 20)), options: list(option, 12), ask: opt(asks) });
 export type Card = Of<typeof card>;
 export type CardLine = Card["body"][number];
 export type CardOption = Card["options"][number];
 
 const who = obj({ device: opt(id()), name: str(200) });
-export const question = obj({ q: id(), kind: str(40, 1), at: int(), card });
+/** `until`: sesudah itu dianggap ditolak dan kerjanya lanjut; hanya di giliran jadwal. */
+export const question = obj({ q: id(), kind: str(40, 1), at: int(), until: opt(int()), card });
 export type Question = Of<typeof question>;
 
 // --- keadaan hidup ----------------------------------------------------------------------------------------------------
@@ -208,6 +270,8 @@ const state = {
 	place: opt(int(1)),
 	/** Giliran terputus: kapan, dan apakah layanan atau proses chatnya yang mati. */
 	cut: opt(obj({ at: int(), why: one("restart", "crash") })),
+	/** Saran pesan berikutnya. `text` mengisi kolom tulis; `ai`: ditulis model. */
+	next: opt(list(obj({ label: str(200, 1), text: str(200, 1), ai: opt(bool) }), 3)),
 };
 export const live = obj(state);
 export type Live = Of<typeof live>;
@@ -277,7 +341,7 @@ export const fromServer = kinds("t", {
 	step: { chat, call: str(200), do: one("start", "end"), title: opt(str(4_000)), tool: opt(str(200)), at: opt(int()), ok: opt(bool), side: opt(str(200)), ms: opt(int()) },
 	state: { chat, ...state },
 	set: { chat, set: settings },
-	question: { chat, q: id(), kind: str(40, 1), at: int(), card },
+	question: { chat, q: id(), kind: str(40, 1), at: int(), until: opt(int()), card },
 	"question.closed": { chat, q: id(), choice: opt(nullable(id())), label: opt(str(2_000)), by: opt(who) },
 	"prompt.ack": { re: opt(rid), chat, ref, stage: one("saved", "read", "returned"), e: opt(entry), text: opt(str(1 << 24)) },
 	queue: { chat, items: list(queued) },

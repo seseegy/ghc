@@ -34,17 +34,22 @@ class PenjagaPairing : Service() {
             .setContentIntent(PendingIntent.getActivity(this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE))
             .build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)
+        jalan = true
         jam.removeCallbacksAndMessages(null)
         jam.postDelayed({ stopSelf() }, 180_000)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        jalan = false
         jam.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
     companion object {
+        var jalan = false
+            private set
+
         fun atur(ctx: Context, nyala: Boolean) {
             val i = Intent(ctx, PenjagaPairing::class.java)
             if (!nyala) ctx.stopService(i) else if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)

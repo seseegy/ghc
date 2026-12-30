@@ -118,8 +118,8 @@ const TANYA = app.match(/const _tanya = \[(.*)\];/)[1].match(/'[^']*'/g).map((x)
 const rupa = baca("app/lib/rupa/rupa.dart");
 const warnaTanya = (nama) => `#${rupa.match(new RegExp(`static const ${nama} = Warna\\(([\\s\\S]*?)\\);`))[1].match(/ tanya: Color\(0xFF([0-9A-F]{6})\)/)[1]}`;
 
-/** Satu gambar, 14 x 12 satuan. Gerak naik-turunnya dibuat Pulau.kt dengan menggeser, supaya APK tetap kecil. */
-function vektor(rows, warna) {
+/** Satu gambar, 14 x 12 satuan kecuali disebut lain. Gerak naik-turunnya dibuat Pulau.kt dengan menggeser, supaya APK tetap kecil. */
+function vektor(rows, warna, w = 14, h = 12) {
 	const jalur = new Map();
 	rows.forEach((r, y) => {
 		for (let x = 0; x < r.length; ) {
@@ -131,7 +131,7 @@ function vektor(rows, warna) {
 	});
 	return `<?xml version="1.0" encoding="utf-8"?>
 <!-- ${kepala} -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="56dp" android:height="48dp" android:viewportWidth="14" android:viewportHeight="12">
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="${w * 4}dp" android:height="${h * 4}dp" android:viewportWidth="${w}" android:viewportHeight="${h}">
 ${[...jalur].map(([c, d]) => `    <path android:fillColor="${c}" android:pathData="${d}"/>`).join("\n")}
 </vector>
 `;
@@ -158,6 +158,18 @@ drawable[`${RES}/pulau_komet.xml`] = `<?xml version="1.0" encoding="utf-8"?>
     <path android:fillColor="#FFFFFF" android:pathData="M8,0h4v3h-4z"/>
 </vector>
 `;
+
+// --- Android: Nempel di widget layar utama -----------------------------------------------------------------------------
+
+// Widget digambar layar utama HP, yang temanya bisa berganti tanpa app ini berjalan. Jadi temanya lewat drawable-night.
+const papan = JSON.parse(readFileSync(at("nempel/papan.json"), "utf8")).bentuk;
+/** Semua bentuk di bingkai 16 x 14 yang sama, berdiri di lantai yang sama. */
+const bingkai = (rows) => [...Array(14 - rows.length).fill(""), ...rows.map((r) => ".".repeat((16 - r.length) >> 1) + r)].map((r) => r.padEnd(16, "."));
+const ABU = { siang: { D: "#B3ADCF", E: "#958EB8" }, malam: { D: "#57517C", E: "#3F3A60" } };
+for (const [tema, folder] of [["siang", RES], ["malam", `${RES}-night`]]) {
+	const warna = { ...palet(`_${tema}`), ...ABU[tema], "?": warnaTanya(tema) };
+	for (const [k, rows] of Object.entries(papan)) drawable[`${folder}/papan_nempel_${k}.xml`] = vektor(bingkai(rows), warna, 16, 14);
+}
 
 const bentukPulau = [...new Set(Object.keys(drawable).map((p) => p.match(/pulau_([a-z]+)_\d/)?.[1]).filter(Boolean))];
 const frameKotlin = (k, tema) => `intArrayOf(${Object.keys(drawable).filter((p) => p.match(new RegExp(`/pulau_${k}_\\d+_${tema}\\.xml$`))).map((p) => `R.drawable.${p.split("/").pop().slice(0, -4)}`).join(", ")})`;

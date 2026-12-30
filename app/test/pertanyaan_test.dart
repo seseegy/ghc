@@ -141,6 +141,26 @@ void main() {
     ('cheaper', null, (r) => sampai('model berganti', () => r.diam && r.k.setelan!.model != 'claude-sonnet-5')),
   ]);
 
+  final soal = [
+    {'question': 'Mana?', 'options': [{'label': 'A', 'description': 'satu'}, {'label': 'B', 'description': 'dua'}]},
+    {'question': 'Apa saja?', 'multiple': true, 'options': [{'label': 'x', 'description': ''}, {'label': 'y', 'description': ''}]},
+  ];
+  kasus('ask', langkah: [alat('ask', {'questions': [soal.first]}), beres], jawaban: [('o1', null, usai), ('own', 'yang lain', usai), ('skip', null, usai)]);
+
+  test('beberapa pertanyaan agent dijawab sekaligus, dan tercatat di riwayat', () async {
+    await p.minta('setting', {'set': <String, Object?>{}});
+    await p.naskah([('tanya-banyak', [alat('ask', {'questions': soal}), beres])]);
+    final r = await hp.baru('tanya-banyak');
+    final t = await r.ditanya('ask');
+    expect(t.kartu.soal.map((s) => s.tanya), ['Mana?', 'Apa saja?']);
+    await r.jawab(t, t.kartu.pilihan.firstWhere((x) => x.id == 'send'), jawaban: [{'picked': [0]}, {'picked': [0, 1], 'own': 'dan z'}]);
+    expect(r.galatJawab, isNull);
+    await usai(r);
+    final n = r.isi.firstWhere((b) => b.k == 'note' && b.j['ask'] != null);
+    expect((n.j['ask']! as Map)['items'], [{'q': 'Mana?', 'a': ['A']}, {'q': 'Apa saja?', 'a': ['x', 'y'], 'own': 'dan z'}]);
+    r.tinggalkan();
+  });
+
   test('ingatan yang ditolak penyaring: kartunya tetap terbuka dengan alasannya', () async {
     await p.minta('setting', {'set': <String, Object?>{}});
     await p.naskah([('ingat-rahasia', [alat('remember', {'fact': 'Pakai yarn', 'scope': 'user'}), beres])]);

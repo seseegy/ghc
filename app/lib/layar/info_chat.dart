@@ -24,6 +24,7 @@ import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'alat_chat.dart';
 import 'dok_sambungan.dart';
+import 'jadwal.dart';
 import 'kredit.dart';
 import 'model.dart';
 import 'rute.dart';
@@ -81,6 +82,7 @@ class LayarInfo extends StatelessWidget {
       if (mulai != null) BarisFakta(t.mulaiPada, t.kapanLengkap(mulai, kini_)),
       BarisFakta(t.pesanmuJumlah, '${d['messages']}'),
       const SizedBox(height: 10),
+      if (s.bisa.contains('schedule')) BarisMenu(ikon: Ikon.jam, judul: t.jadwalNama, sub: t.jadwalChatSub, kanan: panah, onTap: () => ke(LayarJadwal(server: s, chat: r.chat))),
       BarisMenu(
         ikon: Ikon.pensil,
         judul: t.instruksiKhusus,

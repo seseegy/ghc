@@ -317,6 +317,11 @@ export class Indeks {
 		this.later();
 	}
 
+	/** Yang terjadi sesudah ini belum dibaca, juga di perangkat yang belum pernah membuka chat ini. */
+	expect(id: string, devices: string[]): void {
+		for (const d of devices) if (this.rows.get(id)?.seen?.[d] === undefined) this.saw(id, d);
+	}
+
 	/** Tanda milik satu perangkat. */
 	mark(id: string, device: string, o: { mute?: boolean | undefined; unread?: boolean | undefined }): void {
 		const r = this.rows.get(id);

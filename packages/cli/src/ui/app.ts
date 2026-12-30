@@ -10,6 +10,7 @@
  * Susunannya: riwayat → langkah → baris kerja → antrean → panel info → kolom tulis atau satu kartu → status.
  */
 
+import { offerOf } from "../agent/next.ts";
 import { readHandoffs } from "@griphub-code/link";
 import { LINK_TEXT } from "../link/text.ts";
 import { spawnSync } from "node:child_process";
@@ -22,6 +23,7 @@ import {
 } from "@griphub-code/core";
 import { attach } from "../attach.ts";
 import { type BudgetAnswer, Engine, type EngineEvent, ENTRY, type LoopAnswer, type OpenChat, outputDir, type PermissionAnswer, type PermissionRequest, type PlanAnswer, sessionDir, type ThoughtTime, type TurnSummary, userText, outOfCredits } from "../agent/engine.ts";
+import { isAsked } from "../agent/ask.ts";
 import { loadPi, type Pi } from "../agent/pi.ts";
 import { parseSteps, type Step } from "../agent/tools.ts";
 import { openFolder } from "../folder.ts";
@@ -34,7 +36,8 @@ import { mcpFiles, type Services } from "../services.ts";
 import { type Lang, systemLang, TEXT, type Text } from "../text.ts";
 import { latestVersion, newer } from "../update.ts";
 import { drafted, drafting } from "../titles.ts";
-import { Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, toolTitle, TurnBlock, UserBlock, type View } from "./blocks.ts";
+import { atText } from "../schedule.ts";
+import { AskBlock, Block, LinesBlock, NoteBlock, type NoteTone, ShellBlock, sides, JobBlock, TestBlock, TextBlock, ThinkingBlock, Thought, ToolBlock, toolTitle, TurnBlock, UserBlock, type View } from "./blocks.ts";
 import { Ask, Card, type CardSpec } from "./card.ts";
 import { COMMANDS, findCommand } from "./commands.ts";
 import * as cards from "./cards.ts";
@@ -328,6 +331,7 @@ export class App {
 				budget: (c, cheaper, signal) => this.budget(c, cheaper, signal),
 				loop: (tool, input, signal) => this.loop(tool, input, signal),
 				plan: (plan, signal) => this.plan(plan, signal),
+				question: (q, signal) => this.question(this.t.ui.notify.ask, () => cards.question(this, q, signal)),
 				site: async (url, agent, signal) => {
 					const a = await this.question(this.t.ui.notify.permission, () => cards.site(this, url, agent, signal));
 					if (a === "stop") this.stopping = true;
@@ -630,6 +634,7 @@ export class App {
 		const entries = this.engine.session.sessionManager.getBranch() as any[];
 		const messages = entries.filter((e) => e.type === "message" || e.type === "compaction" || (e.type === "custom_message" && e.customType === "griphub.job") || (e.type === "custom" && e.customType === ENTRY.tests));
 		const thoughts = new Map<number, ThoughtTime>(entries.filter((e) => e.type === "custom" && e.customType === ENTRY.thought).map((e) => [e.data.message, e.data]));
+		const jobs = new Map<string, number>(entries.flatMap((e) => (e.type === "custom" && e.customType === ENTRY.prompt && Number.isFinite(e.data?.job?.at) ? [[e.data.entry, e.data.job.at] as const] : [])));
 		const from = Math.max(0, messages.length - 300);
 		if (from) this.note(this.t.ui.earlier(from));
 		for (const e of messages.slice(from)) {
@@ -646,7 +651,7 @@ export class App {
 				continue;
 			}
 			const m = e.message;
-			if (m.role === "user") this.add(new UserBlock(this.view, userText(m), imagesNote(this.t, m)));
+			if (m.role === "user") this.add(new UserBlock(this.view, userText(m), [imagesNote(this.t, m), jobs.has(e.id) ? this.t.chat.scheduledAt(atText(jobs.get(e.id)!, this.lang)) : ""].filter(Boolean).join(" · ")));
 			else if (m.role === "assistant") {
 				for (const c of m.content) {
 					if (c.type === "text" && c.text.trim()) this.add(new TextBlock(this.view)).set(c.text);
@@ -698,6 +703,8 @@ export class App {
 			if (args?.plan) this.add(new TextBlock(this.view)).set(String(args.plan));
 			return;
 		}
+		// Kartunya sendiri yang tampil; jawabannya masuk chat begitu ada.
+		if (name === "ask") return;
 		const ready = this.tools.get(id);
 		if (ready?.drafts(id)) return ready.update(id, { args: args ?? {}, draft: false, started: Date.now(), output: "" });
 		const last = this.transcript.children.at(-1);
@@ -718,13 +725,14 @@ export class App {
 
 	/** Langkah tampil selagi panggilannya ditulis model, dengan berkas atau perintah dan isi yang sedang ditulis. */
 	private toolDraft(c: { id: string; name: string; arguments: any }): void {
-		if (c.name === "todo" || c.name === "present_plan" || !drafting(c.arguments)) return;
+		if (c.name === "todo" || c.name === "present_plan" || c.name === "ask" || !drafting(c.arguments)) return;
 		if (!this.tools.has(c.id)) this.toolStart(c.id, c.name, c.arguments);
 		else if (!this.tools.get(c.id)!.drafts(c.id)) return;
 		this.tools.get(c.id)?.update(c.id, { args: c.arguments, draft: true, output: drafted(c.name, c.arguments) });
 	}
 
 	private toolEnd(id: string, result: any, isError: boolean, old = false): void {
+		if (isAsked(result?.details)) return void this.add(new AskBlock(this.view, result.details));
 		const b = this.tools.get(id);
 		if (!b) return;
 		const output = plainText((result?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n"));
@@ -815,6 +823,9 @@ export class App {
 				break;
 			case "thought":
 				this.thinking.get(e.message)?.add(e.message, { ms: e.ms, ...(e.atMost && { atMost: true as const }) });
+				break;
+			case "next":
+				this.editor.offer(e.items.map((n) => offerOf(n, this.t)));
 				break;
 			case "opened":
 				this.rebuild();
@@ -970,7 +981,8 @@ export class App {
 		// Kartu saldo habis ditanyakan mesin sendiri tepat sesudah ini.
 		if (sum.error && outOfCredits(sum.error)) return;
 		if (!sum.error && !sum.aborted && this.mode === "plan" && !this.planShown && this.looksLikePlan()) void this.offerPlan();
-		else if (!this.queued.length) this.notify(sum.error ? this.t.ui.notify.failed : this.t.ui.notify.done);
+		// Yang dihentikan sendiri bukan "selesai", dan orangnya sudah tahu.
+		else if (!this.queued.length && !sum.aborted) this.notify(sum.error ? this.t.ui.notify.failed : this.t.ui.notify.done);
 	}
 
 	private lastUser(): Component | undefined {
@@ -1264,7 +1276,8 @@ export class App {
 	/** Perintah `/` dan tombolnya memakai jalan yang sama. */
 	command(name: string, args: string): true {
 		const c = findCommand(name)!;
-		const same = c.panel && this.panel?.name === c.name;
+		// `/stats hasil` saat grafiknya terbuka mengganti isinya, bukan menutupnya.
+		const same = c.panel && this.panel?.name === c.name && !args;
 		this.closePanel();
 		if (same) return true;
 		// Dinilai saat diketik, bukan setelah menunggu: pesan yang diketik sesudah `/new` tidak boleh membatalkannya.

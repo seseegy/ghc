@@ -43,9 +43,11 @@ export class Sshd {
 		// Sama seperti launcher host: griphub-attach dipasang di ~/.griphub/bin.
 		copyFileSync(ATTACH_SCRIPT, join(this.home, ".griphub", "bin", "griphub-attach"));
 		chmodSync(join(this.home, ".griphub", "bin", "griphub-attach"), 0o755);
+		// `npm test` menaruh perintah repo ini di PATH; server yang sungguhan tidak mengenalnya.
+		const path = (process.env.PATH ?? "").split(":").filter((p) => !p.endsWith("node_modules/.bin")).join(":");
 		writeFileSync(
 			join(dir, "wrap.sh"),
-			`#!/bin/sh\nexport HOME=${JSON.stringify(this.home)}\nexport PATH=${JSON.stringify(`${join(process.execPath, "..")}:${process.env.PATH}`)}\ncd "$HOME" || exit 1\nexec /bin/sh -c "$SSH_ORIGINAL_COMMAND"\n`,
+			`#!/bin/sh\nexport HOME=${JSON.stringify(this.home)}\nexport PATH=${JSON.stringify(`${join(process.execPath, "..")}:${path}`)}\ncd "$HOME" || exit 1\nexec /bin/sh -c "$SSH_ORIGINAL_COMMAND"\n`,
 			{ mode: 0o755 },
 		);
 	}

@@ -7,6 +7,7 @@
 
 import { AUTO_MODEL, failureExcerpt, plainText, type RouteReason, withoutNotes } from "@griphub-code/core";
 import type { Block } from "@griphub-code/link/hp";
+import { type Asked, askedText, isAsked } from "../../cli/src/agent/ask.ts";
 import type { JobDetails, LimitEntry, Origin, PromptEntry, ResultEntry, Undone } from "../../cli/src/agent/engine.ts";
 import { chosenInstructions, ENTRY, userText } from "../../cli/src/agent/entries.ts";
 import { cleanPass, type TestOutcome } from "../../cli/src/agent/verify.ts";
@@ -29,6 +30,7 @@ export interface Drawn {
 	v: Block[];
 }
 
+const visibleText = (s: string) => s.split("\n").map(visible).join("\n");
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** Akhir sebuah keluaran, dipotong di batas baris bila bisa. */
 export function tail(s: string, n = TAIL): { text: string; more: boolean } {
@@ -44,7 +46,7 @@ const PICTURE = /\n*<image-description [^>]*>[\s\S]*?<\/image-description>/g;
 /** Pesan pengguna seperti diketik: tanpa lampiran, dan tanpa gambar yang dibacakan model lain. */
 export const typed = (m: { content: unknown }): string => plainText(userText(m).replace(PICTURE, "")).trim();
 
-const HIDDEN = new Set(["todo", "present_plan"]);
+const HIDDEN = new Set(["todo", "present_plan", "ask"]);
 
 export class Gambar {
 	readonly lang: Lang;
@@ -102,7 +104,7 @@ export class Gambar {
 			this.talked = true;
 			const images = Array.isArray(m.content) ? m.content.filter((c: any) => c.type === "image").map((c: any) => ({ mime: String(c.mimeType ?? "image/png"), size: c.size ?? Math.floor((String(c.data ?? "").length * 3) / 4) })) : [];
 			const files = sent(m.content);
-			return [{ k: "user", text: typed(m), ...(images.length && { images }), ...(files.length && { files }), ...(from && { ref: from.ref, ...(from.device && { device: from.device }) }) }];
+			return [{ k: "user", text: typed(m), ...(images.length && { images }), ...(files.length && { files }), ...(from && { ref: from.ref, ...(from.device && { device: from.device }), ...(from.job && { job: { name: cut(visible(from.job.name), 100), at: from.job.at } }) }) }];
 		}
 		if (m.role === "assistant") {
 			const out: Block[] = [];
@@ -124,6 +126,7 @@ export class Gambar {
 		}
 		if (m.role === "toolResult") {
 			const c = this.calls.get(m.toolCallId) ?? { name: String(m.toolName ?? ""), args: {} };
+			if (c.name === "ask" && isAsked(m.details)) return [this.asked(m.details)];
 			return HIDDEN.has(c.name) ? [] : [{ k: "result", call: String(m.toolCallId), ...this.result(c, m) }];
 		}
 		if (m.role === "bashExecution") {
@@ -142,7 +145,7 @@ export class Gambar {
 		const ok = m.isError !== true;
 		if (!ok && /^(?:Operation aborted|The user stopped the work here|This task was stopped by the user)/.test(said)) return { ok, state: "stopped" };
 		const no = ok ? null : /^(?:The user (?:denied this|stopped this repeated call|did not allow)|Refused:)(?:[^\n]*? gives this direction: ([\s\S]*))?/.exec(said);
-		if (no) return { ok, state: "denied", ...(no[1] && { why: cut(no[1], 4_000) }) };
+		if (no) return { ok, state: "denied", ...(said.startsWith("Refused: this automation") && { auto: true }), ...(no[1] && { why: cut(no[1], 4_000) }) };
 		const details = m.details ?? {};
 		const diff = ok ? changedLines({ ...c, details }) : null;
 		const images = Array.isArray(m.content) ? m.content.filter((x: any) => x.type === "image").length : 0;
@@ -160,6 +163,12 @@ export class Gambar {
 			...(diff && { diff }),
 			...(images && { images }),
 		};
+	}
+
+	private asked(d: Asked): Block {
+		const items = d.asked.map((x) => ({ q: visibleText(x.q).slice(0, 1_000), a: x.a.map((a) => visible(a).slice(0, 200)), ...(x.own && { own: visibleText(x.own) }) }));
+		const said = d.said === undefined ? {} : { said: visibleText(d.said) };
+		return { k: "note", text: cut(visibleText(askedText(d, this.t.question)), 4_000), ask: { items, ...said, ...(d.none && { none: true }), ...(d.auto && { auto: true }) } };
 	}
 
 	private customMessage(e: any): Block[] {
@@ -212,10 +221,10 @@ export class Gambar {
 
 	turn({ at, summary: u }: ResultEntry): Extract<Block, { k: "turn" }> {
 		return {
-			k: "turn", at, ms: Math.max(0, Math.round(u.ms)), models: u.models, auto: u.auto, requests: u.requests, tokens: Math.round(u.tokens), credits: Math.max(0, u.credits), agents: Math.max(0, u.agents),
+			k: "turn", at, ms: Math.max(0, Math.round(u.ms)), models: u.models, auto: u.auto, requests: u.requests, tokens: Math.round(u.tokens), ...(u.written && { written: u.written }), credits: Math.max(0, u.credits), agents: Math.max(0, u.agents),
 			settled: u.settled, aborted: u.aborted, changed: u.changed, ...(u.auto && u.route && { why: routeText(u.route, this.lang) }),
 			...(u.error && { error: { kind: u.error.code?.startsWith("limit_") ? "limit" : u.error.kind, text: cut(hpErrorText(u.error, u.models.at(-1) ?? "", this.lang), 2_000) } }),
-			...(u.tests && { tests: testLine(u.tests, this.lang) }),
+			...(u.tests && { tests: testLine(u.tests, this.lang) }), ...(u.scheduled && { job: cut(visible(u.scheduled), 100) }), ...(u.refused?.length && { refused: u.refused.slice(0, 20) }),
 		};
 	}
 }
@@ -232,7 +241,7 @@ export function origins(branch: any[]): Map<string, Origin> {
 	for (const e of branch) {
 		if (e.type !== "custom" || e.customType !== ENTRY.prompt) continue;
 		const p = e.data as PromptEntry;
-		out.set(p.entry, { ref: p.ref, ...(p.device && { device: p.device }) });
+		out.set(p.entry, { ref: p.ref, ...(p.device && { device: p.device }), ...(p.job && typeof p.job.name === "string" && Number.isFinite(p.job.at) && { job: { name: p.job.name, at: p.job.at } }) });
 	}
 	return out;
 }

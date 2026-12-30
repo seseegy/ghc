@@ -15,6 +15,7 @@ import '../bagian/tekan.dart';
 import '../bagian/tombol.dart';
 import '../bagian/isi_dok.dart';
 import '../bahasa/teks.dart';
+import '../keadaan/bantuan.dart' show Topik;
 import '../keadaan/beda.dart';
 import '../keadaan/chat.dart';
 import '../keadaan/server.dart';
@@ -22,6 +23,7 @@ import '../protokol/kode.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'bantuan.dart';
 import 'dok_sambungan.dart';
 import 'berkas.dart';
 import 'rute.dart';
@@ -224,7 +226,7 @@ class _LayarTinjauState extends State<LayarTinjau> {
         nempel: false,
         kepala: Column(
           children: [
-            Kepala(judul: namaTerakhir(path), sub: folder, kanan: Padding(padding: const EdgeInsets.only(right: 8), child: AngkaBeda(f['plus']! as int, f['minus']! as int)), onMenu: _menu),
+            Kepala(judul: namaTerakhir(path), sub: folder, kanan: Row(mainAxisSize: MainAxisSize.min, children: [AngkaBeda(f['plus']! as int, f['minus']! as int), const TombolBantuan(Topik.tinjau)]), onMenu: _menu),
             SizedBox(
               width: double.infinity,
               child: SingleChildScrollView(
