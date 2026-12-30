@@ -238,12 +238,13 @@ From inside a chat, the message goes to that chat. From the home screen, it star
 | Credit limit per day | For routines, may stay empty. Required for an interval. Once reached, the automation rests until tomorrow |
 | Permissions | **Ask** (the default), **Read and test only**, or **Bypass** for this automation only. The chat’s mode does not carry over. Certain commands can be allowed in advance |
 | When it needs permission and you are away | **Refuse that step and go on** (the default for routines), or **Wait for me** (the default when sent once) |
-| Own branch | The result is on a branch named `jadwal/name-date`. Nothing is committed automatically |
+| Own branch | The result is on a branch named `jadwal/name-date`. Nothing is committed automatically. It starts from the branch you are using, not from another automation’s result |
 | When the agent asks | Wait for you, or use the recommended option after some minutes |
 | When the server was off at that time | A one-time message runs once the server is up, a routine is skipped. Can be changed |
 
 - **Needs permission, refused:** that step is skipped, the rest still gets done, and what was skipped is listed in the result. The **Allow** button there allows it from the next run.
-- **Needs permission, waiting:** at most 12 hours, then the step is skipped. Other automations keep running meanwhile.
+- **Needs permission, waiting:** at most 12 hours, then the step is skipped. Other automations keep running meanwhile, except in the same folder when either uses **Own branch**.
+- **One folder is worked on by one automation at a time.** Another one in the same folder waits for the running one to finish, then starts by itself.
 - **A running chat is not interrupted.** The message waits for that turn to end. A chat that is open in the terminal is waited for until it is closed.
 - **Three failures in a row:** the automation is paused, and the app tells you.
 - **The list** is in **Chat info > Automations** for one chat, and **Settings > Automations** for all of them. The switch pauses. A tap opens the details: the last 20 runs with their credits and duration, **Run now**, and **Edit**.

@@ -163,6 +163,8 @@ export class Layanan {
 	private readonly pairing: Pairing;
 	private readonly update: Pembaruan;
 	readonly schedules: Jadwal;
+	/** Folder yang cabangnya sedang diganti untuk sebuah jadwal. */
+	private readonly taking = new Set<string>();
 	private readonly checker: Pemeriksa;
 	private readonly reminding = new Pengingat();
 	/** Jadwal yang berhenti sendiri, dan perangkat yang sudah diberi tahu. */
@@ -1353,10 +1355,18 @@ export class Layanan {
 		for (const f of files ?? []) if (!existsSync(join(this.p.images, f.sha))) throw new Galat("bad_message", "file", { sha: f.sha });
 	}
 
+	/**
+	 * Chat ini sedang bekerja, atau pesannya sudah diterima dan akan dikerjakan tanpa menunggu siapa pun: prosesnya baru dibuka,
+	 * atau gilirannya masih mengantre. Pesan yang menunggu Lanjutkan tidak dihitung, karena bisa saja tidak pernah dilanjutkan.
+	 */
+	private working(c: Chat): boolean {
+		return c.live?.running === true || c.inbox.unread().some((m) => m.job || (c.proc !== null && !c.cut));
+	}
+
 	/** Dua agent di folder yang sama bisa saling menimpa, jadi itu ditanyakan dulu. */
 	private checkFolder(folder: string, me: string | null, shared: boolean | undefined): void {
 		if (shared) return;
-		const other = [...this.chats.values()].find((c) => c.id !== me && c.folder === folder && c.live?.running);
+		const other = [...this.chats.values()].find((c) => c.id !== me && c.folder === folder && this.working(c));
 		if (other) throw new Galat("folder_busy", "folder_busy", { chat: other.id, title: this.index.get(other.id)?.title ?? "" });
 	}
 
@@ -1507,9 +1517,10 @@ export class Layanan {
 		const folder = c ? c.folder : this.realFolder(s.folder);
 		// Jadwal lain yang hanya menunggu izin tidak menahan yang ini, kecuali cabangnya bisa terganti di tengah kerjanya.
 		const waiting = (x: Chat) => x.live?.aside === true && !s.branch && !this.schedules.branched(x.id);
-		const other = [...this.chats.values()].some((x) => x !== c && x.folder === folder && x.live?.running && !waiting(x));
-		// Cabangnya tidak boleh diganti di tengah giliran yang sedang jalan di folder itu.
-		return other || (s.branch && c?.live?.running) ? "folder" : null;
+		const other = [...this.chats.values()].some((x) => x !== c && x.folder === folder && this.working(x) && !waiting(x));
+		// Cabangnya tidak boleh diganti di tengah giliran, atau di tengah perintah pemeriksa, yang sedang jalan di folder itu.
+		const mine = s.branch && ((c !== null && this.working(c)) || this.schedules.looking(folder, s.id));
+		return other || mine || this.taking.has(folder) ? "folder" : null;
 	}
 
 	/** Waktunya tiba. Yang sedang dipakai ditunggu, bukan disela. [result]: keluaran perintah yang menjadi syaratnya. */
@@ -1518,7 +1529,17 @@ export class Layanan {
 		if (wait) return { wait };
 		let c = s.chat === null ? null : this.find(s.chat);
 		const folder = c ? c.folder : this.realFolder(s.folder);
-		const made = s.branch ? await scheduleBranch(folder, s.name, due, s.base) : null;
+		let made: Awaited<ReturnType<typeof scheduleBranch>> | null = null;
+		if (s.branch) {
+			// Dipesan sebelum menunggu git: jadwal lain yang waktunya sama dinilai selagi cabang ini dibuat. Sesudahnya, pesan yang
+			// tersimpan di bawah yang menahan foldernya, sampai gilirannya selesai.
+			this.taking.add(folder);
+			try {
+				made = await scheduleBranch(folder, s.name, due, s.base);
+			} finally {
+				this.taking.delete(folder);
+			}
+		}
 		const perm = s.perm === "bypass" && !readBypass(this.p) ? "ask" : s.perm;
 		const item: Masuk = { ref, text: s.text, how: "queue", lang: s.lang, job: { name: s.name, at: due, credits: s.credits, minutes: s.minutes, perm, allow: s.allow, answer: s.answer, need: s.need, ...(result && { data: checkBlock(s.check!.command, result) }) } };
 		if (!c) {

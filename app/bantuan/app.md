@@ -238,12 +238,13 @@ Dari dalam chat, pesannya dikirim ke chat itu. Dari beranda, pesannya memulai ch
 | Batas kredit sehari | Untuk yang rutin, boleh kosong. Wajib untuk selang. Begitu tercapai, otomasinya istirahat sampai besok |
 | Izin | **Tanya** (bawaan), **Hanya baca dan tes**, atau **Bypass** untuk otomasi ini saja. Mode chatnya tidak ikut. Perintah tertentu bisa diizinkan dari awal |
 | Bila butuh izin dan kamu tidak ada | **Tolak langkah itu dan lanjutkan** (bawaan yang rutin), atau **Tunggu jawabanku** (bawaan yang sekali) |
-| Cabang sendiri | Hasilnya di cabang `jadwal/nama-tanggal`. Tidak ada yang di-commit otomatis |
+| Cabang sendiri | Hasilnya di cabang `jadwal/nama-tanggal`. Tidak ada yang di-commit otomatis. Cabangnya dimulai dari cabang yang kamu pakai, bukan dari hasil otomasi lain |
 | Kalau agent bertanya | Menunggu jawabanmu, atau memakai yang disarankan setelah beberapa menit |
 | Kalau server mati saat waktunya tiba | Yang sekali dijalankan begitu server hidup, yang rutin dilewati. Bisa diubah |
 
 - **Butuh izin, ditolak:** langkah itu dilewati, sisanya tetap selesai, dan yang dilewati tercatat di hasilnya. Tombol **Izinkan** di sana mengizinkannya mulai jalan berikutnya.
-- **Butuh izin, ditunggu:** paling lama 12 jam, lalu langkahnya dilewati. Selama menunggu, otomasi lain tetap jalan.
+- **Butuh izin, ditunggu:** paling lama 12 jam, lalu langkahnya dilewati. Selama menunggu, otomasi lain tetap jalan, kecuali yang satu folder bila salah satunya memakai **Cabang sendiri**.
+- **Satu folder dikerjakan bergantian.** Otomasi lain di folder yang sama menunggu sampai yang sedang jalan selesai, lalu mulai sendiri.
 - **Chat yang sedang jalan tidak disela.** Pesannya menunggu giliran itu selesai. Chat yang terbuka di terminal ditunggu sampai ditutup.
 - **Gagal tiga kali berturut-turut:** otomasinya dijeda, dan app memberi tahu.
 - **Daftarnya** di **Info chat > Otomasi** untuk satu chat, dan **Pengaturan > Otomasi** untuk semuanya. Sakelarnya menjeda. Ketukan membuka rinciannya: 20 jalan terakhir dengan kredit dan lamanya, **Jalankan sekarang**, dan **Ubah**.

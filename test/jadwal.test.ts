@@ -428,6 +428,27 @@ test("cabang jadwal: dari folder yang bersih, tidak bertumpuk, dan tidak menyent
 	assert.equal(slug("🌙"), "kerja");
 });
 
+test("cabang jadwal tidak dimulai dari cabang jadwal lain, juga setelah jadwal itu dihapus atau diganti namanya", async (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "cabang-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@b", ...a], { cwd: dir, encoding: "utf8" }).trim();
+	g("init", "-q", "-b", "utama");
+	g("commit", "-q", "--allow-empty", "-m", "awal");
+	const at = wib("2026-12-28T00:30");
+	const satu = await scheduleBranch(dir, "satu", at);
+	g("commit", "-q", "--allow-empty", "-m", "hasil satu");
+	const dua = await scheduleBranch(dir, "dua", at);
+	assert.deepEqual(dua, { branch: "jadwal/dua-2026-12-28", base: "utama" });
+	assert.equal(g("log", "--format=%s"), "awal");
+	g("commit", "-q", "--allow-empty", "-m", "hasil dua");
+	assert.equal((await scheduleBranch(dir, "tiga", at)).base, "utama");
+	assert.equal(g("log", "--format=%s", satu.branch), "hasil satu\nawal");
+	// Cabang yang dibuat pengguna sendiri tetap menjadi awalnya, juga bila berasal dari hasil jadwal.
+	g("switch", "-q", "-c", "lanjutan", satu.branch);
+	assert.equal((await scheduleBranch(dir, "empat", at)).base, "lanjutan");
+	assert.equal(g("log", "--format=%s"), "hasil satu\nawal");
+});
+
 // --- dengan layanan sungguhan -----------------------------------------------------------------------------------------
 
 const call = (name: string, args: Record<string, unknown>) => ({ name, arguments: args });
@@ -726,6 +747,69 @@ suite("pesan terjadwal di layanan", { concurrency: 3 }, () => {
 		await r.until("menunggu folder", async () => (await list(a))[0].wait === "folder");
 		await done(r, a, s.id, "ok");
 		assert.equal(c.state.phase, "idle");
+	});
+
+	/** Proyek git yang bersih. Agentnya bekerja sebentar, lalu meng-commit satu berkas bernama seperti pesannya. */
+	const bercabang = async (t: TestContext, turns: number) => {
+		const r = await rumah(t, (c) => {
+			const { user: teks, rounds } = conversation(c.body);
+			// Yang bersyarat membawa keluaran perintahnya di bawah pesannya.
+			const user = teks.split(/\s/)[0];
+			return rounds === 0 ? { tool: call("bash", { command: `sleep 1.5; touch ${user}.txt; git add -A; git -c user.name=a -c user.email=a@b commit -qm ${user}` }) } : { text: "Beres." };
+		}, { limits: { turns, bypass: true } as any });
+		const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@b", ...a], { cwd: r.b.project, encoding: "utf8" }).trim();
+		g("init", "-q", "-b", "utama");
+		g("add", "-A");
+		g("commit", "-q", "--allow-empty", "-m", "awal");
+		return { r, g, a: await r.phone() };
+	};
+
+	for (const [turns, what] of [[4, "waktunya sama"], [1, "yang pertama masih mengantre"]] as const) test(`dua jadwal bercabang di satu folder bergantian, masing-masing di cabangnya sendiri: ${what}`, async (t) => {
+		const { r, g, a } = await bercabang(t, turns);
+		if (turns === 1) {
+			const lain = join(r.b.root, "lain");
+			mkdirSync(lain, { recursive: true });
+			await a.send(null, { ref: "l1", text: "lama", folder: lain, mode: "bypass" });
+		}
+		const when = soon(500);
+		const m = { folder: r.b.project, perm: "bypass", branch: true, when };
+		const satu = await save(a, { ...m, name: "satu", text: "satu" });
+		const dua = await save(a, { ...m, name: "dua", text: "dua" });
+		await r.until("yang kedua menunggu folder", async () => (await list(a)).some((x) => x.wait === "folder"));
+		await done(r, a, satu.id, "ok");
+		await done(r, a, dua.id, "ok");
+		const cabang = g("branch", "--list", "jadwal/*", "--format=%(refname:short)").split("\n");
+		assert.equal(cabang.length, 2);
+		for (const n of ["satu", "dua"]) assert.equal(g("log", "--format=%s", cabang.find((b) => b.startsWith(`jadwal/${n}-`))!), `${n}\nawal`);
+		assert.equal(g("log", "--format=%s", "utama"), "awal");
+	});
+
+	test("cabang tidak diganti selagi perintah pemeriksa jadwal lain masih jalan di folder itu", async (t) => {
+		const { r, g, a } = await bercabang(t, 4);
+		writeFileSync(join(r.b.project, "cek.sh"), "sleep 2\ngit branch --show-current\n");
+		g("add", "-A");
+		g("commit", "-qm", "cek");
+		const when = soon(500);
+		const cek = await save(a, { folder: r.b.project, name: "cek", only: true, check: { command: "bash cek.sh", on: "always", approved: true }, when });
+		const dua = await save(a, { folder: r.b.project, name: "dua", text: "dua", perm: "bypass", branch: true, when });
+		await done(r, a, dua.id, "ok");
+		const [run] = (await a.request({ t: "schedule.history", sched: cek.id })).items;
+		assert.equal(run.over, "ok");
+		assert.match(run.out, /^utama\b/);
+	});
+
+	test("dua jadwal bercabang yang sama-sama bersyarat tidak saling menunggu selamanya", async (t) => {
+		const { r, g, a } = await bercabang(t, 4);
+		writeFileSync(join(r.b.project, "cek.sh"), "sleep 1\n");
+		g("add", "-A");
+		g("commit", "-qm", "cek");
+		const m = { folder: r.b.project, perm: "bypass", branch: true, when: soon(500), check: { command: "bash cek.sh", on: "ok", approved: true } };
+		const satu = await save(a, { ...m, name: "satu", text: "satu" });
+		const dua = await save(a, { ...m, name: "dua", text: "dua" });
+		const selesai = async (id: string) => (await wait(50), await a.request({ t: "schedule.history", sched: id })).items[0]?.over === "ok";
+		await r.until("satu selesai", () => selesai(satu.id));
+		await r.until("dua selesai", () => selesai(dua.id));
+		for (const n of ["satu", "dua"]) assert.equal(g("log", "--format=%s", `jadwal/${n}-${new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)}`), `${n}\ncek\nawal`);
 	});
 
 	test("pertanyaan agent memakai yang disarankan setelah batas waktu, dan itu tertulis di chat", async (t) => {

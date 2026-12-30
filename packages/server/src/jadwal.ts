@@ -640,6 +640,11 @@ export class Jadwal {
 		return this.all.some((s) => s.branch && s.history.some((r) => r.over === "running" && r.chat === chat));
 	}
 
+	/** Perintah milik jadwal lain sedang jalan di folder ini. Yang tinggal menunggu mengirim pesannya tidak dihitung: perintahnya sudah selesai. */
+	looking(folder: string, except: string): boolean {
+		return this.all.some((s) => s.id !== except && s.folder === folder && !this.met.has(s.id) && s.history.some((r) => r.over === "checking"));
+	}
+
 	/** Menjalankan sekali sekarang, juga selagi dijeda. Waktu berikutnya tidak bergeser. */
 	async run(id: string): Promise<Schedule> {
 		const s = this.get(id);
