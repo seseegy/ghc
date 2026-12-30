@@ -1154,3 +1154,56 @@ Untuk proyek Android: agent membangun APK, pengguna mengetuk **Pasang** di HP da
 - Unduhan yang terputus dilanjutkan, dan sha256 yang tidak cocok dibuang.
 - Pemasang tidak pernah dibuka tanpa ketukan pengguna.
 - Server lama: kartu tidak muncul, tanpa galat.
+
+## Draf 14 — Lihat dan coret gambar lampiran di APK
+
+Gambar di kolom tulis bisa dilihat penuh layar dan dicoret sebelum dikirim, misalnya melingkari bagian tangkapan layar yang salah.
+
+### Keadaan sekarang
+
+- Seluruh thumbnail di draft adalah satu tombol hapus (`DeretFoto` di `app/lib/bagian/kolom.dart`). Mengetuk gambarnya menghapusnya, dan tanda ✕ hanya gambar. Lampiran berkas sama.
+- Gambar tidak bisa dilihat lebih besar atau diedit sebelum dikirim. `LayarGambar` (`app/lib/layar/gambar.dart`) hanya untuk gambar yang diambil dari server.
+- Sebagai pembanding, app Android OpenCode (`anomalyco/opencode-mobile`) membuka foto draft penuh layar, dan punya pena bebas 6 warna dengan urungkan (`feature/media/.../ImageDrawingEditor.kt`). Hasilnya ditambahkan sebagai salinan. Dibaca dari kodenya, belum dijalankan.
+
+### Yang mau ditambahkan
+
+- **Ketuk gambar:** penuh layar, bisa diperbesar, geser untuk pindah antar gambar draft.
+- **✕ jadi tombol sendiri** untuk menghapus, dengan area sentuh 48 dp.
+- **Coret:** pena bebas, beberapa warna, urungkan, dan zoom dengan dua jari.
+- **Selesai:** gambar yang sudah dicoret **menggantikan** yang di draft, supaya tidak terkirim dua gambar tanpa sengaja.
+
+### Aturan
+
+- Hasilnya tetap JPEG dengan sisi paling panjang 2048, tanpa EXIF/lokasi, seperti lampiran lain.
+- Coretan digambar pada ukuran piksel gambar, bukan ukuran layar, jadi letaknya tetap setelah diputar atau diperbesar.
+- Keluar dengan coretan yang belum disimpan ditanyakan dulu.
+- Tanpa plugin baru (`CustomPaint`), jadi batas APK 30 MB aman.
+
+### Urutan yang disarankan
+
+1. Ketuk untuk melihat dan tombol ✕ terpisah. Ini memperbaiki gambar yang terhapus tanpa sengaja.
+2. Pena, warna, dan urungkan.
+3. Potong, kotak, dan panah bila masih terasa perlu.
+
+### Tempat yang perlu diubah
+
+| Berkas | Untuk apa |
+|---|---|
+| `app/lib/bagian/kolom.dart` | Pisahkan ketuk gambar dan tombol hapus |
+| `app/lib/layar/gambar.dart` | Menampilkan berkas yang masih ada di HP |
+| `app/lib/layar/` (baru `coret.dart`) | Editor coretan dan menyimpan hasilnya |
+| `app/lib/bahasa/teks.dart` | Kalimat Indonesia dan Inggris |
+| `app/test/` | Uji layar dan gambar acuan |
+
+### Yang belum diputuskan
+
+- Jumlah warna.
+- Coret juga untuk gambar di riwayat chat, lalu dilampirkan ke draft.
+
+### Uji yang perlu ada
+
+- Mengetuk gambar tidak menghapusnya; hanya ✕ yang menghapus.
+- Gambar setelah dicoret menggantikan yang lama, dan jumlah lampiran tetap.
+- Urungkan menghapus satu goresan.
+- Keluar tanpa menyimpan tidak mengubah draft.
+- Hasilnya paling besar 2048 di sisi panjang dan tanpa EXIF.
