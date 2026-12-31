@@ -11,6 +11,7 @@ export interface Pesanan {
 	text: string;
 	how?: "steer" | "queue";
 	images?: { sha: string; mime: string }[];
+	files?: { sha: string; name: string; size: number }[];
 	shared?: boolean;
 	/** Chat baru di folder ini, bukan pesan di chat yang ada. */
 	folder?: string;
@@ -221,8 +222,8 @@ export class Klien {
 	}
 
 	private post(x: { chat: string | null; m: Pesanan; done: (chat: string) => void; fail: (e: Error) => void }): void {
-		const { ref, text, how = "steer", images, shared, folder, mode, model } = x.m;
-		const extra = { ...(images && { images }), ...(shared && { shared }) };
+		const { ref, text, how = "steer", images, files, shared, folder, mode, model } = x.m;
+		const extra = { ...(images && { images }), ...(files && { files }), ...(shared && { shared }) };
 		const p = x.chat === null ? this.request({ t: "chat.new", folder, ref, text, ...extra, ...(mode && { mode }), ...(model && { model }) }) : this.request({ t: "prompt", chat: x.chat, ref, text, how, ...extra });
 		p.then(
 			(ack) => {

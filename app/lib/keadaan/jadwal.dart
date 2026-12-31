@@ -139,6 +139,10 @@ extension type const PesanTerjadwal(Isi j) implements Object {
   String? get berpikir => j['thinking'] as String?;
   bool get nyala => j['on'] == true;
 
+  /// Subagent bernama yang mengerjakannya, atau null untuk agent utama. [namaAgent] null: definisinya sudah tidak ada.
+  String? get agent => j['agent'] as String?;
+  String? get namaAgent => j['agentName'] as String?;
+
   /// Perintah yang dijalankan server sendiri tanpa model, dan kapan hasilnya berarti: `failed`, `ok`, `changed`, `always`.
   ({String perintah, String bila})? get periksa => switch (j['check']) { final Map m => (perintah: m['command'] as String, bila: m['on'] as String), _ => null };
 

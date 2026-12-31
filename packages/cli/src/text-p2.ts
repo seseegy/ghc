@@ -102,7 +102,7 @@ export const id2 = {
 	},
 	tests: {
 		running: "Menjalankan tes",
-		status: { passed: "Tes lulus", failed: "Tes gagal", empty: "Tidak ada tes yang jalan", missing: "Tes tidak bisa dijalankan", timeout: "Tes dihentikan setelah 10 menit", stopped: "Tes dihentikan", none: "Tidak ada tes", declined: "Tes tidak dijalankan", not_run: "Tes tidak dijalankan" } satisfies Record<TestStatus, string>,
+		status: { passed: "Tes lulus", failed: "Tes gagal", empty: "Tidak ada tes yang jalan", missing: "Tes tidak bisa dijalankan", timeout: "Tes dihentikan setelah 60 menit", stopped: "Tes dihentikan", none: "Tidak ada tes", declined: "Tes tidak dijalankan", not_run: "Tes tidak dijalankan" } satisfies Record<TestStatus, string>,
 		weakened: "Tes lulus, tetapi tesnya berkurang",
 		redefined: "Perintah tesnya ikut diubah",
 		failedOf: (n: number, of: number) => `${n} dari ${of} gagal`,
@@ -356,7 +356,6 @@ export const id2 = {
 		carried: "Chat ini memakai prompt tambahan yang tersimpan di dalamnya. Hapus dengan --prompt \"\".",
 		same: "Prompt chat ini sudah seperti itu.",
 		nothing: "Chat ini tidak memakai prompt tambahan.",
-		tooLong: (n: number, max: number) => `Prompt untuk chat paling panjang ${max} huruf; yang ini ${n}.`,
 	},
 	sandbox: {
 		name: "Sandbox",
@@ -380,7 +379,7 @@ export const id2 = {
 		starting: (c: string) => `Menjalankan di latar ${c}`,
 		stopping: (id: string) => `Menghentikan pekerjaan latar ${id}`,
 		reading: (id: string) => `Melihat pekerjaan latar ${id}`,
-		paused: "Pekerjaan latar selesai. Agent sudah melanjutkan sendiri 5 kali berturut-turut, jadi sekarang menunggu pesanmu.",
+		paused: "Pekerjaan latar selesai. Agent sudah melanjutkan sendiri 30 kali berturut-turut, jadi sekarang menunggu pesanmu.",
 		leaveTitle: (n: number) => `${n} pekerjaan latar masih berjalan`,
 		leaveBody: "Menutup chat ini menghentikannya.",
 		leaveAgents: "Subagent yang terputus bisa dilanjutkan lagi dari /agents.",
@@ -585,7 +584,7 @@ export const en2: Loose<typeof id2> = {
 	},
 	tests: {
 		running: "Running tests",
-		status: { passed: "Tests pass", failed: "Tests fail", empty: "No tests ran", missing: "Tests could not run", timeout: "Tests stopped after 10 minutes", stopped: "Tests stopped", none: "No tests", declined: "Tests not run", not_run: "Tests not run" },
+		status: { passed: "Tests pass", failed: "Tests fail", empty: "No tests ran", missing: "Tests could not run", timeout: "Tests stopped after 60 minutes", stopped: "Tests stopped", none: "No tests", declined: "Tests not run", not_run: "Tests not run" },
 		weakened: "Tests pass, but there are fewer checks",
 		redefined: "The test command itself changed",
 		failedOf: (n, of) => `${n} of ${of} fail`,
@@ -839,7 +838,6 @@ export const en2: Loose<typeof id2> = {
 		carried: "This chat uses an extra prompt that is stored in it. Remove it with --prompt \"\".",
 		same: "This chat's prompt is already that.",
 		nothing: "This chat has no extra prompt.",
-		tooLong: (n, max) => `A chat's prompt can be at most ${max} characters; this one has ${n}.`,
 	},
 	sandbox: {
 		name: "Sandbox",
@@ -863,7 +861,7 @@ export const en2: Loose<typeof id2> = {
 		starting: (c) => `Run in the background ${c}`,
 		stopping: (id) => `Stop background job ${id}`,
 		reading: (id) => `Look at background job ${id}`,
-		paused: "A background job ended. The agent has continued by itself 5 times in a row, so it now waits for your message.",
+		paused: "A background job ended. The agent has continued by itself 30 times in a row, so it now waits for your message.",
 		leaveTitle: (n) => `${n} background ${n === 1 ? "job is" : "jobs are"} still running`,
 		leaveBody: "Closing this chat stops them.",
 		leaveAgents: "A subagent that is cut off can go on later from /agents.",

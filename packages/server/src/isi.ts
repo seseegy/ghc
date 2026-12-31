@@ -2,8 +2,8 @@
  * Isi chat dan proyek yang diminta HP satu per satu: gambar, berkas, info, subagent, dan ekspor. Semuanya hanya membaca.
  */
 
-import { createHash } from "node:crypto";
-import { closeSync, copyFileSync, existsSync, openSync, readFileSync, readSync, realpathSync, statSync, utimesSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync, statSync, utimesSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isSecretPath, listFiles, plainText } from "@griphub-code/core";
@@ -17,13 +17,16 @@ import { visible } from "../../cli/src/policy-check.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import type { Gambar } from "./tampil.ts";
 import { typed } from "./tampil.ts";
-import { Galat } from "./teks.ts";
+import { Galat, TEKS } from "./teks.ts";
+import { hashOf } from "./unggahan.ts";
 
 export type Foto = { type: "image"; data: string; mimeType: string };
 
 const TEXT_PIECE = 128 * 1024;
 /** Isi berkas kiriman yang ikut di pesannya; yang lebih besar cukup disebut letaknya. */
 const INLINE = 60 * 1024;
+/** Gambar proyek yang ditampilkan di HP. */
+const PICTURE_MAX = 10 * 1024 * 1024;
 const PICTURES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 
 /** Sepotong isi base64. Panjangnya kelipatan empat huruf, jadi setiap potongan bisa dibaca sendiri. */
@@ -96,7 +99,7 @@ export async function readProject(project: string, dataDir: string, raw: string,
 	const path = relative(realpathSync(project), file);
 	const { size } = statSync(file);
 	const mime = PICTURES[/\.(\w+)$/.exec(file)?.[1]?.toLowerCase() ?? ""];
-	if (mime && size <= LIMITS.image) return { path, bytes: size, ...piece(mime, readFileSync(file).toString("base64"), from) };
+	if (mime && size <= PICTURE_MAX) return { path, bytes: size, ...piece(mime, readFileSync(file).toString("base64"), from) };
 	const fd = openSync(file, "r");
 	try {
 		const b = Buffer.alloc(Math.min(TEXT_PIECE, Math.max(0, size - from)));
@@ -133,22 +136,25 @@ export const safeName = (name: string): string => plainText(basename(name.replac
  * Berkas dari HP disalin ke folder keluaran griphub (dibersihkan setelah tujuh hari), yang boleh dibaca agent. Tulisan
  * pendek ikut di pesannya supaya agent tidak perlu satu permintaan lagi.
  */
-export function receive(images: string, x: Kiriman): { path: string; block: string } {
+export async function receive(images: string, x: Kiriman): Promise<{ path: string; block: string }> {
 	const from = join(images, x.sha);
-	let data: Buffer;
-	try {
-		data = readFileSync(from);
-	} catch {
-		throw new Galat("bad_message", "file");
-	}
-	if (createHash("sha256").update(data).digest("hex") !== x.sha) throw new Galat("bad_message", "file");
+	if (!existsSync(from) || (await hashOf(from)) !== x.sha) throw new Galat("bad_message", "file");
+	const { size } = statSync(from);
 	const name = safeName(x.name);
 	const path = join(outputDir(), `hp-${x.sha.slice(0, 8)}-${name}`);
-	if (existsSync(path)) utimesSync(path, new Date(), new Date());
-	else copyFileSync(from, path);
-	const text = data.subarray(0, 8_192).includes(0) || data.length > INLINE ? null : plainText(data.toString("utf8"));
-	const about = text === null ? `[${data.length > INLINE && !data.subarray(0, 8_192).includes(0) ? "Large text file" : "Binary file"}, ${data.length} bytes. The user sent it from their phone; read it at the path above.]` : text.replaceAll("</attached-file", "<\\/attached-file");
-	return { path, block: `<attached-file path="${path}" kind="upload" size="${data.length}">\n${about}\n</attached-file>` };
+	if (existsSync(path) && statSync(path).size === size) utimesSync(path, new Date(), new Date());
+	else await copyFile(from, path);
+	const small = size <= INLINE;
+	const fd = openSync(from, "r");
+	const head = Buffer.alloc(Math.min(size, small ? INLINE : 8_192));
+	try {
+		readSync(fd, head, 0, head.length, 0);
+	} finally {
+		closeSync(fd);
+	}
+	const binary = head.subarray(0, 8_192).includes(0);
+	const about = binary || !small ? `[${binary ? "Binary file" : "Large text file"}, ${size} bytes. The user sent it from their phone; read it at the path above.]` : plainText(head.toString("utf8")).replaceAll("</attached-file", "<\\/attached-file");
+	return { path, block: `<attached-file path="${path}" kind="upload" size="${size}">\n${about}\n</attached-file>` };
 }
 
 const SENT = /<attached-file path="[^"]*\/hp-[0-9a-f]{8}-([^"/]+)" kind="upload" size="(\d+)">/g;
@@ -156,24 +162,28 @@ const SENT = /<attached-file path="[^"]*\/hp-[0-9a-f]{8}-([^"/]+)" kind="upload"
 /** Berkas kiriman yang disebut di satu pesan, untuk ditampilkan lagi. */
 export function sent(content: unknown): { name: string; size: number }[] {
 	const text = typeof content === "string" ? content : Array.isArray(content) ? content.filter((c: any) => c?.type === "text").map((c: any) => String(c.text)).join("\n") : "";
-	return text.includes('kind="upload"') ? [...text.matchAll(SENT)].slice(0, 100).map((m) => ({ name: m[1]!, size: Number(m[2]) })) : [];
+	return text.includes('kind="upload"') ? [...text.matchAll(SENT)].map((m) => ({ name: m[1]!, size: Number(m[2]) })) : [];
 }
 
 // --- subagent ---------------------------------------------------------------------------------------------------------
 
+/** Dibaca ulang HP setiap dua detik selagi bekerja, jadi hanya langkah terbaru yang dikirim. */
+const PAGE_STEPS = 150;
+
 export function agentPage(a: AgentRecord, g: Gambar): unknown {
 	const { view: v } = a;
+	const early = v.steps.length - PAGE_STEPS;
 	return {
 		id: v.id, title: visible(v.title), profile: v.profile, state: v.state, ...(v.model && { model: v.model }), ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls,
-		...(v.why && { why: v.why }), ...(v.no !== undefined && { no: v.no }), ...(v.back && { back: true }), ...(v.as && { as: visible(v.as) }), task: a.task.slice(0, 20_000), report: a.report.slice(0, 40_000),
-		steps: v.steps.map((x) =>
+		...(v.why && { why: v.why }), ...(v.no !== undefined && { no: v.no }), ...(v.back && { back: true }), ...(v.as && { as: visible(v.as) }), task: a.task, report: a.report,
+		steps: [...(early > 0 ? [{ text: TEKS[g.lang].say.early_steps(early) }] : []), ...v.steps.slice(-PAGE_STEPS).map((x) =>
 			x.kind === "text"
 				? { text: x.text, ...(x.by && { by: x.by }), ...(x.follow && { follow: true }), ...(x.report && { report: true }), ...(x.read !== undefined && { read: x.read }) }
 				: {
 						title: g.title(x.name, x.args, x.details), tool: x.name, state: x.state, ...(x.ms !== undefined && { ms: Math.max(0, Math.round(x.ms)) }),
 						...(x.state !== "running" && { side: g.side(x.name, x.args, x.details, x.state === "done") }), ...((x.why ?? a.outputs.get(x)) && { out: x.why ?? a.outputs.get(x) }),
 					},
-		),
+		)],
 	};
 }
 

@@ -35,6 +35,9 @@ object Jembatan {
         private set
     private val utama = Handler(Looper.getMainLooper())
     private val kerja = Executors.newSingleThreadExecutor()
+
+    /** Menyalin lampiran bisa lama, dan tanda tangan untuk menyambung ke server tidak boleh ikut menunggu. */
+    private val salinan = Executors.newSingleThreadExecutor()
     private val tautan = Saluran()
     private val pindaian = Saluran()
     private val bagikan = Saluran()
@@ -59,9 +62,9 @@ object Jembatan {
 
     fun tautan(alamat: String) = tautan.kirim(alamat)
 
-    fun bagikan(ctx: Context, teks: String?, uri: List<Uri>) = kerja.execute {
+    fun bagikan(ctx: Context, teks: String?, uri: List<Uri>) = salinan.execute {
         // Yang mengaku gambar tetapi tidak terbaca tetap bisa ikut sebagai berkas biasa.
-        val gambar = uri.take(Gambar.PALING).map { u -> (if (ctx.contentResolver.getType(u)?.startsWith("image/") == true) Gambar.simpan(ctx, u) else null) ?: Berkas.salin(ctx, u) }
+        val gambar = uri.map { u -> (if (ctx.contentResolver.getType(u)?.startsWith("image/") == true) Gambar.simpan(ctx, u) else null) ?: Berkas.salin(ctx, u) }
         utama.post { bagikan.kirim(mapOf("teks" to teks, "gambar" to gambar)) }
     }
 
@@ -74,7 +77,7 @@ object Jembatan {
         EventChannel(pos, "griphub/jaringan").setStreamHandler(Jaringan(ctx))
         MethodChannel(pos, "griphub/hp").setMethodCallHandler { m, jawab ->
             /** Keystore bisa puluhan milidetik, jadi tidak di jalur layar. */
-            fun latar(isi: () -> Any?) = kerja.execute {
+            fun latar(di: java.util.concurrent.Executor = kerja, isi: () -> Any?) = di.execute {
                 val r = runCatching(isi)
                 utama.post { r.fold({ jawab.success(it) }, { jawab.error("gagal", "${it.javaClass.simpleName}: ${it.message}", null) }) }
             }
@@ -112,23 +115,23 @@ object Jembatan {
                 "rahasia" -> langsung { rahasia = m.arguments == true; layar?.tutupiDaftarApp(rahasia); null }
                 "gambar" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
-                    Gambar.pilih(l, m.arguments as Int) { uri -> latar { uri.map { Gambar.simpan(ctx, it) } } }
+                    Gambar.pilih(l, m.arguments as Int) { uri -> latar(salinan) { uri.map { Gambar.simpan(ctx, it) } } }
                 }
                 // App ini punya izin kamera di daftarnya, jadi Android mensyaratkannya juga untuk app kamera milik HP.
                 "potret" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
                     l.mintaKamera { boleh ->
                         if (!boleh) return@mintaKamera jawab.success(null)
-                        Gambar.potret(l) { uri -> latar { uri.map { Gambar.simpan(ctx, it) }.also { PenyediaBerkas.potret(ctx).delete() } } }
+                        Gambar.potret(l) { uri -> latar(salinan) { uri.map { Gambar.simpan(ctx, it) }.also { PenyediaBerkas.potret(ctx).delete() } } }
                     }
                 }
                 "adaTempelan" -> langsung { Gambar.adaTempelan(ctx) }
-                "tempelan" -> latar { Gambar.tempelan(ctx).take(m.arguments as Int).map { Gambar.simpan(ctx, it) } }
+                "tempelan" -> latar(salinan) { Gambar.tempelan(ctx).take(m.arguments as Int).map { Gambar.simpan(ctx, it) } }
                 "gambarUri" -> latar { Gambar.dariUri(ctx, m.arguments as String) }
                 "gambarIsi" -> latar { Gambar.dariIsi(ctx, m.arguments as ByteArray) }
                 "berkas" -> {
                     val l = layar ?: return@setMethodCallHandler jawab.success(emptyList<Any>())
-                    Berkas.pilih(l, m.arguments as Int) { uri -> latar { uri.take(Gambar.PALING).map { Berkas.salin(ctx, it) } } }
+                    Berkas.pilih(l, m.arguments as Int) { uri -> latar(salinan) { uri.map { Berkas.salin(ctx, it) } } }
                 }
                 "bagikanBerkas" -> latar { ctx.startActivity(Berkas.bagikan(ctx, m.argument<String>("nama")!!, m.argument<String>("mime")!!, m.argument<ByteArray>("isi")!!)); null }
                 "bagikanTeks" -> latar { ctx.startActivity(Berkas.bagikanTeks(m.arguments as String)); null }

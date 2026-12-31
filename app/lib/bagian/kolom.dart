@@ -15,7 +15,6 @@ import '../layar/dok_sambungan.dart' show bukaPilihan;
 import '../layar/gambar_draft.dart';
 import '../layar/pilih_teks.dart';
 import '../layar/rute.dart';
-import '../protokol/pesan.dart' show Batas;
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'isi_dok.dart';
@@ -72,7 +71,7 @@ class KolomTulisState extends State<KolomTulis> {
     final baris = Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (widget.onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(widget.berkas ? Ikon.klip : Ikon.gambar, label: widget.berkas ? context.t.lampirkan : context.t.lampirkanGambar, ukuran: 21, onTap: widget.mati || foto.length >= Batas.gambarSekali ? null : () => unawaited(pilihLampiran(context)))),
+          if (widget.onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(widget.berkas ? Ikon.klip : Ikon.gambar, label: widget.berkas ? context.t.lampirkan : context.t.lampirkanGambar, ukuran: 21, onTap: widget.mati || foto.length >= Lingkup.baca(context).lampiranSekali ? null : () => unawaited(pilihLampiran(context)))),
           Expanded(
             child: TextField(
               controller: isi,
@@ -132,7 +131,7 @@ class KolomTulisState extends State<KolomTulis> {
       awal: gambar.indexWhere((x) => x.sha == f.sha),
       onHapus: (x) => ubah((l) => [for (final y in l) if (y.sha != x.sha) y]),
       // Kalau yang lama sudah tidak ada di draft, coretannya tetap dilampirkan, bukan hilang.
-      onGanti: (lama, baru) => ubah((l) => l.any((y) => y.sha == lama.sha) ? [for (final y in l) y.sha == lama.sha ? baru : y] : [...l, baru].take(Batas.gambarSekali).toList()),
+      onGanti: (lama, baru) => ubah((l) => l.any((y) => y.sha == lama.sha) ? [for (final y in l) y.sha == lama.sha ? baru : y] : [...l, baru]),
     )));
   }
 
@@ -194,7 +193,7 @@ class KolomTulisState extends State<KolomTulis> {
   Future<void> _ambil(Aplikasi app, Future<List<Foto?>> Function(int paling) dari, {bool berkas = false}) async {
     final semula = widget;
     try {
-      final baru = await dari(Batas.gambarSekali - foto.length);
+      final baru = await dari(app.lampiranSekali - foto.length);
       // Lampirannya bisa sudah berubah selagi menunggu, dan layarnya bisa sudah ditinggalkan.
       final kini = mounted ? widget : semula;
       final semua = app.tambahFoto(kini.foto, baru, berkas: berkas);
@@ -209,7 +208,7 @@ class KolomTulisState extends State<KolomTulis> {
     _antre = selesai.future;
     await sebelum;
     try {
-      if (mounted && foto.length >= Batas.gambarSekali) return app.beriTahu(app.teks.lampiranPaling(Batas.gambarSekali));
+      if (mounted && foto.length >= app.lampiranSekali) return app.beriTahu(app.teks.lampiranPaling(app.lampiranSekali));
       final f = await _baca(app.hp, x);
       if (f == null) return app.beriTahu(app.teks.gambarKeyboardTakTerbaca);
       await _ambil(app, (_) async => [f]);
@@ -297,34 +296,37 @@ class DeretFoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = context.w, t = context.t, banyak = foto.where((x) => !x.berkas).length;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final (i, f) in foto.indexed)
-            SizedBox(
-              key: ValueKey(f.sha),
-              width: (f.berkas ? 168 : _sisi) + _jorok,
-              height: _sisi + _jorok,
-              child: Stack(
-                children: [
-                  Positioned(left: 0, right: _jorok, top: _jorok, bottom: 0, child: _isi(context, f, foto.take(i + 1).where((x) => !x.berkas).length, banyak)),
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Tekan(
-                      onTap: () => onHapus(f),
-                      label: f.nama == null ? t.hapusGambar(foto.take(i + 1).where((x) => !x.berkas).length) : t.hapusBerkas(f.nama!),
-                      child: SizedBox.square(
-                        dimension: _sentuh,
-                        child: Center(child: Container(width: 26, height: 26, decoration: BoxDecoration(color: w.latar.withValues(alpha: .88), shape: BoxShape.circle), child: Center(child: GambarIkon(Ikon.silang, ukuran: 14, warna: w.teks, tebal: 2.6)))),
-                      ),
+    // Hanya yang terlihat yang dibuat: lampirannya bisa puluhan.
+    return SizedBox(
+      height: _sisi + _jorok,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.zero,
+        itemCount: foto.length,
+        itemBuilder: (context, i) {
+          final f = foto[i], ke = foto.take(i + 1).where((x) => !x.berkas).length;
+          return SizedBox(
+            key: ValueKey(f.sha),
+            width: (f.berkas ? 168 : _sisi) + _jorok,
+            child: Stack(
+              children: [
+                Positioned(left: 0, right: _jorok, top: _jorok, bottom: 0, child: _isi(context, f, ke, banyak)),
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Tekan(
+                    onTap: () => onHapus(f),
+                    label: f.nama == null ? t.hapusGambar(ke) : t.hapusBerkas(f.nama!),
+                    child: SizedBox.square(
+                      dimension: _sentuh,
+                      child: Center(child: Container(width: 26, height: 26, decoration: BoxDecoration(color: w.latar.withValues(alpha: .88), shape: BoxShape.circle), child: Center(child: GambarIkon(Ikon.silang, ukuran: 14, warna: w.teks, tebal: 2.6)))),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-        ],
+          );
+        },
       ),
     );
   }

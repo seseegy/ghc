@@ -151,6 +151,7 @@ export function questions(p: Pertanyaan, o: Isian): Omit<EngineHost, "event" | "
 		brake: (spent, average, signal) => p.ask("brake", kartu.brake(spent, average), signal),
 		remember: (fact, scope, replaces, signal) => p.ask("remember", kartu.remember(fact, scope, replaces), signal),
 		remind: (text, when, signal) => p.ask("remind", kartu.remind(text, when), signal),
+		automation: (x, signal) => p.ask("automation", kartu.automation(x), signal),
 		tests: (cmd, signal) => p.ask("tests", kartu.tests(cmd), signal),
 		empty: (cheaper, signal) => p.ask("empty", kartu.empty(cheaper), signal),
 	};

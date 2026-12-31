@@ -4,7 +4,7 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.20.0 with `griphub` 0.18.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.21.0 with `griphub` 0.19.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
 **Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Automations](#automations) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Example workflows](#example-workflows) · [Commands](#commands) · [Subagents and tests](#subagents-background-work-and-tests) · [Instructions and memory](#instructions-memory-skills-and-mcp) · [Web search](#web-search) · [Moving from OpenCode](#moving-from-opencode) · [Your own endpoint](#your-own-endpoint) · [Security](#security-and-privacy) · [Updating](#updating-the-app-and-the-server) · [Gestures](#gestures-and-marks) · [Common questions](#common-questions) · [Terms](#terms) · [Problems](#when-something-is-wrong)
 
@@ -65,7 +65,7 @@ The home screen offers the folders you used last. **Another folder on the server
 |---|---|
 | The chips above the message box | [Follow-up suggestions](#follow-up-suggestions) once the agent finishes. Tapping one only fills the box |
 | A message while the agent works | Steers the work in progress. Tap **Steer now** to queue it until the turn is over instead |
-| The paperclip | Sends pictures from the gallery, the camera, or the clipboard, and files up to 10 MB. At most 8 per message |
+| The paperclip | Sends pictures from the gallery, the camera, or the clipboard, and any files. The app limits neither number nor size; what still limits them is space on the phone and the server, and what the model can read |
 | A picture you attached | Opens it full screen to view, draw on, or delete. The cross in its corner removes it right away |
 | **Draw** on that picture | Marks the part you mean with one finger. Two fingers zoom. **Done** replaces the picture in your message |
 | Clipboard, stickers, or GIFs on the keyboard | Attaches the picture to the message. A GIF is sent as a still image |
@@ -234,6 +234,7 @@ From inside a chat, the message goes to that chat. From the home screen, it star
 | Choice | What it does |
 |---|---|
 | Credit limit per run | Required, 10 by default. The agent stops as soon as it is reached. On your own endpoint: working time, 30 minutes by default |
+| Done by | The main agent, or one subagent you choose. The subagent works within its own commands, folders, and limits, and the main agent only sums up the result |
 | Only when | One command runs first without the agent, and the agent only wakes up when that command fails, succeeds, or its output changes |
 | Credit limit per day | For routines, may stay empty. Required for an interval. Once reached, the automation rests until tomorrow |
 | Permissions | **Ask** (the default), **Read and test only**, or **Bypass** for this automation only. The chat’s mode does not carry over. Certain commands can be allowed in advance |
@@ -243,12 +244,23 @@ From inside a chat, the message goes to that chat. From the home screen, it star
 | When the server was off at that time | A one-time message runs once the server is up, a routine is skipped. Can be changed |
 
 - **Needs permission, refused:** that step is skipped, the rest still gets done, and what was skipped is listed in the result. The **Allow** button there allows it from the next run.
+- **Folder content you have not approved,** such as the project's skills or subagents, is not used by an automation that refuses. That is listed in the result too.
 - **Needs permission, waiting:** at most 12 hours, then the step is skipped. Other automations keep running meanwhile, except in the same folder when either uses **Own branch**.
 - **One folder is worked on by one automation at a time.** Another one in the same folder waits for the running one to finish, then starts by itself.
 - **A running chat is not interrupted.** The message waits for that turn to end. A chat that is open in the terminal is waited for until it is closed.
 - **Three failures in a row:** the automation is paused, and the app tells you.
 - **The list** is in **Chat info > Automations** for one chat, and **Settings > Automations** for all of them. The switch pauses. A tap opens the details: the last 20 runs with their credits and duration, **Run now**, and **Edit**.
 - **You are told the result** even after the app is closed. Android may delay it until the phone is used again. Phones that restrict background apps can hold it back; check in **Help > Check for problems**.
+
+### The agent proposes an automation
+
+Just ask in the chat, for example "check the tests every half hour, fix them when they fail". The agent prepares the automation on one card: when it runs, its task, its command, its permissions, and the most it can cost in a day.
+
+- **Turn on** saves it. Nothing runs without that tap, in Bypass mode too.
+- **Change** sends your direction, and the agent proposes it again.
+- The agent cannot choose Bypass for an automation, and an automation cannot create another one.
+
+Proposals and choosing a subagent need `griphub` 0.19.0 on the server.
 
 ### Saving credits with a command
 
@@ -259,7 +271,7 @@ Something you check many times does not have to wake the agent every time. For e
 - **Approved once.** Before saving, the command and its folder are shown for you to approve. If the command is edited, you are asked again.
 - **A changed script is stopped.** If the project script it runs differs from what you approved, the automation stops until you tap **Approve again**.
 - **Not every command can.** One that has to be asked about every time, such as deleting files or reading a secret file, is refused. Others run exactly as you approved them, `git push` included, so read the command first.
-- **At most 2 minutes** per run, and at most two commands at once. A longer one is stopped and counts as failed.
+- **At most 1 hour** per run, and at most two commands at once. A longer one is stopped and counts as failed.
 - **The shortest interval is 5 minutes.** While the app is closed, it asks the server for results at most every 30 minutes to save battery.
 
 Attachments cannot be scheduled yet. Needs `griphub` 0.9.0 on the server. The daily limit, history, **Run now**, and the choice for permissions need 0.13.0. Intervals, several days and times, and commands need 0.14.0.
@@ -274,9 +286,9 @@ Installed packages, build folders, databases, commits, and anything already sent
 
 ## Subagents, background work, and tests
 
-**Subagents** do small tasks in a separate conversation, such as searching many files, so the context of the main chat does not fill up. At most three run at the same time, each limited to 30 minutes and 10 credits every time it works. Their credits count toward this chat.
+**Subagents** do small tasks in a separate conversation, such as searching many files, so the context of the main chat does not fill up. At most ten run at the same time in the same folder, each limited to 30 minutes and 10 credits every time it works. Their credits count toward this chat.
 
-**Background work** is a long command that runs while the agent carries on, such as a development server or a build. At most three per chat, for up to 60 minutes. The agent is told when it finishes.
+**Background work** is a long command that runs while the agent carries on, such as a development server or a build. At most five per chat, for up to 60 minutes. The agent is told when it finishes.
 
 - **Seeing them:** tap the **in background** chip above the message box, or use `/agents`. It shows the task, its steps, and its report.
 - **Stopping them:** from the same screen. **Ask for a report now** makes a subagent report what it has so far without waiting for the end.
@@ -329,7 +341,7 @@ The agent searches the web when it needs facts that may change, such as the late
 
 - **By default** every search uses one request to a model with search built in, so it uses credits.
 - **With SearXNG** searches go to your own search service, without an extra model request. It is also the way to search on [your own endpoint](#your-own-endpoint) when its models cannot.
-- One turn is limited to 20 searches. A query that seems to hold a key or a password is refused before it is sent.
+- One turn is limited to 100 searches. A query that seems to hold a key or a password is refused before it is sent.
 - Pages and search results are treated as data, not as orders. That lowers, but does not remove, the risk of a page that tries to direct the agent.
 
 ### Using SearXNG
@@ -394,6 +406,7 @@ Top up in the GripHub portal, or with `/topup` in the terminal.
 - **Start a new chat** for different work instead of continuing an old one that has grown long.
 - **Name the file** with `@`, so the agent does not have to look for it.
 - **Set a daily limit** from the balance screen. It applies to every chat on this server.
+- **Ask when a turn gets costly** on the same screen stops the agent and asks when one turn costs far more than usual. It can be turned off.
 
 ## Your own endpoint
 

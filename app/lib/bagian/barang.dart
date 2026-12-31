@@ -163,7 +163,7 @@ class GambarBarang extends StatelessWidget {
       KeadaanPesan.tertahan => t.pesanTahan,
       KeadaanPesan.menyusul => t.pesanMenyusul,
       KeadaanPesan.antre => t.pesanAntre,
-      _ => null,
+      _ => b.persen == null ? null : t.mengunggah(b.persen!),
     };
     final bisa = aksi.pesan != null && (b.keadaan != KeadaanPesan.terkirim && b.keadaan != KeadaanPesan.mengirim);
     final gelembung = Container(

@@ -135,7 +135,10 @@ suite("isi yang diminta HP", { concurrency: 3 }, () => {
 		const c = await r.chat(a, { ref: "i1", text: "hai **dunia**" });
 		await r.quiet(a, c);
 		await a.request({ t: "chat.prompt", chat: c.chat, text: "Jawab singkat" });
-		await assert.rejects(a.request({ t: "chat.prompt", chat: c.chat, text: "x".repeat(9_000) }), { code: "choice" });
+		const long = `Aturan panjang: ${"kata ".repeat(30_000)}selesai`;
+		await a.request({ t: "chat.prompt", chat: c.chat, text: long });
+		assert.equal((await a.request({ t: "chat.info", chat: c.chat })).prompt, long);
+		await a.request({ t: "chat.prompt", chat: c.chat, text: "Jawab singkat" });
 		const i = await a.request({ t: "chat.info", chat: c.chat });
 		assert.equal(i.prompt, "Jawab singkat");
 		assert.equal(i.messages, 1);

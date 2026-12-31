@@ -3,7 +3,7 @@
 import type { BudgetCheck, RouterError } from "@griphub-code/core";
 import { type Code, HpError } from "@griphub-code/link/hp";
 import type { TermsLimit } from "../../cli/src/agent/terms.ts";
-import { credits } from "../../cli/src/format.ts";
+import { bytes, credits } from "../../cli/src/format.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 
 const id = {
@@ -116,7 +116,6 @@ const id = {
 		no_server: "Server MCP itu tidak ada.",
 		fact: { empty: "Tulis dulu yang perlu diingat.", long: "Terlalu panjang untuk diingat. Ringkas dulu.", secret: "Ini tampak seperti rahasia, jadi tidak disimpan." },
 		no_fact: "Ingatan itu sudah tidak ada.",
-		long_prompt: (n: number, max: number) => `Prompt ini ${n} huruf, dan batasnya ${max}. Ringkas dulu.`,
 		folder_busy: "Chat lain sedang mengubah folder ini.",
 		crashed: "Chat ini berhenti tiba-tiba di server. Berkas yang sudah diubah tetap ada.",
 		crashing: "Chat ini berhenti tiga kali berturut-turut, jadi tidak dibuka lagi sendiri. Coba lagi sebentar lagi.",
@@ -138,6 +137,7 @@ const id = {
 		pair_cancelled: "Penyambungan dibatalkan di server.",
 		pair_proof: "Bukti dari app tidak cocok, jadi HP ini tidak disambungkan. Buat kode baru di server.",
 		pair_failed: "Server gagal menyimpan HP ini. Lihat griphub server log, lalu coba lagi.",
+		no_room: (size: number) => `Lampiran ${bytes(size)} tidak muat di disk server. Kosongkan ruang di server, lalu kirim lagi.`,
 		disk: "Disk di server penuh, jadi pesannya belum disimpan.",
 		no_schedule: "Otomasi itu sudah tidak ada.",
 		no_reminder: "Pengingat itu sudah tidak ada.",
@@ -161,6 +161,7 @@ const id = {
 		far: "Paling jauh satu tahun dari sekarang.",
 		no_text: "Tulis pesannya dulu.",
 		need_limit: "Setiap otomasi harus punya batas, karena tidak ada yang menungguinya.",
+		early_steps: (n: number) => `${n} langkah sebelumnya tidak ditampilkan.`,
 		many_schedules: (n: number) => `Sudah ada ${n} otomasi yang aktif. Hapus atau jeda salah satunya dulu.`,
 		bad_allow: (a: string) => `Izin ini terlalu luas atau tidak terbaca: ${a}. Tulis perintahnya lengkap, misalnya npm run lint.`,
 		one_target: "Pilih satu chat, atau satu folder untuk chat baru.",
@@ -173,6 +174,8 @@ const id = {
 		schedule_daily: (name: string) => `Otomasi ${name} istirahat sampai besok karena batas kredit sehari tercapai.`,
 		schedule_running: "Otomasi ini masih jalan. Tunggu selesai, atau hentikan di chatnya.",
 		schedule_busy: "Chat lain sedang bekerja di folder ini. Coba lagi setelah selesai.",
+		no_agent: (id: string) => `Subagent ${id} tidak ada, atau yang di folder itu belum kamu setujui. Periksa di Atur subagent.`,
+		still_checking: "Perintah dari jadwal sebelumnya masih jalan, jadi yang ini dilewati.",
 		day_full: "Batas kredit sehari untuk otomasi ini sudah tercapai. Naikkan batasnya, atau tunggu besok.",
 		unsupported: "Belum tersedia di server ini.",
 		internal: (n: string) => `Ada yang salah di server. Nomor ${n} ada di lognya.`,
@@ -286,7 +289,6 @@ const en: typeof id = {
 		no_server: "That MCP server does not exist.",
 		fact: { empty: "Write what should be remembered first.", long: "Too long to remember. Shorten it first.", secret: "This looks like a secret, so it was not saved." },
 		no_fact: "That memory is no longer there.",
-		long_prompt: (n, max) => `This prompt has ${n} characters, and the limit is ${max}. Shorten it first.`,
 		folder_busy: "Another chat is changing this folder.",
 		crashed: "This chat stopped unexpectedly on the server. Files that were changed are still there.",
 		crashing: "This chat stopped three times in a row, so it is not reopened by itself. Try again in a moment.",
@@ -308,6 +310,7 @@ const en: typeof id = {
 		pair_cancelled: "Connecting was cancelled on the server.",
 		pair_proof: "The proof from the app does not match, so this phone was not connected. Make a new code on the server.",
 		pair_failed: "The server could not save this phone. See griphub server log, then try again.",
+		no_room: (size) => `The ${bytes(size)} attachment does not fit on the server's disk. Free some space there, then send it again.`,
 		disk: "The disk on the server is full, so the message was not saved.",
 		no_schedule: "That automation no longer exists.",
 		no_reminder: "That reminder no longer exists.",
@@ -331,6 +334,7 @@ const en: typeof id = {
 		far: "At most one year from now.",
 		no_text: "Write the message first.",
 		need_limit: "Every automation needs a limit, because nobody is watching it.",
+		early_steps: (n) => `${n} earlier steps are not shown.`,
 		many_schedules: (n) => `There are already ${n} active automations. Remove or pause one first.`,
 		bad_allow: (a) => `This permission is too broad or cannot be read: ${a}. Write the whole command, for example npm run lint.`,
 		one_target: "Choose one chat, or one folder for a new chat.",
@@ -343,6 +347,8 @@ const en: typeof id = {
 		schedule_daily: (name) => `The automation ${name} rests until tomorrow because it reached its daily credit limit.`,
 		schedule_running: "This automation is still running. Wait for it, or stop it in its chat.",
 		schedule_busy: "Another chat is working in this folder. Try again when it is done.",
+		no_agent: (id) => `There is no subagent ${id}, or the one in that folder is not approved yet. Check Manage subagents.`,
+		still_checking: "The command from the previous time was still running, so this one was skipped.",
 		day_full: "This automation has reached its daily credit limit. Raise the limit, or wait until tomorrow.",
 		unsupported: "Not available on this server yet.",
 		internal: (n) => `Something went wrong on the server. Number ${n} is in its log.`,

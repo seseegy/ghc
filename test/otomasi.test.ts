@@ -233,14 +233,40 @@ suite("selang dan syaratnya", () => {
 	test("perintah yang macet atau tidak ada dihitung gagal, tidak membangunkan agent, dan menjeda setelah tiga kali", async (t) => {
 		const m = meja(t);
 		m.put({ check: FAILED });
-		m.saw = async () => ({ code: null, ended: "timeout", output: "", tail: "", hash: "", ms: 120_000 });
+		m.saw = async () => ({ code: null, ended: "timeout", output: "", tail: "", hash: "", ms: 3_600_000 });
 		await m.at("2026-12-28T00:30");
-		assert.match(m.one.last!.text!.id, /2 menit/);
+		assert.match(m.one.last!.text!.id, /60 menit/);
 		m.saw = async () => ({ code: 127, ended: "exit", output: "", tail: "bash: tes: command not found", hash: "", ms: 5 });
 		await m.at("2026-12-28T01:00");
 		await m.at("2026-12-28T01:30");
 		assert.equal(m.sent.length, 0);
 		assert.deepEqual([m.one.on, m.one.why], [false, "failed"]);
+	});
+
+	test("perintah yang jalan lama tidak ditumpuk, tidak dihitung terlambat, dan berhenti bila otomasinya dijeda", async (t) => {
+		const m = meja(t);
+		let halted = 0;
+		let done!: (r: null) => void;
+		(m.j as any).h.halt = () => void (halted++, done(null));
+		m.saw = () => new Promise((go) => (done = go));
+		const every = m.put({ check: FAILED, when: { kind: "every", every: 5 } });
+		await m.at("2026-12-28T00:15");
+		for (const x of ["00:20", "00:25", "00:55"]) await m.at(`2026-12-28T${x}`);
+		assert.equal(m.looks, 1);
+		assert.deepEqual([m.one.last!.over, m.one.history.length, say(m.one.next)], ["checking", 1, "2026-12-28 01:00"]);
+		m.j.pause(every.id);
+		await wait(2);
+		assert.deepEqual([halted, m.one.last!.over, m.one.fails], [1, "stopped", 0]);
+		m.j.remove(every.id);
+
+		m.looks = 0;
+		m.put({ check: FAILED, when: { kind: "days", days: [1], times: ["02:00", "02:30", "03:30"] } });
+		await m.at("2026-12-28T02:00");
+		await m.at("2026-12-28T02:30");
+		assert.equal(m.looks, 1);
+		assert.deepEqual([m.one.last!.over, ...m.one.history.map((r) => r.over)], ["checking", "skipped", "checking"]);
+		assert.match(m.one.history[0]!.text!.id, /masih jalan/);
+		assert.deepEqual(m.told, []);
 	});
 
 	test("server mati di tengah perintah: tidak diulang, dan selang yang terlewat tidak dikejar", async (t) => {

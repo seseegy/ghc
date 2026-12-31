@@ -4,6 +4,8 @@ Subagent adalah agent kecil yang mengerjakan satu tugas di percakapan terpisah. 
 
 **Cara membuat:** di terminal `/agents`, lalu **Atur subagent**. Di app, menu chat, **Subagent dan kerja latar**, lalu **Atur subagent**; atau **Pengaturan > Subagent**. Bisa juga ditulis langsung sebagai berkas.
 
+Subagent juga bisa mengerjakan [otomasi](app.md#otomasi): pilih di **Dikerjakan oleh** saat mengatur otomasinya, atau `griphub automation add "..." --daily 20:00 --agent <nama>`. Perlu `griphub` 0.19.0. Bila berkasnya dihapus atau isinya di folder proyek belum kamu setujui, otomasinya gagal dan menyebut sebabnya; tugasnya tidak dialihkan ke agent biasa.
+
 ## Tempatnya
 
 | Berkas | Dipakai di |

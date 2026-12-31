@@ -17,6 +17,7 @@ import {
 } from "@griphub-code/core";
 import { type ReminderDraft, ReminderError, readReminder, saveReminder, showWib, wibTime } from "../reminders.ts";
 import { reasons, ruleText } from "../policy-check.ts";
+import { schedules } from "../schedule.ts";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
 import { chosenInstructions, ENTRY, userText } from "./entries.ts";
@@ -25,7 +26,7 @@ import { atOnce, Gateway, type GatewayEvent, Halt, type Purpose, type Spent, typ
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
 import { AGENT_PROMPT, KINDS, kindsSection, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, INSTRUCTIONS, scriptLimits, sessionInstructions, PLAN_NOTE, PLAN_OFF_NOTE, projectsNote, systemPrompt } from "./prompt.ts";
-import { type AgentCall, agentTools, askTool, type JobCall, jobTool, rememberTool, remindTool, runShell, type Step, subagentTool } from "./tools.ts";
+import { type AgentCall, agentTools, askTool, automationTool, type JobCall, jobTool, rememberTool, remindTool, runShell, type Step, subagentTool } from "./tools.ts";
 import { type AgentOrder, type AgentRecord, type AgentState, type AgentView, MAX_BACKGROUND, type Subagent, Subagents } from "./subagents.ts";
 import { AGENT_NEWS, type AgentEnd, type AgentNews, agentPath, type AgentStart, chatIdOf, eraseAgents, grouped, nextNo, ownFile, pastAgents, pickAgent, sweepAgents } from "./agent-log.ts";
 import { contextView } from "./context.ts";
@@ -33,6 +34,7 @@ import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from
 import { type AskAnswer, type Asked, asked, askResult, type AskQuestion, MAX_ASKS, parseQuestions, suggested } from "./ask.ts";
 import { LONGEST_WAIT_MS, MAX_REFUSED, type Refused, type TermsLimit, TermsMeter, type TurnTerms } from "./terms.ts";
 import { McpManager } from "./mcp.ts";
+import { draftOf, type Proposal, type ProposalAnswer, proposal, type ProposeCall } from "./propose.ts";
 import { searchers, Web } from "./web.ts";
 import { cleanPass, failurePrompt, sameCommand, type TestAnswer, type TestOutcome, Verifier, weakenedPrompt } from "./verify.ts";
 
@@ -232,6 +234,8 @@ export interface EngineHost {
 	remember(fact: string, scope: MemoryScope, replaces: string | null, signal: AbortSignal | undefined): Promise<string | null>;
 	/** Pengingat di HP. Hanya ada bila ada yang membunyikannya. */
 	remind?(text: string, when: When, signal: AbortSignal | undefined): Promise<boolean>;
+	/** Agent mengusulkan otomasi. Hanya jawaban `yes` dari pengguna yang menyalakannya. */
+	automation?(p: Proposal, signal: AbortSignal | undefined): Promise<ProposalAnswer>;
 	/** Izin pertama untuk menjalankan tes proyek. */
 	tests(cmd: TestCommand, signal: AbortSignal | undefined): Promise<TestAnswer>;
 	/** Saldo akun habis. Tidak ada berarti cukup disebutkan. */
@@ -460,6 +464,10 @@ export class Engine {
 	private readonly kept = new Map<number, SessionManager>();
 	/** Usul ingatan yang ditolak di chat ini. */
 	private readonly refused = new Set<string>();
+	/** Layanan yang memeriksa dan menyimpan otomasi; diganti di tes. */
+	private readonly automations: typeof schedules = schedules;
+	/** Usul otomasi sudah ditolak di giliran ini. */
+	private noAutomation = false;
 	readonly verifier: Verifier;
 	readonly agents: Subagents;
 	readonly web: Web;
@@ -802,7 +810,7 @@ export class Engine {
 		const old = sm.getBranch() as any[];
 		const fromChat = old.some((e) => e.type === "message") ? old.findLast((e) => e.type === "model_change") : null;
 		const model = (fromChat?.provider === PROVIDER ? this.runtime.getModel(PROVIDER, fromChat.modelId) : undefined) ?? this.runtime.getModel(PROVIDER, this.settings.model) ?? this.runtime.getModel(PROVIDER, AUTO_MODEL);
-		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.callAgent(id, o, signal), !this.o.script), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal)), askTool((q, signal) => this.askUser(q, signal)), ...(this.host.remind ? [remindTool((o, signal) => this.remind(o, signal))] : [])])];
+		const customTools = [...this.tools(), ...this.web.tools(), subagentTool((id, o, signal) => this.callAgent(id, o, signal), !this.o.script), ...(this.o.script ? [] : [jobTool(this.box !== null, (id, o) => this.job(id, o)), rememberTool((o, signal) => this.remember(o, signal)), askTool((q, signal) => this.askUser(q, signal)), ...(this.host.automation ? [automationTool((o, signal) => this.propose(o, signal))] : []), ...(this.host.remind ? [remindTool((o, signal) => this.remind(o, signal))] : [])])];
 		const { session } = await pi.createAgentSession({
 			cwd: this.project,
 			agentDir: this.s.paths.agent,
@@ -831,6 +839,7 @@ export class Engine {
 		this.kept.clear();
 		this.autoTurns = 0;
 		this.refused.clear();
+		this.noAutomation = false;
 		this.web.reset();
 		this.eyes = null;
 		this.host.event({ type: "steps", steps: this.lastSteps() });
@@ -938,6 +947,8 @@ export class Engine {
 				return { text: `Subagent ${p.id} is still working and gets this now. The answer is part of its report.`, view: { ...this.agents.view(live), id: call, title: p.title, state: "sent", steps: [] } };
 			}
 		}
+		// Otomasi yang memilih subagent-nya tidak bisa dialihkan ke yang lebih longgar.
+		if (this.meter?.terms.agent && !past.length) p = { ...p, agent: this.meter.terms.agent };
 		let kind: AgentKind | undefined;
 		if (past.length) {
 			const had = this.sameKind(past);
@@ -1547,7 +1558,9 @@ export class Engine {
 			this.guard.forgive();
 			if (answer.action === "direct") return { block: true, reason: `The user stopped this repeated call and gives this direction: ${answer.note}` };
 		}
-		if (tool === "todo" || tool === "find" || tool === "remember" || tool === "ask" || tool === "remind") return undefined;
+		const only = agent ? undefined : this.meter?.terms.agent;
+		if (only && !["subagent", "todo", "find", "read", "grep"].includes(tool)) return { block: true, reason: `Refused: the user set this automation to be done by the prepared subagent "${only}". Call subagent with agent "${only}" and the whole task; it can do this step within its own limits.` };
+		if (tool === "todo" || tool === "find" || tool === "remember" || tool === "ask" || tool === "remind" || tool === "automation") return undefined;
 		if (tool === "job") {
 			if (input.action !== "start") return undefined;
 			if (typeof input.command !== "string" || !input.command.trim()) return { block: true, reason: "start needs a command." };
@@ -1580,6 +1593,8 @@ export class Engine {
 		let asked = false;
 		const narrow = agent && this.narrowed(agent, tool, input);
 		if (narrow) return { block: true, reason: narrow };
+		const early = agent && this.overlap(agent, tool, input);
+		if (early) return { block: true, reason: early };
 		if (verdict.decision === "deny") {
 			this.denied.push(verdict);
 			if (!agent) this.host.event({ type: "decision", id, verdict, answer: "auto-denied" });
@@ -1601,16 +1616,38 @@ export class Engine {
 			asked = true;
 		}
 		if (verdict.writes) {
+			// Selama menunggu izin, subagent lain mungkin sudah mengubahnya.
+			const late = agent && this.overlap(agent, tool, input);
+			if (late) return { block: true, reason: late };
 			const problem = await this.secure(tool, input);
 			if (problem && !asked && this.acting !== "bypass" && !this.o.script) {
 				const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), ...(agent && { agent: agent.view.title }), noUndo: problem }, signal);
 				if (denied) return denied;
 			}
 			if (run) run.changed = true;
-			if (agent && (tool === "edit" || tool === "write")) agent.files.add(relativeTo(this.project, resolve(this.project, expandHome(String(input.path ?? "")))));
-		}
+			if (agent && (tool === "edit" || tool === "write")) {
+				agent.files.add(relativeTo(this.project, resolve(this.project, expandHome(String(input.path ?? "")))));
+				this.touched.set(this.realPath(input.path), { title: agent.view.title, at: Date.now(), seen: new Set([agent.view.id]) });
+			}
+		} else if (agent && tool === "read") this.touched.get(this.realPath(input.path))?.seen.add(agent.view.id);
 		this.verdicts.set(`${agent?.view.id ?? ""}|${call}`, { redact: verdict.redact && tool === "bash", writes: verdict.writes, outside: tool === "bash" ? outsideSource(String(input.command ?? ""), ctx) : null });
 		return undefined;
+	}
+
+	/** Perubahan terakhir pada satu berkas oleh subagent, dan siapa yang sudah membacanya sejak itu. */
+	private readonly touched = new Map<string, { title: string; at: number; seen: Set<string> }>();
+	private readonly realPath = (path: unknown): string => {
+		const named = resolve(this.project, expandHome(String(path ?? "")));
+		return realTarget(named) ?? named;
+	};
+
+	/**
+	 * `write` mengganti seluruh isi berkas. Bila subagent lain mengubahnya sejak terakhir dibaca subagent ini, pekerjaannya
+	 * hilang tanpa jejak. `edit` tidak dijaga: teks lamanya harus masih ada.
+	 */
+	private overlap(a: Subagent, tool: string, input: Record<string, unknown>): string | null {
+		const last = tool === "write" ? this.touched.get(this.realPath(input.path)) : undefined;
+		return last && last.at >= a.started && !last.seen.has(a.view.id) ? `Refused: the subagent "${last.title}" changed this file while you were working. Read it again, then change only your part with edit, so its work is not lost.` : null;
 	}
 
 	/** Mencari selalu boleh; membuka situs yang belum pernah disebut ditanyakan sekali per chat. */
@@ -2135,7 +2172,7 @@ export class Engine {
 	 */
 	bigMessage(text: string): { tokens: number; model: string; credits: number | null; fits: boolean } | null {
 		const tokens = tokensOf(text.length);
-		if (tokens < BIG_MESSAGE_TOKENS) return null;
+		if (!this.settings.askBig || tokens < BIG_MESSAGE_TOKENS) return null;
 		const total = this.contextTokens() + tokens;
 		const book = this.priceBook();
 		let id: string | undefined;
@@ -2347,7 +2384,7 @@ export class Engine {
 
 	/** Biaya giliran yang tidak biasa: lima kali rata-rata chat ini, setelah ada tiga giliran sebagai pembanding. */
 	private async brake(run: NonNullable<Engine["run"]>, signal: AbortSignal | undefined): Promise<void> {
-		if (run.braked || this.o.script || this.turnCosts.length < 3) return;
+		if (!this.settings.askCostly || run.braked || this.o.script || this.turnCosts.length < 3) return;
 		const average = this.turnCosts.reduce((a, b) => a + b, 0) / this.turnCosts.length;
 		const spent = run.requests.reduce((n, r) => n + ((r as any).credits ?? r.estimate?.credits ?? 0), 0);
 		// Di bawah satu kredit, bertanya lebih mengganggu daripada biayanya.
@@ -2553,6 +2590,7 @@ export class Engine {
 		this.guard = new RunGuard(this.o.maxToolCalls);
 		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, asks: 0, tests: null, route: null, testing: null, next: [], planned: false, interject: [], auto, meter: this.meter, refused: [] };
 		this.clearNext();
+		if (!auto) this.noAutomation = false;
 		this.meter?.start();
 		// Sebab berhenti hanya milik giliran itu; tanpa ini tes tidak pernah jalan lagi setelah satu kali dihentikan.
 		if (!this.o.script) this.stopped = null;
@@ -2586,6 +2624,8 @@ export class Engine {
 
 	private async job(call: string, o: JobCall): Promise<{ text: string; ok: boolean; details?: unknown }> {
 		if (o.action === "start") {
+			// Beberapa yang diminta sekaligus sama-sama lolos dari pemeriksaan izin, karena belum ada yang mulai.
+			if (this.jobs.active.length >= MAX_JOBS) return { ok: false, text: `Already ${MAX_JOBS} jobs are running. Stop one, or wait to be called.` };
 			const j = this.jobs.start(plainText(o.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || shorten(o.command!.replace(/\s+/g, " "), 60), o.command!, o.unsandboxed === true);
 			const rules = this.startRules.get(call);
 			this.startRules.delete(call);
@@ -2694,6 +2734,36 @@ export class Engine {
 			if (!(e instanceof ReminderError)) throw e;
 			return no(e.why === "past" ? `Refused: that time has passed. It is now ${showWib(now)} WIB.` : e.why === "far" ? "Refused: at most one year ahead." : e.why === "many" ? "Refused: there are already 50 reminders. Ask the user to remove some." : "Refused: the text or the time is missing.");
 		}
+	}
+
+	/** Diperiksa layanan dulu, supaya kartunya hanya memuat yang benar-benar bisa jalan, persis seperti akan tersimpan. */
+	private async propose(o: ProposeCall, signal: AbortSignal | undefined): Promise<{ text: string; ok: boolean; details?: unknown }> {
+		const no = (text: string) => ({ ok: false, text });
+		if (this.meter) return no("Refused: an automation cannot set up another automation. Suggest it to the user in your report instead.");
+		if (this.acting === "plan") return no("Refused: plan mode only allows reading. Put this in the plan instead.");
+		if (this.noAutomation) return no("The user already said no to an automation. Do not propose one again unless they ask.");
+		const off = "The griphub server is not running, and it is what runs automations. Nothing was set up. Tell the user to run `griphub server` first, then ask again.";
+		const now = await this.automations({}, "en");
+		if (!now) return no(off);
+		if (!now.ok) return no(`Refused: ${now.text}`);
+		const read = draftOf(o, now.data, Date.now());
+		if (typeof read === "string") return no(`Refused: ${read} It is now ${showWib(Date.now())} WIB.`);
+		const key = this.s.key();
+		if (findSecrets([read.name, read.text, read.check?.command, ...read.allow].join("\n")).length || (key && JSON.stringify(read).includes(key))) return no("Refused: an automation must not contain a key or password.");
+		const save = { ...read, folder: this.project, model: this.isAuto ? "auto" : this.currentModel(), thinking: this.session.thinkingLevel };
+		const dry = await this.automations({ save, dry: true }, "en");
+		if (!dry?.ok) return no(dry ? `Refused: ${dry.text}` : off);
+		const stop = (): ProposalAnswer => ({ do: "no" });
+		const a = await this.ask<ProposalAnswer>((s) => this.host.automation!(proposal(dry.data, now.data.custom), s), signal, stop, stop);
+		if (signal?.aborted) return no("The user stopped the work here.");
+		if (a.do === "edit") return { ok: true, text: `Not set up yet. The user wants this changed first: ${a.note}\nPropose it again with that change.` };
+		if (a.do === "no") {
+			this.noAutomation = true;
+			return no("The user does not want this automation. Go on without it.");
+		}
+		const r = await this.automations({ save }, this.s.lang);
+		if (!r?.ok) return no(r ? `It could not be saved: ${r.text}` : off);
+		return { ok: true, text: `Turned on by the user. First run: ${showWib(r.data.next)} WIB. They can change or stop it under automations.`, details: { sched: r.data.id, next: r.data.next } };
 	}
 
 	memoryTitle(scope: MemoryScope): string {

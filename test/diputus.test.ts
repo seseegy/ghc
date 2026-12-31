@@ -41,6 +41,14 @@ const CASES: Record<Kind, Kasus> = {
 	brake: { first: { ...call("bash", { command: "ls" }), usage: { input: 3_000_000, output: 1_000 } }, before: (b) => void ((b.engine as any).turnCosts = [0.01, 0.01, 0.01]) },
 	remember: { first: call("remember", { fact: "Pakai pnpm", scope: "user" }) },
 	remind: { first: call("remind", { text: "cek PR", at: showWib(Date.now() + 86_400_000) }), after: (b) => assert.deepEqual(listReminders(b.data), []) },
+	automation: {
+		first: call("automation", { name: "Tes malam", task: "jalankan tes", repeat: "daily", at: "02:00" }),
+		// Menyimpan tanpa jawaban akan terlihat sebagai panggilan ketiga.
+		before: (b) => void ((b.engine as any).automations = async (m: any) => {
+			if (m.save && !m.dry) throw new Error("tersimpan tanpa disetujui");
+			return { ok: true, data: m.dry ? { ...m.save, id: "j_1", name: "Tes malam", perDay: null, allow: [], next: Date.now() } : { items: [], custom: false, bypass: false, credits: 10, minutes: 30 } };
+		}),
+	},
 	tests: {
 		first: call("write", { path: "a.js", content: "module.exports = 1\n" }),
 		settings: { verify: true },

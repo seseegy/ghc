@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { dataPaths, readSettings, type Thinking } from "@griphub-code/core";
-import { cleanInstructions, MAX_INSTRUCTIONS } from "./agent/entries.ts";
+import { cleanInstructions } from "./agent/entries.ts";
 import { type Lang, systemLang, TEXT } from "./text.ts";
 
 const FLAGS = new Set(["--json", "--help", "-h", "--version", "-v", "--no-session", "--trust", "-c", "--continue", "-r", "--resume"]);
@@ -144,7 +144,6 @@ async function dispatch(argv: string[]): Promise<number> {
 	const { version } = manifest();
 	const ownPrompt = p.values.get("--prompt");
 	const sessionPrompt = ownPrompt === undefined ? undefined : cleanInstructions(ownPrompt);
-	if (sessionPrompt !== undefined && sessionPrompt.length > MAX_INSTRUCTIONS) return misuse(t.sessionPrompt.tooLong(sessionPrompt.length, MAX_INSTRUCTIONS));
 	const key = sessionPrompt ? sv.key() : null;
 	if (key && sessionPrompt!.includes(key)) return misuse(t.keyInArgs);
 

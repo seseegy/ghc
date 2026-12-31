@@ -1376,4 +1376,12 @@ Subagent menyimpan percakapannya, jadi bisa dilanjutkan, bukan diulang dari awal
 - [Subagent buatan sendiri](subagent.md): peran, model, perintah, folder, dan batasnya di satu berkas Markdown, untuk semua proyek atau satu folder. Isinya hanya mempersempit izin chat.
 - Peninjau bawaan yang memeriksa perubahan bila diminta, dan tugas langsung dari pengguna ke satu subagent.
 
-Belum dikerjakan: folder kerja terpisah, dan usulan otomasi dari agent.
+**Sudah dikerjakan** di `griphub` 0.19.0 dan app 0.21.0:
+
+- Agent mengusulkan otomasi lewat kartu, dan hanya pengguna yang menyalakannya, juga di mode Bypass.
+- Otomasi bisa dikerjakan satu subagent bernama, dengan perintah, folder, dan batasnya sendiri.
+- Sepuluh subagent bersamaan di folder yang sama. Berkas yang baru diubah subagent lain harus dibaca lagi sebelum ditulis ulang.
+- Batas dinaikkan: 9.999 langkah agent, 1.000 langkah subagent, 60 menit untuk satu perintah, 5 kerja latar, 100 pencarian web, 100 pertanyaan, 30 giliran otomatis, 1.000 tool MCP tanpa batas waktu, dan 1 jam untuk perintah pemeriksa otomasi.
+- Laporan subagent, lampiran dari HP, dan instruksi khusus tidak dibatasi lagi. Tanya saat giliran boros dan saat pesan sangat besar bisa dimatikan.
+
+Tidak dikerjakan: folder kerja terpisah untuk tiap subagent, karena beberapa subagent memang dipakai di folder yang sama.

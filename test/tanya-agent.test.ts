@@ -71,10 +71,10 @@ describe("tool ask", () => {
 		}
 	});
 
-	test("panggilan keempat dalam satu giliran ditolak; giliran berikutnya boleh lagi", async () => {
-		const r = await giliran([1, 2, 3, 4].map((n) => ({ questions: [satu(n)] })), () => ({ answers: [{ picked: [0] }] }));
-		assert.equal(r.shown.length, 3);
-		assert.match(r.results[3]!, /^Refused: you already asked 3 times in this turn\. Stop asking and do the work/);
+	test("panggilan ke-101 dalam satu giliran ditolak; giliran berikutnya boleh lagi", async () => {
+		const r = await giliran(Array.from({ length: 101 }, (_, i) => i + 1).map((n) => ({ questions: [satu(n)] })), () => ({ answers: [{ picked: [0] }] }));
+		assert.equal(r.shown.length, 100);
+		assert.match(r.results[100]!, /^Refused: you already asked 100 times in this turn\. Stop asking and do the work/);
 		assert.equal(r.last, "beres");
 	});
 

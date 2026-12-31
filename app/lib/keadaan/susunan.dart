@@ -35,7 +35,10 @@ class BarangTanda extends Barang {
 }
 
 class BarangPesan extends Barang {
-  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e, this.waktu, this.jadwal});
+  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e, this.waktu, this.jadwal, this.persen});
+
+  /// Bagian lampirannya yang sudah sampai di server.
+  final int? persen;
 
   /// Dikirim jadwal, dan kapan mestinya.
   final ({String nama, int pada})? jadwal;
@@ -46,11 +49,12 @@ class BarangPesan extends Barang {
   bool get lepas => true;
 
   /// Pesan yang ditulis di HP ini dan belum menjadi entri.
-  BarangPesan.sendiri(String ref, String teks, List<Foto> foto, KeadaanPesan keadaan)
+  BarangPesan.sendiri(String ref, String teks, List<Foto> foto, KeadaanPesan keadaan, {int? persen})
       : this('ref:$ref', teks,
             gambar: foto.where((f) => !f.berkas).length,
             berkas: [for (final f in foto) if (f.nama case final n?) (nama: n, ukuran: f.ukuran)],
             lokal: [for (final f in foto) if (!f.berkas) f.jalur],
+            persen: persen,
             keadaan: keadaan,
             ref: ref);
   final String teks;

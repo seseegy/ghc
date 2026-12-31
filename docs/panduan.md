@@ -74,10 +74,10 @@ Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRI
 
 ## Verifikasi, subagent, dan pekerjaan latar
 
-- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, Flutter, Gradle, Cargo, Go, pytest, dan lainnya), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
+- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, Flutter, Gradle, Cargo, pytest, dan lainnya), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
 - Tes yang dilemahkan agent disebutkan.
-- Subagent mengerjakan tugas kecil di percakapan sendiri: 3 bersamaan, 30 menit, 10 kredit (`/settings`). Bisa dilanjutkan dari `/agents`. Buatan sendiri: `/agents` > Atur subagent, atau `~/.griphub-code/agents/<nama>.md`; isinya di `docs/subagent.md`.
-- Pekerjaan latar untuk perintah panjang: paling banyak 3 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 5 kali beruntun tanpa pesanmu. Berhenti saat chat ditutup.
+- Subagent bekerja di percakapan sendiri: 10 bersamaan, 30 menit, 10 kredit (`/settings`). Bisa dilanjutkan dari `/agents`. Buatan sendiri: `/agents` > Atur subagent, atau `~/.griphub-code/agents/<nama>.md`; isinya di `docs/subagent.md`.
+- Pekerjaan latar untuk perintah panjang: paling banyak 5 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 30 kali beruntun tanpa pesanmu. Berhenti saat chat ditutup.
 
 ## Ingatan dan aturan proyek
 
@@ -108,7 +108,7 @@ Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. 
 | `griphub server` | Memasang dan menyalakan layanan, tanpa root |
 | `griphub server status`, `log` | Versi, memori, chat terbuka, HP tersambung, galat terakhir. Lognya tanpa isi chat |
 | `griphub server atur [giliran\|chat\|diam] <angka>` | Jumlah giliran bersamaan, chat terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. `atur perintah nyala` mengizinkan `!` dari HP, `atur bypass nyala` mode Bypass |
-| `griphub automation` | Otomasi: pesan nanti, rutin, atau perintah saja (WIB). Di chat: `/automation`; di app: tahan tombol kirim. `--help` untuk semua |
+| `griphub automation` | Otomasi: pesan nanti, rutin, atau perintah saja (WIB). Di chat: `/automation`, atau minta agent menyiapkannya. `--help` untuk semua |
 | `griphub server berhenti` | Mematikan layanan sampai `griphub server` dijalankan lagi, juga setelah restart |
 | `griphub server cek` | Memeriksa syarat layanan |
 | `griphub server kembali` | Memakai lagi versi sebelumnya |

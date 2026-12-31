@@ -11,6 +11,7 @@ import { cleanPass, type TestOutcome } from "../agent/verify.ts";
 import { testLine, testNotes } from "../messages.ts";
 import { visible } from "../policy-check.ts";
 import { short, toolTitle } from "../titles.ts";
+import { atText } from "../schedule.ts";
 import type { Lang, Text } from "../text.ts";
 import { makeMarkdown } from "./markdown.ts";
 import type { Style } from "./style.ts";
@@ -378,7 +379,7 @@ export function diffLines(diff: string, width: number, s: Style, whole = false):
 }
 
 /** Yang tetap terlihat setelah langkah-langkahnya dilipat: perubahan, yang disimpan, dan semua yang tidak berjalan mulus. */
-const keeps = (c: Call): boolean => c.state !== "done" || ["edit", "write", "remember", "job"].includes(c.name) || (c.name === "subagent" && c.details?.state !== undefined && !["done", "sent"].includes(c.details.state));
+const keeps = (c: Call): boolean => c.state !== "done" || ["edit", "write", "remember", "job", "automation"].includes(c.name) || (c.name === "subagent" && c.details?.state !== undefined && !["done", "sent"].includes(c.details.state));
 
 /** `utuh`: detail dibuka. `ringkas`: sudah dilipat, jadi satu baris saja. `langkah`: di layar subagent. */
 type Look = "biasa" | "utuh" | "ringkas" | "langkah";
@@ -479,6 +480,7 @@ export class ToolBlock extends Block {
 			return [code && s.bad(code), c.details?.blocked ? s.warn(this.v.t().sandbox.blocked) : "", ms >= 100 ? s.accent2(seconds(c.details?.ms ?? ms, lang)) : ""].filter(Boolean).join(` ${s.dim(s.sym.dot)} `);
 		}
 		if (c.state !== "done") return "";
+		if (c.name === "automation") return c.details?.next ? s.ok(this.v.t().automation.next(atText(c.details.next, lang))) : "";
 		if (c.name === "web_search") return s.dim(this.v.t().web.sources(c.details?.sources?.length ?? 0));
 		if (c.name === "web_fetch") return c.details?.moved ? s.dim(this.v.t().web.moved) : s.dim(this.v.t().web.chars(tokens(c.details?.chars ?? 0, lang)));
 		if (c.name === "grep") return s.dim(t.hits(c.details?.matches ?? 0));

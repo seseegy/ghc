@@ -42,6 +42,7 @@ const results = (b: Bangku) => b.entries().flatMap((e) => (e.message?.role === "
 const beres = (h: Hasil) => assert.equal(h.last, "beres");
 const berhenti = (h: Hasil) => assert.equal(h.summary.aborted, true);
 
+let saved = 0;
 const CASES: Partial<Record<Kind | "selalu", Kasus>> = {
 	selalu: {
 		first: call("bash", { command: "node skrip.js" }), before: (b) => writeFileSync(join(b.project, "skrip.js"), "console.log(7)"),
@@ -114,6 +115,18 @@ const CASES: Partial<Record<Kind | "selalu", Kasus>> = {
 	brake: {
 		first: { ...call("bash", { command: "ls" }), usage: { input: 700_000, output: 1_000 } }, o: { settings: { model: "claude-sonnet-5" } }, before: (b) => void ((b.engine as any).turnCosts = [0.01, 0.01, 0.01]),
 		picks: [["continue", undefined, beres], ["stop", undefined, berhenti]],
+	},
+	automation: {
+		first: call("automation", { name: "Tes malam", task: "jalankan tes", repeat: "daily", at: "02:00" }),
+		before: (b) => void ((b.engine as any).automations = async (m: any) => {
+			if (m.save && !m.dry) saved++;
+			return { ok: true, data: m.save ? { ...m.save, id: "j_1", name: "Tes malam", perDay: null, allow: [], next: Date.now() } : { items: [], custom: false, bypass: false, credits: 10, minutes: 30 } };
+		}),
+		picks: [
+			["edit", "jam 3 saja", (h) => (beres(h), assert.match(h.results[0]!, /jam 3 saja/), assert.equal(saved, 0))],
+			["no", undefined, (h) => (beres(h), assert.equal(saved, 0))],
+			["yes", undefined, (h) => (beres(h), assert.match(h.results[0]!, /Turned on by the user/), assert.equal(saved, 1))],
+		],
 	},
 	remind: {
 		first: call("remind", { text: "cek PR", at: showWib(Date.now() + 86_400_000), repeat: "daily" }),

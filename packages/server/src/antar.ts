@@ -3,7 +3,7 @@
  * lagi; pesan dari HP sudah diperiksa di induk sebelum diteruskan.
  */
 
-import type { Mode } from "@griphub-code/core";
+import type { AgentKind, Mode } from "@griphub-code/core";
 import type { Code, Phone, PhoneKind, QuestionKind, THINKING } from "@griphub-code/link/hp";
 import type { Refused, TermsPerm } from "../../cli/src/agent/terms.ts";
 import type { Lang } from "../../cli/src/text.ts";
@@ -33,6 +33,8 @@ export interface Tugas {
 	credits: number;
 	minutes: number;
 	perm: TermsPerm;
+	/** Subagent bernama yang mengerjakannya. */
+	agent?: { id: string; from: AgentKind["from"] };
 	allow: string[];
 	answer: number | null;
 	/** Yang butuh izin: ditolak lalu lanjut, atau ditunggu. */

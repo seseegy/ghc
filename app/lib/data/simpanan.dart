@@ -57,6 +57,9 @@ class Pesanan {
   final List<Foto> foto;
   bool mengunggah = false;
 
+  /// Bagian lampirannya yang sudah sampai di server, selagi diunggah. Null: belum perlu disebut.
+  int? persen;
+
   /// Tidak disimpan: sedang dikirim, sudah diterima, atau ditolak.
   bool dikirim = false, diterima = false;
   String get kunciChat => chat ?? 'baru:$ref';

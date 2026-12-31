@@ -3,6 +3,23 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.21.0',
+    id: [
+      '**Agent bisa mengusulkan otomasi.** Minta di chat, lalu nyalakan dari kartunya. Tanpa ketukanmu tidak ada yang jalan.',
+      'Otomasi bisa **dikerjakan subagent buatanmu**. Pilih di Dikerjakan oleh saat mengaturnya.',
+      '**Lampiran tidak dibatasi lagi** jumlah dan ukurannya. Yang besar menampilkan persen terkirim, dan melanjutkan dari tempatnya bila sambungan putus.',
+      '**Tanya saat giliran boros** bisa dimatikan di layar kredit.',
+      'Perlu griphub 0.19.0 di server.',
+    ],
+    en: [
+      '**The agent can propose an automation.** Ask in the chat, then turn it on from its card. Nothing runs without your tap.',
+      'An automation can be **done by your own subagent**. Choose it under Done by when setting it up.',
+      '**Attachments have no limit** on number or size any more. Large ones show how much was sent, and carry on from the same place when the connection drops.',
+      '**Ask when a turn gets costly** can be turned off on the credit screen.',
+      'Needs griphub 0.19.0 on the server.',
+    ],
+  ),
+  (
     versi: '0.20.0',
     id: [
       '**Subagent buatan sendiri**: beri peran, model, perintah, folder, dan batasnya sekali. Ada di menu chat, Subagent dan kerja latar, dan di Pengaturan.',

@@ -19,6 +19,7 @@ import '../keadaan/server.dart';
 import '../protokol/pesan.dart';
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
+import 'atur_subagent.dart' show JenisSubagent;
 import 'chat.dart';
 import 'dok_sambungan.dart';
 import 'folder.dart';
@@ -182,6 +183,7 @@ class LayarJadwal extends StatelessWidget {
         if (_baru) ...[
           t.waktuJadwal(x.waktu, kini),
           if (x.perintahSaja) t.jenisOtomasi(true) else if (c != null) t.syaratBaris(c.bila, _satuBaris(c.perintah, 60)),
+          if (x.agent case final a?) x.namaAgent == null ? t.agentTiada(a) : t.oleh(x.namaAgent!),
           ?keadaan,
           if (x.kreditSehari != null && !d.khusus && !x.perintahSaja) t.kreditDari(x.hariIni.kredit, x.kreditSehari!),
         ] else ...[
@@ -311,6 +313,16 @@ class LayarOtomasi extends StatelessWidget {
         BarisMenu(ikon: Ikon.terminal, judul: _satuBaris(c.perintah, 300), sub: ['${t.jenisOtomasi(true)}, ${namaTerakhir(x.folder)}', t.kabarBaris(c.bila)].join('\n'), onTap: null, kanan: const SizedBox.shrink())
       else ...[
       BarisMenu(ikon: Ikon.pensil, judul: _satuBaris(x.teks, 200), sub: [x.chat == null ? t.chatBaruDi(namaTerakhir(x.folder)) : t.keChat(x.judul ?? namaTerakhir(x.folder)), if (x.cabang) t.jadwalCabang].join(', '), onTap: null, kanan: const SizedBox.shrink()),
+      if (x.agent case final a?)
+        BarisMenu(
+          ikon: Ikon.subagent,
+          warnaIkon: x.namaAgent == null ? w.tanya : null,
+          warnaSub: x.namaAgent == null ? w.tanya : null,
+          judul: x.namaAgent == null ? t.agentTiada(a) : t.oleh(x.namaAgent!),
+          sub: x.namaAgent == null ? t.agentTiadaIsi : t.olehSubagentIsi,
+          onTap: null,
+          kanan: const SizedBox.shrink(),
+        ),
       BarisMenu(
         ikon: Ikon.perisai,
         judul: semua.khusus ? t.menitSekali(x.menit) : (sehari == null ? t.kreditSekali(x.kredit) : t.kreditSekaliSehari(x.kredit, sehari)),
@@ -423,6 +435,11 @@ class _LayarAturJadwalState extends State<LayarAturJadwal> {
   late bool _keChat = x == null ? widget.chat != null : x!.chat != null;
   late String? _folder = x?.folder ?? widget.folder;
   late bool _cabang = x?.cabang ?? false;
+
+  /// Id subagent yang mengerjakannya; kosong berarti agent utama.
+  late String _agent = x?.agent ?? '';
+  late String? _namaAgent = x?.namaAgent;
+  bool get _bisaAgent => s.bisa.contains('automation.agent');
   late int? _jawab = x?.jawab;
 
   /// Null: mengikuti jenis waktunya, sekali disusulkan dan rutin dilewati.
@@ -504,6 +521,7 @@ class _LayarAturJadwalState extends State<LayarAturJadwal> {
       'minutes': _khusus ? n.round() : x?.menit ?? widget.daftar.menit,
       'perm': _saja ? 'ask' : _izin,
       'allow': _izinkan,
+      if (_bisaAgent) 'agent': _saja ? '' : _agent,
       'answer': ?_jawab,
       if (_susulkan case final y?) 'late': y ? 'run' : 'skip',
       'branch': _cabang,
@@ -544,6 +562,28 @@ class _LayarAturJadwalState extends State<LayarAturJadwal> {
             if (mounted) setState(() => _izin = 'bypass');
           })
         : caraBypass(context));
+  }
+
+  /// Yang ditawarkan sudah termasuk milik foldernya, kalau isinya sudah disetujui.
+  Future<void> _pilihAgent() async {
+    final t = context.t, d = await s.coba('agent.kinds', {'folder': ?_tempat});
+    if (d is! Isi || !mounted) return;
+    void pilih(String id, String? nama) => setState(() {
+          _agent = id;
+          _namaAgent = nama;
+        });
+    await bukaPilihan(context, judul: t.dikerjakanOleh, isi: (tutup) => [
+          BarisMenu(ikon: Ikon.bintang, judul: t.agentUtama, sub: t.agentUtamaIsi, terpilih: _agent.isEmpty, onTap: () {
+            tutup();
+            pilih('', null);
+          }),
+          for (final k in [for (final y in d['kinds']! as List) JenisSubagent((y as Map).cast())])
+            if (!k.kalah)
+              BarisMenu(ikon: Ikon.subagent, judul: k.nama, sub: k.guna, terpilih: _agent == k.id, onTap: () {
+                tutup();
+                pilih(k.id, k.nama);
+              }),
+        ]);
   }
 
   void _aturIzinkan() => unawaited(bukaPilihan(context, judul: context.t.jadwalIzinkan, isi: (tutup) => [
@@ -592,6 +632,18 @@ class _LayarAturJadwalState extends State<LayarAturJadwal> {
             ket(t.perintahSajaIsi),
           ] else
             KolomCatatan(isi: _teks, fokus: _fokus[0], petunjuk: t.jadwalPesanPetunjuk, biasa: true),
+          if (!_saja && _bisaAgent) ...[
+            const SizedBox(height: 6),
+            BarisMenu(
+              ikon: _agent.isEmpty ? Ikon.bintang : Ikon.subagent,
+              warnaIkon: _agent.isNotEmpty && _namaAgent == null ? w.tanya : null,
+              warnaSub: _agent.isNotEmpty && _namaAgent == null ? w.tanya : null,
+              judul: _agent.isEmpty ? '${t.dikerjakanOleh}: ${t.agentUtama}' : (_namaAgent == null ? t.agentTiada(_agent) : t.oleh(_namaAgent!)),
+              sub: _agent.isEmpty ? t.agentUtamaIsi : (_namaAgent == null ? t.agentTiadaIsi : t.olehSubagentIsi),
+              kanan: _panah,
+              onTap: s.tersambung ? () => unawaited(_pilihAgent()) : null,
+            ),
+          ],
           JudulBagian(t.jadwalWaktu),
           BagianWaktu(_pilihWaktu),
           if (_saja) ...[

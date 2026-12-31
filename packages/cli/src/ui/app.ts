@@ -347,6 +347,7 @@ export class App {
 				secret: (kinds, where, signal) => this.question(this.t.ui.notify.permission, () => cards.secret(this, kinds, where, signal)),
 				vision: (reader, cost, n, signal) => this.question(this.t.ui.notify.permission, () => cards.vision(this, reader, cost, n, signal)),
 				remember: (fact, scope, replaces, signal) => this.question(this.t.ui.notify.question, () => more.propose(this, fact, scope, replaces, signal)),
+				automation: (x, signal) => this.question(this.t.ui.notify.question, () => cards.automation(this, x, signal)),
 				brake: (spent, average, signal) => this.question(this.t.ui.notify.budget, () => cards.brake(this, spent, average, signal)),
 				tests: (cmd, signal) => this.question(this.t.ui.notify.question, () => cards.tests(this, cmd, signal)),
 				empty: (cheaper, signal) => cards.empty(this, cheaper, signal),
@@ -1661,7 +1662,7 @@ export class App {
 		const t = this.t.agents;
 		const key = s.name("Ctrl+T");
 		const dot = s.dim(` ${s.sym.dot} `);
-		if (all.length > (rows >= 30 ? 5 : rows >= 20 ? 3 : 1)) {
+		if (all.length > (rows >= 44 ? 10 : rows >= 30 ? 5 : rows >= 20 ? 3 : 1)) {
 			const waiting = all.filter((v) => v.state === "waiting").length;
 			const left = `${s.accent2(s.sym.run)} ${t.many(all.length)}${dot}${t.split(all.length - waiting, waiting)}`;
 			const full = `${key} ${s.dim(t.seeAll)}`;

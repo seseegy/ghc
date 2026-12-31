@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type AgentLimits, type AgentView, Subagents } from "../src/agent/subagents.ts";
+import { type AgentLimits, type AgentView, MAX_AGENTS, Subagents } from "../src/agent/subagents.ts";
 
 /** Sesi pi tiruan: bekerja sampai diminta menutup, lalu menjawab. */
 function fake(obeys: boolean) {
@@ -38,18 +38,19 @@ test("batas waktu: diminta melapor dulu, lalu diputus bila tidak menurut", async
 
 test("dihentikan saat menunggu giliran: tempat milik yang lain tidak bocor", async () => {
 	const s = make(false, { minutes: 0, credits: 0 });
-	const running = ["1", "2", "3"].map((id) => s.run(id, { title: id, profile: "read", task: "x", no: 1, round: 1, file: null }, undefined));
-	const late = ["4", "5"].map((id) => s.run(id, { title: id, profile: "read", task: "x", no: 1, round: 1, file: null }, undefined));
+	const first = Array.from({ length: MAX_AGENTS }, (_, i) => `a${i}`);
+	const running = first.map((id) => s.run(id, { title: id, profile: "read", task: "x", no: 1, round: 1, file: null }, undefined));
+	const late = ["x", "y"].map((id) => s.run(id, { title: id, profile: "read", task: "x", no: 1, round: 1, file: null }, undefined));
 	await new Promise((r) => setTimeout(r, 20));
-	assert.deepEqual([...s.all.values()].map((a) => a.view.state), ["running", "running", "running", "waiting", "waiting"]);
-	s.wrapUp(s.all.get("4")!, "user");
+	assert.deepEqual([...s.all.values()].map((a) => a.view.state), [...first.map(() => "running"), "waiting", "waiting"]);
+	s.wrapUp(s.all.get("x")!, "user");
 	assert.equal((await late[0]!).view.state, "stopped");
-	assert.equal(s.all.get("5")!.view.state, "waiting");
-	s.kill(s.all.get("1")!);
+	assert.equal(s.all.get("y")!.view.state, "waiting");
+	s.kill(s.all.get("a0")!);
 	await running[0];
 	await new Promise((r) => setTimeout(r, 20));
-	assert.equal(s.all.get("5")!.view.state, "running");
-	for (const id of ["2", "3", "5"]) s.kill(s.all.get(id)!);
+	assert.equal(s.all.get("y")!.view.state, "running");
+	for (const id of [...first.slice(1), "y"]) s.kill(s.all.get(id)!);
 	await Promise.all([...running, ...late]);
 	assert.equal(s.active.length, 0);
 });

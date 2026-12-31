@@ -9,9 +9,24 @@ type RemoteTool = import("@earendil-works/pi-mcp").Tool;
 type Tool = ToolDefinition<any, any, any>;
 
 const CONNECT_MS = 20_000;
-const CALL_MS = 120_000;
 /** Setiap tool ikut terkirim di setiap permintaan. */
-export const MAX_MCP_TOOLS = 60;
+export const MAX_MCP_TOOLS = 1_000;
+
+/**
+ * Satu panggilan boleh selama apa pun; yang menghentikannya tombol berhenti, atau `timeout` milik server itu. `fetch` bawaan
+ * Node memutus sendiri setelah 5 menit tanpa jawaban, jadi batas itu dimatikan untuk server HTTP. Kelasnya hanya bisa
+ * diambil dari yang sedang dipakai; bila tidak ada, batas bawaannya tetap berlaku.
+ */
+function patientFetch(): typeof fetch {
+	let dispatcher: unknown;
+	return async (input, init) => {
+		if (!dispatcher) {
+			const now = (globalThis as any)[Symbol.for("undici.globalDispatcher.1")];
+			if (now) dispatcher = new now.constructor({ headersTimeout: 0, bodyTimeout: 0 });
+		}
+		return fetch(input, { ...init, ...(dispatcher ? { dispatcher } : {}) } as RequestInit);
+	};
+}
 
 export type McpState = "off" | "connecting" | "ready" | "failed" | "needs_login";
 
@@ -96,10 +111,10 @@ export class McpManager {
 				const url = fill(v.config.url);
 				const local = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(url);
 				if (!url.startsWith("https://") && !local) throw new Error("only https, or http on this machine");
-				transport = new mcp.StreamableHttpTransport({ url, headers: Object.fromEntries(Object.entries(v.config.headers ?? {}).map(([k, x]) => [k, fill(x)])) } as any);
+				transport = new mcp.StreamableHttpTransport({ url, fetch: patientFetch(), headers: Object.fromEntries(Object.entries(v.config.headers ?? {}).map(([k, x]) => [k, fill(x)])) } as any);
 			}
 			if (missing.length) throw new Error(`missing environment variables: ${[...new Set(missing)].join(", ")}`);
-			const client = new mcp.McpClient({ name: "griphub-code", version: "1", connectTimeoutMs: CONNECT_MS, requestTimeoutMs: (v.config.timeout ?? 0) > 0 ? v.config.timeout! : CALL_MS });
+			const client = new mcp.McpClient({ name: "griphub-code", version: "1", connectTimeoutMs: CONNECT_MS, requestTimeoutMs: (v.config.timeout ?? 0) > 0 ? v.config.timeout! : Number.POSITIVE_INFINITY });
 			client.onError((e) => this.h.log(`mcp ${s.entry.name}`, e));
 			await Promise.race([client.connect(transport), late(CONNECT_MS + 1_000)]).catch(async (e) => {
 				await Promise.resolve(transport.close()).catch(() => {});

@@ -3,6 +3,22 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.19.0": {
+		id: [
+			"Minta agent menyiapkan otomasi, misalnya \"cek tesnya tiap setengah jam\". Usulannya tampil di satu kartu, dan baru jalan setelah kamu menyalakannya.",
+			"Otomasi bisa dikerjakan satu subagent buatanmu: baris Dikerjakan oleh di /automation, atau --agent <nama>.",
+			"Sepuluh subagent bisa bekerja bersamaan di folder yang sama, juga di latar. Berkas yang baru diubah subagent lain dibaca lagi sebelum ditulis ulang.",
+			"Batas dinaikkan: 9.999 langkah agent, 1.000 langkah subagent, 60 menit untuk satu perintah, 5 kerja latar, 100 pencarian web. Tool MCP tidak dibatasi waktunya.",
+			"Pertanyaan saat giliran boros dan saat pesan sangat besar bisa dimatikan di /settings.",
+		],
+		en: [
+			"Ask the agent to set up an automation, such as \"check the tests every half hour\". It shows on one card and only runs after you turn it on.",
+			"An automation can be done by one of your own subagents: the Done by row in /automation, or --agent <name>.",
+			"Ten subagents can work at once in the same folder, in the background too. A file another subagent just changed is read again before it is rewritten.",
+			"Higher limits: 9,999 agent steps, 1,000 subagent steps, 60 minutes for one command, 5 background jobs, 100 web searches. MCP tools have no time limit.",
+			"The questions for a costly turn and for a very large message can be turned off in /settings.",
+		],
+	},
 	"0.18.0": {
 		id: [
 			"Buat subagent sendiri: /agents, lalu Atur subagent. Beri peran, model, perintah, folder, dan batasnya sekali, lalu agent memakainya saat cocok. Isinya hanya bisa mempersempit izin chat.",

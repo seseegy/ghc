@@ -11,6 +11,7 @@ import { answered, type AskAnswer, type AskPick, type AskQuestion } from "../age
 import { type BudgetAnswer, EngineError, type LoopAnswer, type McpRequest, type PermissionAnswer, type PermissionRequest, type PlanAnswer } from "../agent/engine.ts";
 import type { Job } from "../agent/jobs.ts";
 import { type AgentRecord, type AgentStep, type AgentView, isLive } from "../agent/subagents.ts";
+import type { Proposal, ProposalAnswer } from "../agent/propose.ts";
 import type { TestAnswer } from "../agent/verify.ts";
 import { agentFacts, ToolBlock, wrapFacts } from "./blocks.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
@@ -18,6 +19,7 @@ import { allModels, canOpenBrowser, healthWord, modelFacts, openBrowser, orderMo
 import { balanceText, raisedLimit, raiseLabel } from "../messages.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
 import { agentLines, onlyAgents } from "../kinds.ts";
+import { proposalText } from "../proposal.ts";
 import { TEXT } from "../text.ts";
 import type { App } from "./app.ts";
 import type { Option } from "./card.ts";
@@ -377,6 +379,33 @@ export async function bigMessage(app: App, big: { tokens: number; model: string;
 		],
 	});
 	return a ?? "back";
+}
+
+/** Usul otomasi dari agent: semuanya terbaca di kartu, dan hanya tombol di sini yang menyalakannya. */
+export async function automation(app: App, p: Proposal, signal?: AbortSignal): Promise<ProposalAnswer> {
+	const t = app.t.automation;
+	const x = proposalText(p, app.lang);
+	const wide = Math.max(...x.facts.map(([l]) => l.length)) + 2;
+	for (;;) {
+		const a = await app.card<"yes" | "edit" | "no">({
+			title: t.ask,
+			tone: "warn",
+			careful: true,
+			armMs: 300,
+			body: (w, s) => [
+				...wrap(s.bold(x.name), w),
+				...(x.task === null ? [] : x.task.split("\n").flatMap((l) => wrap(l, w))),
+				...(x.command === null ? [] : ["", ...wrap(s.dim(t.runs), w), ...x.command.split("\n").flatMap((l) => wrap(l, w - 2)).map((l) => `  ${l}`)]),
+				"",
+				...x.facts.flatMap(([l, v, warn]) => v.split("\n").flatMap((y) => wrap(y, Math.max(10, w - wide))).map((y, i) => `${s.dim((i ? "" : l).padEnd(wide))}${warn ? s.warn(y) : y}`)),
+			],
+			options: [{ label: t.yes, value: "yes" }, { label: t.edit, value: "edit" }, { label: t.no, value: "no" }],
+		}, signal);
+		if (a === "yes") return { do: "yes" };
+		if (a !== "edit") return { do: "no" };
+		const note = (await app.ask({ title: t.editTitle, placeholder: t.editHint }, signal))?.trim();
+		if (note) return { do: "edit", note };
+	}
 }
 
 /** Rem per giliran: satu pertanyaan, sekali per giliran. */
@@ -964,9 +993,9 @@ export async function settings(app: App): Promise<void> {
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
-		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "searxngUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "suggest", "sandbox"];
+		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "searxngUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "askCostly", "askBig", "memory", "suggest", "sandbox"];
 		// Batas dalam kredit tidak berlaku di endpoint khusus.
-		if (app.s.isCustom()) for (const x of ["dailyLimit", "sessionLimit", "agentCredits"] as const) keys.splice(keys.indexOf(x), 1);
+		if (app.s.isCustom()) for (const x of ["dailyLimit", "sessionLimit", "agentCredits", "askCostly"] as const) keys.splice(keys.indexOf(x), 1);
 		const k = await app.card<Key>({ title: t.title, start: at, values: true, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: x === "sandbox" && app.s.settings.sandbox && box.why ? app.t.sandbox.off[box.why] : words(x, app.s.settings[x]), value: x })) });
 		if (!k) return;
 		at = keys.indexOf(k);
@@ -1006,7 +1035,7 @@ export async function settings(app: App): Promise<void> {
 			const v = await app.ask({ title: t.names[k], body: (w) => wrap(k === "agentCredits" ? app.t.agents.askCredits : app.t.agents.askMinutes, w), placeholder: String(DEFAULTS[k]), check: (x) => (parseLimit(x) && VALID[k](parseLimit(x)!.value) ? null : app.t.limits.usage) });
 			if (v) await app.saveSetting({ [k]: parseLimit(v)!.value });
 		} else {
-			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "verifyRounds" ? [0, 1, 2, 3, 5, 10, 20] : k === "animation" || k === "verify" || k === "memory" || k === "sandbox" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
+			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "verifyRounds" ? [0, 1, 2, 3, 5, 10, 20] : k === "animation" || k === "verify" || k === "askCostly" || k === "askBig" || k === "memory" || k === "sandbox" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
 			const v = await app.card<{ v: unknown }>({ title: t.names[k as keyof typeof t.names], options: choices.map((c) => ({ label: words(k, c), value: { v: c }, current: app.s.settings[k] === c, ...(DEFAULTS[k] === c && { detail: t.default }) })) });
 			if (!v || !VALID[k](v.v)) continue;
 			await app.saveSetting({ [k]: v.v } as Partial<Settings>);

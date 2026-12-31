@@ -135,26 +135,75 @@ describe("subagent", { concurrency: 3 }, () => {
 			(b) => b.setting({ language: "id", agentCredits: 0.02 }),
 		));
 
-	test("paling banyak tiga bersamaan; Esc menghentikan semuanya", async () => {
+	test("paling banyak sepuluh bersamaan; Esc menghentikan semuanya", async () => {
 		let [now, most] = [0, 0];
 		const reply = (c: any): MockReply => {
 			const { user } = conversation(c.body);
-			if (/^banyak/.test(user)) return { tools: [1, 2, 3, 4, 5].map((n) => agent(`Tugas ${n}`, `TUGAS ${n}`)) };
+			if (/^banyak/.test(user)) return { tools: Array.from({ length: 12 }, (_, i) => agent(`Tugas ${i + 1}`, `TUGAS ${i + 1}`)) };
 			now++;
 			most = Math.max(most, now);
-			setTimeout(() => now--, 700);
-			return { text: "Laporan.", delayMs: /5/.test(user) ? 20_000 : 700 };
+			setTimeout(() => now--, 1_500);
+			return { text: "Laporan.", delayMs: /12/.test(user) ? 20_000 : 1_500 };
 		};
 		await withTui({ reply }, {}, async (u) => {
 			await u.say("banyak");
-			await u.see("menunggu giliran");
-			await u.see(/Tugas 5 · \d/);
-			assert.equal(most, 3);
+			await u.see(/10 bekerja[\s\S]*2 menunggu|menunggu giliran/);
+			await u.see(/Tugas 12 · \d/);
+			assert.equal(most, 10);
 			u.key("esc");
 			await u.see("■ Dihentikan");
-			assert.match(await u.all(), /Tugas 5 · dihentikan/);
+			assert.match(await u.all(), /Tugas 12 · dihentikan/);
 		});
 	});
+
+	test("sepuluh subagent mengubah berkas di folder yang sama: masing-masing di berkasnya, di berkas yang sama, dan tidak menimpa", () => {
+		const ten = Array.from({ length: 10 }, (_, i) => i);
+		return withTui(
+			[
+				[/^bagi/, [{ tools: ten.map((n) => agent(`Bagian ${n}`, `TUGAS ${n}.`, "full")) }, { text: "Beres." }]],
+				...ten.map((n): Script => [new RegExp(`^TUGAS ${n}\\.`), [
+					{ tools: [call("read", { path: "bersama.js" }), call("write", { path: `bagian/${n}.js`, content: `${n};\n` })] },
+					{ tool: call("edit", { path: "bersama.js", edits: [{ oldText: `baris ${n}\n`, newText: `selesai ${n}\n` }] }) },
+					{ text: "Selesai." },
+				]]),
+			],
+			{},
+			async (u) => {
+				await u.say("bagi");
+				await u.see(/Beres\.[\s\S]*✓ Selesai/, 30_000);
+				for (const n of ten) assert.equal(readFileSync(join(u.bench.project, `bagian/${n}.js`), "utf8"), `${n};\n`);
+				assert.equal(readFileSync(join(u.bench.project, "bersama.js"), "utf8"), ten.map((n) => `selesai ${n}\n`).join(""), "sepuluh perubahan di satu berkas tidak saling menghapus");
+				await u.say("/undo");
+				await u.see("Kembali ke sebelum");
+				u.raw("2");
+				await u.see("11 berkas dikembalikan.");
+				assert.equal(readFileSync(join(u.bench.project, "bersama.js"), "utf8"), ten.map((n) => `baris ${n}\n`).join(""));
+			},
+			(b) => b.put("bersama.js", ten.map((n) => `baris ${n}\n`).join("")),
+		);
+	});
+
+	test("menulis ulang berkas yang baru diubah subagent lain ditolak sampai dibaca lagi", () =>
+		withTui(
+			[
+				[/^dua/, [{ tools: [agent("Cepat", "TUGAS-A", "full"), agent("Lambat", "TUGAS-B", "full")] }, { text: "Beres." }]],
+				[/^TUGAS-A/, [{ tool: call("write", { path: "a.js", content: "dari A;\n" }) }, { text: "A selesai." }]],
+				[/^TUGAS-B/, [
+					{ tool: call("read", { path: "a.js" }) },
+					{ tool: call("write", { path: "a.js", content: "dari B;\n" }), delayMs: 2_000 },
+					(r) => (/"Cepat" changed this file/.test(r.at(-1)!) ? { tool: call("read", { path: "a.js" }) } : { text: "Tertimpa." }),
+					{ tool: call("write", { path: "a.js", content: "dari A;\ndari B;\n" }) },
+					{ text: "B selesai." },
+				]],
+			],
+			{},
+			async (u) => {
+				await u.say("dua");
+				await u.see(/Beres\.[\s\S]*✓ Selesai/, 30_000);
+				assert.equal(readFileSync(join(u.bench.project, "a.js"), "utf8"), "dari A;\ndari B;\n");
+			},
+			(b) => b.put("a.js", "1;\n"),
+		));
 
 	test("/agents: minta laporan sekarang, lalu hentikan paksa", () =>
 		withTui(
@@ -190,8 +239,8 @@ describe("subagent", { concurrency: 3 }, () => {
 			},
 		));
 
-	test("batas chat bertahan dengan tiga subagent bersamaan", async () => {
-		const script: Script[] = [[/^cari/, [{ tools: [1, 2, 3].map((n) => agent(`T${n}`, `TUGAS ${n}`)) }, { text: "Beres." }]], [/^TUGAS/, Array.from({ length: 40 }, (_, i) => ({ tool: call("find", { pattern: `f${i}` }) }))]];
+	test("batas chat bertahan dengan sepuluh subagent bersamaan", async () => {
+		const script: Script[] = [[/^cari/, [{ tools: Array.from({ length: 10 }, (_, n) => agent(`T${n}`, `TUGAS ${n}`)) }, { text: "Beres." }]], [/^TUGAS/, Array.from({ length: 40 }, (_, i) => ({ tool: call("find", { pattern: `f${i}` }) }))]];
 		const b = await Bench.start({ reply: scripted(script) });
 		try {
 			const r = await b.run(["-p", "cari", "--json", "--max-credits", "0.3"], { GRIPHUB_TEST_PACE: "0.02" });

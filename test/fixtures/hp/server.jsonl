@@ -45,6 +45,7 @@
 {"t":"tests","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","state":"done","status":"passed","clean":true,"line":"Tes lulus","more":false}
 {"t":"notice","chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","code":"no_checkpoint","text":"Titik simpan tidak bisa dibuat."}
 {"t":"account","balance":812.4,"today":3.2,"daily":50,"at":1798033450000}
+{"t":"account","balance":812.4,"today":3.2,"daily":50,"at":1798033450000,"brake":true}
 {"t":"bye","why":"updating"}
 {"t":"pair.ask","pairing":"p_3k","name":"Xiaomi","words":["kopi","layar","pagi","sungai"]}
 {"t":"pair.over","pairing":"p_3k","ok":true,"name":"Xiaomi","why":"ok"}

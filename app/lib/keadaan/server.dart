@@ -570,28 +570,57 @@ class Server extends ChangeNotifier {
     try {
       // Server lama tidak mengenal berkas, dan akan mengirim pesannya tanpa lampiran itu.
       if (p.foto.any((f) => f.berkas) && !bisa.contains('file')) throw GalatServer(Kode.pesanSalah, teks.perluServer(teks.kirimBerkas));
-      var ke = 0;
+      if (!bisa.contains('attach.any') && (p.foto.length > Batas.lampiranSekaliLama || p.foto.any((f) => f.ukuran > Batas.lampiranLama))) throw GalatServer(Kode.pesanSalah, teks.perluServer(teks.kirimBesar));
+      final semua = p.foto.fold(0, (n, f) => n + f.ukuran);
+      var ke = 0, sudah = 0;
       for (final f in p.foto) {
-        final Uint8List isi;
+        // Dibaca sepotong demi sepotong, supaya berkas besar tidak memenuhi memori HP.
+        final RandomAccessFile dari;
+        final int besar;
         try {
-          isi = await File(f.jalur).readAsBytes();
+          dari = File(f.jalur).openSync();
+          besar = dari.lengthSync();
         } on FileSystemException {
           throw GalatServer(Kode.pesanSalah, teks.gambarHilang);
         }
-        if (!f.berkas) gambar.ingat('ref:${p.ref}:${ke++}', isi);
-        final n = max(1, (isi.length / Batas.potongGambar).ceil());
-        for (var i = 0; i < n; i++) {
-          final d = await minta('blob.put', {'sha': f.sha, 'size': isi.length, 'i': i, 'n': n, 'data': base64Encode(Uint8List.sublistView(isi, i * Batas.potongGambar, min(isi.length, (i + 1) * Batas.potongGambar)))});
-          if (d is Map && d['have'] == true) break;
+        try {
+          if (!f.berkas) {
+            gambar.ingat('ref:${p.ref}:${ke++}', dari.readSync(besar));
+          }
+          final n = max(1, (besar / Batas.potongGambar).ceil());
+          for (var i = 0; i < n;) {
+            dari.setPositionSync(i * Batas.potongGambar);
+            final d = await minta('blob.put', {'sha': f.sha, 'size': besar, 'i': i, 'n': n, 'data': base64Encode(dari.readSync(Batas.potongGambar))});
+            if (d is Map && d['have'] == true) break;
+            // Server menyebut potongan yang masih kurang, jadi unggahan yang terputus tidak mulai dari awal.
+            i = switch (d) { {'next': final int k} when k > i && k < n => k, _ => i + 1 };
+            _terunggah(p, sudah + min(besar, i * Batas.potongGambar), semua);
+          }
+          sudah += besar;
+          _terunggah(p, sudah, semua);
+        } on FileSystemException {
+          throw GalatServer(Kode.pesanSalah, teks.gambarHilang);
+        } finally {
+          dari.closeSync();
         }
       }
     } finally {
       p.mengunggah = false;
+      p.persen = null;
     }
     // Pesannya sendiri lebih dulu, baru yang ditahan di belakangnya.
     final f = pesan();
     _posBelakang(p);
     return f;
+  }
+
+  /// Persennya hanya disebut untuk lampiran yang butuh waktu, dan hanya dikabarkan saat angkanya berubah.
+  void _terunggah(Pesanan p, int sudah, int semua) {
+    if (semua < 2 * 1024 * 1024) return;
+    final persen = (sudah * 100 / semua).floor().clamp(0, 100);
+    if (persen == p.persen) return;
+    p.persen = persen;
+    ruang[p.kunciChat]?.beri();
   }
 
   void _posBelakang(Pesanan p) {

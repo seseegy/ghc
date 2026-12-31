@@ -184,6 +184,7 @@ class Teks {
   // --- keadaan pesan ---
   String get pesanTahan => _('Dikirim begitu tersambung', 'Sent once connected');
   String get pesanKirim => _('Mengirim…', 'Sending…');
+  String mengunggah(int persen) => _('Mengunggah lampiran, $persen%', 'Uploading attachments, $persen%');
   String get pesanMenyusul => _('Menyusul, dibaca di langkah berikutnya', 'Read at the next step');
   String get pesanAntre => _('Antre, setelah giliran ini selesai', 'Queued until this turn ends');
   String get pesanKembali => _('Belum sempat dibaca, jadi dikembalikan ke sini', 'Not read yet, so it is back here');
@@ -614,10 +615,11 @@ class Teks {
   String get kutipSemua => _('Kutip semua', 'Quote it all');
   String get bagikanKeluaran => _('Bagikan', 'Share');
   String get lampirkanBerkas => _('Berkas', 'File');
-  String get lampirkanBerkasIsi => _('PDF, log, zip, atau apa saja, paling besar 10 MB', 'PDF, log, zip, or anything else, up to 10 MB');
+  String get lampirkanBerkasIsi => _('PDF, log, zip, atau apa saja', 'PDF, log, zip, or anything else');
   String get lampirkanGambarIsi => _('Dari galeri, dikecilkan kalau perlu', 'From your gallery, resized if needed');
-  String get berkasTakTerbaca => _('Sebagian berkas tidak bisa dibaca, atau lebih dari 10 MB', 'Some files could not be read, or are over 10 MB');
+  String get berkasTakTerbaca => _('Sebagian berkas tidak bisa dibaca, kosong, atau penyimpanan HP penuh', 'Some files could not be read, are empty, or this phone is out of storage');
   String get kirimBerkas => _('Mengirim berkas', 'Sending files');
+  String get kirimBesar => _('Lebih dari 8 lampiran atau berkas di atas 10 MB', 'More than 8 attachments, or a file over 10 MB,');
 
   /// [apa] membuka kalimatnya, misalnya "Mengirim berkas".
   String perluServer(String apa) => _('$apa perlu griphub yang lebih baru di server. Jalankan griphub update di sana.', '$apa needs a newer griphub on the server. Run griphub update there.');
@@ -1180,6 +1182,9 @@ class Teks {
   String get tingkatAkun => _('Tingkat akun', 'Account tier');
   String get batasHarianJudul => _('Batas harian', 'Daily limit');
   String batasHarianIsi(String n) => _('$n kredit per hari, untuk semua chat di server ini', '$n credits a day, for every chat on this server');
+  String get remBoros => _('Tanya saat giliran boros', 'Ask when a turn gets costly');
+  String get remBorosNyala => _('Agent berhenti dan bertanya kalau satu giliran jauh lebih mahal dari biasanya.', 'The agent stops and asks when one turn costs far more than usual.');
+  String get remBorosMati => _('Mati. Yang masih menghentikan hanya batas kredit chat dan batas harian.', 'Off. Only the chat limit and the daily limit still stop it.');
   String get batasHarianMati => _('Mati. Pemakaian per hari tidak dibatasi.', 'Off. Daily use is not limited.');
   String get batasPetunjuk => _('Kredit per hari, misalnya 5', 'Credits a day, such as 5');
   String get batasChatJudul => _('Batas chat ini', 'Limit for this chat');
@@ -1400,6 +1405,13 @@ class Teks {
   String get jadwalPesan => _('Pesan', 'Message');
   String get jadwalPesanPetunjuk => _('Misalnya: jalankan semua tes dan perbaiki yang gagal', 'For example: run all tests and fix what fails');
   String get jadwalWaktu => _('Waktu, WIB', 'Time, in Jakarta time');
+  String get dikerjakanOleh => _('Dikerjakan oleh', 'Done by');
+  String get agentUtama => _('Agent utama', 'Main agent');
+  String get agentUtamaIsi => _('Bekerja sendiri, dan boleh memanggil subagent.', 'Works by itself, and may call subagents.');
+  String get olehSubagentIsi => _('Agent utama hanya menyerahkan tugasnya dan merangkum hasilnya. Batas subagent ini tetap berlaku.', 'The main agent only hands over the task and sums up the result. This subagent keeps its own limits.');
+  String oleh(String nama) => _('Dikerjakan $nama', 'Done by $nama');
+  String agentTiada(String id) => _('Subagent $id sudah tidak ada', 'Subagent $id no longer exists');
+  String get agentTiadaIsi => _('Otomasi ini akan gagal sampai kamu memilih yang lain.', 'This automation will fail until you pick another one.');
   String ulangJadwal(String x) => switch (x) { 'every' => _('Selang', 'Interval'), 'days' => _('Pilih hari', 'Choose days'), 'once' => _('Sekali', 'Once'), 'daily' => _('Setiap hari', 'Every day'), 'workdays' => _('Hari kerja', 'Workdays'), _ => _('Setiap minggu', 'Every week') };
   String get jadwalJam => _('Jam, misalnya 02.00', 'Time, for example 02:00');
   String get jadwalJamSalah => _('Tulis jamnya, misalnya 02.00', 'Write a time, for example 02:00');
@@ -1507,7 +1519,7 @@ class Teks {
   String kabarBaris(String x) => switch (x) { 'failed' => _('Dikabari bila gagal', 'Tells you when it fails'), 'changed' => _('Dikabari bila keluarannya berubah', 'Tells you when its output changes'), _ => _('Dikabari setiap selesai', 'Tells you every time') };
   String get sekaliDisetujui => _('Disetujui sekali, lalu jalan sendiri', 'Approved once, then runs on its own');
   String get izinkanOtomatis => _('Izinkan jalan otomatis?', 'Allow it to run on its own?');
-  String izinkanOtomatisIsi(String folder, String kapan) => _('Di folder $folder, ${kapan[0].toLowerCase()}${kapan.substring(1)}, paling lama 2 menit sekali jalan.', 'In the folder $folder, ${kapan[0].toLowerCase()}${kapan.substring(1)}, for at most 2 minutes each time.');
+  String izinkanOtomatisIsi(String folder, String kapan) => _('Di folder $folder, ${kapan[0].toLowerCase()}${kapan.substring(1)}, paling lama 1 jam sekali jalan.', 'In the folder $folder, ${kapan[0].toLowerCase()}${kapan.substring(1)}, for at most 1 hour each time.');
   String get izinkanOtomatisKet => _('Kalau perintah atau skripnya berubah, kamu ditanya lagi.', 'If the command or its script changes, you are asked again.');
   String get setujuiPerintah => _('Setujui', 'Approve');
   String get setujuiLagi => _('Setujui lagi', 'Approve again');

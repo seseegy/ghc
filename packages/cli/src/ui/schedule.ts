@@ -5,7 +5,7 @@ import { type Rhythm, wibDay } from "@griphub-code/core";
 import type { TermsPerm } from "../agent/terms.ts";
 import { plain } from "../format.ts";
 import { visible } from "../policy-check.ts";
-import { atText, type CheckOn, checkText, type Draft, historyLines, limitText, type Listing, readAt, readEvery, readTimes, type Row, type RunRow, runText, SCHEDULE, schedules, stateText, whenText } from "../schedule.ts";
+import { agentText, atText, type CheckOn, checkText, type Draft, historyLines, limitText, type Listing, readAt, readEvery, readTimes, type Row, type RunRow, runText, SCHEDULE, schedules, stateText, whenText } from "../schedule.ts";
 import type { App } from "./app.ts";
 
 const HOUR = 3_600_000;
@@ -100,11 +100,12 @@ async function make(app: App, l: Listing, given: string): Promise<void> {
 	often();
 	let at = 0;
 	for (;;) {
-		type Key = "save" | "check" | "when" | "target" | "limit" | "day" | "perm" | "need" | "branch" | "answer";
+		type Key = "save" | "check" | "when" | "target" | "limit" | "day" | "perm" | "need" | "agent" | "branch" | "answer";
 		const rows: { label: string; detail?: string; value: Key }[] = [
 			{ label: t.ui.save, value: "save" },
 			{ label: t.ui.row.when, detail: whenText(d.when, app.lang), value: "when" },
 			{ label: t.ui.row.target, detail: d.here ? `${t.ui.here}: ${t.ui.hereNote}` : t.ui.fresh, value: "target" },
+			{ label: t.ui.row.agent, detail: d.agent ? (app.engine.kinds().find((k) => k.id === d.agent)?.name ?? d.agent) : t.ui.main, value: "agent" },
 			{ label: t.ui.row.limit, detail: limitText({ credits: d.credits, minutes: d.minutes }, l.custom, app.lang), value: "limit" },
 			...(d.when.kind === "once" || l.custom ? [] : [{ label: t.ui.row.perDay, detail: d.perDay ? t.credits(plain(d.perDay, app.lang)) : t.ui.noDay, value: "day" as const }]),
 			{ label: t.ui.row.check, detail: d.check ? `${t.ui.checks[d.check.on as "ok"]}: ${visible(d.check.command)}` : t.ui.checks.none, value: "check" },
@@ -137,6 +138,11 @@ async function make(app: App, l: Listing, given: string): Promise<void> {
 		}
 		else if (k === "target") d.here = !d.here && session !== null;
 		else if (k === "perm") d.perm = (await askPerm(app, l)) ?? d.perm;
+		else if (k === "agent") {
+			const v = await app.card<string>({ title: t.ui.row.agent, below: true, options: [{ label: t.ui.main, detail: t.ui.mainNote, value: "" }, ...app.engine.kinds().map((x) => ({ label: visible(x.name), detail: visible(x.about), value: x.id }))] });
+			if (v) d.agent = v;
+			else if (v === "") delete d.agent;
+		}
 		else if (k === "branch") d.branch = !d.branch;
 		else if (k === "answer") d.wait = ANSWERS[(ANSWERS.indexOf(d.wait) + 1) % ANSWERS.length]!;
 		else if (k === "limit") {
@@ -166,7 +172,7 @@ export async function schedule(app: App, args: string): Promise<void> {
 	for (;;) {
 		const row = await app.card<Row | "new" | "command">({
 			title: t.ui.title, below: true,
-			options: [{ label: t.ui.make, value: "new" }, ...l.items.map((r) => ({ label: visible(r.name), detail: [whenText(r.when, app.lang), stateText(r, app.lang), ...(r.only ? [] : [limitText(r, l.custom, app.lang)]), checkText(r, app.lang)].filter(Boolean).join(", "), value: r })), { label: t.ui.command, value: "command" }],
+			options: [{ label: t.ui.make, value: "new" }, ...l.items.map((r) => ({ label: visible(r.name), detail: [whenText(r.when, app.lang), stateText(r, app.lang), ...(r.agent ? [agentText(r, app.lang)] : []), ...(r.only ? [] : [limitText(r, l.custom, app.lang)]), checkText(r, app.lang)].filter(Boolean).join(", "), value: r })), { label: t.ui.command, value: "command" }],
 		});
 		if (!row) return;
 		if (row === "new") return make(app, l, "");

@@ -1,5 +1,13 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.21.0**
+
+- **Agent bisa mengusulkan otomasi.** Minta di chat, lalu nyalakan dari kartunya. Tanpa ketukanmu tidak ada yang jalan, juga di mode Bypass.
+- Otomasi bisa **dikerjakan subagent buatanmu**. Pilih di **Dikerjakan oleh** saat mengaturnya.
+- **Lampiran tidak dibatasi lagi** jumlah dan ukurannya. Yang besar menampilkan persen terkirim, dan melanjutkan dari tempatnya bila sambungan putus.
+- **Tanya saat giliran boros** bisa dimatikan di layar kredit.
+- Perlu `griphub` 0.19.0 di server.
+
 **Yang baru di 0.20.0**
 
 - **Subagent buatan sendiri**: beri peran, model, perintah, folder, dan batasnya sekali, lalu agent utama memakainya saat cocok. Isinya hanya bisa mempersempit izin chat.

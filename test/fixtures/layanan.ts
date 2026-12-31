@@ -94,9 +94,9 @@ export class Rumah {
 		await this.until("diam", () => c.ready && c.state.phase === "idle" && !c.question && k.rows.get(c.chat)?.state === "done" && c.view().at(-1)?.v.some((v) => v.k === "turn") === true);
 	}
 
-	async choose(k: Klien, c: Cermin, kind: string, choice: string): Promise<void> {
+	async choose(k: Klien, c: Cermin, kind: string, choice: string, note?: string): Promise<void> {
 		await this.until(`pertanyaan ${kind}`, () => c.question?.kind === kind);
-		await k.request({ t: "answer", chat: c.chat, q: c.question!.q, choice, seen: cardSeen(c.question!.card) });
+		await k.request({ t: "answer", chat: c.chat, q: c.question!.q, choice, seen: cardSeen(c.question!.card), ...(note !== undefined && { note }) });
 	}
 
 	log(): string {

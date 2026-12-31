@@ -11,9 +11,9 @@ import { AUTO_MODEL, changeFact, cleanFact, floorOf, MAX_FACT, type MemoryScope,
 import { type ChatSettings, HpError, type Phone, THINKING } from "@griphub-code/link/hp";
 import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, type Origin, outOfCredits, outputDir, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
 import { grouped, pastAgents, pickAgent } from "../../cli/src/agent/agent-log.ts";
-import { LONGEST_WAIT_MS, type TermsMeter, type TurnTerms } from "../../cli/src/agent/terms.ts";
+import { LONGEST_WAIT_MS, MAX_REFUSED, type TermsMeter, type TurnTerms } from "../../cli/src/agent/terms.ts";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
-import { chosenInstructions, cleanInstructions, MAX_INSTRUCTIONS } from "../../cli/src/agent/entries.ts";
+import { chosenInstructions, cleanInstructions } from "../../cli/src/agent/entries.ts";
 import { loadPi, type Pi } from "../../cli/src/agent/pi.ts";
 import { reviewTask } from "../../cli/src/kinds.ts";
 import { attach } from "../../cli/src/attach.ts";
@@ -33,6 +33,7 @@ import { Siaran } from "./siaran.ts";
 import { drawBranch, type Drawn, Gambar, origins, textOf, typed } from "./tampil.ts";
 import { type By, Pertanyaan, questions } from "./tanya.ts";
 import { Galat, hpErrorText, hpLimitText, TEKS } from "./teks.ts";
+import { agentBlock } from "./pemeriksa.ts";
 
 /** Asal pesan seperti yang ditulis ke berkas chat. */
 const originOf = (m: Masuk): Origin => ({ ref: m.ref, ...(m.device && { device: m.device }), ...(m.job && { job: { name: m.job.name, at: m.job.at } }) });
@@ -80,6 +81,8 @@ export class Obrolan {
 	private settings: Settings;
 	/** Folder berisi setelan atau skill sendiri, dan pengguna belum ditanya apakah dipercaya. */
 	private unasked = false;
+	/** Isi folder yang dilewati karenanya, untuk hasil otomasi yang tidak menunggu siapa pun. */
+	private untrusted: string[] = [];
 	private loading: Promise<Engine> | null = null;
 	private pick: Pilihan;
 	/** Ukuran berkas saat terakhir dilepas; berbeda berarti terminal menulis di antaranya. */
@@ -357,6 +360,7 @@ export class Obrolan {
 			ask: async (content, changed) => {
 				if (ask) return this.tanya.ask("trust", kartu.trust(content, changed, folder), this.stopPrepare?.signal);
 				skipped = true;
+				this.untrusted = content.items.map((i) => visible(i.path));
 				return null;
 			},
 		});
@@ -530,7 +534,7 @@ export class Obrolan {
 		if (this.job !== null && u.scheduled !== undefined) {
 			const model = u.models.at(-1) ?? engine.currentModel();
 			const why = u.error && ((l: Lang) => hpErrorText(u.error!, model, l));
-			this.send({ t: "job", ref: this.job, over: u.error ? (u.error.code === "limit_schedule" ? "limit" : "failed") : u.aborted ? "stopped" : "ok", ...(why && { text: { id: why("id"), en: why("en") } }), ms: Math.round(u.ms), ...(u.refused && { refused: u.refused }) });
+			this.send({ t: "job", ref: this.job, over: u.error ? (u.error.code === "limit_schedule" ? "limit" : "failed") : u.aborted ? "stopped" : "ok", ...(why && { text: { id: why("id"), en: why("en") } }), ms: Math.round(u.ms), ...((u.refused || this.unasked) && { refused: [...(this.unasked ? [{ what: this.untrusted.join(", ") }] : []), ...(u.refused ?? [])].slice(0, MAX_REFUSED) }) });
 			this.job = null;
 		}
 		this.over = u.error ? "failed" : u.aborted ? "stopped" : "ok";
@@ -635,7 +639,7 @@ export class Obrolan {
 	private terms(j: Tugas): TurnTerms {
 		const custom = this.s.isCustom();
 		return {
-			name: j.name, perm: j.perm, credits: custom ? null : j.credits, ms: custom ? j.minutes * 60_000 : null, answerAfter: j.answer === null ? null : j.answer * 60_000, denyAfter: j.need === "deny" ? 0 : LONGEST_WAIT_MS,
+			name: j.name, perm: j.perm, ...(j.agent && { agent: j.agent.id }), credits: custom ? null : j.credits, ms: custom ? j.minutes * 60_000 : null, answerAfter: j.answer === null ? null : j.answer * 60_000, denyAfter: j.need === "deny" ? 0 : LONGEST_WAIT_MS,
 			rules: j.allow.flatMap((a) => {
 				const r = parseRule(a, this.o.folder);
 				return typeof r === "string" ? [] : [r];
@@ -711,7 +715,8 @@ export class Obrolan {
 	}
 
 	private async prepare(item: Masuk, signal: AbortSignal): Promise<{ engine: Engine; text: string; images: Foto[] }> {
-		const engine = await this.need(true);
+		// Otomasi yang tidak menunggu izin juga tidak menunggu persetujuan isi folder: bekerja tanpa isi itu, dan disebut di hasilnya.
+		const engine = await this.need(item.job?.need !== "deny");
 		if (!this.s.key()) throw new Galat("login", (l) => TEKS[l].error.noKey);
 		if (!this.s.models.snapshot().models.length) {
 			await this.s.models.refresh();
@@ -720,8 +725,15 @@ export class Obrolan {
 		const a = await attach(this.pi!, this.o.folder, this.s.paths.dir, item.text);
 		for (const p of a.problems) this.notice("attach", (l) => TEXT[l].attachProblem(visible(p.path), p.why));
 		for (const x of item.images ?? []) a.images.push(await this.picture(x));
+		const by = item.job?.agent;
+		if (by) {
+			// Yang sudah dihapus, diganti, atau belum dipercaya tidak digantikan agent biasa: izinnya bisa lebih longgar.
+			if (!engine.kinds().some((k) => k.id === by.id && k.from === by.from)) throw new Galat("choice", (l) => TEKS[l].say.no_agent(by.id));
+			a.text = `${a.text}\n\n${agentBlock(by.id)}`;
+		}
 		if (item.job?.data) a.text = `${a.text}\n\n${item.job.data}`;
-		const sent = (item.files ?? []).map((x) => receive(this.o.images, x));
+		const sent: { block: string }[] = [];
+		for (const x of item.files ?? []) sent.push(await receive(this.o.images, x));
 		if (sent.length) a.text = `${a.text}\n\n${sent.map((x) => x.block).join("\n\n")}`;
 		const named = [...a.files.map((f) => visible(f.path)), ...(item.files ?? []).map((f) => visible(f.name))];
 		if (named.length) a.text = await engine.screen(a.text, named.join(", "), signal);
@@ -949,7 +961,6 @@ export class Obrolan {
 				return this.info(lang);
 			case "chat.prompt": {
 				const text = cleanInstructions(m.text);
-				if (text.length > MAX_INSTRUCTIONS) throw new Galat("choice", (l) => TEKS[l].say.long_prompt(text.length, MAX_INSTRUCTIONS));
 				const key = this.s.key();
 				if (key && text.includes(key)) throw new Galat("not_allowed", "key");
 				const engine = await this.need(false);

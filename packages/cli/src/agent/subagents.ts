@@ -9,7 +9,7 @@
  */
 
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
-import { type AgentKind, headTail, plainText, RunGuard } from "@griphub-code/core";
+import { type AgentKind, plainText, RunGuard } from "@griphub-code/core";
 
 export type AgentProfile = "read" | "full";
 /** `cut`: griphub mati sebelum selesai. `sent`: hanya di hasil tool, saat pekerjaannya diserahkan ke latar. */
@@ -122,12 +122,13 @@ export interface SubagentHost {
 	changed(v: AgentView): void;
 }
 
-export const MAX_AGENTS = 3;
-export const MAX_AGENT_CALLS = 60;
+/** Yang bekerja pada saat yang sama; sisanya mengantre. */
+export const MAX_AGENTS = 10;
+export const MAX_AGENT_CALLS = 1_000;
 /** Yang bekerja atau mengantre di latar pada saat yang sama. */
-export const MAX_BACKGROUND = 6;
-const MAX_REPORT = 8_000;
-const MAX_STEPS = 200;
+export const MAX_BACKGROUND = MAX_AGENTS;
+/** Langkah ditambah kalimat di antaranya. */
+const MAX_STEPS = MAX_AGENT_CALLS + 200;
 const MAX_ARG = 300;
 const MAX_SAID = 600;
 const MAX_OUTPUT = 2_000;
@@ -408,7 +409,7 @@ export class Subagents {
 		this.h.closed(a);
 		a.session = null;
 		const note = state === "done" ? "" : state === "failed" ? `The subagent failed: ${error}` : state === "cut" ? `[GripHub Code was closed before this subagent finished. Its conversation is saved: call subagent with id ${o.no} to let it go on.]` : `[This report is partial: ${v.why ? CLOSE[v.why] : error || "the subagent stopped early"}]`;
-		const body = headTail(plainText(said.text).trim(), (lines) => `[... ${lines} lines left out ...]`, 400, MAX_REPORT).text;
+		const body = plainText(said.text).trim();
 		const files = a.files.size ? `Files changed by this subagent:\n${[...a.files].slice(0, 50).map((f) => `- ${f}`).join("\n")}` : "";
 		return { text: [note, body || (state === "failed" ? "" : "(no report)"), files].filter(Boolean).join("\n\n"), view: this.view(a) };
 	}

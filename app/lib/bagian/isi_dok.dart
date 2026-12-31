@@ -382,7 +382,9 @@ class _KartuTanyaState extends State<KartuTanya> {
           kotak.add({'code': s});
           continue;
         }
-        yield Padding(padding: const EdgeInsets.only(top: 8), child: Text(s, style: Huruf.isi.w(w.redup)));
+        // Nama otomasinya yang dibaca lebih dulu, lalu tugasnya.
+        final nama = widget.tanya.jenis == 'automation' && i == 0;
+        yield Padding(padding: const EdgeInsets.only(top: 8), child: Text(s, style: nama ? Huruf.subjudul.w(w.teks) : Huruf.isi.w(w.redup)));
       }
       if (b['warn'] case final String s) yield Padding(padding: const EdgeInsets.only(top: 10), child: Text(s, style: Huruf.kecil.w(w.tanya)));
       if (b['md'] case final String s) {
@@ -399,7 +401,8 @@ class _KartuTanyaState extends State<KartuTanya> {
     if (fakta.isEmpty) return;
     final adaPeringatan = _fakta(true).isNotEmpty;
     // Di HP pendek, Alasan disembunyikan supaya tombolnya tidak terdesak; ditekan untuk membukanya.
-    final pendek = MediaQuery.sizeOf(context).height < 700 && _k.fakta.length > 2 && !_alasan;
+    // Usul otomasi disetujui untuk jalan tanpa ditunggui, jadi semua syaratnya harus terbaca.
+    final pendek = widget.tanya.jenis != 'automation' && MediaQuery.sizeOf(context).height < 700 && _k.fakta.length > 2 && !_alasan;
     final tampil = !pendek ? fakta : [fakta.first, if (!adaPeringatan) fakta.last];
     final isi = Padding(padding: EdgeInsets.only(top: 14, bottom: adaPeringatan ? 0 : 2), child: DaftarFakta(tampil));
     yield pendek ? Tekan(tombol: false, petunjuk: t.bukaSemua, onTap: () => setState(() => _alasan = true), skala: 1, child: isi) : isi;

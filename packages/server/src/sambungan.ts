@@ -114,7 +114,8 @@ export class Sambungan {
 			this.lines++;
 			if (this.local) this.local(line ?? "");
 			else if (line === null) this.h.tooLong(this);
-			else if (!this.allowed()) this.h.tooMany(this, line);
+			// Potongan lampiran dikirim satu per satu dan menunggu jawaban, jadi lajunya sudah diatur jaringannya.
+			else if (!line.startsWith('{"t":"blob.put"') && !this.allowed()) this.h.tooMany(this, line);
 			else this.h.line(this, line);
 		}
 	}
