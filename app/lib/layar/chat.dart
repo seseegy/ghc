@@ -41,6 +41,7 @@ import 'gambar.dart';
 import 'info_chat.dart';
 import 'langkah.dart';
 import 'latar.dart';
+import 'subagent.dart';
 import 'jadwal.dart';
 import 'kredit.dart';
 import 'mode.dart';
@@ -138,7 +139,7 @@ class _LayarChatState extends State<LayarChat> {
 
   Samping _geser(String kunci) => _samping[kunci] ??= Samping();
 
-  late final _aksi = AksiChat(
+  late final AksiChat _aksi = AksiChat(
     bukaLangkah: (b) => unawaited(buka(context, LayarLangkah(ruang: r, langkah: b))),
     tukar: (k) {
       _daftar.currentState?.tahanDi(k);
@@ -155,6 +156,7 @@ class _LayarChatState extends State<LayarChat> {
       r.tukar('bungkus:$k');
     },
     subagent: _latar,
+    bukaAgent: !s.bisa.contains('agent') ? null : (id, judul) => unawaited(buka(context, LayarSubagent(ruang: r, id: id, judul: judul, aksi: _aksi))),
     pemuat: s.gambar,
     chat: () => r.chat ?? '',
     rincian: () => r.susunan.rincian,
@@ -189,6 +191,15 @@ class _LayarChatState extends State<LayarChat> {
   void _pilihan(Barang b) {
     final t = context.t;
     unawaited(HapticFeedback.selectionClick());
+    if (b case BarangKabar(tugas: (:final e, judul: final tugas))) {
+      unawaited(bukaPilihan(context, judul: tugas, isi: (tutup) => [
+            BarisMenu(ikon: Ikon.urungkan, judul: t.urungkanTugas, sub: t.urungkanTugasIsi, onTap: !s.tersambung || r.k.bekerja || r.k.terminal ? null : () {
+              tutup();
+              unawaited(buka(context, LayarUrungkan(ruang: r, e: e, pesan: tugas)));
+            }),
+          ]));
+      return;
+    }
     final (judul, satu, isi, semua, e) = switch (b) {
       BarangPesan() => (t.aPesanmu, t.salinPesanIni, b.teks, null, b.e),
       BarangKode() => (t.kodeSaja, t.salinKode, b.blok.teks, b.md, null),
@@ -347,8 +358,9 @@ class _LayarChatState extends State<LayarChat> {
         if (x.isNotEmpty) minta(x);
       }),
       Perintah('undo', alias: const ['urungkan'], sebab: kerja, (_) {
-        final b = r.tetap.whereType<BarangPesan>().where((b) => b.e != null).lastOrNull;
-        b == null ? s.saatKabar?.call(t.belumAdaPesan) : ke(LayarUrungkan(ruang: r, e: b.e, pesan: b.teks));
+        // Yang terakhir bisa berupa tugas yang diberikan langsung ke subagent.
+        final b = [for (final b in r.tetap) ?switch (b) { BarangPesan(:final e?, :final teks) => (e, teks), BarangKabar(tugas: (:final e, :final judul)) => (e, judul), _ => null }].lastOrNull;
+        b == null ? s.saatKabar?.call(t.belumAdaPesan) : ke(LayarUrungkan(ruang: r, e: b.$1, pesan: b.$2));
       }),
       Perintah('redo', sebab: kerja, (_) => ke(LayarUrungkan(ruang: r))),
       Perintah('diff', alias: const ['perubahan'], sebab: chat == null ? kerja : putus, (_) => ke(LayarTinjau(ruang: r))),
@@ -668,7 +680,7 @@ class _LayarChatState extends State<LayarChat> {
               }),
               if (set != null) CipModel(set.model, onTap: () => unawaited(buka(context, LayarModel(server: s, ruang: r)))),
               if (set != null && set.mode != 'bypass' && !k.bekerja) Cip(t.mode(set.mode), ikon: Ikon.perisai, onTap: _mode),
-              if (k.latar.values.where((j) => j.hidup).length case final n when n > 0) Cip(t.cipLatar(n), ikon: Ikon.jam, onTap: _latar),
+              if (k.latar.values.where((j) => j.hidup).length + k.subagent.values.where((a) => a.hidup && a.diLatar).length case final n when n > 0) Cip(t.cipLatar(n), ikon: Ikon.jam, onTap: _latar),
             ]),
           )),
         ],

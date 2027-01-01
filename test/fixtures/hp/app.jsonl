@@ -55,6 +55,14 @@
 {"t":"chat.export","id":67,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
 {"t":"agents","id":68,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
 {"t":"agents","id":69,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","which":"c9"}
+{"t":"agent.send","id":634,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","which":"c9","text":"Cek juga folder test"}
+{"t":"agent.send","id":635,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","which":"c9"}
+{"t":"agent.start","id":636,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","kind":"penerjemah","task":"Terjemahkan judulnya"}
+{"t":"agent.start","id":637,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","kind":"reviewer"}
+{"t":"agent.kinds","id":638,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f"}
+{"t":"agent.kinds","id":639,"folder":"/home/kamu/toko-kopi"}
+{"t":"agent.save","id":640,"folder":"/home/kamu/toko-kopi","old":"penjaga-tes","name":"Penjaga tes","about":"Menjalankan tes lalu memperbaiki yang gagal","profile":"full","model":"hemat","commands":["npm test"],"paths":["src"],"credits":5,"minutes":15,"text":"Perbaiki sebabnya."}
+{"t":"agent.erase","id":641,"kind":"penerjemah"}
 {"t":"job.log","id":70,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","job":1,"from":2000}
 {"t":"undo.file","id":71,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","path":"src/ekspor.ts"}
 {"t":"undo.file","id":72,"chat":"0199a2b4-7c1e-7d20-9f00-5a1b2c3d4e5f","path":"src/ekspor.ts","plan":"u_3"}
@@ -91,3 +99,5 @@
 {"t":"schedule.save","id":116,"text":"perbaiki tesnya","folder":"/home/kamu/pakar","when":{"kind":"every","every":30,"from":"08:00","to":"22:00","days":[1,5]},"credits":10,"perm":"ask","perDay":30,"check":{"command":"npm test","on":"failed","approved":true}}
 {"t":"schedule.save","id":117,"text":"npm audit","folder":"/home/kamu/pakar","when":{"kind":"days","days":[1,4],"times":["08:00","20:00"]},"credits":10,"perm":"ask","check":{"command":"npm audit","on":"always"},"only":true}
 {"t":"schedule.do","id":118,"sched":"j_0a1b2c3d4e5f","do":"approve"}
+{"t":"limits.set","id":642,"brake":false}
+{"t":"schedule.save","id":643,"text":"tinjau perubahan hari ini","folder":"/home/kamu/pakar","when":{"kind":"daily","time":"20:00"},"credits":10,"perm":"read","perDay":10,"agent":"reviewer"}

@@ -133,6 +133,39 @@ void main() {
     expect([for (final x in kirim('prompt')) x['text']], ['lihat', 'kedua']);
   });
 
+  test('berkas besar: persennya tampil, dan potongan yang sudah ada di server dilewati', () async {
+    final terlihat = <int>[];
+    late RuangChat r;
+    r = siap(jawab: (m) {
+      if (m['t'] != 'blob.put') return null;
+      terlihat.addAll([for (final b in r.hidup.whereType<BarangPesan>()) ?b.persen]);
+      final i = m['i']! as int;
+      // Unggahan sebelumnya putus sesudah potongan keenam.
+      return i == 0 ? {'have': false, 'next': 6} : {'have': i == 9, 'next': i + 1};
+    });
+    p.sapa(const ['pair', 'image', 'file', 'attach.any']);
+    final jalur = '${Directory.systemTemp.createTempSync('besar').path}/besar.bin';
+    File(jalur).writeAsBytesSync(Uint8List(10 * Batas.potongGambar));
+    r.foto = [Foto(sha: 'cd' * 32, mime: 'application/octet-stream', ukuran: 10 * Batas.potongGambar, jalur: jalur, nama: 'besar.bin')];
+    await r.kirim();
+    await tenang();
+    expect([for (final x in kirim('blob.put')) x['i']], [0, 6, 7, 8, 9]);
+    expect(terlihat, [60, 70, 80, 90]);
+    expect(kirim('prompt').length, 1);
+    expect(r.hidup.whereType<BarangPesan>().single.persen, isNull);
+  });
+
+  test('server lama: lampiran yang terlalu besar tidak dikirim, sebabnya dikatakan, dan lampirannya kembali', () async {
+    final r = siap();
+    p.sapa(const ['pair', 'image', 'file']);
+    r.foto = [Foto(sha: 'cd' * 32, mime: 'application/zip', ukuran: Batas.lampiranLama + 1, jalur: '/tiada', nama: 'besar.zip')];
+    await r.kirim();
+    await tenang();
+    expect(kirim('blob.put'), isEmpty);
+    expect(r.galat?.teks, t0.perluServer(t0.kirimBesar));
+    expect(r.foto.single.nama, 'besar.zip');
+  });
+
   test('berkas yang hilang dari HP dikatakan, bukan menggantung', () async {
     final r = siap(), f = fotoUji(20, 20);
     File(f.jalur).deleteSync();
@@ -149,23 +182,25 @@ void main() {
     expect(b.foto.single.toJson(), a.foto.single.toJson());
   });
 
-  testWidgets('dipilih, dibatasi delapan, dihapus, dan bisa dikirim tanpa tulisan', (t) async {
+  testWidgets('dipilih, dihapus, dan jumlahnya tidak dibatasi delapan', (t) async {
     final r = siap();
+    p.sapa(const ['pair', 'attach.any']);
     await pasang(t, p, LayarChat(ruang: r));
     final semua = [for (var i = 0; i < 9; i++) fotoUji(8, 8, benih: i)];
     p.app.hp as HpTiruan;
     p.hp.gambar = [semua[0], null, semua[1], semua[1]];
     await dariGaleri(t);
     expect(r.foto.length, 2, reason: 'yang rusak dilewati, yang sama tidak dua kali');
-    expect(p.hp.diminta, [Batas.gambarSekali]);
+    expect(p.hp.diminta, [Batas.lampiranSekali]);
     expect(find.byType(DeretFoto), findsOneWidget);
     await t.tap(find.bySemanticsLabel(t0.hapusGambar(1)));
     await maju(t);
     expect(r.foto.single.sha, semua[1].sha);
     p.hp.gambar = semua;
     await dariGaleri(t);
-    expect(r.foto.length, Batas.gambarSekali);
-    expect(p.hp.diminta.last, Batas.gambarSekali - 1);
+    expect(r.foto.length, 9);
+    expect(p.hp.diminta.last, Batas.lampiranSekali - 1);
+    expect(find.text(t0.lampiranPaling(Batas.lampiranSekaliLama)), findsNothing);
     await t.pump(const Duration(seconds: 5));
     await bongkar(t);
   });
@@ -323,20 +358,21 @@ void main() {
       await bongkar(t);
     });
 
-    testWidgets('lewat batas: pesannya sama seperti lewat tombol lampirkan', (t) async {
+    testWidgets('server lama tetap dibatasi delapan, dan itu dikatakan', (t) async {
       final r = await buka(t);
-      p.hp.gambar = [for (var i = 0; i < Batas.gambarSekali + 1; i++) fotoUji(8, 8, benih: i)];
+      p.sapa(const ['pair', 'image', 'file']);
+      p.hp.gambar = [for (var i = 0; i < Batas.lampiranSekaliLama + 1; i++) fotoUji(8, 8, benih: i)];
       await dariGaleri(t);
-      expect(r.foto.length, Batas.gambarSekali);
-      expect(find.text(t0.lampiranPaling(Batas.gambarSekali)), findsOneWidget);
+      expect(r.foto.length, Batas.lampiranSekaliLama);
+      expect(find.text(t0.lampiranPaling(Batas.lampiranSekaliLama)), findsOneWidget);
       await t.pump(const Duration(seconds: 5));
       await maju(t);
-      expect(find.text(t0.lampiranPaling(Batas.gambarSekali)), findsNothing);
+      expect(find.text(t0.lampiranPaling(Batas.lampiranSekaliLama)), findsNothing);
       await t.showKeyboard(find.byType(EditableText));
       p.hp.dariUri['content://papan/1'] = fotoUji(8, 8, benih: 99);
       await sisipkan(t);
-      expect(find.text(t0.lampiranPaling(Batas.gambarSekali)), findsOneWidget);
-      expect(r.foto.length, Batas.gambarSekali);
+      expect(find.text(t0.lampiranPaling(Batas.lampiranSekaliLama)), findsOneWidget);
+      expect(r.foto.length, Batas.lampiranSekaliLama);
       await t.pump(const Duration(seconds: 5));
       await bongkar(t);
     });

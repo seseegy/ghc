@@ -82,7 +82,7 @@ describe("kerja panjang", { concurrency: 3 }, () => {
 			},
 		));
 
-	test("paling banyak lima giliran otomatis berturut-turut", () =>
+	test("paling banyak tiga puluh giliran otomatis berturut-turut", () =>
 		withTui(
 			[
 				[/^rantai/, [{ tool: job("true") }, { text: "Mulai." }]],
@@ -91,12 +91,12 @@ describe("kerja panjang", { concurrency: 3 }, () => {
 			{},
 			async (u) => {
 				await u.say("rantai");
-				await u.see("sekarang menunggu pesanmu", 25_000);
+				await u.see(/30 kali\s+berturut-turut, jadi sekarang menunggu pesanmu/, 60_000);
 				const auto = u.bench.mock.calls.filter((c) => /Background job/.test(JSON.stringify(c.body))).length;
 				// Setiap giliran paling banyak dua permintaan, ditambah yang disisipkan selagi jawabannya ditulis.
-				assert.ok(auto >= 5 && auto <= 18, String(auto));
+				assert.ok(auto >= 30 && auto <= 95, String(auto));
 				const turns = (await u.all()).match(/✓ Selesai/g)!.length;
-				assert.ok(turns <= 6, String(turns));
+				assert.ok(turns <= 31, String(turns));
 			},
 		));
 

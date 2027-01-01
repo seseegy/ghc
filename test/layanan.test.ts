@@ -379,7 +379,7 @@ suite("layanan", { concurrency: 3 }, () => {
 		const sha = createHash("sha256").update(data).digest("hex");
 		const n = Math.ceil(data.length / (512 * 1024));
 		const put = (i: number, d = data) => k.request({ t: "blob.put", sha, size: data.length, i, n, data: d.subarray(i * 512 * 1024, (i + 1) * 512 * 1024).toString("base64") });
-		assert.deepEqual([await put(0), await put(2), await put(1)], [{ have: false }, { have: false }, { have: true }]);
+		assert.deepEqual([await put(0), await put(2), await put(1)], [{ have: false, next: 1 }, { have: false, next: 1 }, { have: true }]);
 		assert.deepEqual(readFileSync(join(r.b.data, "server", "gambar", sha)), data);
 		assert.deepEqual(await put(0), { have: true });
 		await assert.rejects(k.request({ t: "blob.put", sha: "b".repeat(64), size: 3, i: 0, n: 1, data: "YWJj" }), { code: "bad_message" });

@@ -9,11 +9,13 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { AUTO_MODEL, changeFact, cleanFact, floorOf, MAX_FACT, type MemoryScope, memoryFiles, parseRule, plainText, readFacts, repoState, RouterFailure, saveTestApproval, type Settings, type UndoPlan } from "@griphub-code/core";
 import { type ChatSettings, HpError, type Phone, THINKING } from "@griphub-code/link/hp";
-import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, type Origin, outOfCredits, outputDir, pastAgents, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
-import { LONGEST_WAIT_MS, type TermsMeter, type TurnTerms } from "../../cli/src/agent/terms.ts";
+import { Engine, EngineError, type EngineEvent, type EngineHost, ENTRY, type Origin, outOfCredits, outputDir, type QueuedMessage, sessionDir } from "../../cli/src/agent/engine.ts";
+import { grouped, pastAgents, pickAgent } from "../../cli/src/agent/agent-log.ts";
+import { LONGEST_WAIT_MS, MAX_REFUSED, type TermsMeter, type TurnTerms } from "../../cli/src/agent/terms.ts";
 import { OpenChats } from "../../cli/src/agent/open-chats.ts";
-import { chosenInstructions, cleanInstructions, MAX_INSTRUCTIONS } from "../../cli/src/agent/entries.ts";
+import { chosenInstructions, cleanInstructions } from "../../cli/src/agent/entries.ts";
 import { loadPi, type Pi } from "../../cli/src/agent/pi.ts";
+import { reviewTask } from "../../cli/src/kinds.ts";
 import { attach } from "../../cli/src/attach.ts";
 import { firstChoice, isSecretChange, secretsIn } from "../../cli/src/committing.ts";
 import { openFolder } from "../../cli/src/folder.ts";
@@ -31,6 +33,7 @@ import { Siaran } from "./siaran.ts";
 import { drawBranch, type Drawn, Gambar, origins, textOf, typed } from "./tampil.ts";
 import { type By, Pertanyaan, questions } from "./tanya.ts";
 import { Galat, hpErrorText, hpLimitText, TEKS } from "./teks.ts";
+import { agentBlock } from "./pemeriksa.ts";
 
 /** Asal pesan seperti yang ditulis ke berkas chat. */
 const originOf = (m: Masuk): Origin => ({ ref: m.ref, ...(m.device && { device: m.device }), ...(m.job && { job: { name: m.job.name, at: m.job.at } }) });
@@ -61,6 +64,7 @@ export interface Pilih {
 	/** Hanya untuk tes. */
 	pace?: number;
 	settleDelays?: number[];
+	mcpPatience?: number;
 }
 
 export class Obrolan {
@@ -78,6 +82,8 @@ export class Obrolan {
 	private settings: Settings;
 	/** Folder berisi setelan atau skill sendiri, dan pengguna belum ditanya apakah dipercaya. */
 	private unasked = false;
+	/** Isi folder yang dilewati karenanya, untuk hasil otomasi yang tidak menunggu siapa pun. */
+	private untrusted: string[] = [];
 	private loading: Promise<Engine> | null = null;
 	private pick: Pilihan;
 	/** Ukuran berkas saat terakhir dilepas; berbeda berarti terminal menulis di antaranya. */
@@ -222,7 +228,7 @@ export class Obrolan {
 			return card?.ask ? `${card.title}: ${card.ask[0]!.question.replace(/\s+/g, " ")}` : card?.title;
 		};
 		const line = (lang: Lang) => (asking(lang) ?? (running ? this.siaran.now(lang) : "")).slice(0, 1_000);
-		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: this.engine?.jobs.active.length ?? 0, ...(q && { asked: this.tanya.at! }), ...(this.slot === "lent" && { aside: true as const }), ...(this.over && { over: this.over }) };
+		const live: Hidup = { running, state, question: q, line: { id: line("id"), en: line("en") }, pick: this.pick, cut: this.held ? this.cut : null, jobs: (this.engine?.jobs.active.length ?? 0) + (this.engine?.looseAgents ?? 0), ...(q && { asked: this.tanya.at! }), ...(this.slot === "lent" && { aside: true as const }), ...(this.over && { over: this.over }) };
 		const now = JSON.stringify(live);
 		if (now === this.lastLive) return;
 		this.lastLive = now;
@@ -355,6 +361,7 @@ export class Obrolan {
 			ask: async (content, changed) => {
 				if (ask) return this.tanya.ask("trust", kartu.trust(content, changed, folder), this.stopPrepare?.signal);
 				skipped = true;
+				this.untrusted = content.items.map((i) => visible(i.path));
 				return null;
 			},
 		});
@@ -364,9 +371,10 @@ export class Obrolan {
 		this.settings = trust.settings;
 		const engine = new Engine({
 			project: folder, services: this.s, settings: this.settings, mode: this.pick.mode ?? this.settings.mode, place: "server",
-			skillDirs: trust.skillDirs, mcpFiles: trust.mcpFiles, host: this.host(),
+			skillDirs: trust.skillDirs, mcpFiles: trust.mcpFiles, kinds: trust.kinds, host: this.host(),
 			...(this.tune.pace !== undefined && { pace: this.tune.pace }),
 			...(this.tune.settleDelays && { settleDelays: this.tune.settleDelays }),
+			...(this.tune.mcpPatience !== undefined && { mcpPatience: this.tune.mcpPatience }),
 		});
 		if (this.o.daily !== null) engine.budget.setLimit("daily", this.o.daily);
 		await engine.load(this.pi);
@@ -457,8 +465,8 @@ export class Obrolan {
 	}
 
 	private on(e: EngineEvent): void {
-		if (e.type === "session" && e.event.type === "agent_start" && !this.holds) {
-			// Kerja latar yang selesai membangunkan agent tanpa pesan pengguna.
+		if (((e.type === "session" && e.event.type === "agent_start") || e.type === "follow") && !this.holds) {
+			// Kerja latar yang selesai membangunkan agent tanpa pesan pengguna, atau pengguna melanjutkan satu subagent.
 			this.slot = "mine";
 			this.engine?.hold(true);
 			this.siaran.begin();
@@ -470,6 +478,13 @@ export class Obrolan {
 		} else if (e.type === "returned") for (const f of e.from) this.giveBack(this.handed.get(f.ref) ?? { ref: f.ref, text: "", how: "steer" });
 		else if (e.type === "spent") this.send({ t: "spent", credits: e.credits });
 		this.siaran.event(e, () => this.branch());
+		if (e.type === "calm") {
+			// Subagent di luar giliran selesai menulis, jadi berkasnya boleh dibuka terminal lagi.
+			if (this.file) toDisk(this.file);
+			this.left = this.size();
+			if (!this.busy && !this.holds) this.engine?.hold(false);
+			this.send({ t: "changed" });
+		}
 		if (e.type === "turn") this.turned(e);
 		else if (e.type === "settled") {
 			if (this.file) toDisk(this.file);
@@ -521,7 +536,7 @@ export class Obrolan {
 		if (this.job !== null && u.scheduled !== undefined) {
 			const model = u.models.at(-1) ?? engine.currentModel();
 			const why = u.error && ((l: Lang) => hpErrorText(u.error!, model, l));
-			this.send({ t: "job", ref: this.job, over: u.error ? (u.error.code === "limit_schedule" ? "limit" : "failed") : u.aborted ? "stopped" : "ok", ...(why && { text: { id: why("id"), en: why("en") } }), ms: Math.round(u.ms), ...(u.refused && { refused: u.refused }) });
+			this.send({ t: "job", ref: this.job, over: u.error ? (u.error.code === "limit_schedule" ? "limit" : "failed") : u.aborted ? "stopped" : "ok", ...(why && { text: { id: why("id"), en: why("en") } }), ms: Math.round(u.ms), ...((u.refused || this.unasked) && { refused: [...(this.unasked ? [{ what: this.untrusted.join(", ") }] : []), ...(u.refused ?? [])].slice(0, MAX_REFUSED) }), ...(u.stalled && { stalled: u.stalled.map(visible) }) });
 			this.job = null;
 		}
 		this.over = u.error ? "failed" : u.aborted ? "stopped" : "ok";
@@ -626,7 +641,7 @@ export class Obrolan {
 	private terms(j: Tugas): TurnTerms {
 		const custom = this.s.isCustom();
 		return {
-			name: j.name, perm: j.perm, credits: custom ? null : j.credits, ms: custom ? j.minutes * 60_000 : null, answerAfter: j.answer === null ? null : j.answer * 60_000, denyAfter: j.need === "deny" ? 0 : LONGEST_WAIT_MS,
+			name: j.name, perm: j.perm, ...(j.agent && { agent: j.agent.id }), credits: custom ? null : j.credits, ms: custom ? j.minutes * 60_000 : null, answerAfter: j.answer === null ? null : j.answer * 60_000, denyAfter: j.need === "deny" ? 0 : LONGEST_WAIT_MS,
 			rules: j.allow.flatMap((a) => {
 				const r = parseRule(a, this.o.folder);
 				return typeof r === "string" ? [] : [r];
@@ -702,7 +717,8 @@ export class Obrolan {
 	}
 
 	private async prepare(item: Masuk, signal: AbortSignal): Promise<{ engine: Engine; text: string; images: Foto[] }> {
-		const engine = await this.need(true);
+		// Otomasi yang tidak menunggu izin juga tidak menunggu persetujuan isi folder: bekerja tanpa isi itu, dan disebut di hasilnya.
+		const engine = await this.need(item.job?.need !== "deny");
 		if (!this.s.key()) throw new Galat("login", (l) => TEKS[l].error.noKey);
 		if (!this.s.models.snapshot().models.length) {
 			await this.s.models.refresh();
@@ -711,8 +727,15 @@ export class Obrolan {
 		const a = await attach(this.pi!, this.o.folder, this.s.paths.dir, item.text);
 		for (const p of a.problems) this.notice("attach", (l) => TEXT[l].attachProblem(visible(p.path), p.why));
 		for (const x of item.images ?? []) a.images.push(await this.picture(x));
+		const by = item.job?.agent;
+		if (by) {
+			// Yang sudah dihapus, diganti, atau belum dipercaya tidak digantikan agent biasa: izinnya bisa lebih longgar.
+			if (!engine.kinds().some((k) => k.id === by.id && k.from === by.from)) throw new Galat("choice", (l) => TEKS[l].say.no_agent(by.id));
+			a.text = `${a.text}\n\n${agentBlock(by.id)}`;
+		}
 		if (item.job?.data) a.text = `${a.text}\n\n${item.job.data}`;
-		const sent = (item.files ?? []).map((x) => receive(this.o.images, x));
+		const sent: { block: string }[] = [];
+		for (const x of item.files ?? []) sent.push(await receive(this.o.images, x));
 		if (sent.length) a.text = `${a.text}\n\n${sent.map((x) => x.block).join("\n\n")}`;
 		const named = [...a.files.map((f) => visible(f.path)), ...(item.files ?? []).map((f) => visible(f.name))];
 		if (named.length) a.text = await engine.screen(a.text, named.join(", "), signal);
@@ -940,7 +963,6 @@ export class Obrolan {
 				return this.info(lang);
 			case "chat.prompt": {
 				const text = cleanInstructions(m.text);
-				if (text.length > MAX_INSTRUCTIONS) throw new Galat("choice", (l) => TEKS[l].say.long_prompt(text.length, MAX_INSTRUCTIONS));
 				const key = this.s.key();
 				if (key && text.includes(key)) throw new Galat("not_allowed", "key");
 				const engine = await this.need(false);
@@ -951,12 +973,34 @@ export class Obrolan {
 			case "chat.export":
 				return exportText(this.branch(), { project: this.o.folder, lang, name: this.name() });
 			case "agents": {
-				const live = this.engine?.isOpen ? this.engine.agentRecords() : pastAgents(this.branch()).reverse();
+				const rounds = this.engine?.isOpen ? null : pastAgents(this.branch(), undefined, this.s.paths.agent);
 				const g = new Gambar(lang, this.o.folder);
-				if (m.which === undefined) return { agents: live.map(({ view: v }) => ({ id: v.id, title: visible(v.title), state: v.state, ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls })) };
-				const a = live.find((x) => x.view.id === m.which);
+				if (m.which === undefined) return { agents: (rounds ? grouped(rounds).reverse() : this.engine!.agentRecords()).map(({ view: v }) => ({ id: v.id, title: visible(v.title), state: v.state, ms: Math.max(0, Math.round(v.ms)), credits: Math.max(0, v.credits), calls: v.calls, ...(v.no !== undefined && { no: v.no }), ...(v.back && { back: true }), ...(v.as && { as: visible(v.as) }) })) };
+				const a = rounds ? pickAgent(rounds, m.which, this.s.paths.agent) : this.engine!.agentRecord(m.which);
 				if (!a) throw new Galat("no_chat", "no_output");
 				return agentPage(a, g);
+			}
+			case "agent.send": {
+				const key = this.s.key();
+				if (key && m.text?.includes(key)) throw new Galat("not_allowed", "key");
+				const engine = await this.need(false);
+				try {
+					return { state: engine.sendAgent(m.which, m.text?.trim() ? m.text : null) };
+				} catch (e) {
+					throw agentRefusal(e, "agent_gone");
+				}
+			}
+			case "agent.start": {
+				const key = this.s.key();
+				if (key && m.task?.includes(key)) throw new Galat("not_allowed", "key");
+				const engine = await this.need(false);
+				const task = m.task?.trim() || (m.kind === "reviewer" ? await reviewTask(engine, lang) : "");
+				if (!task) throw new Galat("bad_message", "bad_message");
+				try {
+					return { which: engine.startAgent(m.kind, task) };
+				} catch (e) {
+					throw agentRefusal(e, "kind_gone");
+				}
 			}
 			case "job.log": {
 				const j = this.engine?.isOpen ? this.engine.jobs.find(m.job) : undefined;
@@ -1282,7 +1326,7 @@ export class Obrolan {
 	private async planUndo(e: string): Promise<unknown> {
 		this.idle();
 		const engine = await this.need(false);
-		if (!engine.prompts().some((p) => p.entry === e)) throw new Galat("no_chat", "no_entry");
+		if (!engine.canUndo(e)) throw new Galat("no_chat", "no_entry");
 		const plan = await engine.undoPlan(e);
 		return { plan: this.remember(e, plan).id, ...this.shown(plan) };
 	}
@@ -1297,7 +1341,7 @@ export class Obrolan {
 	private async undo(m: Phone<"undo">): Promise<{ text: string | null }> {
 		this.idle();
 		const engine = await this.need(false);
-		if (!engine.prompts().some((p) => p.entry === m.e)) throw new Galat("no_chat", "no_entry");
+		if (!engine.canUndo(m.e)) throw new Galat("no_chat", "no_entry");
 		const plan = m.what === "chat" ? null : await engine.undoPlan(m.e);
 		if (plan) this.approved(m.plan, m.e, plan);
 		this.idle();
@@ -1411,4 +1455,13 @@ export function unfinished(branch: any[]): boolean {
 		if (e.type === "custom" && e.customType === ENTRY.result) return e.data?.summary?.aborted === true;
 	}
 	return false;
+}
+
+/** Kenapa satu subagent tidak bisa dimulai atau dilanjutkan, sebagai galat untuk HP. */
+function agentRefusal(e: unknown, gone: "agent_gone" | "kind_gone"): unknown {
+	if (!(e instanceof EngineError)) return e;
+	if (e.code === "agent_busy") return new Galat("running", "agent_busy");
+	if (e.code === "agent_closing") return new Galat("closed", "agent_closing");
+	if (e.code === "agent_planned") return new Galat("not_allowed", "agent_planned");
+	return e.code === "agent_gone" ? new Galat("no_chat", gone) : e;
 }

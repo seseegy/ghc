@@ -4,7 +4,7 @@
 
 App GripHub Code membuka chat yang berjalan di servermu. HP hanya layarnya: agent, berkas, dan kunci API tetap di server, dan HP tersambung lewat SSH dengan kuncinya sendiri.
 
-Panduan ini untuk app 0.18.0 dengan `griphub` 0.16.0 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
+Panduan ini untuk app 0.21.1 dengan `griphub` 0.19.1 di server. Isinya juga ada di dalam app: **Pengaturan > Bantuan**, dan bisa dibaca tanpa internet.
 
 **Isi:** [Menyambungkan](#menyambungkan) · [Memulai kerjaan](#memulai-kerjaan) · [Menulis pesan](#menulis-pesan) · [Menjawab izin](#menjawab-izin) · [Pertanyaan agent](#menjawab-pertanyaan-agent) · [Otomasi](#otomasi) · [Meninjau, undo, dan git](#meninjau-undo-dan-git) · [Mengurus chat](#mengurus-chat) · [Backup chat](#backup-chat) · [Biaya dan model](#biaya-dan-model) · [Notifikasi](#notifikasi-dan-sinyal-putus) · [Pengingat](#pengingat) · [Widget](#widget) · [Ikon](#ikon-ikut-suasana) · [Yang dinyalakan di server](#yang-harus-dinyalakan-di-server) · [Pengaturan](#pengaturan) · [Contoh alur kerja](#contoh-alur-kerja) · [Perintah](#perintah) · [Subagent dan tes](#subagent-kerja-latar-dan-tes) · [Instruksi dan ingatan](#instruksi-ingatan-skill-dan-mcp) · [Pencarian web](#pencarian-web) · [Pindah dari OpenCode](#pindah-dari-opencode) · [Endpoint sendiri](#endpoint-sendiri) · [Keamanan](#keamanan-dan-privasi) · [Memperbarui](#memperbarui-app-dan-server) · [Gestur](#gestur-dan-tanda) · [Pertanyaan umum](#pertanyaan-yang-sering-muncul) · [Istilah](#istilah) · [Masalah](#kalau-ada-masalah)
 
@@ -65,7 +65,7 @@ Beranda menawarkan folder yang terakhir dipakai. **Folder lain di server** membu
 |---|---|
 | Cip di atas kolom tulis | [Saran lanjutan](#saran-lanjutan) setelah agent selesai. Mengetuknya hanya mengisi kolom |
 | Pesan selagi agent bekerja | Mengarahkan pekerjaan yang sedang jalan. Ketuk **Arahkan sekarang** untuk menggantinya menjadi antre sampai giliran selesai |
-| Ikon klip | Mengirim gambar dari galeri, kamera, atau papan klip, dan berkas sampai 10 MB. Paling banyak 8 per pesan |
+| Ikon klip | Mengirim gambar dari galeri, kamera, atau papan klip, dan berkas apa saja. Jumlah dan ukurannya tidak dibatasi app; yang masih membatasi adalah ruang di HP dan server, serta yang sanggup dibaca modelnya |
 | Gambar yang sudah dilampirkan | Membukanya sebesar layar untuk dilihat, dicoret, atau dihapus. Tanda silang di sudutnya langsung menghapus |
 | **Coret** di gambar itu | Menandai bagian yang dimaksud dengan satu jari. Dua jari memperbesar. **Selesai** mengganti gambar di pesanmu |
 | Papan klip, stiker, atau GIF di keyboard | Melampirkan gambarnya ke pesan. GIF dikirim sebagai gambar diam |
@@ -144,7 +144,7 @@ Ketik `/` di kolom tulis untuk melihat daftarnya. Namanya sama dengan di termina
 | `/fix` | Mencari sebabnya lalu memperbaiki. Tanpa keterangan: menjalankan pemeriksaan proyek dan membetulkan yang gagal |
 | `/test` | Menjalankan tes proyek |
 | `/init` | Menulis `AGENTS.md`, aturan proyek yang dibaca di setiap chat |
-| `/agents` | Melihat atau menghentikan subagent dan kerja latar |
+| `/agents` | Melihat, melanjutkan, atau menghentikan subagent dan kerja latar |
 | `/automation` | Mengirim pesan nanti atau secara rutin |
 
 ### Perubahan
@@ -234,6 +234,7 @@ Dari dalam chat, pesannya dikirim ke chat itu. Dari beranda, pesannya memulai ch
 | Pilihan | Isinya |
 |---|---|
 | Batas kredit sekali jalan | Wajib, bawaannya 10. Agent berhenti begitu tercapai. Di endpoint sendiri: lama kerja, bawaannya 30 menit |
+| Dikerjakan oleh | Agent utama, atau satu subagent pilihanmu. Subagent-nya bekerja dengan perintah, folder, dan batasnya sendiri, dan agent utama hanya merangkum hasilnya |
 | Hanya bila | Satu perintah dijalankan dulu tanpa agent, dan agent hanya dibangunkan bila perintahnya gagal, berhasil, atau keluarannya berubah |
 | Batas kredit sehari | Untuk yang rutin, boleh kosong. Wajib untuk selang. Begitu tercapai, otomasinya istirahat sampai besok |
 | Izin | **Tanya** (bawaan), **Hanya baca dan tes**, atau **Bypass** untuk otomasi ini saja. Mode chatnya tidak ikut. Perintah tertentu bisa diizinkan dari awal |
@@ -243,12 +244,24 @@ Dari dalam chat, pesannya dikirim ke chat itu. Dari beranda, pesannya memulai ch
 | Kalau server mati saat waktunya tiba | Yang sekali dijalankan begitu server hidup, yang rutin dilewati. Bisa diubah |
 
 - **Butuh izin, ditolak:** langkah itu dilewati, sisanya tetap selesai, dan yang dilewati tercatat di hasilnya. Tombol **Izinkan** di sana mengizinkannya mulai jalan berikutnya.
+- **Isi folder yang belum kamu setujui,** seperti skill atau subagent milik proyek, tidak dipakai oleh otomasi yang menolak. Itu juga disebut di hasilnya.
 - **Butuh izin, ditunggu:** paling lama 12 jam, lalu langkahnya dilewati. Selama menunggu, otomasi lain tetap jalan, kecuali yang satu folder bila salah satunya memakai **Cabang sendiri**.
+- **Server MCP yang tidak menjawab selama 1 jam** dilewati, kamu dikabari, dan jadwal berikutnya tetap jalan. Di chat biasa tidak ada batasnya.
 - **Satu folder dikerjakan bergantian.** Otomasi lain di folder yang sama menunggu sampai yang sedang jalan selesai, lalu mulai sendiri.
 - **Chat yang sedang jalan tidak disela.** Pesannya menunggu giliran itu selesai. Chat yang terbuka di terminal ditunggu sampai ditutup.
 - **Gagal tiga kali berturut-turut:** otomasinya dijeda, dan app memberi tahu.
 - **Daftarnya** di **Info chat > Otomasi** untuk satu chat, dan **Pengaturan > Otomasi** untuk semuanya. Sakelarnya menjeda. Ketukan membuka rinciannya: 20 jalan terakhir dengan kredit dan lamanya, **Jalankan sekarang**, dan **Ubah**.
 - **Hasilnya dikabarkan** walau app sudah ditutup. Android bisa menundanya sampai HP dipakai lagi. HP yang membatasi app di belakang bisa menahannya; periksa di **Bantuan > Periksa masalah**.
+
+### Agent mengusulkan otomasi
+
+Cukup minta di chat, misalnya "cek tesnya tiap setengah jam, betulkan kalau gagal". Agent menyiapkan otomasinya di satu kartu: kapan jalannya, tugasnya, perintahnya, izinnya, dan biaya terbanyak dalam sehari.
+
+- **Nyalakan** menyimpannya. Tanpa ketukan itu tidak ada yang jalan, juga di mode Bypass.
+- **Ubah** mengirim arahanmu, lalu agent mengusulkannya lagi.
+- Agent tidak bisa memilih Bypass untuk otomasi, dan otomasi tidak bisa membuat otomasi lain.
+
+Usulan dan pilihan subagent perlu `griphub` 0.19.0 di server.
 
 ### Hemat kredit dengan perintah
 
@@ -259,7 +272,7 @@ Yang dicek berkali-kali tidak harus membangunkan agent setiap kali. Contohnya: t
 - **Disetujui sekali.** Sebelum disimpan, perintah dan foldernya ditampilkan untuk kamu setujui. Kalau perintahnya diubah, kamu ditanya lagi.
 - **Skrip yang berubah dihentikan.** Kalau skrip proyek yang dijalankannya sudah berbeda dari yang kamu setujui, otomasinya berhenti sampai kamu ketuk **Setujui lagi**.
 - **Tidak semua perintah bisa.** Yang harus ditanyakan setiap kali, seperti menghapus berkas atau membaca berkas rahasia, ditolak. Yang lain jalan persis seperti kamu setujui, juga `git push`, jadi baca dulu perintahnya.
-- **Paling lama 2 menit** sekali jalan, dan paling banyak dua perintah bersamaan. Yang lebih lama dihentikan dan dihitung gagal.
+- **Paling lama 1 jam** sekali jalan, dan paling banyak dua perintah bersamaan. Yang lebih lama dihentikan dan dihitung gagal.
 - **Selang paling rapat 5 menit.** Selagi app tertutup, hasilnya ditanyakan ke server paling sering tiap 30 menit supaya hemat baterai.
 
 Lampiran belum bisa dijadwalkan. Perlu `griphub` 0.9.0 di server. Batas sehari, riwayat, **Jalankan sekarang**, dan pilihan bila butuh izin perlu 0.13.0. Selang, beberapa hari dan jam, serta perintah perlu 0.14.0.
@@ -267,20 +280,28 @@ Lampiran belum bisa dijadwalkan. Perlu `griphub` 0.9.0 di server. Batas sehari, 
 ## Meninjau, undo, dan git
 
 - **Tinjau perubahan** membuka perubahan per berkas. Tahan satu baris untuk memberi arahan tentang baris itu, atau urungkan satu berkas saja.
-- **Urungkan sampai sini** ada di menu tekan lama pesanmu. Daftar berkasnya tampil dulu, lalu pilih berkas, chat, atau keduanya. `/redo` membatalkannya.
+- **Urungkan sampai sini** ada di menu tekan lama pesanmu. Daftar berkasnya tampil dulu, lalu pilih berkas, chat, atau keduanya. `/redo` membatalkannya. Untuk tugas yang kamu berikan langsung ke subagent, tekan lama laporannya.
 - **Simpan ke git** menampilkan berkas yang berubah. Pilih berkasnya, tulis judul atau ketuk **Tuliskan judul**, lalu simpan. Berkas yang mungkin berisi rahasia ditandai. App tidak pernah melakukan `git push`.
 
 Paket yang sudah dipasang, folder build, database, commit, dan yang sudah dikirim keluar tidak ikut kembali saat undo.
 
 ## Subagent, kerja latar, dan tes
 
-**Subagent** mengerjakan tugas kecil di percakapan terpisah, misalnya mencari di banyak berkas, supaya konteks chat utamanya tidak penuh. Paling banyak tiga berjalan bersamaan, dan masing-masing dibatasi 30 menit serta 10 kredit. Kreditnya dihitung ke chat ini.
+**Subagent** mengerjakan tugas kecil di percakapan terpisah, misalnya mencari di banyak berkas, supaya konteks chat utamanya tidak penuh. Paling banyak sepuluh berjalan bersamaan di folder yang sama, dan masing-masing dibatasi 30 menit serta 10 kredit setiap kali bekerja. Kreditnya dihitung ke chat ini.
 
-**Kerja latar** adalah perintah panjang yang jalan sambil agent melanjutkan yang lain, misalnya server pengembangan atau build. Paling banyak tiga per chat, sampai 60 menit. Agent diberi tahu saat selesai.
+**Kerja latar** adalah perintah panjang yang jalan sambil agent melanjutkan yang lain, misalnya server pengembangan atau build. Paling banyak lima per chat, sampai 60 menit. Agent diberi tahu saat selesai.
 
 - **Melihatnya:** ketuk cip **di latar** di atas kolom tulis, atau `/agents`. Di sana ada tugasnya, langkahnya, dan laporannya.
 - **Menghentikannya:** dari layar yang sama. **Minta laporan sekarang** menyuruh subagent melaporkan yang sudah ia dapat tanpa menunggu selesai.
-- **Undo** tidak mencakup perubahan yang dibuat kerja latar.
+- **Memberi pesan selagi bekerja:** buka subagent-nya, lalu tulis di kolom bawah. Pesannya dibaca sebelum langkah berikutnya.
+- **Tugas susulan:** tulis di kolom yang sama setelah ia selesai. Ia melanjutkan percakapannya sendiri, jadi masih ingat yang sudah dibaca, dan laporannya diteruskan ke agent utama.
+- **Di latar:** agent bisa menaruh subagent baca saja di latar dan melanjutkan yang lain. Laporan yang datang berdekatan digabung dalam satu kartu; ketuk barisnya untuk membuka isinya.
+- **Terputus:** kalau server mati di tengah jalan, subagent-nya ditandai terputus dan tidak diulang sendiri. Ketuk **Lanjutkan** untuk meneruskannya.
+- **Subagent buatan sendiri:** ketuk **Atur subagent** di layar yang sama, atau **Pengaturan > Subagent**. Tulis kapan dipakai dan arahannya, lalu pilih model, perintah, folder, dan batasnya. Isinya hanya bisa mempersempit izin chat. Yang dari folder proyek dipakai setelah kamu setujui.
+- **Memberi tugas langsung:** ketuk subagent-nya di **Atur subagent**, lalu tulis tugasnya. **Peninjau** boleh tanpa tugas: ia memeriksa perubahan yang belum di-commit, dan hanya membaca.
+- **Undo** mencakup perubahan dari tugas susulan, tetapi tidak yang dibuat kerja latar.
+
+Percakapan subagent tersimpan di server bersama chatnya, ikut saat dicadangkan, dan terhapus bersama chatnya. Pesan, tugas susulan, dan **Lanjutkan** perlu `griphub` 0.17.0 di server; subagent buatan sendiri dan Peninjau perlu 0.18.0.
 
 **Tes proyek** dijalankan sendiri setelah agent mengubah kode, kalau perintahnya dikenali. Kalau gagal, agent mencoba memperbaiki sampai tiga putaran. Tes yang dihapus, dilewati, atau dilemahkan agent disebutkan di hasilnya.
 
@@ -321,7 +342,7 @@ Agent mencari di web saat perlu fakta yang bisa berubah, misalnya versi terbaru 
 
 - **Bawaannya** setiap pencarian memakai satu permintaan ke model yang punya pencarian, jadi ikut memakai kredit.
 - **Dengan SearXNG** pencarian dikirim ke layanan pencari milikmu sendiri, tanpa permintaan model tambahan. Ini juga cara mencari di [endpoint sendiri](#endpoint-sendiri) yang modelnya tidak punya pencarian.
-- Satu giliran dibatasi 20 pencarian. Kata pencarian yang tampak memuat kunci atau sandi ditolak sebelum dikirim.
+- Satu giliran dibatasi 100 pencarian. Kata pencarian yang tampak memuat kunci atau sandi ditolak sebelum dikirim.
 - Isi halaman dan hasil pencarian diperlakukan sebagai data, bukan perintah. Itu mengurangi, bukan menghilangkan, risiko halaman yang mencoba mengarahkan agent.
 
 ### Memakai SearXNG
@@ -386,6 +407,7 @@ Mengisi saldo dilakukan di portal GripHub atau dengan `/topup` di terminal.
 - **Mulai chat baru** untuk pekerjaan yang berbeda, daripada melanjutkan chat lama yang isinya sudah panjang.
 - **Sebut berkasnya** dengan `@`, supaya agent tidak perlu mencari.
 - **Pasang batas harian** dari layar saldo. Batas itu berlaku untuk semua chat di server ini.
+- **Tanya saat giliran boros** di layar yang sama menghentikan agent dan bertanya kalau satu giliran jauh lebih mahal dari biasanya. Bisa dimatikan.
 
 ## Endpoint sendiri
 

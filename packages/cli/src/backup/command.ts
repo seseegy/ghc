@@ -324,6 +324,7 @@ function show(c: Run, p: Plan): void {
 	item(p.chats.same, r.same);
 	item(p.chats.broken.length, r.broken);
 	item(p.facts, r.facts);
+	item(p.kinds.length, r.kinds);
 	for (const st of p.stores) if (st.repair || st.added) ui.say(`  · ${r.store(st.name, st.added, st.repair)}`);
 	if (p.keys.length) ui.say(`  · ${r.keys(p.keys.map((k) => basename(k)).join(", "))}`);
 	item(p.checkpoints, r.checkpoints);

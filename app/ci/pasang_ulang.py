@@ -723,7 +723,8 @@ else:
 adb("shell", "cmd", "statusbar", "collapse")
 
 timpa(BERIKUTNYA)
-tampil("Beres dikerjakan", "kerja di belakang", bukan=(*SAMBUNG, "Taruh di layar utama?", "Put it on your home screen?"))
+# Papan ketik emulator kadang menulis huruf pertamanya besar.
+tampil("Beres dikerjakan", "kerja di belakang", "Kerja di belakang", bukan=(*SAMBUNG, "Taruh di layar utama?", "Put it on your home screen?"))
 print("HASIL| ditimpa versi", versi(), "dan chatnya masih ada, tanpa pairing")
 
 # Yang dimatikan dari notifikasi tetap mati di versi berikutnya.

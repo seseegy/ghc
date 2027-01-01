@@ -33,6 +33,16 @@ test("tempelan besar ditanyakan dulu: kembali tidak mengirim apa pun, dan kirim 
 		assert.match(JSON.stringify(u.bench.mock.calls.at(-1)!.body), /baris 2000 x/);
 	}));
 
+test("dimatikan di setelan: tempelan besar langsung terkirim", () =>
+	withTui({ reply: () => ({ text: "Siap." }) }, { columns: 80, rows: 30, settled: false }, async (u) => {
+		await u.see(/^│ ›/m);
+		u.paste(log);
+		await u.see(/Tempelan 2000 baris/);
+		u.key("enter");
+		await u.see(/Siap\./);
+		assert.match(JSON.stringify(u.bench.mock.calls.at(-1)!.body), /baris 2000 x/);
+	}, (b) => b.setting({ language: "id", askBig: false })));
+
 test("pesan biasa langsung terkirim tanpa kartu", () =>
 	withTui({ reply: () => ({ text: "Siap." }) }, {}, async (u) => {
 		await u.say("halo");

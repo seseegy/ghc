@@ -35,10 +35,10 @@ export interface JobHost {
 	ended(j: Job): void;
 }
 
-export const MAX_JOBS = 3;
+export const MAX_JOBS = 5;
 export const JOB_MINUTES = 60;
 /** Giliran yang dimulai pekerjaan latar tanpa pesan pengguna di antaranya. */
-export const MAX_AUTO_TURNS = 5;
+export const MAX_AUTO_TURNS = 30;
 
 export class Jobs {
 	private readonly h: JobHost;

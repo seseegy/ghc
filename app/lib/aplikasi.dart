@@ -21,7 +21,7 @@ import 'protokol/pesan.dart' show Batas;
 import 'sambungan/pairing.dart';
 import 'sambungan/penghubung.dart';
 
-const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.18.0');
+const versiApp = String.fromEnvironment('VERSI', defaultValue: '0.21.1');
 const alamatRilis = 'https://github.com/seseegy/ghc/releases';
 
 /// Pesan yang belum sempat terkirim saat HP ini dicabut.
@@ -403,13 +403,17 @@ class Aplikasi extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// Server lama hanya menerima delapan lampiran per pesan; selain itu jumlahnya bebas.
+  int get lampiranSekali => switch (server) { final s? when s.tersambung && !s.bisa.contains('attach.any') => Batas.lampiranSekaliLama, _ => Batas.lampiranSekali };
+
   /// Gambar [baru] di belakang yang sudah ada: tidak dobel, tidak lewat batas, dan yang tidak ikut disebutkan.
   List<Foto> tambahFoto(List<Foto> lama, List<Foto?> baru, {bool berkas = false}) {
     final ada = {for (final f in lama) f.sha};
     final semua = [...lama, for (final f in baru.nonNulls) if (ada.add(f.sha)) f];
     if (baru.any((x) => x == null)) beriTahu(berkas ? teks.berkasTakTerbaca : teks.gambarTakTerbaca);
-    if (semua.length > Batas.gambarSekali) beriTahu(teks.lampiranPaling(Batas.gambarSekali));
-    return semua.take(Batas.gambarSekali).toList();
+    final paling = lampiranSekali;
+    if (semua.length > paling) beriTahu(teks.lampiranPaling(paling));
+    return semua.take(paling).toList();
   }
 
   /// Dibagikan dari app lain: menunggu di kolom tulis beranda, dan tidak pernah terkirim sendiri.

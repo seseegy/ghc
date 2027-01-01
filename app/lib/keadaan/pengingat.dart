@@ -274,6 +274,10 @@ List<Ingat> calonIngat(List<BahanServer> servers, int kini, {String? versiApp, b
         tambah(JenisIngat.jadwal, '${x.id}/luput/${h.waktu}', mulai: h.waktu, habis: h.waktu + 7 * _hari, kejadian: h.waktu, tujuan: 'jadwal', //
             isi: (t, k) => (judul: t.ingatJadwalLuput(x.nama, dilewati: dilewati), isi: _ket([t.saatWibLalu(h.waktu, k), namaTerakhir(x.folder), h.teks, di]), aksi: t.ingatBuka));
       }
+      if (x.macet case final m?) {
+        tambah(JenisIngat.jadwal, '${x.id}/macet/${m.waktu}', mulai: m.waktu, habis: m.waktu + 7 * _hari, kejadian: m.waktu, tujuan: 'jadwal', //
+            isi: (t, k) => (judul: t.ingatMcpMacet(x.nama), isi: _ket([t.saatWibLalu(m.waktu, k), namaTerakhir(x.folder), m.teks, di]), aksi: t.ingatBuka));
+      }
       final n = x.berikut;
       if (!x.nyala || n == null || !jadwalBesar(x, khusus: f?.khusus ?? false)) continue;
       tambah(JenisIngat.jadwal, '${x.id}/$n', mulai: n - 10 * _menit, habis: n, kejadian: n, tujuan: 'jadwal', //

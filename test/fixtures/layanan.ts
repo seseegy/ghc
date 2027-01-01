@@ -17,6 +17,7 @@ export class Rumah {
 	child: ChildProcess | null = null;
 	code: number | null | undefined;
 	private rules: Record<string, number>;
+	private extra: Record<string, string> = {};
 	/** Jam layanan dibanding jam sebenarnya, berlaku mulai [up] berikutnya. */
 	shift = 0;
 	readonly clients: Klien[] = [];
@@ -26,14 +27,16 @@ export class Rumah {
 		this.rules = rules;
 	}
 
-	static async start(reply: (c: MockCall) => MockReply, o: { setting?: Record<string, unknown>; limits?: Record<string, number>; rules?: Record<string, number>; devices?: string[] } = {}): Promise<Rumah> {
+	static async start(reply: (c: MockCall) => MockReply, o: { setting?: Record<string, unknown>; limits?: Record<string, number>; rules?: Record<string, number>; devices?: string[]; env?: Record<string, string>; before?: (b: Bench) => void } = {}): Promise<Rumah> {
 		const b = await Bench.start({ reply, logDelayMs: 0 });
 		b.setting({ model: "gpt-5.6-luna", verify: false, sandbox: false, ...o.setting });
 		const dir = join(b.data, "server");
 		mkdirSync(dir, { recursive: true, mode: 0o700 });
 		writeFileSync(join(dir, "perangkat.json"), JSON.stringify({ version: 1, data: { devices: (o.devices ?? ["d_1", "d_2"]).map((id) => ({ id, name: `HP ${id}`, key: "", made: 1, last: null })) } }));
 		if (o.limits) writeFileSync(join(dir, "atur.json"), JSON.stringify(o.limits));
+		o.before?.(b);
 		const r = new Rumah(b, { watch: 200, scan: 300, ...o.rules });
+		r.extra = o.env ?? {};
 		await r.up();
 		return r;
 	}
@@ -44,7 +47,7 @@ export class Rumah {
 
 	async up(): Promise<void> {
 		this.code = undefined;
-		const child = (this.child = spawn(process.execPath, [...PRELOAD, BIN, "server", "jalan"], { cwd: this.b.root, env: { ...env(this.b), MOCK_KEEP: "1", GRIPHUB_TEST_RULES: JSON.stringify(this.rules), ...(this.shift && { MOCK_SHIFT: String(this.shift) }) }, stdio: ["ignore", "inherit", "inherit"] }));
+		const child = (this.child = spawn(process.execPath, [...PRELOAD, BIN, "server", "jalan"], { cwd: this.b.root, env: { ...env(this.b), ...this.extra, MOCK_KEEP: "1", GRIPHUB_TEST_RULES: JSON.stringify(this.rules), ...(this.shift && { MOCK_SHIFT: String(this.shift) }) }, stdio: ["ignore", "inherit", "inherit"] }));
 		child.on("exit", (c) => this.child === child && (this.code = c));
 		await this.until("layanan menyala", async () => {
 			if (this.code !== undefined) throw new Error(`layanan berhenti: ${this.code}`);
@@ -94,9 +97,9 @@ export class Rumah {
 		await this.until("diam", () => c.ready && c.state.phase === "idle" && !c.question && k.rows.get(c.chat)?.state === "done" && c.view().at(-1)?.v.some((v) => v.k === "turn") === true);
 	}
 
-	async choose(k: Klien, c: Cermin, kind: string, choice: string): Promise<void> {
+	async choose(k: Klien, c: Cermin, kind: string, choice: string, note?: string): Promise<void> {
 		await this.until(`pertanyaan ${kind}`, () => c.question?.kind === kind);
-		await k.request({ t: "answer", chat: c.chat, q: c.question!.q, choice, seen: cardSeen(c.question!.card) });
+		await k.request({ t: "answer", chat: c.chat, q: c.question!.q, choice, seen: cardSeen(c.question!.card), ...(note !== undefined && { note }) });
 	}
 
 	log(): string {

@@ -128,6 +128,15 @@ void main() {
     ('stop', null, (r) => r.selesai(ke: 4)),
   ]);
   kasus('remember', langkah: [alat('remember', {'fact': 'Pakai pnpm', 'scope': 'user'}), beres], jawaban: [('no', null, usai), ('edit', 'Pakai pnpm, bukan npm', usai), ('save', null, usai)]);
+  kasus('automation', langkah: [alat('automation', {'name': 'Tes malam', 'task': 'jalankan tes', 'repeat': 'daily', 'at': '02:00'}), beres], jawaban: [
+    ('no', null, usai),
+    ('edit', 'jam 7 pagi saja', usai),
+    ('yes', null, (r) async {
+      await usai(r);
+      await r.server.ambilJadwal();
+      expect(r.server.jadwal.where((x) => x.nama == 'Tes malam' && x.nyala), isNotEmpty);
+    }),
+  ]);
   kasus('tests', setelan: {'verify': true}, langkah: [alat('write', {'path': 'a.js', 'content': 'module.exports = 1\n'}), beres], folder: {'package.json': '{"scripts":{"test":"node -e 0"}}'}, jawaban: [
     ('once', null, (r) async {
       await r.selesai();

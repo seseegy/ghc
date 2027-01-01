@@ -43,7 +43,7 @@ Untuk endpoint OpenAI-compatible sendiri, isi `GRIPHUB_BASE_URL` (misalnya `http
 | 3 | `completed_with_denials` | Selesai, tetapi ada tindakan yang ditolak |
 | 4 | `invalid_key` | Kunci bermasalah |
 | 5 | `credits_exhausted` | Saldo habis, atau batas kredit tercapai (`"reason":"credit_limit"`) |
-| 6 | `limit_reached` | Batas langkah tercapai (`--max-turns`, atau 150 panggilan alat), atau agent mengulang perintah yang sama 5 kali |
+| 6 | `limit_reached` | Batas langkah tercapai (`--max-turns`, atau 9.999 panggilan alat), atau agent mengulang perintah yang sama 5 kali |
 | 7 | `untrusted_folder` | Folder membawa setelan, skill, atau server MCP yang belum dipercaya. Buka `griphub` di sana sekali, atau pakai `--trust` |
 | 130, 143 | `interrupted` | Dihentikan |
 

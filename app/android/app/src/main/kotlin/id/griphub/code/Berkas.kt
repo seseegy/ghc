@@ -18,7 +18,6 @@ import java.security.MessageDigest
 object Berkas {
     const val PILIH = 9
     const val SIMPAN = 10
-    private const val PALING_BESAR = 10 * 1024 * 1024
     private var dipilih: ((List<Uri>) -> Unit)? = null
     private var disimpan: ((Uri?) -> Unit)? = null
 
@@ -59,37 +58,37 @@ object Berkas {
         dipilih = null
     }
 
-    /** Disalin apa adanya. Null kalau tidak bisa dibaca, kosong, atau terlalu besar. */
+    /** Disalin apa adanya, berapa pun besarnya. Null kalau tidak bisa dibaca, kosong, atau penyimpanannya tidak cukup. */
     fun salin(ctx: Context, uri: Uri): Map<String, Any>? = runCatching {
         val r = ctx.contentResolver
         val nama = r.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment ?: "berkas"
-        val sementara = File.createTempFile("kirim", null, ctx.cacheDir)
-        val sidik = MessageDigest.getInstance("SHA-256")
-        var ukuran = 0
-        val muat = r.openInputStream(uri)!!.use { dari ->
-            sementara.outputStream().use { ke ->
-                val b = ByteArray(64 * 1024)
-                while (true) {
-                    val n = dari.read(b)
-                    if (n < 0) break
-                    ukuran += n
-                    if (ukuran > PALING_BESAR) break
-                    sidik.update(b, 0, n)
-                    ke.write(b, 0, n)
+        val folder = File(ctx.noBackupFilesDir, "gambar").also { it.mkdirs() }
+        // Di folder yang sama, supaya berkas besar cukup diganti namanya dan tidak ditulis dua kali.
+        val sementara = File.createTempFile("kirim", ".tmp", folder)
+        try {
+            val sidik = MessageDigest.getInstance("SHA-256")
+            var ukuran = 0L
+            r.openInputStream(uri)!!.use { dari ->
+                sementara.outputStream().use { ke ->
+                    val b = ByteArray(256 * 1024)
+                    while (true) {
+                        val n = dari.read(b)
+                        if (n < 0) break
+                        ukuran += n
+                        sidik.update(b, 0, n)
+                        ke.write(b, 0, n)
+                    }
                 }
             }
-            ukuran in 1..PALING_BESAR
-        }
-        if (!muat) {
+            if (ukuran == 0L) return null
+            val sha = sidik.digest().joinToString("") { "%02x".format(it) }
+            val berkas = File(folder, sha)
+            if (!berkas.exists()) check(sementara.renameTo(berkas)) { "berkas tidak bisa disimpan" }
+            berkas.setLastModified(System.currentTimeMillis())
+            mapOf("sha" to sha, "mime" to (r.getType(uri) ?: "application/octet-stream"), "size" to ukuran, "path" to berkas.path, "name" to nama.takeLast(200))
+        } finally {
             sementara.delete()
-            return null
         }
-        val sha = sidik.digest().joinToString("") { "%02x".format(it) }
-        val berkas = File(File(ctx.noBackupFilesDir, "gambar").also { it.mkdirs() }, sha)
-        if (berkas.exists()) sementara.delete() else check(sementara.renameTo(berkas) || sementara.copyTo(berkas).exists()) { "berkas tidak bisa disimpan" }
-        sementara.delete()
-        berkas.setLastModified(System.currentTimeMillis())
-        mapOf("sha" to sha, "mime" to (r.getType(uri) ?: "application/octet-stream"), "size" to ukuran, "path" to berkas.path, "name" to nama.takeLast(200))
     }.getOrNull()
 
     fun bagikanTeks(teks: String): Intent = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, teks), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

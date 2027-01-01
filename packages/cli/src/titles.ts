@@ -4,6 +4,7 @@ import { plainText } from "@griphub-code/core";
 import type { Lang, Text } from "./text.ts";
 import { duration, seconds, tokens } from "./format.ts";
 import { visible } from "./policy-check.ts";
+import { atText } from "./schedule.ts";
 
 export const short = (path: string, project: string) => {
 	const p = String(path ?? "").replace(/\/+$/, "") || String(path ?? "");
@@ -69,8 +70,10 @@ export function toolTitle(c: { name: string; args: any; details?: any }, text: T
 			return `${text.memory.name} · ${n(visible(String(a.fact ?? "")))}`;
 		case "remind":
 			return `${text.remind.name} · ${n(visible(String(a.text ?? "")))}`;
+		case "automation":
+			return `${text.automation.name} · ${n(visible(String(a.name || a.task || a.command || "")))}`;
 		case "subagent":
-			return `${text.agents.name} · ${n(visible(String(a.title ?? c.details?.title ?? "")))}`;
+			return `${n(visible(String(c.details?.as ?? text.agents.name)))} · ${n(visible(String(a.title ?? c.details?.title ?? "")))}`;
 		default: {
 			const m = /^mcp__(.+?)__(.+)$/.exec(c.name);
 			return m ? `${visible(c.details?.server ?? m[1])} · ${n(visible(c.details?.tool ?? m[2]))}` : t.other(n(visible(c.name)));
@@ -86,6 +89,7 @@ export function toolSide(c: { name: string; args: any; details?: any; ok: boolea
 		const code = d.ended === "timeout" ? t.timeout : d.code ? t.code(d.code) : "";
 		return [code, d.blocked ? text.sandbox.blocked : "", d.ms >= 100 ? seconds(d.ms, lang) : ""].filter(Boolean).join(" · ");
 	}
+	if (c.name === "automation") return c.ok && d.next ? text.automation.next(atText(d.next, lang)) : "";
 	if (c.name === "subagent") return d.ms >= 1_000 ? duration(d.ms, lang) : "";
 	if (!c.ok) return "";
 	if (c.name === "web_search") return text.web.sources(d.sources?.length ?? 0);

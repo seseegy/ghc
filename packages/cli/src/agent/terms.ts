@@ -15,6 +15,8 @@ export interface TurnTerms {
 	 * sendiri di jadwal itu. Yang tidak diizinkan mengikuti [denyAfter], dan setiap penolakannya masuk hasil jadwalnya.
 	 */
 	perm: TermsPerm;
+	/** Subagent bernama yang mengerjakannya. Agent utama hanya membaca, menyerahkan tugasnya, dan menyampaikan laporannya. */
+	agent?: string;
 	/** Perintah yang diizinkan hanya untuk jadwal ini. */
 	rules: PolicyRule[];
 	/** Tepat salah satu terisi: kredit, atau lama kerja di endpoint yang tidak mengenal kredit. */

@@ -51,6 +51,9 @@ export interface Row {
 	wait?: "terminal" | "folder";
 	perDay: number | null;
 	need: Need;
+	/** Subagent yang mengerjakannya. Nama null: definisinya sudah tidak ada, jadi otomasinya akan gagal. */
+	agent?: string;
+	agentName?: string | null;
 	today?: { credits: number; runs: number; checks?: number };
 	/** Pertanyaan yang sedang menunggu jawaban. */
 	asks?: { chat: string; at: number; line: string };
@@ -83,6 +86,8 @@ export interface Draft {
 	answer?: number;
 	late?: "run" | "skip";
 	branch: boolean;
+	/** Id subagent; kosong berarti agent utama. */
+	agent?: string;
 	/** Untuk chat baru. */
 	model?: string;
 	thinking?: string;
@@ -109,7 +114,7 @@ Waktu, pilih satu
       --days "senin,kamis"    hanya di hari itu
 Beberapa hari atau jam: --daily 07:00,18:00 atau --weekly "senin,kamis 07:00,18:00"
 
-Perintah yang dijalankan griphub sendiri, paling lama 2 menit
+Perintah yang dijalankan griphub sendiri, paling lama 1 jam
   --if "<perintah>"           agent hanya dibangunkan sesuai hasil perintah ini, jadi yang sepi tidak memakai kredit
       --when failed|ok|changed    bila gagal (bawaan), berhasil, atau keluarannya berubah
   --run "<perintah>"          hanya menjalankan perintah ini
@@ -126,6 +131,7 @@ Pilihan
   --allow "<perintah>"        izinkan perintah ini hanya untuk otomasi ini; boleh diulang
   --bypass                    tanpa bertanya sama sekali
   --suggest-after <menit>     pertanyaan agent memakai pilihan yang disarankan setelah selama ini
+  --agent <id>                dikerjakan subagent ini, dengan batasnya sendiri; lihat /agents
   --branch                    kerjakan di cabang jadwal/<nama>-<tanggal>
   --late run|skip             bila server mati saat waktunya tiba (sekali: run, rutin: skip)
   --folder <path>             folder untuk chat barunya (bawaan folder ini)
@@ -185,6 +191,8 @@ Di dalam chat: /automation. griphub schedule tetap bisa dipakai.`,
 	minutes: (n: number) => `${n} menit`,
 	perm: { ask: "tanya", read: "hanya baca dan tes", bypass: "Bypass" } satisfies Record<TermsPerm, string>,
 	branch: "cabang sendiri",
+	by: (n: string) => `oleh ${n}`,
+	noAgent: (n: string) => `subagent ${n} sudah tidak ada`,
 	last: "terakhir",
 	over: { running: "sedang jalan", ok: "berhasil", failed: "gagal", limit: "batasnya tercapai", stopped: "dihentikan", cut: "terputus", skipped: "dilewati", checking: "perintahnya sedang jalan", quiet: "agent tidak dibangunkan" } as Record<string, string>,
 	ui: {
@@ -211,17 +219,19 @@ Di dalam chat: /automation. griphub schedule tetap bisa dipakai.`,
 		tellRow: "Kabari aku",
 		tells: { failed: "hanya bila gagal", changed: "bila keluarannya berubah", always: "setiap kali selesai" },
 		approveTitle: "Izinkan jalan otomatis?",
-		approveBody: "Dijalankan griphub sendiri tanpa bertanya, paling lama 2 menit setiap kali. Bila skrip yang dijalankannya berubah, kamu ditanya lagi.",
+		approveBody: "Dijalankan griphub sendiri tanpa bertanya, paling lama 1 jam setiap kali. Bila skrip yang dijalankannya berubah, kamu ditanya lagi.",
 		approveYes: "Setujui",
 		approveAgain: "Setujui lagi",
 		askAt: "Tanggal dan jam (WIB)",
 		askTime: "Jam (WIB), boleh beberapa dengan koma",
 		day: "Hari apa?",
 		save: "Jadwalkan",
-		row: { when: "Waktu", target: "Tujuan", limit: "Batas", perm: "Izin", branch: "Cabang sendiri", answer: "Pertanyaan agent", need: "Bila butuh izin", perDay: "Batas sehari", check: "Hanya bila" },
+		row: { when: "Waktu", target: "Tujuan", limit: "Batas", perm: "Izin", branch: "Cabang sendiri", answer: "Pertanyaan agent", need: "Bila butuh izin", agent: "Dikerjakan oleh", perDay: "Batas sehari", check: "Hanya bila" },
 		here: "Chat ini",
 		hereNote: "dikirim setelah chat ini kamu tutup di terminal",
 		fresh: "Chat baru di folder ini",
+		main: "agent utama",
+		mainNote: "bekerja sendiri, dan boleh memanggil subagent",
 		permNote: { ask: "seperti biasa", read: "mengubah berkas pun butuh izin", bypass: "tidak pernah bertanya" } satisfies Record<TermsPerm, string>,
 		bypassTitle: "Nyalakan Bypass untuk otomasi ini?",
 		bypassYes: "Nyalakan",
@@ -269,7 +279,7 @@ Time, choose one
       --days "monday,thursday"    only on these days
 Several days or times: --daily 07:00,18:00 or --weekly "monday,thursday 07:00,18:00"
 
-A command griphub runs itself, for at most 2 minutes
+A command griphub runs itself, for at most 1 hour
   --if "<command>"            wake the agent only for the right result, so quiet runs cost no credits
       --when failed|ok|changed    when it fails (default), succeeds, or its output changes
   --run "<command>"           only run this command
@@ -286,6 +296,7 @@ Options
   --allow "<command>"         allow this command for this automation only; can be repeated
   --bypass                    never ask at all
   --suggest-after <minutes>   the agent's questions use the recommended option after this long
+  --agent <id>                done by this subagent, within its own limits; see /agents
   --branch                    work on a branch named jadwal/<name>-<date>
   --late run|skip             when the server was off at that time (once: run, repeating: skip)
   --folder <path>             folder for the new chat (default: this folder)
@@ -345,6 +356,8 @@ Inside a chat: /automation. griphub schedule still works.`,
 	minutes: (n) => `${n} minutes`,
 	perm: { ask: "ask", read: "read and test only", bypass: "Bypass" },
 	branch: "own branch",
+	by: (n) => `by ${n}`,
+	noAgent: (n) => `subagent ${n} no longer exists`,
 	last: "last",
 	over: { running: "running", ok: "succeeded", failed: "failed", limit: "reached its limit", stopped: "stopped", cut: "interrupted", skipped: "skipped", checking: "command running", quiet: "agent not woken" },
 	ui: {
@@ -371,17 +384,19 @@ Inside a chat: /automation. griphub schedule still works.`,
 		tellRow: "Tell me",
 		tells: { failed: "only when it fails", changed: "when its output changes", always: "every time" },
 		approveTitle: "Let this run on its own?",
-		approveBody: "griphub runs it without asking, for at most 2 minutes each time. If the script it runs changes, you are asked again.",
+		approveBody: "griphub runs it without asking, for at most 1 hour each time. If the script it runs changes, you are asked again.",
 		approveYes: "Approve",
 		approveAgain: "Approve again",
 		askAt: "Date and time (Jakarta time)",
 		askTime: "Time (Jakarta time), several with commas",
 		day: "Which day?",
 		save: "Schedule it",
-		row: { when: "Time", target: "Sent to", limit: "Limit", perm: "Permissions", branch: "Own branch", answer: "Agent questions", need: "Needs permission", perDay: "Daily limit", check: "Only when" },
+		row: { when: "Time", target: "Sent to", limit: "Limit", perm: "Permissions", branch: "Own branch", answer: "Agent questions", need: "Needs permission", agent: "Done by", perDay: "Daily limit", check: "Only when" },
 		here: "This chat",
 		hereNote: "sent after you close this chat in the terminal",
 		fresh: "New chat in this folder",
+		main: "main agent",
+		mainNote: "works by itself, and may call subagents",
 		permNote: { ask: "as usual", read: "even changing files needs permission", bypass: "never asks" },
 		bypassTitle: "Turn on Bypass for this automation?",
 		bypassYes: "Turn on",
@@ -543,6 +558,9 @@ export function stateText(r: Row, lang: Lang, now = Date.now()): string {
 	return r.why ? t.off1[r.why] : r.next === null ? t.off1.done : t.off1.paused;
 }
 
+/** Siapa yang mengerjakannya, bila bukan agent utama. */
+export const agentText = (r: Pick<Row, "agent" | "agentName">, lang: Lang): string => (!r.agent ? "" : r.agentName !== null ? SCHEDULE[lang].by(visible(r.agentName ?? r.agent)) : SCHEDULE[lang].noAgent(visible(r.agent)));
+
 export function scheduleLines(l: Listing, lang: Lang, now = Date.now()): string[] {
 	const t = SCHEDULE[lang];
 	const wide = String(l.items.length).length;
@@ -550,7 +568,7 @@ export function scheduleLines(l: Listing, lang: Lang, now = Date.now()): string[
 		`${String(i + 1).padStart(wide)}  ${visible(r.name)}  ${[whenText(r.when, lang, now), stateText(r, lang, now)].filter(Boolean).join(", ")}`,
 		...(r.only ? [`${" ".repeat(wide)}  ${[t.only, checkText(r, lang), visible(basename(r.folder) || r.folder), ...(r.last ? [`${t.last} ${t.over[r.last.over] ?? r.last.over} ${atText(r.last.at, lang, now)}`] : [])].join(", ")}`] : [
 		...(r.check ? [`${" ".repeat(wide)}  ${checkText(r, lang)}`] : []),
-		`${" ".repeat(wide)}  ${[r.chat ? t.inChat(visible(r.title ?? r.chat)) : `${t.newChat(visible(basename(r.folder) || r.folder))}${r.model && r.model !== "auto" ? ` (${visible(r.model)})` : ""}`, limitText(r, l.custom, lang), t.perm[r.perm], ...(r.branch ? [t.branch] : []), ...(r.last ? [`${t.last} ${t.over[r.last.over] ?? r.last.over}${r.last.refused?.length ? ` (${t.refused(r.last.refused.length)})` : ""} ${atText(r.last.at, lang, now)}`] : [])].join(", ")}`,
+		`${" ".repeat(wide)}  ${[r.chat ? t.inChat(visible(r.title ?? r.chat)) : `${t.newChat(visible(basename(r.folder) || r.folder))}${r.model && r.model !== "auto" ? ` (${visible(r.model)})` : ""}`, ...(r.agent ? [agentText(r, lang)] : []), limitText(r, l.custom, lang), t.perm[r.perm], ...(r.branch ? [t.branch] : []), ...(r.last ? [`${t.last} ${t.over[r.last.over] ?? r.last.over}${r.last.refused?.length ? ` (${t.refused(r.last.refused.length)})` : ""} ${atText(r.last.at, lang, now)}`] : [])].join(", ")}`,
 		]),
 		...(r.last?.text && (r.last.over === "failed" || r.last.over === "limit") ? [`${" ".repeat(wide)}  ${visible(r.last.text).replace(/\s+/g, " ").slice(0, 300)}`] : []),
 	]);
@@ -564,7 +582,7 @@ export async function schedules(what: Record<string, unknown>, lang: Lang): Prom
 	return admin({ do: "schedules", lang, ...what }, 15_000);
 }
 
-const VALUES = ["--in", "--at", "--daily", "--workdays", "--weekly", "--every", "--between", "--days", "--if", "--when", "--run", "--tell", "--credits", "--per-day", "--minutes", "--allow", "--suggest-after", "--late", "--folder", "--chat", "--model", "--name", "--lang"];
+const VALUES = ["--in", "--at", "--daily", "--workdays", "--weekly", "--every", "--between", "--days", "--if", "--when", "--run", "--tell", "--credits", "--per-day", "--minutes", "--allow", "--suggest-after", "--late", "--agent", "--folder", "--chat", "--model", "--name", "--lang"];
 const FLAGS = ["--deny", "--wait", "--read", "--bypass", "--branch", "--json", "--help", "-h"];
 const VERBS = ["list", "add", "run", "history", "pause", "resume", "remove"];
 
@@ -624,10 +642,11 @@ export function readDraftArgs(a: Asked, lang: Lang, cwd: string, now: number, ba
 	if (chat !== undefined && where !== undefined) return t.twoTargets;
 	const folder = resolve(cwd, (where ?? ".").replace(/^~(?=$|\/)/, homedir()));
 	if (chat === undefined && !existsSync(folder)) return t.badFolder(where ?? folder);
+	if (runs && a.values.has("--agent")) return t.badOption("--run --agent");
 	const command = runs || asks;
 	return {
 		text, when, ...(command && { check: { command, on: on as CheckOn, approved: true as const } }), ...(runs && { only: true as const }), credits: limit, minutes, perm: a.flags.has("--bypass") ? "bypass" : a.flags.has("--read") ? "read" : "ask", allow: a.values.get("--allow") ?? [], branch: a.flags.has("--branch"),
-		...(chat !== undefined ? { chat } : { folder: realpathSync(folder) }), ...(answer > 0 && { answer }), ...(perDay !== undefined && { perDay }), ...(a.flags.has("--deny") && { need: "deny" as const }), ...(a.flags.has("--wait") && { need: "wait" as const }), ...(late !== undefined && { late }), ...(chat === undefined && one("--model") && { model: one("--model")! }), ...(one("--name") && { name: one("--name")! }),
+		...(chat !== undefined ? { chat } : { folder: realpathSync(folder) }), ...(answer > 0 && { answer }), ...(perDay !== undefined && { perDay }), ...(a.flags.has("--deny") && { need: "deny" as const }), ...(a.flags.has("--wait") && { need: "wait" as const }), ...(late !== undefined && { late }), ...(one("--agent") && { agent: one("--agent")! }), ...(chat === undefined && one("--model") && { model: one("--model")! }), ...(one("--name") && { name: one("--name")! }),
 	};
 }
 
@@ -667,7 +686,7 @@ export async function scheduleCommand(argv: string[], usual: Lang): Promise<numb
 		const r = await schedules({ save: d }, lang);
 		if (!r?.ok) return misuse(r?.text ?? t.off, 1);
 		if (json) console.log(JSON.stringify(r.data));
-		else console.log([t.added(visible(r.data.name), whenText(r.data.when, lang)), ...(d.check ? [d.only ? `${t.only}, ${checkText(d, lang)}.`.replace(/^./, (x) => x.toUpperCase()) : `${checkText(d, lang).replace(/^./, (x) => x.toUpperCase())}.`] : []), ...(!d.only && !l.custom && r.data.perDay ? [t.most(credits(r.data.perDay, lang))] : []), ...(d.perm === "bypass" ? [t.bypass] : [])].join("\n"));
+		else console.log([t.added(visible(r.data.name), whenText(r.data.when, lang)), ...(d.check ? [d.only ? `${t.only}, ${checkText(d, lang)}.`.replace(/^./, (x) => x.toUpperCase()) : `${checkText(d, lang).replace(/^./, (x) => x.toUpperCase())}.`] : []), ...(r.data.agent ? [`${agentText(r.data, lang).replace(/^./, (x) => x.toUpperCase())}.`] : []), ...(!d.only && !l.custom && r.data.perDay ? [t.most(credits(r.data.perDay, lang))] : []), ...(d.perm === "bypass" ? [t.bypass] : [])].join("\n"));
 		return 0;
 	}
 	const want = a.words[0] ?? "";

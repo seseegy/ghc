@@ -49,12 +49,15 @@ List<String> urutan(WidgetTester t) {
   return [for (final x in ada) x.$1];
 }
 
-Future<void> kredit(WidgetTester t, {num batas = 2}) async {
+Future<void> kredit(WidgetTester t, {num batas = 2, bool? rem}) async {
   p = Panggung()..pesan(beranda);
   var kini = batas;
   p.hub.jawab = (m) {
-    if (m['t'] == 'limits.set') kini = m['daily']! as num;
-    return switch (m['t']) { 'account' => {...kreditUji(), 'daily': kini}, 'limits.set' => const <String, Object?>{}, _ => null };
+    if (m['t'] == 'limits.set') {
+      kini = m['daily'] as num? ?? kini;
+      rem = m['brake'] as bool? ?? rem;
+    }
+    return switch (m['t']) { 'account' => {...kreditUji(), 'daily': kini, 'brake': ?rem}, 'limits.set' => const <String, Object?>{}, _ => null };
   };
   await pasang(t, p, LayarKredit(server: p.server, kini: kiniUji));
   await maju(t);
@@ -185,6 +188,26 @@ void main() {
     await tekan(t, find.text(t0.matikanBatas));
     expect(kirim('limits.set').last['daily'], 0);
     expect(find.text(t0.batasHarianMati), findsOneWidget);
+    await bongkar(t);
+  });
+
+  testWidgets('giliran boros: mematikannya perlu kunci layar, menyalakannya tidak, dan server lama tidak menampilkannya', (t) async {
+    await kredit(t);
+    expect(find.text(t0.remBoros), findsNothing);
+    await bongkar(t);
+    await kredit(t, rem: true);
+    expect(find.text(t0.remBorosNyala), findsOneWidget);
+    p.hp.kunci = false;
+    await tekan(t, find.text(t0.remBoros));
+    expect(kirim('limits.set'), isEmpty);
+    p.hp.kunci = true;
+    await tekan(t, find.text(t0.remBoros));
+    expect(kirim('limits.set').single['brake'], false);
+    expect(find.text(t0.remBorosMati), findsOneWidget);
+    p.hp.kunci = false;
+    await tekan(t, find.text(t0.remBoros));
+    expect(kirim('limits.set').last['brake'], true);
+    expect(find.text(t0.remBorosNyala), findsOneWidget);
     await bongkar(t);
   });
 

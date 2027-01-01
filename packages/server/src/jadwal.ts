@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { atomicWrite, CLOCK, isObject, MAX_EVERY, MIN_EVERY, nextOf, parseRule, plainText, readStore, type Rhythm, type StoreSpec, type Thinking, wibDay } from "@griphub-code/core";
+import { type AgentKind, atomicWrite, CLOCK, isObject, MAX_EVERY, MIN_EVERY, nextOf, parseRule, plainText, readStore, type Rhythm, type StoreSpec, type Thinking, wibDay } from "@griphub-code/core";
 import type { Refused, TermsPerm } from "../../cli/src/agent/terms.ts";
 import type { Lang } from "../../cli/src/text.ts";
 import { CHECK_MS, type Keluaran, type Setuju, type Tolak } from "./pemeriksa.ts";
@@ -54,6 +54,8 @@ export interface Run {
 	credits?: number;
 	ms?: number;
 	refused?: Refused[];
+	/** Server MCP yang tidak menjawab sampai batas waktunya, jadi langkahnya dilewati. */
+	stalled?: string[];
 	/** Kredit yang boleh dipakai kali ini; lebih kecil dari batas jadwalnya bila jatah hari itu hampir habis. */
 	max?: number;
 	/** Kode keluar dan akhir keluaran perintahnya. */
@@ -84,6 +86,8 @@ export interface Schedule {
 	/** Batas semua jalannya dalam satu hari WIB; null berarti hanya batas sekali jalan. */
 	perDay: number | null;
 	perm: TermsPerm;
+	/** Subagent bernama yang mengerjakannya. Tanpa ini: agent utama. */
+	agent?: { id: string; from: AgentKind["from"] };
 	need: Need;
 	/** Perintah yang diizinkan hanya untuk jadwal ini. */
 	allow: string[];
@@ -126,6 +130,8 @@ export type Draft = {
 	/** Nol: tanpa batas sehari. */
 	perDay?: number | undefined;
 	perm: TermsPerm;
+	/** Nama subagent-nya; kosong berarti agent utama. */
+	agent?: string | undefined;
 	need?: Need | undefined;
 	allow?: string[] | undefined;
 	answer?: number | undefined;
@@ -179,7 +185,7 @@ export const sameCheck = (d: Draft, folder: string, old?: Schedule): boolean => 
 const DAY_TIMES = 3;
 
 /** Bagian jadwal yang dipilih pengguna, sudah diperiksa. [old]: jadwal yang sedang diubah. [approval]: untuk perintah yang baru. */
-export function readDraft(d: Draft, folder: string, now: number, old?: Schedule, approval?: Setuju, custom = false): Pick<Schedule, "name" | "text" | "chat" | "folder" | "when" | "credits" | "minutes" | "perDay" | "perm" | "need" | "allow" | "answer" | "late" | "branch" | "model" | "thinking" | "check" | "only"> {
+export function readDraft(d: Draft, folder: string, now: number, old?: Schedule, approval?: Setuju, custom = false, agent?: Schedule["agent"]): Pick<Schedule, "agent" | "name" | "text" | "chat" | "folder" | "when" | "credits" | "minutes" | "perDay" | "perm" | "need" | "allow" | "answer" | "late" | "branch" | "model" | "thinking" | "check" | "only"> {
 	const only = d.only === true;
 	const command = d.check?.command.trim();
 	if (only && !command) throw new Galat("choice", "no_command");
@@ -222,7 +228,7 @@ export function readDraft(d: Draft, folder: string, now: number, old?: Schedule,
 		name: oneLine(d.name ?? "", 60) || oneLine(text.split("\n")[0]!, 40) || "jadwal",
 		text, chat: d.chat ?? null, folder, when, credits: d.credits, minutes: Math.round(minutes), perDay: often ? d.credits * DAY_TIMES : perDay, perm: d.perm, need: d.need ?? old?.need ?? usualNeed(when), allow, answer,
 		late: d.late ?? (when.kind === "once" ? "run" : "skip"), branch: d.branch === true,
-		...(d.chat === undefined && d.model && { model: d.model }), ...(d.chat === undefined && d.thinking && { thinking: d.thinking }), ...(check && { check }),
+		...(d.chat === undefined && d.model && { model: d.model }), ...(d.chat === undefined && d.thinking && { thinking: d.thinking }), ...(check && { check }), ...(agent && { agent }),
 	};
 }
 
@@ -251,7 +257,7 @@ const historyOf = (s: Schedule): Run[] => {
  * Yang tidak dikenal griphub sebelum 0.14 disimpan di berkas sendiri. Versi lama membuang yang tidak ia kenal lalu menulis
  * ulang berkasnya, dan otomasi bersyarat yang ia kenal waktunya akan ia jalankan tanpa syaratnya.
  */
-const isNew = (s: Schedule): boolean => s.check !== undefined || s.when.kind === "every" || s.when.kind === "days";
+const isNew = (s: Schedule): boolean => s.check !== undefined || s.agent !== undefined || s.when.kind === "every" || s.when.kind === "days";
 const newFile = (file: string): string => join(dirname(file), "otomasi.json");
 
 function readBoth(file: string): Schedule[] {
@@ -263,12 +269,12 @@ const loadAll = (file: string): Schedule[] =>
 	readBoth(file).map((s) => ({ ...s, allow: Array.isArray(s.allow) ? s.allow : [], answer: s.answer ?? null, fails: s.fails ?? 0, next: s.next ?? null, chat: s.chat ?? null, late: s.late ?? (s.when.kind === "once" ? "run" : "skip"), branch: s.branch === true, perDay: s.perDay ?? null, need: s.need ?? usualNeed(s.when), history: historyOf(s), on: s.on !== false && (s.next ?? null) !== null }));
 
 /** Untuk daftar di terminal selagi layanannya mati: hanya dibaca. */
-export const savedSchedules = (lang: Lang) => loadAll(serverPaths().schedules).map(({ last, history: _h, alert: _a, check, ...s }) => ({ ...s, ...(check && { check: { command: check.command, on: check.on } }), ...(last && { last: { ...last, text: last.text?.[lang] } }) }));
+export const savedSchedules = (lang: Lang) => loadAll(serverPaths().schedules).map(({ last, history: _h, alert: _a, check, agent, ...s }) => ({ ...s, ...(agent && { agent: agent.id }), ...(check && { check: { command: check.command, on: check.on } }), ...(last && { last: { ...last, text: last.text?.[lang] } }) }));
 
 /** Yang sedang ditunggu sebelum jadwal yang sudah tiba bisa dikirim. */
 export type Wait = "terminal" | "folder";
 
-export type Tell = "paused" | "failed" | "limit" | "skipped" | "daily" | "command";
+export type Tell = "paused" | "failed" | "limit" | "skipped" | "daily" | "command" | "stalled";
 
 export interface JadwalHost {
 	now: () => number;
@@ -278,6 +284,8 @@ export interface JadwalHost {
 	free: (s: Schedule) => Wait | null;
 	/** Menjalankan perintahnya. Null bila layanannya sedang berhenti. */
 	look: (s: Schedule) => Promise<Keluaran | Tolak | null>;
+	/** Menghentikan perintah otomasi ini yang sedang jalan atau mengantre. */
+	halt?: (id: string) => void;
 	/** Pesan dengan `ref` ini sudah pernah tersimpan di chat itu. */
 	sent: (ref: string) => string | null;
 	/** Jadwal berhenti sendiri, atau satu kali jalannya tidak berhasil. */
@@ -337,17 +345,24 @@ export class Jadwal {
 		return s;
 	}
 
-	/** Dipasang atau diubah. Tidak pernah tersimpan setengah: kalau disknya gagal, daftarnya kembali seperti semula. */
-	put(draft: ReturnType<typeof readDraft>, lang: Lang, id?: string): Schedule {
+	/** Seperti yang akan tersimpan oleh [put], tanpa menyimpannya. */
+	draft(draft: ReturnType<typeof readDraft>, lang: Lang, id?: string): Schedule {
 		const now = this.h.now();
 		const old = id === undefined ? undefined : this.get(id);
 		if (!old && this.all.filter((s) => s.on).length >= MAX_SCHEDULES) throw new Galat("choice", (l) => TEKS[l].say.many_schedules(MAX_SCHEDULES));
-		const { why: _w, model: _m, thinking: _t, check: _c, only: _o, ...rest } = old ?? ({ id: `j_${randomBytes(6).toString("hex")}`, made: now, fails: 0, history: [] as Run[] } as unknown as Schedule);
+		const { why: _w, model: _m, thinking: _t, check: _c, only: _o, agent: _a, ...rest } = old ?? ({ id: `j_${randomBytes(6).toString("hex")}`, made: now, fails: 0, history: [] as Run[] } as unknown as Schedule);
 		const next = nextOf(draft.when, now);
 		if (next === null && draft.when !== old?.when) throw new Galat("choice", "past");
-		const s: Schedule = { ...rest, ...draft, lang, fails: 0, next, on: next !== null && (old ? old.on || old.next === null || old.why !== undefined : true) };
+		return { ...rest, ...draft, lang, fails: 0, next, on: next !== null && (old ? old.on || old.next === null || old.why !== undefined : true) };
+	}
+
+	/** Dipasang atau diubah. Tidak pernah tersimpan setengah: kalau disknya gagal, daftarnya kembali seperti semula. */
+	put(draft: ReturnType<typeof readDraft>, lang: Lang, id?: string): Schedule {
+		const old = id === undefined ? undefined : this.get(id);
+		const s = this.draft(draft, lang, id);
 		this.change(() => (this.all = old ? this.all.map((x) => (x.id === s.id ? s : x)) : [...this.all, s]));
 		this.drop(s.id);
+		if (old?.check && old.check.command !== s.check?.command) this.halt(s.id);
 		return this.get(s.id);
 	}
 
@@ -386,8 +401,15 @@ export class Jadwal {
 		return s;
 	}
 
+	/** Perintahnya bisa jalan sampai satu jam, jadi yang tidak lagi diinginkan tidak dibiarkan menahan giliran. */
+	private halt(id: string): void {
+		this.h.halt?.(id);
+		for (const r of this.get(id).history) if (r.over === "checking") this.edit(this.get(id), r.ref, { over: "stopped" });
+	}
+
 	pause(id: string): Schedule {
 		this.get(id);
+		this.halt(id);
 		this.drop(id);
 		return this.set(id, { on: false })!;
 	}
@@ -415,7 +437,7 @@ export class Jadwal {
 	}
 
 	remove(id: string): void {
-		this.get(id);
+		this.halt(id);
 		this.forget(id);
 		this.met.delete(id);
 		this.change(() => (this.all = this.all.filter((x) => x.id !== id)));
@@ -451,6 +473,12 @@ export class Jadwal {
 		const often = s.when.kind === "every";
 		// Yang sebelumnya belum selesai: selangnya dilewati, bukan ditumpuk.
 		if (often && s.history.some(isLive)) return void this.set(s.id, this.after(s, now));
+		// Beberapa jam sehari bisa lebih rapat daripada lama perintahnya.
+		if (s.history.some((r) => r.over === "checking") && !this.met.has(s.id)) {
+			this.forget(s.id);
+			// Yang sedang jalan tetap yang ditampilkan sebagai yang terakhir.
+			return void this.set(s.id, { ...this.after(s, now), history: [{ at: due, ref, over: "skipped" as const, text: both((l) => TEKS[l].say.still_checking) }, ...s.history].slice(0, MAX_HISTORY) });
+		}
 		if (this.seen.get(s.id) !== due) {
 			this.seen.set(s.id, due);
 			if (now - due > LATE_MS && s.late === "skip") {
@@ -688,7 +716,7 @@ export class Jadwal {
 	}
 
 	/** Satu kali jalan berakhir. Tiga kegagalan berturut-turut menjeda jadwalnya. */
-	result(ref: string, over: Exclude<Over, "running" | "skipped" | "checking" | "quiet">, text?: Record<Lang, string>, more: Pick<Run, "ms" | "refused" | "code" | "out"> = {}): void {
+	result(ref: string, over: Exclude<Over, "running" | "skipped" | "checking" | "quiet">, text?: Record<Lang, string>, more: Pick<Run, "ms" | "refused" | "stalled" | "code" | "out"> = {}): void {
 		const found = this.find(ref);
 		if (!found || !isLive(found.run)) return;
 		const { s, run } = found;
@@ -697,8 +725,12 @@ export class Jadwal {
 		const bad = over === "failed" || over === "limit";
 		const fails = over === "ok" ? 0 : s.fails + (bad && !short ? 1 : 0);
 		const stop = bad && !short && fails >= MAX_FAILS && s.on;
-		const x = this.edit(s, ref, { over, ...(text && { text }), ...more }, { fails, ...(stop && { on: false, why: "failed" as const }) });
+		// Sisanya tetap dikerjakan, jadi ini bukan kegagalan yang ikut menjeda jadwalnya.
+		const names = more.stalled?.join(", ");
+		const said = text ?? (names ? both((l) => TEKS[l].say.stalled(names)) : undefined);
+		const x = this.edit(s, ref, { over, ...(said && { text: said }), ...more }, { fails, ...(stop && { on: false, why: "failed" as const }) });
 		if (stop) this.h.tell(x, "paused");
 		else if (bad) this.h.tell(x, over);
+		if (names) this.h.tell(x, "stalled");
 	}
 }

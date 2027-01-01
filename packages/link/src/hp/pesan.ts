@@ -34,7 +34,7 @@ export const THINKING = ["off", "low", "medium", "high", "max"] as const;
 const image = obj({ sha: hex64, mime: one("image/png", "image/jpeg", "image/webp", "image/gif") });
 
 /** Berkas lain, dikirim dengan cara yang sama. Namanya hanya nama, tanpa folder. */
-const file = obj({ sha: hex64, name: str(200, 1), size: int(1, LIMITS.image) });
+const file = obj({ sha: hex64, name: str(200, 1), size: int(1, LIMITS.attachment) });
 
 /** Sekali di `at`, atau berulang pada jam `time` WIB; `day` 0 = Minggu. */
 const when = obj({ kind: one("once", "daily", "workdays", "weekly"), at: opt(int()), time: opt(str(5, 5)), day: opt(int(0, 6)) });
@@ -48,7 +48,7 @@ const rhythm = obj({
 	every: opt(int(1, 1_440)), from: opt(str(5, 5)), to: opt(str(5, 5)), days: opt(list(int(0, 6), 7)), times: opt(list(str(5, 5), 24)),
 });
 
-const prompt = { ref, text: str(LIMITS.text), images: opt(list(image, LIMITS.images)), files: opt(list(file, LIMITS.files)) };
+const prompt = { ref, text: str(LIMITS.text), images: opt(list(image, LIMITS.attachments)), files: opt(list(file, LIMITS.attachments)) };
 
 // --- dari app ---------------------------------------------------------------------------------------------------------
 
@@ -71,8 +71,11 @@ export const fromPhone = kinds("t", {
 	answer: { id: rid, chat, q: id(), choice: id(), note: opt(str(20_000)), seen: str(16, 16), answers: opt(list(obj({ picked: list(int(0, 4), 5), own: opt(str(20_000)) }), 10)) },
 	stop: { id: rid, chat, what: one("turn", "job", "agent", "wrap"), which: opt(str(200, 1)) },
 	set: { id: rid, chat, model: opt(str(200, 1)), thinking: opt(one(...THINKING)), mode: opt(one(...MODES_HP)) },
-	/** `daily` untuk semua chat, `session` untuk satu chat. Nol berarti tanpa batas. */
-	"limits.set": { id: rid, daily: opt(num(0, 1_000_000)), chat: opt(chat), session: opt(num(0, 1_000_000)) },
+	/**
+	 * `daily` untuk semua chat, `session` untuk satu chat. Nol berarti tanpa batas. `brake`: bertanya saat satu giliran jauh
+	 * lebih mahal dari biasanya; hanya bila `account` menyebutnya.
+	 */
+	"limits.set": { id: rid, daily: opt(num(0, 1_000_000)), chat: opt(chat), session: opt(num(0, 1_000_000)), brake: opt(bool) },
 	output: { id: rid, chat, call: str(200, 1), from: opt(int()) },
 	diff: { id: rid, chat, path: opt(path) },
 	"diff.mark": { id: rid, chat, ids: list(str(200, 1), 5_000), on: bool },
@@ -99,10 +102,25 @@ export const fromPhone = kinds("t", {
 	/** Isi konteks, biaya, dan prompt chat ini. */
 	"chat.info": { id: rid, chat },
 	/** Prompt pengguna untuk chat ini; kosong berarti dihapus. */
-	"chat.prompt": { id: rid, chat, text: str(20_000) },
+	"chat.prompt": { id: rid, chat, text: str(LIMITS.text) },
 	"chat.export": { id: rid, chat },
 	/** Semua subagent di chat ini, atau pekerjaan salah satunya. */
 	agents: { id: rid, chat, which: opt(str(200, 1)) },
+	/**
+	 * Pesan ke satu subagent: disisipkan bila ia sedang bekerja, atau menjadi tugas susulan. Tanpa `text`: yang terputus
+	 * dilanjutkan.
+	 */
+	"agent.send": { id: rid, chat, which: str(200, 1), text: opt(str(20_000, 1)) },
+	/** Memberi tugas langsung ke satu subagent bernama. Tanpa `task` hanya untuk peninjau: ia memeriksa perubahan di folder itu. */
+	"agent.start": { id: rid, chat, kind: str(40, 1), task: opt(str(20_000, 1)) },
+	/** Subagent bernama untuk satu chat atau folder; tanpa keduanya hanya yang bawaan dan buatan sendiri. */
+	"agent.kinds": { id: rid, chat: opt(chat), folder: opt(path) },
+	/** Menyimpan subagent buatan sendiri. `old`: yang diubah. `folder`: ditulis di folder itu, bukan untuk semua proyek. */
+	"agent.save": {
+		id: rid, folder: opt(path), old: opt(str(40, 1)), name: str(200, 1), about: str(2_000, 1), profile: one("read", "full"), model: str(200, 1),
+		commands: list(str(1_000, 1), 50), paths: list(str(1_000, 1), 50), credits: opt(num(0, 1_000_000)), minutes: opt(int(1, 1_440)), text: str(20_000),
+	},
+	"agent.erase": { id: rid, folder: opt(path), kind: str(40, 1) },
 	"job.log": { id: rid, chat, job: int(), from: opt(int()) },
 	/** Mengembalikan satu berkas ke keadaan sebelum chat ini. Tanpa `plan`: menghitung dulu. */
 	"undo.file": { id: rid, chat, path, plan: opt(id()) },
@@ -139,6 +157,8 @@ export const fromPhone = kinds("t", {
 		 * bisa `check`.
 		 */
 		check: opt(obj({ command: str(2_000, 1), on: one("failed", "ok", "changed", "always"), approved: opt(bool) })), only: opt(bool),
+		/** Nama subagent yang mengerjakannya; kosong berarti agent utama. Hanya bila server bisa `automation.agent`. */
+		agent: opt(str(40)),
 	},
 	/** `run`: jalankan sekali sekarang, tanpa menggeser waktu berikutnya. `approve`: perintahnya disetujui lagi setelah isinya berubah. */
 	"schedule.do": { id: rid, sched: id(), do: one("pause", "resume", "remove", "run", "approve") },
@@ -157,7 +177,7 @@ export const fromPhone = kinds("t", {
 	/** Aktivitas per hari setahun terakhir, atau chat di satu hari. `folder`: hanya proyek itu. */
 	activity: { id: rid, folder: opt(path) },
 	"activity.day": { id: rid, day: str(10, 10), folder: opt(path) },
-	"blob.put": { id: rid, sha: hex64, size: int(1, LIMITS.image), i: int(0, 1_000), n: int(1, 1_000), data: str(Math.ceil(LIMITS.blobChunk / 3) * 4) },
+	"blob.put": { id: rid, sha: hex64, size: int(1, LIMITS.attachment), i: int(), n: int(1), data: str(Math.ceil(LIMITS.blobChunk / 3) * 4) },
 	devices: { id: rid },
 	"device.remove": { id: rid, device: id() },
 	/** Dari app yang sudah tersambung, untuk HP lain. `host`: jenis dan sidik kunci server yang dikenal app ini. */
@@ -179,7 +199,7 @@ export type Phone<K extends PhoneKind> = Extract<FromPhone, { t: K }>;
 const testNames = list(str(500), 200);
 export const block = kinds("k", {
 	/** `device`: id perangkat pengirimnya; namanya dari `devices`. `job`: dikirim jadwal, bukan diketik. */
-	user: { text: str(1 << 24), images: opt(list(obj({ mime: str(40), size: int() }), 100)), files: opt(list(obj({ name: str(200), size: int() }), 100)), ref: opt(ref), device: opt(str(80)), job: opt(obj({ name: str(200), at: int() })) },
+	user: { text: str(1 << 24), images: opt(list(obj({ mime: str(40), size: int() }), LIMITS.attachments)), files: opt(list(obj({ name: str(200), size: int() }), LIMITS.attachments)), ref: opt(ref), device: opt(str(80)), job: opt(obj({ name: str(200), at: int() })) },
 	text: { md: str(1 << 24) },
 	call: { call: str(200), title: str(4_000), tool: str(200), arg: opt(str(20_000)) },
 	/** `state`: ditolak atau dihentikan, bukan gagal. `why`: arahan yang menyertai penolakannya. */
@@ -203,15 +223,15 @@ export const block = kinds("k", {
 	model: { from: opt(str(200)), to: str(200), why: opt(str(1_000)) },
 	news: { job: int(), title: str(500), state: str(20), code: nullable(int(-1_000, 1_000)), ms: int() },
 	/** Jenis yang belum dikenal app: cukup tampilkan kalimatnya. */
-	/** `ask`: pertanyaan agent beserta jawabannya; [text] memuat isi yang sama untuk app yang belum mengenalnya. */
-	note: { text: str(4_000), ask: opt(obj({ items: list(obj({ q: str(1_000), a: list(str(200), 5), own: opt(str(20_000)) }), 10), said: opt(str(20_000)), none: opt(bool), auto: opt(bool) })) },
+	/** `ask`: pertanyaan agent beserta jawabannya. `agents`: laporan subagent yang tidak ditunggu; `undo`: tugas dari pengguna yang bisa dituju `undo.plan`. [text] memuat isi yang sama untuk app yang belum mengenalnya. */
+	note: { text: str(4_000), agents: opt(list(obj({ id: str(200), title: str(500), state: str(20), ms: int(), credits: num(0), line: opt(str(500)), by: opt(str(20)), undo: opt(entry) }), 50)), ask: opt(obj({ items: list(obj({ q: str(1_000), a: list(str(200), 5), own: opt(str(20_000)) }), 10), said: opt(str(20_000)), none: opt(bool), auto: opt(bool) })) },
 });
 export type Block = Of<typeof block>;
 export type BlockOf<K extends Block["k"]> = Extract<Block, { k: K }>;
 
 // --- pertanyaan -------------------------------------------------------------------------------------------------------
 
-export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell", "ask", "remind"] as const;
+export const QUESTIONS = ["permission", "budget", "loop", "plan", "site", "mcp", "secret", "vision", "brake", "remember", "tests", "trust", "empty", "shell", "ask", "remind", "automation"] as const;
 export type QuestionKind = (typeof QUESTIONS)[number];
 
 const line = str(200_000);
@@ -281,7 +301,7 @@ export type Queued = Of<typeof queued>;
 const settings = obj({ model: str(200), thinking: one(...THINKING), mode: str(20), context: opt(nullable(num(0, 1))) });
 export type ChatSettings = Of<typeof settings>;
 
-const agent = obj({ id: str(200), title: str(500), profile: str(20), state: str(20), model: opt(str(200)), ms: int(), credits: num(0), calls: int(), last: opt(str(2_000)) });
+const agent = obj({ id: str(200), title: str(500), profile: str(20), state: str(20), model: opt(str(200)), ms: int(), credits: num(0), calls: int(), last: opt(str(2_000)), no: opt(int()), back: opt(bool), by: opt(str(20)), as: opt(str(200)) });
 export type AgentLine = Of<typeof agent>;
 const job = obj({ id: int(), title: str(500), state: str(20), code: nullable(int(-1_000, 1_000)), started: int(), ended: opt(int()), tail: opt(str(4_096)) });
 export type JobLine = Of<typeof job>;
@@ -349,7 +369,7 @@ export const fromServer = kinds("t", {
 	job: { chat, job },
 	tests: { chat, state: one("running", "done"), command: opt(str(4_000)), line: opt(str(4_000)), status: opt(str(20)), clean: opt(bool), more: opt(bool) },
 	notice: { chat: opt(chat), code: id(), text: str(4_000) },
-	account: { balance: nullable(num()), today: num(0), daily: num(0), at: opt(int()) },
+	account: { balance: nullable(num()), today: num(0), daily: num(0), at: opt(int()), brake: opt(bool) },
 	bye: { why: one("updating", "stopping", "revoked", "replaced"), text: opt(str(2_000)) },
 	/** Permintaan pairing yang menunggu persetujuan app ini. */
 	"pair.ask": { pairing: id(), name: str(200), words: list(str(40), 4) },

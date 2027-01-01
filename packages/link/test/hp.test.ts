@@ -54,7 +54,7 @@ describe("bahasa antara layanan dan HP", () => {
 		// Id menjadi nama berkas: pemisah path dan titik dua tidak pernah lolos.
 		for (const chat of ["../rahasia", "a/b", ".", "", "-x", "a b", "x".repeat(81)]) bad({ ...p, chat }, /^chat$/);
 		bad({ ...p, text: "x".repeat(LIMITS.text + 1) }, /^text$/);
-		bad({ ...p, images: Array.from({ length: LIMITS.images + 1 }, () => ({ sha: "a".repeat(64), mime: "image/png" })) }, /^images$/);
+		bad({ ...p, images: Array.from({ length: LIMITS.attachments + 1 }, () => ({ sha: "a".repeat(64), mime: "image/png" })) }, /^images$/);
 		bad({ ...p, images: [{ sha: "../".repeat(21) + "a", mime: "image/png" }] }, /^images\[0\]\.sha$/);
 		bad({ ...p, images: [{ sha: "a".repeat(64), mime: "image/svg+xml" }] }, /^images\[0\]\.mime$/);
 		bad({ ...p, id: 1.5 }, /^id$/);

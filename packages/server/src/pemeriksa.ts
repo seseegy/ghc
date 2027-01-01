@@ -15,7 +15,7 @@ import { analyze, checkCommand, gitPlaces, headTail, isObject, looksBlocked, mas
 import { runShell } from "../../cli/src/agent/tools.ts";
 import { openServices, type Services } from "../../cli/src/services.ts";
 
-export const CHECK_MS = 2 * 60_000;
+export const CHECK_MS = 60 * 60_000;
 export const MAX_CHECKS = 2;
 /** Yang disimpan di riwayat, dan yang dibaca agent. */
 const SHORT = 1_000;
@@ -211,6 +211,10 @@ export function checkProcess(): Promise<number> {
 export const checkBlock = (command: string, r: Keluaran): string =>
 	`<attached-file path="check-output" kind="check">\nBefore waking you, this automation ran \`${command}\` in the project folder. It ended with exit code ${r.code} after ${Math.round(r.ms / 1_000)} seconds.\n${untrusted("check-output", r.output || "(no output)").replaceAll("</attached-file", "<\\/attached-file")}\n</attached-file>`;
 
+/** Otomasi yang dikerjakan subagent bernama. Yang menjaganya pemeriksa izin; ini hanya supaya agent utama langsung ke sana. */
+export const agentBlock = (id: string): string =>
+	`<attached-file path="automation" kind="check">\nThe user set this automation to be done by the prepared subagent "${id}". Call subagent with agent "${id}" and give it the whole task, with everything attached here that it needs: it sees nothing of this chat. You can only read here yourself. When its report is back, give the user the result in a few sentences.\n</attached-file>`;
+
 // --- di layanan -------------------------------------------------------------------------------------------------------
 
 /** Menjalankan proses anak itu, paling banyak [MAX_CHECKS] bersamaan. Persetujuan tidak ikut antre: ada yang menunggunya. */
@@ -225,7 +229,7 @@ export class Pemeriksa {
 		this.program = program;
 	}
 
-	private ask(q: Soal, ms: number): Promise<Jawab> {
+	private ask(q: Soal, ms: number, signal?: AbortSignal): Promise<Jawab> {
 		return new Promise((done) => {
 			const { file, args, execArgv, env } = this.program;
 			const child = fork(file, [...args, "server", "periksa"], { cwd: homedir(), execArgv, env, stdio: ["ignore", "ignore", "ignore", "ipc"], serialization: "json" });
@@ -235,6 +239,7 @@ export class Pemeriksa {
 				if (over) return;
 				over = true;
 				clearTimeout(late);
+				signal?.removeEventListener("abort", stop);
 				this.live.delete(child);
 				if (child.connected) child.disconnect();
 				done(a);
@@ -243,6 +248,9 @@ export class Pemeriksa {
 				child.kill("SIGKILL");
 				end({ t: "error", text: "the check did not answer" });
 			}, ms);
+			// Prosesnya mematikan perintahnya begitu salurannya putus.
+			const stop = () => end({ t: "error", text: "stopped" });
+			signal?.addEventListener("abort", stop, { once: true });
 			child.once("error", (e) => end({ t: "error", text: e.message }));
 			child.once("exit", (code) => end({ t: "error", text: `the check process stopped (${code})` }));
 			child.once("message", (a) => end(isObject(a) ? (a as unknown as Jawab) : { t: "error", text: "bad answer" }));
@@ -257,14 +265,14 @@ export class Pemeriksa {
 		throw new Error(a.t === "error" ? a.text : "bad answer");
 	}
 
-	/** Null: layanannya sedang berhenti, jadi tidak ada hasil yang bisa dipercaya. */
-	async run(command: string, folder: string, approval: Setuju, ms = CHECK_MS): Promise<Keluaran | Tolak | null> {
-		if (this.running >= MAX_CHECKS) await new Promise<void>((go) => this.queue.push(go));
-		else this.running++;
+	/** Null: dihentikan lewat [signal], atau layanannya sedang berhenti, jadi tidak ada hasil yang bisa dipercaya. */
+	async run(command: string, folder: string, approval: Setuju, signal?: AbortSignal, ms = CHECK_MS): Promise<Keluaran | Tolak | null> {
+		if (this.running < MAX_CHECKS) this.running++;
+		else if (!(await this.turn(signal))) return null;
 		try {
-			if (this.closed) return null;
-			const a = await this.ask({ t: "run", command, folder, approval, ms }, ms + 30_000);
-			if (this.closed) return null;
+			if (this.closed || signal?.aborted) return null;
+			const a = await this.ask({ t: "run", command, folder, approval, ms }, ms + 30_000, signal);
+			if (this.closed || signal?.aborted) return null;
 			if (a.t === "ran") return a.result;
 			if (a.t === "no") return a.why;
 			throw new Error(a.t === "error" ? a.text : "bad answer");
@@ -273,6 +281,24 @@ export class Pemeriksa {
 			if (next) next();
 			else this.running--;
 		}
+	}
+
+	/** Menunggu giliran. Salah bila dihentikan selagi menunggu. */
+	private turn(signal: AbortSignal | undefined): Promise<boolean> {
+		return new Promise((done) => {
+			const go = () => {
+				signal?.removeEventListener("abort", leave);
+				done(true);
+			};
+			const leave = () => {
+				const at = this.queue.indexOf(go);
+				if (at < 0) return;
+				this.queue.splice(at, 1);
+				done(false);
+			};
+			this.queue.push(go);
+			signal?.addEventListener("abort", leave, { once: true });
+		});
 	}
 
 	/** Prosesnya sendiri mematikan perintahnya begitu salurannya putus. */

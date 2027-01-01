@@ -155,7 +155,7 @@ suite("jadwal dari terminal", { concurrency: 2 }, () => {
 			u.type("1");
 			await u.see(/Jadwalkan[\s\S]*Batas +10 kredit[\s\S]*Izin +tanya/);
 			// Batas diubah di tempat.
-			u.type("4");
+			u.type("5");
 			await u.see("Batas kredit sekali jalan");
 			u.key("backspace", "backspace");
 			u.type("3");

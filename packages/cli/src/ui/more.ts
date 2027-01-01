@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { atomicWrite, backupOf, changeFact, cleanFact, MAX_FACT, type MemoryScope, plainText, readFacts, tokensOf, updateStore } from "@griphub-code/core";
 import type { ContextView } from "../agent/context.ts";
-import { cleanInstructions, MAX_INSTRUCTIONS } from "../agent/entries.ts";
+import { cleanInstructions } from "../agent/entries.ts";
 import type { Job } from "../agent/jobs.ts";
 import { exportItems, exportTarget, toHtml, toMarkdown, writeExport } from "../export.ts";
 import { bytes, credits, date, duration, tokens } from "../format.ts";
@@ -121,7 +121,6 @@ export function usePrompt(app: App, raw: string): void {
 	const text = cleanInstructions(raw);
 	const key = app.s.key();
 	if (key && text.includes(key)) return app.say(app.t.ui.keyInMessage, 8_000);
-	if (text.length > MAX_INSTRUCTIONS) return app.say(t.tooLong(text.length, MAX_INSTRUCTIONS), 8_000);
 	if (text === (e.instructions ?? "")) return app.say(text ? t.same : t.nothing, 5_000);
 	e.setInstructions(text || null);
 	// Prompt berubah berarti simpanan router untuk isi chat ini tidak terpakai sekali.
@@ -158,7 +157,7 @@ export async function prompt(app: App, args: string): Promise<void> {
 		if (text !== null) usePrompt(app, text);
 	} else if (pick === "write") {
 		// Kolomnya satu baris; yang berbaris-baris diubah di editor.
-		const v = await app.ask({ title: t.title, placeholder: t.example, ...(now && !now.includes("\n") && { initial: now }), check: (x) => (x.length > MAX_INSTRUCTIONS ? t.tooLong(x.length, MAX_INSTRUCTIONS) : null) });
+		const v = await app.ask({ title: t.title, placeholder: t.example, ...(now && !now.includes("\n") && { initial: now }) });
 		if (v) usePrompt(app, v);
 	}
 }
@@ -315,10 +314,12 @@ export async function job(app: App, j: Job): Promise<"back" | "close"> {
 
 /** Menutup chat menghentikan pekerjaannya, jadi ditanyakan dulu. */
 export async function leaveJobs(app: App): Promise<boolean> {
-	const n = app.engine.jobs.active.length;
+	const agents = app.engine.agents.background;
+	const names = [...app.engine.jobs.active.map((j) => j.title), ...agents.map((a) => a.view.title)];
+	const n = names.length;
 	if (!n) return true;
 	const t = app.t.jobs;
-	return (await app.card<boolean>({ title: t.leaveTitle(n), careful: true, body: (width) => [...app.engine.jobs.active.map((j) => `  ${visible(j.title)}`), "", ...wrap(t.leaveBody, width)], options: [{ label: t.stay, value: false }, { label: t.leave, value: true }] })) === true;
+	return (await app.card<boolean>({ title: t.leaveTitle(n), careful: true, body: (width) => [...names.map((x) => `  ${visible(x)}`), "", ...wrap(t.leaveBody, width), ...(agents.length ? wrap(t.leaveAgents, width) : [])], options: [{ label: t.stay, value: false }, { label: t.leave, value: true }] })) === true;
 }
 
 // --- skill dan salin -------------------------------------------------------------------------------------------------

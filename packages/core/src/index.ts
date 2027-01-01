@@ -30,3 +30,4 @@ export * from "./mcp.ts";
 export * from "./memory.ts";
 export * from "./sandbox.ts";
 export * from "./when.ts";
+export * from "./kinds.ts";

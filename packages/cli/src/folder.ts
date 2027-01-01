@@ -1,6 +1,7 @@
 /** Percaya folder dan setelannya, sebelum mesin dibuka. Dipakai tampilan terminal dan layanan; bedanya hanya siapa yang ditanya. */
 
 import { readProjectSettings, setTrust, type Settings, trustContent, type TrustContent, trustState, withProject } from "@griphub-code/core";
+import { kindSource } from "./kinds.ts";
 import { mcpFiles, type Services } from "./services.ts";
 
 export interface Folder {
@@ -9,6 +10,7 @@ export interface Folder {
 	settings: Settings;
 	skillDirs: string[];
 	mcpFiles: ReturnType<typeof mcpFiles>;
+	kinds: ReturnType<typeof kindSource>;
 }
 
 /** [ask] mengembalikan null bila pertanyaannya ditutup tanpa jawaban: tidak dipakai sekarang, dan ditanyakan lagi lain kali. */
@@ -25,5 +27,5 @@ export async function openFolder(s: Services, project: string, settings: Setting
 		}
 	}
 	const own = trusted ? readProjectSettings(project) : null;
-	return { trusted, content, settings: own ? withProject(settings, own.settings) : settings, skillDirs: trusted ? (content?.skillDirs ?? []) : [], mcpFiles: mcpFiles(s, trusted ? content : null) };
+	return { trusted, content, settings: own ? withProject(settings, own.settings) : settings, skillDirs: trusted ? (content?.skillDirs ?? []) : [], mcpFiles: mcpFiles(s, trusted ? content : null), kinds: kindSource(s, project, trusted, content?.agents) };
 }

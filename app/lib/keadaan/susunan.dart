@@ -35,7 +35,10 @@ class BarangTanda extends Barang {
 }
 
 class BarangPesan extends Barang {
-  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e, this.waktu, this.jadwal});
+  const BarangPesan(super.kunci, this.teks, {this.gambar = 0, this.berkas = const [], this.lokal = const [], this.keadaan = KeadaanPesan.terkirim, this.ref, this.e, this.waktu, this.jadwal, this.persen});
+
+  /// Bagian lampirannya yang sudah sampai di server.
+  final int? persen;
 
   /// Dikirim jadwal, dan kapan mestinya.
   final ({String nama, int pada})? jadwal;
@@ -46,11 +49,12 @@ class BarangPesan extends Barang {
   bool get lepas => true;
 
   /// Pesan yang ditulis di HP ini dan belum menjadi entri.
-  BarangPesan.sendiri(String ref, String teks, List<Foto> foto, KeadaanPesan keadaan)
+  BarangPesan.sendiri(String ref, String teks, List<Foto> foto, KeadaanPesan keadaan, {int? persen})
       : this('ref:$ref', teks,
             gambar: foto.where((f) => !f.berkas).length,
             berkas: [for (final f in foto) if (f.nama case final n?) (nama: n, ukuran: f.ukuran)],
             lokal: [for (final f in foto) if (!f.berkas) f.jalur],
+            persen: persen,
             keadaan: keadaan,
             ref: ref);
   final String teks;
@@ -153,12 +157,21 @@ enum Nada { biasa, baik, awas, buruk }
 class BarangKabar extends Barang {
   const BarangKabar(super.kunci, this.jenis, {this.isi, this.teks = '', this.nada = Nada.biasa, this.waktu, this.sebab});
 
-  /// `compact`, `model`, `undo`, `redo`, `news`, `note`, `error`, `stopped`, `notice`, `ask`, `dijawab` (pertanyaan agent beserta jawabannya).
+  /// `compact`, `model`, `undo`, `redo`, `news`, `note`, `error`, `stopped`, `notice`, `ask`, `dijawab` (pertanyaan agent beserta jawabannya), `laporan` (subagent yang tidak ditunggu).
   final String jenis;
   final Balok? isi;
   final String teks;
   final Nada nada;
   final int? waktu;
+
+  /// Tugas dari pengguna di laporan ini yang bisa diurungkan, seperti sebuah pesan.
+  ({String e, String judul})? get tugas {
+    if (jenis != 'laporan') return null;
+    for (final x in (isi?.j['agents'] as List? ?? const []).cast<Isi>()) {
+      if (x['undo'] case final String e) return (e: e, judul: x['title']! as String);
+    }
+    return null;
+  }
 
   /// Jenis galat dari server, hanya kalau masih bisa ditindaklanjuti: gilirannya yang terakhir dan agent sedang diam.
   final String? sebab;
@@ -431,6 +444,8 @@ class Susunan {
           case 'note':
             if (b.j['ask'] != null) {
               ruas.add(BarangKabar('kabar:$kunci', 'dijawab', isi: b, teks: b.teks));
+            } else if (b.j['agents'] case final List l when l.isNotEmpty) {
+              ruas.add(BarangKabar('kabar:$kunci', 'laporan', isi: b, teks: b.teks));
             } else if (b.teks.isNotEmpty) {
               ruas.add(BarangKabar('kabar:$kunci', b.k, teks: b.teks));
             }

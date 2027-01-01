@@ -4,7 +4,9 @@
  */
 
 import { type Asked, looseQuestions, MAX_CHOICES, MAX_QUESTIONS } from "./ask.ts";
-import type { AgentView } from "./subagents.ts";
+import { JOB_MINUTES, MAX_JOBS } from "./jobs.ts";
+import type { ProposeCall } from "./propose.ts";
+import { type AgentView, MAX_AGENTS } from "./subagents.ts";
 import type { BashOperations, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { COMMAND_TIMEOUT_S, failureNote, globToRegex, looksBlocked, grepFiles, headTail, listFiles, plainText, saveOutput, searchPaths } from "@griphub-code/core";
 
@@ -235,25 +237,40 @@ function planTool(h: ToolHost): Tool {
 	};
 }
 
-export function subagentTool(run: (id: string, o: { title: string; profile: "read" | "full"; task: string }, signal: AbortSignal | undefined) => Promise<{ text: string; view: AgentView }>): Tool {
+export interface AgentCall {
+	title: string;
+	task: string;
+	profile: "read" | "full";
+	/** Melanjutkan subagent dengan nomor ini. */
+	id?: number;
+	background?: boolean;
+	/** Subagent bernama; menentukan sendiri profil, model, dan batasnya. */
+	agent?: string;
+}
+
+/** [background]: hanya di layar interaktif; mode skrip selesai bersama jawabannya, jadi tidak ada yang menerima laporannya. */
+export function subagentTool(run: (id: string, o: AgentCall, signal: AbortSignal | undefined) => Promise<{ text: string; view: AgentView | null }>, background: boolean): Tool {
 	const parameters = object(
 		{
 			title: str("What it does, in at most six words, in the user's language"),
-			task: str("The whole task. The subagent sees nothing of this chat, so include every fact, path and constraint it needs, and say what the report must contain"),
-			profile: { type: "string", enum: ["read", "full"], description: "read (default): only looks, on a cheap model. full: may also change files and run commands, with the same approvals as you" },
+			task: str("The whole task. The subagent sees nothing of this chat, so include every fact, path and constraint it needs, and say what the report must contain. With id: only the new question or step"),
+			profile: { type: "string", enum: ["read", "full"], description: "read (default): only looks, on a cheap model. full: may also change files and run commands, with the same approvals as you. Ignored with id or agent" },
+			agent: { type: "string", description: "Name of a prepared subagent from the list in your instructions; it brings its own role, profile and limits. Ignored with id" },
+			id: { type: "number", description: "The number at the end of an earlier report: continue that subagent, also after it was interrupted" },
+			...(background && { background: { type: "boolean", description: "true: do not wait; you are called with its report. Only with the read profile" } }),
 		},
 		["title", "task"],
 	);
 	return {
 		name: "subagent",
 		label: "subagent",
-		description: "Give one self-contained task to a subagent with its own context. Only its report comes back. Up to 3 run at the same time.",
+		description: `Give one self-contained task to a subagent with its own context. Only its report comes back. Up to ${MAX_AGENTS} run at the same time, all in this same folder: when several change files, name in each task the files that are its own. It remembers its work: for a follow-up on the same subject, call it again with its id${background ? "" : ". Every call waits for its report"}.`,
 		parameters,
 		prepareArguments: (a: unknown) => lenient(a, parameters),
 		async execute(id, p: any, signal) {
 			const title = plainText(String(p.title ?? "")).replace(/\s+/g, " ").trim().slice(0, 80) || "subagent";
-			const r = await run(id, { title, profile: p.profile === "full" ? "full" : "read", task: String(p.task) }, signal);
-			return { content: text(r.text), details: r.view, isError: r.view.state === "failed" };
+			const r = await run(id, { title, profile: p.profile === "full" ? "full" : "read", task: String(p.task), ...(p.id !== undefined && p.id !== null && { id: Number(p.id) }), ...(background && p.background === true && { background: true }), ...(typeof p.agent === "string" && p.agent.trim() && { agent: p.agent.trim().toLowerCase() }) }, signal);
+			return { content: text(r.text), details: r.view ?? undefined, isError: r.view === null || r.view.state === "failed" };
 		},
 	};
 }
@@ -314,7 +331,7 @@ export function jobTool(sandboxed: boolean, run: (call: string, o: JobCall) => P
 	return {
 		name: "job",
 		label: "job",
-		description: "Run a long command in the background: a slow test suite, a build, an install, a dev server. It keeps running while you work, and you are called with its result when it ends, so never wait for it or poll it. At most 3 at a time, 60 minutes each. Jobs end when the chat closes.",
+		description: `Run a long command in the background: a slow test suite, a build, an install, a dev server. It keeps running while you work, and you are called with its result when it ends, so never wait for it or poll it. At most ${MAX_JOBS} at a time, ${JOB_MINUTES} minutes each. Jobs end when the chat closes.`,
 		parameters,
 		prepareArguments: (a: unknown) => lenient(a, parameters),
 		async execute(id, p: any) {
@@ -366,6 +383,40 @@ export function remindTool(run: (o: { text: string; at: string; repeat: string }
 		async execute(_id, p: any, signal) {
 			const r = await run({ text: String(p.text ?? ""), at: String(p.at ?? ""), repeat: String(p.repeat ?? "once") }, signal);
 			return { content: text(r.text), details: undefined, isError: !r.ok };
+		},
+	};
+}
+
+export function automationTool(run: (o: ProposeCall, signal: AbortSignal | undefined) => Promise<{ text: string; ok: boolean; details?: unknown }>): Tool {
+	const parameters = object(
+		{
+			name: str("Short name in the user's language"),
+			task: str("What the agent does each run, complete in itself: every run is a new chat that sees nothing of this one. Leave out to only run command"),
+			repeat: { type: "string", enum: ["once", "daily", "workdays", "weekly", "every"] },
+			at: str('In WIB (UTC+7). once: "YYYY-MM-DD HH:MM"; daily, workdays, weekly: "07:00" or "07:00,18:00"'),
+			days: str('weekly, or to narrow every: "monday,thursday"'),
+			every: str('For every: "30m", "2h", or with hours "30m 08:00-22:00"; at least 5m'),
+			command: str("A command run first, without a model and without credits; the task only starts when on matches, so quiet runs are free"),
+			on: { type: "string", enum: ["failed", "ok", "changed", "always"], description: "Result of command that starts the task, or without a task, that the user is told about" },
+			agent: str("Name of the prepared subagent that must do the task"),
+			credits: { type: "number", description: "Limit per run; leave out for the user's usual limit" },
+			per_day: { type: "number", description: "Limit for all runs in one day" },
+			read_only: { type: "boolean", description: "true when the task only reads and reports" },
+			allow: { type: "array", items: { type: "string" }, description: "Exact commands the task needs that would ask for permission. Nobody is there to approve, so anything else is skipped" },
+		},
+		["name", "repeat"],
+	);
+	return {
+		name: "automation",
+		label: "automation",
+		description: "Propose an automation: a task or command that griphub runs later or repeatedly in this project, also while the user is away. Only when the user asks for something to happen later or regularly. The user sees everything on a card and is the only one who can turn it on.",
+		executionMode: "sequential",
+		parameters,
+		prepareArguments: (a: unknown) => lenient(a, parameters),
+		async execute(_id, p: any, signal) {
+			const s = (v: unknown) => String(v ?? "");
+			const r = await run({ name: s(p.name), task: s(p.task), repeat: s(p.repeat), at: s(p.at), days: s(p.days), every: s(p.every), command: s(p.command), on: s(p.on), agent: s(p.agent), credits: Number(p.credits) || 0, perDay: Number(p.per_day) || 0, readOnly: p.read_only === true, allow: Array.isArray(p.allow) ? p.allow.map(String) : [] }, signal);
+			return { content: text(r.text), details: r.details, isError: !r.ok };
 		},
 	};
 }

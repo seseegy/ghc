@@ -139,6 +139,10 @@ extension type const PesanTerjadwal(Isi j) implements Object {
   String? get berpikir => j['thinking'] as String?;
   bool get nyala => j['on'] == true;
 
+  /// Subagent bernama yang mengerjakannya, atau null untuk agent utama. [namaAgent] null: definisinya sudah tidak ada.
+  String? get agent => j['agent'] as String?;
+  String? get namaAgent => j['agentName'] as String?;
+
   /// Perintah yang dijalankan server sendiri tanpa model, dan kapan hasilnya berarti: `failed`, `ok`, `changed`, `always`.
   ({String perintah, String bila})? get periksa => switch (j['check']) { final Map m => (perintah: m['command'] as String, bila: m['on'] as String), _ => null };
 
@@ -174,6 +178,9 @@ extension type const PesanTerjadwal(Isi j) implements Object {
   /// Ada yang harus dilihat: sedang bertanya, izinnya tidak sempat dijawab, atau perintahnya harus disetujui lagi.
   bool get perluKamu => tanya != null || sebab == 'changed' || (menunggu && (kerja?.ditolak.isNotEmpty ?? false));
   ({int waktu, String hasil, String? chat, String? teks})? get terakhir => switch (j['last']) { final Map m => (waktu: m['at'] as int, hasil: m['over'] as String, chat: m['chat'] as String?, teks: m['text'] as String?), _ => null };
+
+  /// Server MCP tidak menjawab sampai batas waktunya, jadi satu langkahnya dilewati.
+  ({int waktu, String teks})? get macet => switch (j['stalled']) { final Map m => (waktu: m['at'] as int, teks: m['text'] as String), _ => null };
 
   /// Yang sekali dan sudah lewat tidak bisa dinyalakan lagi tanpa waktu baru.
   bool bisaDinyalakan(int kini) => waktu.berikut(kini) != null;

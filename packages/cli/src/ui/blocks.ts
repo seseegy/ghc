@@ -2,6 +2,7 @@
 
 import { type Component, type Markdown, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { failureExcerpt, plainText, withoutNotes } from "@griphub-code/core";
+import type { AgentNews } from "../agent/agent-log.ts";
 import type { JobDetails, ThoughtTime, TurnSummary } from "../agent/engine.ts";
 import { credits, duration, seconds, speed, tokens } from "../format.ts";
 import type { Asked } from "../agent/ask.ts";
@@ -10,6 +11,7 @@ import { cleanPass, type TestOutcome } from "../agent/verify.ts";
 import { testLine, testNotes } from "../messages.ts";
 import { visible } from "../policy-check.ts";
 import { short, toolTitle } from "../titles.ts";
+import { atText } from "../schedule.ts";
 import type { Lang, Text } from "../text.ts";
 import { makeMarkdown } from "./markdown.ts";
 import type { Style } from "./style.ts";
@@ -339,7 +341,7 @@ interface Call {
 /** `1 mnt 5 dtk · ~0,12 kredit`, atau keadaannya bila tidak selesai biasa. */
 export function agentFacts(v: AgentView, t: Text, lang: Lang, s: Style): string {
 	const state = v.state === "done" || v.state === "running" ? "" : t.agents.state[v.state];
-	const paint = v.state === "failed" ? s.bad : v.state === "waiting" || v.state === "stopped" ? s.dim : s.warn;
+	const paint = v.state === "failed" ? s.bad : v.state === "waiting" || v.state === "stopped" || v.state === "sent" ? s.dim : s.warn;
 	return [state && paint(state), v.ms >= 1_000 && s.accent2(duration(v.ms, lang)), v.credits > 0 && s.dim(t.chat.cost(`${v.estimated ? "~" : ""}${credits(v.credits, lang)}`))].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
 }
 
@@ -377,7 +379,7 @@ export function diffLines(diff: string, width: number, s: Style, whole = false):
 }
 
 /** Yang tetap terlihat setelah langkah-langkahnya dilipat: perubahan, yang disimpan, dan semua yang tidak berjalan mulus. */
-const keeps = (c: Call): boolean => c.state !== "done" || ["edit", "write", "remember", "job"].includes(c.name) || (c.name === "subagent" && c.details?.state !== undefined && c.details.state !== "done");
+const keeps = (c: Call): boolean => c.state !== "done" || ["edit", "write", "remember", "job", "automation"].includes(c.name) || (c.name === "subagent" && c.details?.state !== undefined && !["done", "sent"].includes(c.details.state));
 
 /** `utuh`: detail dibuka. `ringkas`: sudah dilipat, jadi satu baris saja. `langkah`: di layar subagent. */
 type Look = "biasa" | "utuh" | "ringkas" | "langkah";
@@ -478,6 +480,7 @@ export class ToolBlock extends Block {
 			return [code && s.bad(code), c.details?.blocked ? s.warn(this.v.t().sandbox.blocked) : "", ms >= 100 ? s.accent2(seconds(c.details?.ms ?? ms, lang)) : ""].filter(Boolean).join(` ${s.dim(s.sym.dot)} `);
 		}
 		if (c.state !== "done") return "";
+		if (c.name === "automation") return c.details?.next ? s.ok(this.v.t().automation.next(atText(c.details.next, lang))) : "";
 		if (c.name === "web_search") return s.dim(this.v.t().web.sources(c.details?.sources?.length ?? 0));
 		if (c.name === "web_fetch") return c.details?.moved ? s.dim(this.v.t().web.moved) : s.dim(this.v.t().web.chars(tokens(c.details?.chars ?? 0, lang)));
 		if (c.name === "grep") return s.dim(t.hits(c.details?.matches ?? 0));
@@ -652,6 +655,31 @@ export class JobBlock extends Block {
 		// Kode keluarnya tidak boleh hilang di layar sempit.
 		if (visibleWidth(left) + visibleWidth(right) + 2 > room) return [`${p}${mark} ${truncateToWidth(left, room, s.sym.more)}`, " ".repeat(indent) + right];
 		return [`${p}${mark} ${sides(left, right, room, s.sym.more)}`];
+	}
+}
+
+/** Laporan subagent yang tidak ditunggu: satu baris masing-masing, dengan awal laporannya di bawahnya. */
+export class AgentsBlock extends Block {
+	private readonly news: AgentNews;
+	constructor(v: View, news: AgentNews) {
+		super(v);
+		this.news = news;
+	}
+	protected draw(width: number): string[] {
+		const s = this.v.style();
+		const t = this.v.t();
+		const lang = this.v.lang();
+		const p = pad(width);
+		const { items } = this.news;
+		const facts = (x: { ms: number; credits: number }) => [s.accent2(duration(x.ms, lang)), x.credits > 0 && s.dim(t.chat.cost(credits(x.credits, lang)))].filter(Boolean).join(s.dim(` ${s.sym.dot} `));
+		const mark = (state: AgentView["state"]) => (state === "done" || state === "partial" ? s.ok(s.sym.ok) : state === "stopped" ? s.dim(s.sym.stop) : s.bad(s.sym.fail));
+		const inner = `${p}  `;
+		const room = width - inner.length;
+		const said = (x: AgentNews["items"][number]) => (x.line ? [inner + truncateToWidth(s.dim(visible(x.line)), room, s.sym.more)] : []);
+		const one = (x: AgentNews["items"][number], name: string) => [`${p}${mark(x.state)} ${sides(`${name}${visible(x.title)}`, facts(x), room, s.sym.more)}`, ...said(x)];
+		if (items.length === 1) return one(items[0]!, `${t.agents.news(1)} ${s.dim(s.sym.dot)} `);
+		const total = { ms: Math.max(...items.map((x) => x.ms)), credits: items.reduce((n, x) => n + x.credits, 0) };
+		return [`${p}${s.ok(s.sym.ok)} ${sides(t.agents.news(items.length), facts(total), room, s.sym.more)}`, ...items.flatMap((x) => [inner + truncateToWidth(`${mark(x.state)} ${visible(x.title)}`, room, s.sym.more), ...said(x).map((l) => `  ${truncateToWidth(l, width - 2, s.sym.more)}`)])];
 	}
 }
 

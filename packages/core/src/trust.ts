@@ -1,5 +1,5 @@
 /**
- * Kepercayaan folder. Skill dan setelan dari repo baru dipakai setelah pengguna setuju, dan persetujuannya terikat pada
+ * Kepercayaan folder. Skill, subagent, dan setelan dari repo baru dipakai setelah pengguna setuju, dan persetujuannya terikat pada
  * isi: berkas yang berubah ditanyakan lagi. Server MCP proyek baru dijalankan setelah itu. Hook dan ekstensi proyek tidak
  * pernah dimuat, dipercaya atau tidak; keberadaannya hanya disebutkan.
  */
@@ -8,9 +8,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { accessSync, constants, type Dirent, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describeMcp, mcpVariables, PROJECT_MCP_FILES, readMcpFile } from "./mcp.ts";
+import { FOLDER_KINDS, type FoundKinds, folderKindsDir, folderKindsInside, type AgentKind, kindFiles, type KindProblem, readKinds } from "./kinds.ts";
 import { isObject, readStore, type StoreSpec, updateStore } from "./storage.ts";
 
-export type TrustKind = "skill" | "settings" | "mcp" | "unused";
+export type TrustKind = "skill" | "settings" | "mcp" | "agent" | "unused";
 
 export interface TrustItem {
 	kind: TrustKind;
@@ -19,6 +20,9 @@ export interface TrustItem {
 	/** Untuk server MCP: perintah atau alamatnya, dan variabel environment yang dimintanya. */
 	detail?: string;
 	variables?: string[];
+	/** Untuk subagent: isinya, atau kenapa berkasnya tidak dipakai. */
+	agent?: AgentKind;
+	problem?: KindProblem;
 }
 
 export interface TrustContent {
@@ -27,6 +31,8 @@ export interface TrustContent {
 	skillDirs: string[];
 	/** Berkas konfigurasi MCP yang dibaca bila dipercaya. */
 	mcpFiles: string[];
+	/** Subagent dari proyek ini, dipakai bila dipercaya. */
+	agents: FoundKinds;
 	hash: string;
 }
 
@@ -143,8 +149,14 @@ export function trustContent(project: string): TrustContent | null {
 		for (const f of skills) items.push({ kind: "skill", path: relative(project, f) });
 		for (const f of files) add(f);
 	}
+	const agents: FoundKinds = folderKindsInside(project) ? readKinds(folderKindsDir(project), "folder") : { kinds: [], bad: [] };
+	if (agents.kinds.length || agents.bad.length) {
+		for (const k of agents.kinds) items.push({ kind: "agent", path: `${FOLDER_KINDS}/${k.id}.md`, agent: k });
+		for (const b of agents.bad) items.push({ kind: "agent", path: `${FOLDER_KINDS}/${b.id}.md`, problem: b.problem });
+		for (const f of kindFiles(folderKindsDir(project))) add(join(folderKindsDir(project), f));
+	}
 	for (const u of UNUSED) if (existsSync(join(project, u))) items.push({ kind: "unused", path: u });
-	return items.some((i) => i.kind !== "unused") ? { items, skillDirs, mcpFiles, hash: hash.digest("hex") } : null;
+	return items.some((i) => i.kind !== "unused") ? { items, skillDirs, mcpFiles, agents, hash: hash.digest("hex") } : null;
 }
 
 function safeLink(file: string): string {

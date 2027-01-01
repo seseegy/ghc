@@ -189,6 +189,16 @@ void main() {
     expect(putus(server(n + 8 * harian, jadwal: [j('skipped')]), n + 8 * harian).kini, isEmpty);
   });
 
+  test('server MCP yang tidak menjawab dikabarkan sekali, walaupun sudah ada jalan berikutnya', () {
+    final n = pukul('12:00');
+    final j = PesanTerjadwal({'id': 'j_1', 'name': 'Tes malam', 'text': 'x', 'chat': null, 'folder': '/x/toko', 'when': {'kind': 'daily', 'time': '02:00'}, 'credits': 10, 'minutes': 30, 'perm': 'ask', 'allow': <String>[], 'answer': null, 'late': 'skip', 'branch': false, 'on': true, 'next': pukul('02:00', 1), 'fails': 0, 'last': {'at': pukul('11:30'), 'over': 'ok', 'chat': 'c1'}, 'stalled': {'at': pukul('10:30'), 'text': 'Server MCP cuaca tidak menjawab selama 1 jam, jadi langkahnya dilewati.'}});
+    final x = putus(server(n, jadwal: [j]), n).kini.single, isi = x.isi(t0, n);
+    expect((x.jenis, x.tujuan, isi.judul), (JenisIngat.jadwal, 'jadwal', t0.ingatMcpMacet('Tes malam')));
+    expect(isi.isi, contains('cuaca'));
+    final c = CatatanIngat()..kirim(x.kunci, n);
+    expect(putus(server(n, jadwal: [j]), n + jaman, c: c).kini, isEmpty);
+  });
+
   test('jadwal besar diberi tahu 10 menit sebelumnya, yang biasa tidak', () {
     final n = pukul('14:00');
     PesanTerjadwal j({num kredit = 10, String izin = 'ask'}) => PesanTerjadwal({'id': 'j_1', 'name': 'Tes malam', 'text': 'x', 'chat': null, 'folder': '/x', 'when': {'kind': 'daily', 'time': '14:20'}, 'credits': kredit, 'minutes': 30, 'perm': izin, 'allow': <String>[], 'answer': null, 'late': 'skip', 'branch': false, 'on': true, 'next': pukul('14:20'), 'fails': 0});

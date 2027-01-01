@@ -9,7 +9,7 @@ import { DEFINES_SCRIPTS } from "./paths.ts";
 import { definitionOf, type PolicyRule, ruleMatches, suggestRule } from "./rules.ts";
 import type { Analysis, Finding, PolicyContext, Unit } from "./types.ts";
 
-export { isSecretLine, isSecretName, isSecretPath, realTarget } from "./paths.ts";
+export { isInside, isSecretLine, isSecretName, isSecretPath, realTarget } from "./paths.ts";
 export * from "./rules.ts";
 export type * from "./types.ts";
 
@@ -72,7 +72,7 @@ const WRITE_TOOLS = new Set(["write", "edit"]);
  * Semua path yang mungkin dibuka tool berkas pi untuk satu masukan. pi 1.11 memakai path persis seperti ditulis, lalu saat
  * membaca mencoba ejaan lain (spasi Unicode, NFC/NFD, kutip lengkung); pi 1.10 membuang `@` di depan. Semuanya dinilai.
  */
-function toolPaths(raw: unknown, home: string): string[] {
+export function toolPaths(raw: unknown, home: string): string[] {
 	const written = String(raw ?? "");
 	const plain = (p: string) => p.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ");
 	const spellings = [written, plain(written)].flatMap((p) => (p.startsWith("@") ? [p, p.slice(1)] : [p]));

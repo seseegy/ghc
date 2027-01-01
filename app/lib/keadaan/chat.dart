@@ -188,14 +188,14 @@ class RuangChat extends ChangeNotifier {
       ...susunan.hidup(k, _kejar()),
       for (final a in k.antrean) if (!ref.contains(a.ref)) _antre(a.ref, a.teks, a.gambar, a.menyusul ? KeadaanPesan.menyusul : KeadaanPesan.antre),
       for (final p in milikku)
-        if (!p.lanjut && !ref.contains(p.ref) && !antre.contains(p.ref)) BarangPesan.sendiri(p.ref, p.teks, p.foto, server.tersambung || p.diterima ? KeadaanPesan.mengirim : KeadaanPesan.tertahan),
+        if (!p.lanjut && !ref.contains(p.ref) && !antre.contains(p.ref)) BarangPesan.sendiri(p.ref, p.teks, p.foto, server.tersambung || p.diterima ? KeadaanPesan.mengirim : KeadaanPesan.tertahan, persen: p.persen),
     ];
   }
 
   /// Lampirannya hanya dikenal kalau pesannya ditulis di HP ini; dari tempat lain cukup jumlah gambarnya.
   BarangPesan _antre(String ref, String teks, int gambar, KeadaanPesan keadaan) {
     final p = milikku.where((x) => x.ref == ref).firstOrNull;
-    return p == null ? BarangPesan('ref:$ref', teks, gambar: gambar, keadaan: keadaan, ref: ref) : BarangPesan.sendiri(ref, teks, p.foto, keadaan);
+    return p == null ? BarangPesan('ref:$ref', teks, gambar: gambar, keadaan: keadaan, ref: ref) : BarangPesan.sendiri(ref, teks, p.foto, keadaan, persen: p.persen);
   }
 
   /// Yang sudah tetap, urut dari atas; dan yang masih berubah, di bawahnya.
@@ -415,7 +415,7 @@ class RuangChat extends ChangeNotifier {
   }
 
   void _kembalikan(String teks, [List<Foto> gambar = const []]) {
-    if (gambar.isNotEmpty) foto = [...foto, for (final g in gambar) if (!foto.any((x) => x.sha == g.sha)) g].take(Batas.gambarSekali).toList();
+    if (gambar.isNotEmpty) foto = [...foto, for (final g in gambar) if (!foto.any((x) => x.sha == g.sha)) g];
     if (teks.isEmpty) return;
     final kini = tulisan.text;
     final jadi = kini.trim().isEmpty ? teks : '$teks\n$kini';
@@ -557,6 +557,13 @@ class RuangChat extends ChangeNotifier {
   }
 
   void henti([String apa = 'turn', String? yang]) => _lakukan('stop', {'what': apa, 'which': ?yang});
+
+  /// Pesan untuk satu subagent: disisipkan bila ia sedang bekerja, atau menjadi tugas susulan. Tanpa [teks], yang terputus
+  /// dilanjutkan. Salah kalau gagal; sebabnya sudah dikabarkan.
+  Future<bool> kirimAgent(String id, [String? teks]) async => await _lakukan('agent.send', {'which': id, 'text': ?teks}) != null;
+
+  /// Memberi tugas langsung ke satu subagent bernama; mengembalikan id-nya. Tanpa [tugas], peninjau memeriksa perubahan.
+  Future<String?> mulaiAgent(String jenis, [String? tugas]) async => switch (await _lakukan('agent.start', {'kind': jenis, 'task': ?tugas})) { {'which': final String id} => id, _ => null };
 
   Future<void> atur({String? model, String? berpikir, String? mode}) => _lakukan('set', {'model': ?model, 'thinking': ?berpikir, 'mode': ?mode});
 

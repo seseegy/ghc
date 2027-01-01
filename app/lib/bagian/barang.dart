@@ -32,7 +32,7 @@ import 'tombol.dart';
 
 /// Yang bisa dilakukan dari isi chat. Kosong berarti sedang tidak bisa.
 class AksiChat {
-  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas, this.rincian, this.izinkan, this.sudahDiizinkan, this.pratinjau});
+  const AksiChat({this.bukaLangkah, this.tukar, this.tinjau, this.perbaiki, this.pesan, this.tautan, this.pilihan, this.bungkus, this.subagent, this.bukaAgent, this.saatGagal, this.pemuat, this.chat, this.gambar, this.berkas, this.rincian, this.izinkan, this.sudahDiizinkan, this.pratinjau});
 
   /// Judul dan status tautan di bawah jawaban. Null: servernya belum bisa.
   final AksiTautan? pratinjau;
@@ -66,6 +66,9 @@ class AksiChat {
   /// Mematahkan baris panjang satu blok kode, atau mengembalikannya.
   final ValueChanged<String>? bungkus;
   final VoidCallback? subagent;
+
+  /// Membuka pekerjaan satu subagent. Null: servernya belum bisa.
+  final void Function(String id, String judul)? bukaAgent;
 
   /// Yang dipilih di bawah galat atau undo: `ulang`, `model`, `ringkas`, `kredit`, atau `redo`.
   final ValueChanged<String>? saatGagal;
@@ -160,7 +163,7 @@ class GambarBarang extends StatelessWidget {
       KeadaanPesan.tertahan => t.pesanTahan,
       KeadaanPesan.menyusul => t.pesanMenyusul,
       KeadaanPesan.antre => t.pesanAntre,
-      _ => null,
+      _ => b.persen == null ? null : t.mengunggah(b.persen!),
     };
     final bisa = aksi.pesan != null && (b.keadaan != KeadaanPesan.terkirim && b.keadaan != KeadaanPesan.mengirim);
     final gelembung = Container(
@@ -390,9 +393,57 @@ class GambarBarang extends StatelessWidget {
     );
   }
 
+  /// Laporan subagent yang tidak ditunggu, digabung bila datang berdekatan.
+  Widget _laporan(BuildContext context, BarangKabar b, Isi j) {
+    final w = context.w, t = context.t;
+    final semua = (j['agents']! as List).cast<Isi>();
+    final biaya = semua.fold<num>(0, (n, x) => n + (x['credits']! as num));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text(t.subagentMelapor(semua.length), style: Huruf.isi.w(w.redup))),
+          if (biaya > 0) Padding(padding: const EdgeInsets.only(left: 12, top: 3), child: Text(t.biaya(t.angka(biaya), true), style: Huruf.monoKecil.w(w.redup))),
+        ]),
+        Container(
+          margin: const EdgeInsets.only(top: 7.5, bottom: 4),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          decoration: BoxDecoration(color: w.kartu, borderRadius: Sudut.diRel),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final x in semua)
+              Tekan(
+                onTap: aksi.bukaAgent == null ? null : () => aksi.bukaAgent!(x['id']! as String, x['title']! as String),
+                onLongPress: b.tugas == null ? null : _tahan(b),
+                tombol: aksi.bukaAgent != null,
+                skala: .985,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 7, 14, 7),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Padding(padding: const EdgeInsets.only(top: 2.5), child: switch (x['state']) {
+                      'done' => GambarIkon(Ikon.centang, ukuran: 16, warna: w.berhasil, tebal: 2.4),
+                      'partial' || 'stopped' => GambarIkon(Ikon.info, ukuran: 16, warna: w.tanya, tebal: 2.4),
+                      _ => GambarIkon(Ikon.silang, ukuran: 16, warna: w.gagal, tebal: 2.4),
+                    }),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Text(x['title']! as String, style: Huruf.kecil.w(w.teks)),
+                        if ([if (x['state'] != 'done') t.keadaanAgent(x['state']! as String), ?x['line'] as String?].join(' · ') case final s when s.isNotEmpty) Text(s, maxLines: 2, overflow: TextOverflow.ellipsis, style: Huruf.kecil.w(w.redup)),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      ],
+    );
+  }
+
   Widget _kabar(BuildContext context, BarangKabar b, Garis atas, Garis bawah) {
     final w = context.w, t = context.t;
     final j = b.isi?.j ?? const {};
+    if (b.jenis == 'laporan') return BarisRel(butir: Butir.subagent, atas: atas, bawah: bawah, masuk: baru, child: Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: _laporan(context, b, j)));
     if (b.jenis == 'dijawab') return BarisRel(butir: Butir.selesai, atas: atas, bawah: bawah, masuk: baru, child: Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: _dijawab(context, j['ask']! as Isi)));
     final teks = switch (b.jenis) {
       'compact' => t.diringkas(t.token(j['tokens']! as int)),

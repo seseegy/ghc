@@ -25,7 +25,6 @@ import java.security.MessageDigest
 object Gambar {
     const val PILIH = 8
     const val POTRET = 11
-    const val PALING = 8
     private const val SISI = 2048
     private val lahir = System.currentTimeMillis()
     private var jawab: ((List<Uri>) -> Unit)? = null

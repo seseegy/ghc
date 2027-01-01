@@ -38,6 +38,16 @@ final contoh = [
   jadwal('j_3', 'Cek dependency yang usang', waktu: {'kind': 'weekly', 'time': '07:00', 'day': 1}, izin: 'read', nyala: false, berikut: pada('2026-12-28T07:00'), lain: {'why': 'failed', 'last': {'at': pada('2026-12-21T07:00'), 'over': 'failed', 'text': 'Saldo kredit habis'}}),
 ];
 
+Isi _jenis(String id, String dari, String nama, String guna, {bool ubah = false, bool kalah = false}) => {'id': id, 'from': dari, 'name': nama, 'about': guna, 'profile': ubah ? 'full' : 'read', 'model': 'auto', 'commands': <String>[], 'paths': <String>[], if (kalah) 'hidden': true};
+final jenisAgent = [
+  _jenis('reader', 'builtin', 'Pembaca', 'Mencari dan membaca, tanpa mengubah apa pun'),
+  _jenis('worker', 'builtin', 'Pekerja', 'Mengerjakan bagian yang bisa dipisah', ubah: true),
+  _jenis('reviewer', 'builtin', 'Peninjau', 'Memeriksa perubahan sebelum di-commit'),
+  _jenis('penulis-panduan', 'mine', 'Penulis panduan', 'Memperbarui panduan setelah fiturnya berubah', ubah: true),
+  _jenis('tertutup', 'mine', 'Tertutup', 'Kalah dari milik folder', kalah: true),
+];
+const kuasaAgent = ['schedule', 'automation', 'check', 'info', 'bypass', 'agent.kinds', 'automation.agent'];
+
 class Meja {
   Meja({List<Isi>? isi, this.khusus = false, this.bypass = true, Iterable<String> bisa = const ['schedule', 'info', 'bypass'], bool en = false, Map<String, String> setelan = const {'baru:folder': '/home/kamu/pakar'}}) {
     this.isi = [...isi ?? contoh];
@@ -62,6 +72,7 @@ class Meja {
       isi = [...isi.where((y) => y['id'] != x['id']), x];
       return {'item': x};
     }
+    if (m['t'] == 'agent.kinds') return {'folder': m['folder'], 'state': 'trusted', 'kinds': jenisAgent, 'bad': <Isi>[]};
     if (m['t'] == 'schedule.history') return {'items': riwayat};
     if (m['t'] == 'schedule.allow') {
       isi = [for (final x in isi) if (x['id'] != m['sched']) x else {...x, 'allow': [...x['allow']! as List, m['rule']]}];
@@ -558,7 +569,7 @@ void main() {
       await ketuk(t, find.widgetWithText(Tombol, 'Jadwalkan'));
       expect(m.minta('schedule.save'), isEmpty, reason: 'belum disetujui');
       expect(find.text('Izinkan jalan otomatis?'), findsOneWidget);
-      expect(find.text('Di folder toko-kopi, setiap Sen, Rab 08.00, 20.00, paling lama 2 menit sekali jalan.'), findsOneWidget);
+      expect(find.text('Di folder toko-kopi, setiap Sen, Rab 08.00, 20.00, paling lama 1 jam sekali jalan.'), findsOneWidget);
       await ketuk(t, find.widgetWithText(Tombol, 'Kembali'));
       expect(m.minta('schedule.save'), isEmpty);
       await ketuk(t, find.widgetWithText(Tombol, 'Jadwalkan'));
@@ -602,6 +613,53 @@ void main() {
       await maju(t);
       await ketuk(t, find.widgetWithText(Tombol, 'Simpan'));
       expect(m.minta('schedule.save').last['check'], {'command': 'npm test', 'on': 'failed'});
+      await bongkar(t);
+    });
+
+    testWidgets('dikerjakan subagent: dipilih dari yang ada di folder itu, tersimpan, dan bisa dikembalikan ke agent utama', (t) async {
+      final m = Meja(bisa: kuasaAgent);
+      await pasang(t, m.p, LayarAturJadwal(server: m.p.server, daftar: DaftarJadwal(m.jawab({'t': 'schedules'})! as Isi), folder: '/home/kamu/pakar', teks: 'Perbarui panduan', kini: kini), ukuran: tinggi);
+      await maju(t);
+      await ketuk(t, find.widgetWithText(Cip, 'Setiap hari'));
+      await ketuk(t, find.text('Dikerjakan oleh: Agent utama'));
+      expect(m.minta('agent.kinds').single['folder'], '/home/kamu/pakar');
+      expect(find.text('Tertutup'), findsNothing, reason: 'yang kalah nama tidak dipakai');
+      await ketuk(t, find.text('Penulis panduan'));
+      expect(find.text('Dikerjakan Penulis panduan'), findsOneWidget);
+      expect(find.text(t0.olehSubagentIsi), findsOneWidget);
+      await ketuk(t, find.widgetWithText(Tombol, 'Jadwalkan'));
+      expect(m.minta('schedule.save').single['agent'], 'penulis-panduan');
+      await bongkar(t);
+
+      final ada = {...contoh[0], 'agent': 'penulis-panduan', 'agentName': 'Penulis panduan'};
+      await pasang(t, m.p, LayarAturJadwal(server: m.p.server, daftar: DaftarJadwal(m.jawab({'t': 'schedules'})! as Isi), awal: PesanTerjadwal(ada), folder: '/home/kamu/pakar', kini: kini), ukuran: tinggi);
+      await maju(t);
+      await ketuk(t, find.widgetWithText(Tombol, 'Simpan'));
+      expect(m.minta('schedule.save').last['agent'], 'penulis-panduan');
+      await bongkar(t);
+      await pasang(t, m.p, LayarAturJadwal(server: m.p.server, daftar: DaftarJadwal(m.jawab({'t': 'schedules'})! as Isi), awal: PesanTerjadwal(ada), folder: '/home/kamu/pakar', kini: kini), ukuran: tinggi);
+      await maju(t);
+      await ketuk(t, find.text('Dikerjakan Penulis panduan'));
+      await ketuk(t, find.text('Agent utama'));
+      await ketuk(t, find.widgetWithText(Tombol, 'Simpan'));
+      expect(m.minta('schedule.save').last['agent'], '');
+      await bongkar(t);
+    });
+
+    testWidgets('subagent yang sudah tidak ada disebut di daftar, rincian, dan pengaturannya; server lama tidak menawarkannya', (t) async {
+      final hilang = {...contoh[0], 'agent': 'ahli', 'agentName': null}, m = Meja(bisa: kuasaAgent, isi: [hilang]);
+      await pasang(t, m.p, LayarJadwal(server: m.p.server, kini: kini), ukuran: tinggi);
+      await maju(t);
+      expect(find.textContaining('Subagent ahli sudah tidak ada'), findsOneWidget);
+      await ketuk(t, find.text('Tes malam'));
+      expect(find.text(t0.agentTiadaIsi), findsOneWidget);
+      await ketuk(t, find.widgetWithText(Tombol, 'Ubah'));
+      expect(find.text(t0.agentTiadaIsi), findsWidgets);
+      await bongkar(t);
+      final lama = Meja(bisa: periksa);
+      await pasang(t, lama.p, atur(lama), ukuran: tinggi);
+      await maju(t);
+      expect(find.textContaining('Dikerjakan oleh'), findsNothing);
       await bongkar(t);
     });
 
@@ -714,6 +772,18 @@ void main() {
         await foto(t, '103-perintah-saja$n');
         await ketuk(t, find.widgetWithText(Tombol, 'Jadwalkan'));
         await foto(t, '104-setujui-perintah$n');
+        await bongkar(t);
+
+        final agen = {...contoh[0], 'text': 'Perbarui panduan menurut perubahan hari ini', 'name': 'Panduan harian', 'perDay': 30, 'need': 'deny', 'today': {'credits': 2.1, 'runs': 1}, 'agent': 'penulis-panduan', 'agentName': 'Penulis panduan'};
+        final l = Meja(bisa: kuasaAgent, isi: [agen, {...otomasi[2], 'agent': 'ahli', 'agentName': null}])..riwayat = jalan.sublist(1, 3);
+        await pasang(t, l.p, LayarJadwal(server: l.p.server, kini: kini), gelap: gelap);
+        await maju(t);
+        await foto(t, '125-otomasi-subagent$n');
+        await ketuk(t, find.text('Panduan harian'));
+        await foto(t, '126-rincian-otomasi-subagent$n');
+        await ketuk(t, find.widgetWithText(Tombol, 'Ubah'));
+        await ketuk(t, find.text('Dikerjakan Penulis panduan'));
+        await foto(t, '127-pilih-subagent$n');
         await bongkar(t);
 
         final d = Meja();

@@ -146,7 +146,7 @@ describe("subagent di layar", { concurrency: 3 }, () => {
 			u.key("ctrlT");
 			await u.see(/╭─ Bagian 1[\s\S]*bekerja ·[\s\S]*Tugas\s+│\n│ TUGAS 1[\s\S]*│ Saya mulai dari berkas utama\.[\s\S]*✓ Membaca a\.js[\s\S]*Menjalankan git status[\s\S]*◐ berpikir[\s\S]*1 {2}Berhenti dan tulis laporan/);
 			// Tetap terbuka saat selesai, dan laporannya muncul di sana.
-			const done = await u.see(/╭─ Bagian 1[\s\S]*Laporan[\s\S]*Temuan[\s\S]*Ada di a\.js\.[\s\S]*Langkah \(3\)[\s\S]*1 {2}Kembali/);
+			const done = await u.see(/╭─ Bagian 1[\s\S]*Laporan[\s\S]*Temuan[\s\S]*Ada di a\.js\.[\s\S]*Langkah \(3\)[\s\S]*1 {2}Tugas susulan[\s\S]*2 {2}Kembali/);
 			assert.doesNotMatch(done, /##|`a\.js`/);
 			u.key("ctrlT");
 			await u.see(/Beres\.[\s\S]*✓ Selesai/);
@@ -167,33 +167,34 @@ describe("subagent di layar", { concurrency: 3 }, () => {
 	test("beberapa: satu baris masing-masing selama muat, dan satu ringkasan di layar pendek", () =>
 		withTui(slow(4, 4_000), { columns: 60, rows: 36 }, async (u) => {
 			await u.say("cari");
-			const tall = above(await u.see(/○ Bagian 4 · menunggu giliran/)).slice(-4);
+			const tall = above(await u.see(/◐ Bagian 4 · /)).slice(-4);
 			assert.deepEqual(tall.map((l) => /Bagian (\d)/.exec(l)?.[1]), ["1", "2", "3", "4"]);
 			assert.equal(tall.filter((l) => l.includes("Ctrl+T")).length, 1);
 			// Keyboard HP terbuka.
 			for (const [c, r] of [[60, 14], [44, 16], [32, 14]] as const) {
 				u.resize(c, r);
-				await u.see(/◐ 4 subagent · 3 jalan/);
+				await u.see(/◐ 4 subagent · 4 jalan/);
 				let small = "";
 				for (let i = 0; i < 40 && (!small || small.split("\n").some((l) => l.trimEnd().length > c)); i++) {
 					await wait(50);
 					small = await u.screen();
 				}
-				assert.ok(!above(small).slice(-2).some((l) => /○ Bagian/.test(l)), small);
+				assert.ok(!above(small).slice(-2).some((l) => /[○◐] Bagian/.test(l)), small);
 				fits(small, c);
 				if (c >= 44) assert.match(small, /Ctrl\+T/);
 			}
 		}, seed));
 
 	test("lebih dari lima: ringkasannya menghitung yang menunggu, dan daftarnya di Ctrl+T", () =>
-		withTui(slow(7, 4_000), { columns: 88, lang: "en" }, async (u) => {
+		withTui(slow(12, 4_000), { columns: 88, lang: "en" }, async (u) => {
 			await u.say("cari");
-			await u.see(/◐ 7 subagents · 3 working, 4 waiting +Ctrl\+T see all\n/);
+			await u.see(/◐ 12 subagents · 10 working, 2 waiting +Ctrl\+T see all\n/);
 			u.key("ctrlT");
 			const list = await u.see(/╭─ Subagents and background jobs/);
-			assert.match(list, /1 {2}Bagian 1 [\s\S]*3 {2}Bagian 3 [\s\S]*4 {2}Bagian 4 +waiting its turn/);
-			u.raw("4");
-			await u.see(/╭─ Bagian 4[\s\S]*waiting its turn/);
+			assert.match(list, /1 {2}Bagian 1 [\s\S]*9 {2}Bagian 9 [\s\S]*Bagian 11 +waiting its turn/);
+			for (let i = 0; i < 10; i++) u.key("down");
+			u.key("enter");
+			await u.see(/╭─ Bagian 11[\s\S]*waiting its turn/);
 		}, seed));
 
 	test("pertanyaan izin tidak tertahan di belakang layar subagent, dan layarnya kembali sesudahnya", () =>
@@ -295,7 +296,7 @@ test("satu pesan subagent tidak membawa langkahnya ke model", () =>
 	withTui([[/^cari/, [{ tool: agent("A", "TUGAS") }, { text: "Beres." }]], [/^TUGAS/, [{ tool: call("grep", { pattern: "rahasia-langkah" }) }, { text: "Laporan." }]]], {}, async (u) => {
 		await u.say("cari");
 		await u.see(/Beres\.[\s\S]*✓ Selesai/);
-		assert.deepEqual(conversation(u.bench.mock.calls.at(-1)!.body).results, ["Laporan."]);
+		assert.deepEqual(conversation(u.bench.mock.calls.at(-1)!.body).results, ["Laporan.\n\n[subagent 1]"]);
 		assert.doesNotMatch(JSON.stringify(u.bench.mock.calls.at(-1)!.body), /rahasia-langkah/);
 	}));
 

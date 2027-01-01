@@ -38,7 +38,7 @@ Menulis: `@berkas` melampirkan berkas atau gambar, `@folder/` melampirkan daftar
 | `/init` | Menulis atau memperbarui `AGENTS.md` dari isi proyek |
 | `/skills` | Skill yang terpasang |
 | `/copy` | Salin jawaban terakhir; `/copy code` hanya blok kode terakhirnya. |
-| `/agents` | Subagent dan pekerjaan latar: buka untuk melihat langkah dan laporannya, juga setelah selesai, atau hentikan |
+| `/agents` | Subagent dan pekerjaan latar: lihat, beri pesan, lanjutkan, atau hentikan |
 | `/queue` | Pesan yang menunggu: ubah, hapus, kirim sekarang |
 | `/context`, `/compact` | Isi konteks dan biaya membawanya; ringkas sekarang |
 | `/memory` | Yang diingat antar chat. `/memory <fakta>` menambah untuk proyek ini |
@@ -74,10 +74,10 @@ Pilih saat pertama membuka atau di `/settings`; skrip: `GRIPHUB_BASE_URL` + `GRI
 
 ## Verifikasi, subagent, dan pekerjaan latar
 
-- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, Flutter, Gradle, Cargo, Go, pytest, Makefile, dan lainnya), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
-- Tes yang dilemahkan agent (dihapus, dilewati, atau pemeriksaannya berkurang) disebutkan.
-- Subagent mengerjakan tugas kecil di percakapan sendiri, paling banyak 3 bersamaan. Batas waktunya 30 menit dan 10 kredit, bisa diubah di `/settings`.
-- Pekerjaan latar untuk perintah panjang: paling banyak 3 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 5 kali beruntun tanpa pesanmu. Berhenti saat chat ditutup.
+- Setelah agent mengubah kode, tes proyek dijalankan sendiri. Bila gagal, agent memperbaiki sampai 3 putaran. Perintah tes dicari sendiri (npm, Flutter, Gradle, Cargo, pytest, dan lainnya), atau diisi di `testCommand` pada `.griphub-code/settings.json`.
+- Tes yang dilemahkan agent disebutkan.
+- Subagent bekerja di percakapan sendiri: 10 bersamaan, 30 menit, 10 kredit (`/settings`). Bisa dilanjutkan dari `/agents`. Buatan sendiri: `/agents` > Atur subagent, atau `~/.griphub-code/agents/<nama>.md`; isinya di `docs/subagent.md`.
+- Pekerjaan latar untuk perintah panjang: paling banyak 5 per chat, 60 menit. Agent dipanggil saat selesai, paling banyak 30 kali beruntun tanpa pesanmu. Berhenti saat chat ditutup.
 
 ## Ingatan dan aturan proyek
 
@@ -108,7 +108,7 @@ Chat jalan di server walau terminal ditutup, dan bisa dibuka dari HP lewat SSH. 
 | `griphub server` | Memasang dan menyalakan layanan, tanpa root |
 | `griphub server status`, `log` | Versi, memori, chat terbuka, HP tersambung, galat terakhir. Lognya tanpa isi chat |
 | `griphub server atur [giliran\|chat\|diam] <angka>` | Jumlah giliran bersamaan, chat terbuka di memori, dan menit sebelum chat yang diam ditutup dari memori. `atur perintah nyala` mengizinkan `!` dari HP, `atur bypass nyala` mode Bypass |
-| `griphub automation` | Otomasi: pesan nanti, rutin, atau perintah saja (WIB). Di chat: `/automation`; di app: tahan tombol kirim. `--help` untuk semua |
+| `griphub automation` | Otomasi: pesan nanti, rutin, atau perintah saja (WIB). Di chat: `/automation`, atau minta agent menyiapkannya. `--help` untuk semua |
 | `griphub server berhenti` | Mematikan layanan sampai `griphub server` dijalankan lagi, juga setelah restart |
 | `griphub server cek` | Memeriksa syarat layanan |
 | `griphub server kembali` | Memakai lagi versi sebelumnya |

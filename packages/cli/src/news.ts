@@ -3,6 +3,64 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.19.1": {
+		id: [
+			"Kartu persetujuan folder menampilkan arahan lengkap setiap subagent, sebelum kamu memakainya.",
+			"Bypass milik otomasi tidak lagi terbawa ke subagent yang bekerja di chat yang sama.",
+			"Otomasi untuk satu subagent hanya memakai subagent itu, juga di chat yang sudah punya subagent lain.",
+			"Server MCP yang tidak menjawab selama 1 jam dilewati di otomasi, dan kamu dikabari. Jadwal berikutnya tetap jalan. Di chat biasa tetap tanpa batas.",
+			"Laporan subagent latar tetap sampai ke agent utama walaupun GripHub sempat ditutup.",
+			"/undo juga mencakup tugas yang kamu berikan langsung ke subagent, sebelum atau sesudah ada pesan.",
+		],
+		en: [
+			"The folder approval card shows the full instructions of every subagent before you use it.",
+			"Bypass from an automation no longer carries over to subagents working in the same chat.",
+			"An automation for one subagent only uses that subagent, also in a chat that already has others.",
+			"In automations, an MCP server that does not answer for 1 hour is skipped and you are told. The next runs go on. Ordinary chats still have no limit.",
+			"Reports from background subagents reach the main agent even if GripHub was closed in between.",
+			"/undo also covers a task you gave a subagent directly, before or after there are messages.",
+		],
+	},
+	"0.19.0": {
+		id: [
+			"Minta agent menyiapkan otomasi, misalnya \"cek tesnya tiap setengah jam\". Usulannya tampil di satu kartu, dan baru jalan setelah kamu menyalakannya.",
+			"Otomasi bisa dikerjakan satu subagent buatanmu: baris Dikerjakan oleh di /automation, atau --agent <nama>.",
+			"Sepuluh subagent bisa bekerja bersamaan di folder yang sama, juga di latar. Berkas yang baru diubah subagent lain dibaca lagi sebelum ditulis ulang.",
+			"Batas dinaikkan: 9.999 langkah agent, 1.000 langkah subagent, 60 menit untuk satu perintah, 5 kerja latar, 100 pencarian web. Tool MCP tidak dibatasi waktunya.",
+			"Pertanyaan saat giliran boros dan saat pesan sangat besar bisa dimatikan di /settings.",
+		],
+		en: [
+			"Ask the agent to set up an automation, such as \"check the tests every half hour\". It shows on one card and only runs after you turn it on.",
+			"An automation can be done by one of your own subagents: the Done by row in /automation, or --agent <name>.",
+			"Ten subagents can work at once in the same folder, in the background too. A file another subagent just changed is read again before it is rewritten.",
+			"Higher limits: 9,999 agent steps, 1,000 subagent steps, 60 minutes for one command, 5 background jobs, 100 web searches. MCP tools have no time limit.",
+			"The questions for a costly turn and for a very large message can be turned off in /settings.",
+		],
+	},
+	"0.18.0": {
+		id: [
+			"Buat subagent sendiri: /agents, lalu Atur subagent. Beri peran, model, perintah, folder, dan batasnya sekali, lalu agent memakainya saat cocok. Isinya hanya bisa mempersempit izin chat.",
+			"Peninjau, subagent bawaan baru, memeriksa perubahan yang belum di-commit bila kamu minta. Ia hanya membaca.",
+			"Subagent bisa ikut di repo, di .griphub-code/agents. Dipakai setelah kamu menyetujui isinya, dan ditanyakan lagi bila berubah.",
+		],
+		en: [
+			"Make your own subagents: /agents, then Manage subagents. Set the role, model, commands, folders and limits once, and the agent uses it when it fits. It can only narrow what the chat allows.",
+			"The Reviewer, a new built-in subagent, checks the uncommitted changes when you ask. It only reads.",
+			"Subagents can live in the repo, in .griphub-code/agents. They are used after you approve them, and you are asked again when they change.",
+		],
+	},
+	"0.17.0": {
+		id: [
+			"Subagent sekarang tersimpan bersama chatnya dan bisa dilanjutkan. Buka /agents, pilih subagent-nya, lalu tulis tugas susulan; ia masih ingat yang sudah dibacanya.",
+			"Subagent yang sedang bekerja bisa kamu beri pesan dari /agents. Dibaca sebelum langkah berikutnya, tanpa mengulang dari awal.",
+			"Agent bisa menaruh subagent baca saja di latar sambil melanjutkan yang lain. Yang terputus saat griphub mati ditandai, dan jalan lagi hanya bila kamu atau agent melanjutkannya.",
+		],
+		en: [
+			"Subagents are now saved with their chat and can be continued. Open /agents, pick one, and write a follow-up; it still remembers what it read.",
+			"You can message a subagent while it works, from /agents. It reads the message before its next step, without starting over.",
+			"The agent can put read-only subagents in the background while it carries on. Ones cut off when griphub stops are marked, and only run again when you or the agent continue them.",
+		],
+	},
 	"0.16.0": {
 		id: ["Di app Android 0.18.0: tautan GitHub di jawaban tampil dengan judul dan statusnya. Yang mengambil server ini, lewat gh bila sudah masuk, jadi repo privat juga terbaca."],
 		en: ["In Android app 0.18.0: GitHub links in answers show their title and status. This server fetches them, through gh when it is signed in, so private repos work too."],

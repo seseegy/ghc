@@ -12,7 +12,13 @@ export 'bentuk.dart' show BentukSalah, Isi;
 const versiBahasa = 1;
 
 abstract final class Batas {
-  static const gambar = 10 * 1024 * 1024, gambarSekali = 8, berkasSekali = 8, teks = 512 * 1024, potongGambar = 512 * 1024;
+  static const teks = 512 * 1024, potongGambar = 512 * 1024;
+
+  /// Ukuran dan jumlah lampiran hanya dibatasi disk server; angka ini sekadar penjaga bentuk pesan.
+  static const lampiran = 1 << 40, lampiranSekali = 2000;
+
+  /// Yang masih diterima server sebelum 0.19.0.
+  static const lampiranLama = 10 * 1024 * 1024, lampiranSekaliLama = 8;
 }
 
 final _nomor = bulat(0, 9007199254740991);
@@ -41,8 +47,8 @@ final _foto = benda({
   'sha': _hex64,
   'mime': salahSatu(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
 });
-final _kiriman = benda({'sha': _hex64, 'name': teks(200, 1), 'size': bulat(1, Batas.gambar)});
-final _pesanan = <String, Object>{'ref': _ref, 'text': teks(Batas.teks), 'images': boleh(daftar(_foto, Batas.gambarSekali)), 'files': boleh(daftar(_kiriman, Batas.berkasSekali))};
+final _kiriman = benda({'sha': _hex64, 'name': teks(200, 1), 'size': bulat(1, Batas.lampiran)});
+final _pesanan = <String, Object>{'ref': _ref, 'text': teks(Batas.teks), 'images': boleh(daftar(_foto, Batas.lampiranSekali)), 'files': boleh(daftar(_kiriman, Batas.lampiranSekali))};
 
 // --- dari app --------------------------------------------------------------------------------------------------------
 
@@ -69,7 +75,7 @@ final dariHp = Jenis('t', {
   'answer': {'id': _nomor, 'chat': _chat, 'q': id(), 'choice': id(), 'note': boleh(teks(20000)), 'seen': teks(16, 16), 'answers': boleh(daftar(benda({'picked': daftar(bulat(0, 4), 5), 'own': boleh(teks(20000))}), 10))},
   'stop': {'id': _nomor, 'chat': _chat, 'what': salahSatu(['turn', 'job', 'agent', 'wrap']), 'which': boleh(teks(200, 1))},
   'set': {'id': _nomor, 'chat': _chat, 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)), 'mode': boleh(salahSatu(_modeHp))},
-  'limits.set': {'id': _nomor, 'daily': boleh(angka(0, 1000000)), 'chat': boleh(_chat), 'session': boleh(angka(0, 1000000))},
+  'limits.set': {'id': _nomor, 'daily': boleh(angka(0, 1000000)), 'chat': boleh(_chat), 'session': boleh(angka(0, 1000000)), 'brake': boleh(yaTidak)},
   'output': {'id': _nomor, 'chat': _chat, 'call': teks(200, 1), 'from': boleh(bulat())},
   'diff': {'id': _nomor, 'chat': _chat, 'path': boleh(_path)},
   'diff.mark': {'id': _nomor, 'chat': _chat, 'ids': daftar(teks(200, 1), 5000), 'on': yaTidak},
@@ -89,9 +95,17 @@ final dariHp = Jenis('t', {
   'link': {'id': _nomor, 'chat': _chat, 'url': teks(2000, 1), 'open': boleh(yaTidak)},
   'file.read': {'id': _nomor, 'chat': _chat, 'path': _path, 'from': boleh(bulat())},
   'chat.info': {'id': _nomor, 'chat': _chat},
-  'chat.prompt': {'id': _nomor, 'chat': _chat, 'text': teks(20000)},
+  'chat.prompt': {'id': _nomor, 'chat': _chat, 'text': teks(Batas.teks)},
   'chat.export': {'id': _nomor, 'chat': _chat},
   'agents': {'id': _nomor, 'chat': _chat, 'which': boleh(teks(200, 1))},
+  'agent.send': {'id': _nomor, 'chat': _chat, 'which': teks(200, 1), 'text': boleh(teks(20000, 1))},
+  'agent.start': {'id': _nomor, 'chat': _chat, 'kind': teks(40, 1), 'task': boleh(teks(20000, 1))},
+  'agent.kinds': {'id': _nomor, 'chat': boleh(_chat), 'folder': boleh(_path)},
+  'agent.save': {
+    'id': _nomor, 'folder': boleh(_path), 'old': boleh(teks(40, 1)), 'name': teks(200, 1), 'about': teks(2000, 1), 'profile': salahSatu(['read', 'full']), 'model': teks(200, 1), //
+    'commands': daftar(teks(1000, 1), 50), 'paths': daftar(teks(1000, 1), 50), 'credits': boleh(angka(0, 1000000)), 'minutes': boleh(bulat(1, 1440)), 'text': teks(20000),
+  },
+  'agent.erase': {'id': _nomor, 'folder': boleh(_path), 'kind': teks(40, 1)},
   'job.log': {'id': _nomor, 'chat': _chat, 'job': bulat(), 'from': boleh(bulat())},
   'undo.file': {'id': _nomor, 'chat': _chat, 'path': _path, 'plan': boleh(id())},
   'test': {'id': _nomor, 'chat': _chat, 'again': boleh(yaTidak)},
@@ -114,7 +128,7 @@ final dariHp = Jenis('t', {
     'credits': angka(0, 1000000), 'minutes': boleh(angka(0, 1440)), 'perm': salahSatu(['read', 'ask', 'bypass']), 'allow': boleh(daftar(teks(200), 50)), //
     'answer': boleh(angka(0, 1440)), 'late': boleh(salahSatu(['run', 'skip'])), 'branch': boleh(yaTidak), 'model': boleh(teks(200, 1)), 'thinking': boleh(salahSatu(tingkatBerpikir)), //
     'perDay': boleh(angka(0, 1000000)), 'need': boleh(salahSatu(['deny', 'wait'])),
-    'check': boleh(benda({'command': teks(2000, 1), 'on': salahSatu(['failed', 'ok', 'changed', 'always']), 'approved': boleh(yaTidak)})), 'only': boleh(yaTidak),
+    'check': boleh(benda({'command': teks(2000, 1), 'on': salahSatu(['failed', 'ok', 'changed', 'always']), 'approved': boleh(yaTidak)})), 'only': boleh(yaTidak), 'agent': boleh(teks(40)),
   },
   'schedule.do': {'id': _nomor, 'sched': id(), 'do': salahSatu(['pause', 'resume', 'remove', 'run', 'approve'])},
   'schedule.history': {'id': _nomor, 'sched': id()},
@@ -126,7 +140,7 @@ final dariHp = Jenis('t', {
   'account': {'id': _nomor},
   'activity': {'id': _nomor, 'folder': boleh(_path)},
   'activity.day': {'id': _nomor, 'day': teks(10, 10), 'folder': boleh(_path)},
-  'blob.put': {'id': _nomor, 'sha': _hex64, 'size': bulat(1, Batas.gambar), 'i': bulat(0, 1000), 'n': bulat(1, 1000), 'data': teks((512 * 1024 / 3).ceil() * 4)},
+  'blob.put': {'id': _nomor, 'sha': _hex64, 'size': bulat(1, Batas.lampiran), 'i': bulat(), 'n': bulat(1), 'data': teks((512 * 1024 / 3).ceil() * 4)},
   'devices': {'id': _nomor},
   'device.remove': {'id': _nomor, 'device': id()},
   'pair.start': {'id': _nomor, 'host': _kunciHost},
@@ -143,8 +157,8 @@ const _besar = 1 << 24;
 final _balok = Jenis('k', {
   'user': {
     'text': teks(_besar),
-    'images': boleh(daftar(benda({'mime': teks(40), 'size': bulat()}), 100)),
-    'files': boleh(daftar(benda({'name': teks(200), 'size': bulat()}), 100)),
+    'images': boleh(daftar(benda({'mime': teks(40), 'size': bulat()}), Batas.lampiranSekali)),
+    'files': boleh(daftar(benda({'name': teks(200), 'size': bulat()}), Batas.lampiranSekali)),
     'ref': boleh(_ref),
     'device': boleh(teks(80)),
     'job': boleh(benda({'name': teks(200), 'at': bulat()})),
@@ -191,7 +205,7 @@ final _balok = Jenis('k', {
   'compact': {'tokens': bulat()},
   'model': {'from': boleh(teks(200)), 'to': teks(200), 'why': boleh(teks(1000))},
   'news': {'job': bulat(), 'title': teks(500), 'state': teks(20), 'code': kosong(bulat(-1000, 1000)), 'ms': bulat()},
-  'note': {'text': teks(4000), 'ask': boleh(benda({'items': daftar(benda({'q': teks(1000), 'a': daftar(teks(200), 5), 'own': boleh(teks(20000))}), 10), 'said': boleh(teks(20000)), 'none': boleh(yaTidak), 'auto': boleh(yaTidak)}))},
+  'note': {'text': teks(4000), 'agents': boleh(daftar(benda({'id': teks(200), 'title': teks(500), 'state': teks(20), 'ms': bulat(), 'credits': angka(0), 'line': boleh(teks(500)), 'by': boleh(teks(20)), 'undo': boleh(_entri)}), 50)), 'ask': boleh(benda({'items': daftar(benda({'q': teks(1000), 'a': daftar(teks(200), 5), 'own': boleh(teks(20000))}), 10), 'said': boleh(teks(20000)), 'none': boleh(yaTidak), 'auto': boleh(yaTidak)}))},
 });
 
 /// Jenis isi yang baru ada di layanan lebih baru: kalimatnya ditampilkan bila ada, bukan membuat seluruh entri ditolak.
@@ -253,7 +267,8 @@ final _antre = benda({'ref': _ref, 'text': teks(_besar), 'how': salahSatu(['stee
 final _setelan = benda({'model': teks(200), 'thinking': salahSatu(tingkatBerpikir), 'mode': teks(20), 'context': boleh(kosong(angka(0, 1)))});
 final _agent = benda({
   'id': teks(200), 'title': teks(500), 'profile': teks(20), 'state': teks(20), 'model': boleh(teks(200)), //
-  'ms': bulat(), 'credits': angka(0), 'calls': bulat(), 'last': boleh(teks(2000)),
+  'ms': bulat(), 'credits': angka(0), 'calls': bulat(), 'last': boleh(teks(2000)), //
+  'no': boleh(bulat()), 'back': boleh(yaTidak), 'by': boleh(teks(20)), 'as': boleh(teks(200)),
 });
 final _latar = benda({'id': bulat(), 'title': teks(500), 'state': teks(20), 'code': kosong(bulat(-1000, 1000)), 'started': bulat(), 'ended': boleh(bulat()), 'tail': boleh(teks(4096))});
 final _buka = benda({'call': teks(200), 'title': teks(4000), 'tool': teks(200), 'at': bulat(), 'out': boleh(teks(8192))});
@@ -330,7 +345,7 @@ final dariServer = Jenis('t', {
     'status': boleh(teks(20)), 'clean': boleh(yaTidak), 'more': boleh(yaTidak),
   },
   'notice': {'chat': boleh(_chat), 'code': id(), 'text': teks(4000)},
-  'account': {'balance': kosong(angka()), 'today': angka(0), 'daily': angka(0), 'at': boleh(bulat())},
+  'account': {'balance': kosong(angka()), 'today': angka(0), 'daily': angka(0), 'at': boleh(bulat()), 'brake': boleh(yaTidak)},
   'bye': {'why': salahSatu(['updating', 'stopping', 'revoked', 'replaced']), 'text': boleh(teks(2000))},
   'pair.ask': {'pairing': id(), 'name': teks(200), 'words': daftar(teks(40), 4)},
   'pair.over': {'pairing': id(), 'ok': yaTidak, 'name': boleh(teks(200)), 'why': boleh(teks(40))},
@@ -532,6 +547,15 @@ extension type const Subagent(Isi j) implements Object {
   num get kredit => j['credits']! as num;
   int get alat => j['calls']! as int;
   String? get terakhir => j['last'] as String?;
+
+  /// Nomornya di chat ini, sama di semua putarannya.
+  int? get no => j['no'] as int?;
+
+  /// Tidak ditunggu agent utama.
+  bool get diLatar => j['back'] == true;
+
+  /// Nama subagent buatan sendiri, kalau yang bekerja memang itu.
+  String? get sebagai => j['as'] as String?;
   bool get hidup => const {'waiting', 'running', 'closing'}.contains(keadaan);
 }
 
@@ -550,4 +574,7 @@ extension type const Akun(Isi j) implements Object {
   num? get saldo => j['balance'] as num?;
   num get hariIni => j['today']! as num;
   num get batas => j['daily']! as num;
+
+  /// Bertanya saat satu giliran jauh lebih mahal dari biasanya. Null: servernya belum bisa mengaturnya, atau bukan router GripHub.
+  bool? get rem => j['brake'] as bool?;
 }

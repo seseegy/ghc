@@ -1,5 +1,34 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.21.1**
+
+- Tugas yang kamu berikan langsung ke subagent bisa **diurungkan**: tekan lama laporannya, atau pakai /undo.
+- **Server MCP yang tidak menjawab** di otomasi dikabarkan ke HP. Langkahnya dilewati setelah 1 jam, dan jadwal berikutnya tetap jalan.
+- Kartu persetujuan folder menampilkan **arahan lengkap** setiap subagent.
+- Perlu `griphub` 0.19.1 di server.
+
+**Yang baru di 0.21.0**
+
+- **Agent bisa mengusulkan otomasi.** Minta di chat, lalu nyalakan dari kartunya. Tanpa ketukanmu tidak ada yang jalan, juga di mode Bypass.
+- Otomasi bisa **dikerjakan subagent buatanmu**. Pilih di **Dikerjakan oleh** saat mengaturnya.
+- **Lampiran tidak dibatasi lagi** jumlah dan ukurannya. Yang besar menampilkan persen terkirim, dan melanjutkan dari tempatnya bila sambungan putus.
+- **Tanya saat giliran boros** bisa dimatikan di layar kredit.
+- Perlu `griphub` 0.19.0 di server.
+
+**Yang baru di 0.20.0**
+
+- **Subagent buatan sendiri**: beri peran, model, perintah, folder, dan batasnya sekali, lalu agent utama memakainya saat cocok. Isinya hanya bisa mempersempit izin chat.
+- **Peninjau** memeriksa perubahan yang belum di-commit bila kamu minta. Ia hanya membaca.
+- Setiap subagent bisa kamu beri tugas langsung, tanpa lewat agent utama.
+- Perlu `griphub` 0.18.0 di server.
+
+**Yang baru di 0.19.0**
+
+- Subagent bisa **diberi pesan selagi bekerja**, dan diberi **tugas susulan** setelah selesai. Ia masih ingat yang sudah dibacanya.
+- Subagent yang terputus saat server mati ditandai, dengan tombol **Lanjutkan**. Tidak ada yang diulang sendiri.
+- Laporan subagent di latar tampil dalam satu kartu. Ketuk barisnya untuk membuka isinya.
+- Perlu `griphub` 0.17.0 di server.
+
 **Yang baru di 0.18.0**
 
 - Tautan GitHub di jawaban tampil dengan **judul dan statusnya**: Open, Draft, Merged, atau Closed. Yang mengambil server, bukan HP.

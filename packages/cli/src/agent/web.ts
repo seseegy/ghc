@@ -6,7 +6,7 @@ import { lenient } from "./tools.ts";
 
 type Tool = ToolDefinition<any, any, any>;
 
-export const MAX_SEARCHES = 20;
+export const MAX_SEARCHES = 100;
 
 export interface Source {
 	title: string;

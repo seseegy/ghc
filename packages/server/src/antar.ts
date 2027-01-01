@@ -3,7 +3,7 @@
  * lagi; pesan dari HP sudah diperiksa di induk sebelum diteruskan.
  */
 
-import type { Mode } from "@griphub-code/core";
+import type { AgentKind, Mode } from "@griphub-code/core";
 import type { Code, Phone, PhoneKind, QuestionKind, THINKING } from "@griphub-code/link/hp";
 import type { Refused, TermsPerm } from "../../cli/src/agent/terms.ts";
 import type { Lang } from "../../cli/src/text.ts";
@@ -33,6 +33,8 @@ export interface Tugas {
 	credits: number;
 	minutes: number;
 	perm: TermsPerm;
+	/** Subagent bernama yang mengerjakannya. */
+	agent?: { id: string; from: AgentKind["from"] };
 	allow: string[];
 	answer: number | null;
 	/** Yang butuh izin: ditolak lalu lanjut, atau ditunggu. */
@@ -56,7 +58,7 @@ export type Cut = { at: number; why: "restart" | "crash" };
 export const CHAT_KINDS = [
 	"chat.older", "queue.change", "answer", "stop", "set", "output", "diff", "diff.mark", "undo.plan", "undo", "redo",
 	"commit.plan", "commit.title", "commit", "chat.name", "chat.fork", "chat.compact",
-	"image", "media", "link", "file.read", "chat.info", "chat.prompt", "chat.export", "agents", "job.log", "undo.file", "test", "memory", "skills", "mcp", "shell",
+	"image", "media", "link", "file.read", "chat.info", "chat.prompt", "chat.export", "agents", "agent.send", "agent.start", "job.log", "undo.file", "test", "memory", "skills", "mcp", "shell",
 ] as const satisfies readonly PhoneKind[];
 export type ChatKind = (typeof CHAT_KINDS)[number];
 
@@ -135,7 +137,7 @@ export type DariChat =
 	| { t: "live"; live: Hidup }
 	| { t: "file"; path: string }
 	/** Giliran milik pesan terjadwal [ref] berakhir. */
-	| { t: "job"; ref: string; over: "ok" | "failed" | "limit" | "stopped" | "cut"; text?: Record<Lang, string>; ms?: number; refused?: Refused[] }
+	| { t: "job"; ref: string; over: "ok" | "failed" | "limit" | "stopped" | "cut"; text?: Record<Lang, string>; ms?: number; refused?: Refused[]; /** Server MCP yang tidak menjawab. */ stalled?: string[] }
 	/** Kredit yang terpakai pesan terjadwal [ref] sejauh ini, termasuk kerja latar yang ia mulai. */
 	| { t: "job.cost"; ref: string; credits: number }
 	| { t: "spent"; credits: number }

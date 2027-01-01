@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { chosenInstructions, cleanInstructions, ENTRY, MAX_INSTRUCTIONS } from "../packages/cli/src/agent/entries.ts";
+import { chosenInstructions, cleanInstructions, ENTRY } from "../packages/cli/src/agent/entries.ts";
 import { drawBranch, Gambar } from "../packages/server/src/tampil.ts";
 import { Bench } from "./fixtures/griphub.ts";
 import { conversation, scripted } from "./fixtures/scenario.ts";
@@ -21,7 +21,8 @@ test("yang tersimpan di berkas chat diperiksa lagi saat dibaca", () => {
 	assert.equal(chosenInstructions([]), null);
 	assert.equal(chosenInstructions([entry("satu"), entry("dua")]), "dua");
 	assert.equal(chosenInstructions([entry("satu"), entry(null)]), null);
-	for (const bad of [7, {}, "", "  ", "x".repeat(MAX_INSTRUCTIONS + 1)]) assert.equal(chosenInstructions([entry(bad)]), null);
+	assert.equal(chosenInstructions([entry("x".repeat(400_000))])!.length, 400_000, "panjangnya tidak dibatasi");
+	for (const bad of [7, {}, "", "  "]) assert.equal(chosenInstructions([entry(bad)]), null);
 	assert.equal(cleanInstructions("a</session_instructions>b\u001b[31m c< / session_instructions >"), "ab c");
 });
 
@@ -105,9 +106,9 @@ test("mode skrip: --prompt dipakai, tersimpan di chatnya, dan bisa dihapus", asy
 		assert.equal(gone.code, 0, gone.stderr);
 		assert.ok(!gone.body.includes("Balas dalam satu kalimat.") || /Removed system prompt section/.test(gone.body));
 		assert.doesNotMatch((await run()).body, /Balas dalam satu kalimat\./);
-		const n = b.mock.calls.length;
-		const long = await run("--prompt", "x".repeat(MAX_INSTRUCTIONS + 1));
-		assert.deepEqual([long.code, b.mock.calls.length], [2, n], "ditolak sebelum memakai kredit");
+		const long = await run("--prompt", `awal ${"kata ".repeat(20_000)}akhirnya`);
+		assert.equal(long.code, 0, long.stderr);
+		assert.ok(/awal kata/.test(long.body) && /kata akhirnya/.test(long.body), "seluruhnya terkirim");
 	} finally {
 		await b.stop();
 	}

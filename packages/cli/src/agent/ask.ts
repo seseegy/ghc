@@ -5,7 +5,7 @@ import { plainText } from "@griphub-code/core";
 export const MAX_QUESTIONS = 10;
 export const MAX_CHOICES = 5;
 /** Lebih dari ini dalam satu giliran berarti agent bertanya, bukan bekerja. */
-export const MAX_ASKS = 3;
+export const MAX_ASKS = 100;
 
 export interface AskChoice {
 	label: string;

@@ -4,8 +4,11 @@
  */
 
 import { homedir } from "node:os";
+import { basename } from "node:path";
 import { type BudgetCheck, cleanFact, MAX_FACT, type MemoryScope, plainText, type Reason, type SecretKind, siteOf, type TestCommand, type TrustContent, type When } from "@griphub-code/core";
 import type { Card, CardLine, CardOption } from "@griphub-code/link/hp";
+import type { Proposal, ProposalAnswer } from "../../cli/src/agent/propose.ts";
+import { proposalText } from "../../cli/src/proposal.ts";
 import type { AskAnswer, AskPick, AskQuestion } from "../../cli/src/agent/ask.ts";
 import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../../cli/src/agent/engine.ts";
 import type { TestAnswer } from "../../cli/src/agent/verify.ts";
@@ -13,6 +16,7 @@ import { credits } from "../../cli/src/format.ts";
 import { balanceText, raisedLimit, raiseLabel } from "../../cli/src/messages.ts";
 import { reasons, ruleText, visible } from "../../cli/src/policy-check.ts";
 import { whenText } from "../../cli/src/schedule.ts";
+import { agentLines, onlyAgents } from "../../cli/src/kinds.ts";
 import { type Lang, TEXT } from "../../cli/src/text.ts";
 import { TEKS } from "./teks.ts";
 
@@ -330,6 +334,27 @@ export function remind(text: string, when: When): Tanya<boolean> {
 	};
 }
 
+export function automation(p: Proposal): Tanya<ProposalAnswer> {
+	return {
+		cut: { do: "no" },
+		answer: (choice, note) => (choice === "yes" ? { do: "yes" } : choice === "edit" ? { do: "edit", note: note!.trim() } : { do: "no" }),
+		card: (lang) => {
+			const t = TEXT[lang].automation;
+			const x = proposalText(p, lang);
+			return {
+				title: t.ask, tone: "warn",
+				body: [{ text: x.name }, ...whole([...(x.task?.match(new RegExp(`[^]{1,${MAX_LINE}}`, "g")) ?? []).map((l): CardLine => ({ text: l })), ...(x.command === null ? [] : [{ dim: t.runs }, ...rows(x.command, "code")])], lang)],
+				facts: x.facts,
+				options: [
+					{ id: "yes", label: t.yes, main: true },
+					{ id: "edit", label: t.edit, note: { title: t.editTitle, hint: t.editHint, needed: true } },
+					{ id: "no", label: t.no },
+				],
+			};
+		},
+	};
+}
+
 export function tests(cmd: TestCommand): Tanya<TestAnswer> {
 	return {
 		cut: "skip",
@@ -351,11 +376,12 @@ export function trust(content: TrustContent, changed: boolean, project: string):
 		answer: (choice) => choice === "yes",
 		card: (lang) => {
 			const t = TEXT[lang].trust;
-			const items = content.items.flatMap((i): CardLine[] => [{ path: visible(i.path) }, { dim: t.kind[i.kind] }, ...(i.detail ? rows(i.detail, "code") : []), ...(i.variables?.length ? [{ dim: t.variables(i.variables.map(visible).join(", ")) }] : [])]);
+			const only = onlyAgents(content);
+			const items = content.items.flatMap((i): CardLine[] => [{ path: visible(i.path) }, { dim: t.kind[i.kind] }, ...agentLines(i, lang).map((x): CardLine => (x.dim ? { dim: x.text } : { text: x.text })), ...(i.detail ? rows(i.detail, "code") : []), ...(i.variables?.length ? [{ dim: t.variables(i.variables.map(visible).join(", ")) }] : [])]);
 			return {
-				title: changed ? t.changed : t.title, tone: "warn",
-				body: [{ dim: home(project) }, { text: t.body }, ...whole(items, lang)],
-				options: [{ id: "no", label: t.no, detail: t.noDetail }, { id: "yes", label: t.yes, detail: t.yesDetail }],
+				title: changed ? t.changed : only ? t.agents(only, visible(basename(project))) : t.title, tone: "warn",
+				body: [{ dim: home(project) }, { text: only ? t.agentsBody : t.body }, ...whole(items, lang)],
+				options: [{ id: "no", label: t.no, detail: t.noDetail }, { id: "yes", label: only ? t.agentsYes : t.yes, detail: t.yesDetail }],
 			};
 		},
 	};

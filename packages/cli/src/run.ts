@@ -11,6 +11,7 @@ import { loadPi } from "./agent/pi.ts";
 import { errorText, limitText, noModelText, testLine } from "./messages.ts";
 import { visible } from "./policy-check.ts";
 import { reasons } from "./policy-check.ts";
+import { kindSource } from "./kinds.ts";
 import { mcpFiles, type Services } from "./services.ts";
 import { TEXT } from "./text.ts";
 import { spinner } from "./wait.ts";
@@ -174,6 +175,7 @@ export async function run(o: RunOptions): Promise<number> {
 		extraRules: rules,
 		skillDirs: trusted ? (content?.skillDirs ?? []) : [],
 		mcpFiles: mcpFiles(s, trusted ? content : null),
+		kinds: kindSource(s, project, trusted, content?.agents),
 		...(o.maxTurns !== undefined && { maxTurns: o.maxTurns }),
 		...(o.settleDelays && { settleDelays: o.settleDelays }),
 		...(process.env.GRIPHUB_TEST_PACE && { pace: Number(process.env.GRIPHUB_TEST_PACE) }),

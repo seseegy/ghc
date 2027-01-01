@@ -15,7 +15,6 @@ import '../layar/dok_sambungan.dart' show bukaPilihan;
 import '../layar/gambar_draft.dart';
 import '../layar/pilih_teks.dart';
 import '../layar/rute.dart';
-import '../protokol/pesan.dart' show Batas;
 import '../rupa/ikon.dart';
 import '../rupa/rupa.dart';
 import 'isi_dok.dart';
@@ -72,7 +71,7 @@ class KolomTulisState extends State<KolomTulis> {
     final baris = Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (widget.onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(widget.berkas ? Ikon.klip : Ikon.gambar, label: widget.berkas ? context.t.lampirkan : context.t.lampirkanGambar, ukuran: 21, onTap: widget.mati || foto.length >= Batas.gambarSekali ? null : () => unawaited(pilihLampiran(context)))),
+          if (widget.onFoto != null) Padding(padding: const EdgeInsets.only(left: 5, bottom: 5), child: TombolIkon(widget.berkas ? Ikon.klip : Ikon.gambar, label: widget.berkas ? context.t.lampirkan : context.t.lampirkanGambar, ukuran: 21, onTap: widget.mati || foto.length >= Lingkup.baca(context).lampiranSekali ? null : () => unawaited(pilihLampiran(context)))),
           Expanded(
             child: TextField(
               controller: isi,
@@ -132,7 +131,7 @@ class KolomTulisState extends State<KolomTulis> {
       awal: gambar.indexWhere((x) => x.sha == f.sha),
       onHapus: (x) => ubah((l) => [for (final y in l) if (y.sha != x.sha) y]),
       // Kalau yang lama sudah tidak ada di draft, coretannya tetap dilampirkan, bukan hilang.
-      onGanti: (lama, baru) => ubah((l) => l.any((y) => y.sha == lama.sha) ? [for (final y in l) y.sha == lama.sha ? baru : y] : [...l, baru].take(Batas.gambarSekali).toList()),
+      onGanti: (lama, baru) => ubah((l) => l.any((y) => y.sha == lama.sha) ? [for (final y in l) y.sha == lama.sha ? baru : y] : [...l, baru]),
     )));
   }
 
@@ -194,7 +193,7 @@ class KolomTulisState extends State<KolomTulis> {
   Future<void> _ambil(Aplikasi app, Future<List<Foto?>> Function(int paling) dari, {bool berkas = false}) async {
     final semula = widget;
     try {
-      final baru = await dari(Batas.gambarSekali - foto.length);
+      final baru = await dari(app.lampiranSekali - foto.length);
       // Lampirannya bisa sudah berubah selagi menunggu, dan layarnya bisa sudah ditinggalkan.
       final kini = mounted ? widget : semula;
       final semua = app.tambahFoto(kini.foto, baru, berkas: berkas);
@@ -209,7 +208,7 @@ class KolomTulisState extends State<KolomTulis> {
     _antre = selesai.future;
     await sebelum;
     try {
-      if (mounted && foto.length >= Batas.gambarSekali) return app.beriTahu(app.teks.lampiranPaling(Batas.gambarSekali));
+      if (mounted && foto.length >= app.lampiranSekali) return app.beriTahu(app.teks.lampiranPaling(app.lampiranSekali));
       final f = await _baca(app.hp, x);
       if (f == null) return app.beriTahu(app.teks.gambarKeyboardTakTerbaca);
       await _ambil(app, (_) async => [f]);
@@ -297,34 +296,37 @@ class DeretFoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = context.w, t = context.t, banyak = foto.where((x) => !x.berkas).length;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final (i, f) in foto.indexed)
-            SizedBox(
-              key: ValueKey(f.sha),
-              width: (f.berkas ? 168 : _sisi) + _jorok,
-              height: _sisi + _jorok,
-              child: Stack(
-                children: [
-                  Positioned(left: 0, right: _jorok, top: _jorok, bottom: 0, child: _isi(context, f, foto.take(i + 1).where((x) => !x.berkas).length, banyak)),
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Tekan(
-                      onTap: () => onHapus(f),
-                      label: f.nama == null ? t.hapusGambar(foto.take(i + 1).where((x) => !x.berkas).length) : t.hapusBerkas(f.nama!),
-                      child: SizedBox.square(
-                        dimension: _sentuh,
-                        child: Center(child: Container(width: 26, height: 26, decoration: BoxDecoration(color: w.latar.withValues(alpha: .88), shape: BoxShape.circle), child: Center(child: GambarIkon(Ikon.silang, ukuran: 14, warna: w.teks, tebal: 2.6)))),
-                      ),
+    // Hanya yang terlihat yang dibuat: lampirannya bisa puluhan.
+    return SizedBox(
+      height: _sisi + _jorok,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.zero,
+        itemCount: foto.length,
+        itemBuilder: (context, i) {
+          final f = foto[i], ke = foto.take(i + 1).where((x) => !x.berkas).length;
+          return SizedBox(
+            key: ValueKey(f.sha),
+            width: (f.berkas ? 168 : _sisi) + _jorok,
+            child: Stack(
+              children: [
+                Positioned(left: 0, right: _jorok, top: _jorok, bottom: 0, child: _isi(context, f, ke, banyak)),
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Tekan(
+                    onTap: () => onHapus(f),
+                    label: f.nama == null ? t.hapusGambar(ke) : t.hapusBerkas(f.nama!),
+                    child: SizedBox.square(
+                      dimension: _sentuh,
+                      child: Center(child: Container(width: 26, height: 26, decoration: BoxDecoration(color: w.latar.withValues(alpha: .88), shape: BoxShape.circle), child: Center(child: GambarIkon(Ikon.silang, ukuran: 14, warna: w.teks, tebal: 2.6)))),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -414,6 +416,73 @@ class TombolKirim extends StatelessWidget {
         duration: Gerak.cepat,
         opacity: onTap == null ? .45 : 1,
         child: Container(width: 40, height: 40, decoration: BoxDecoration(color: w.aksi, borderRadius: BorderRadius.circular(14)), child: Center(child: GambarIkon(ikon, ukuran: 20, warna: w.diAksi, tebal: 2.4))),
+      ),
+    );
+  }
+}
+
+/// Kolom tulis sederhana dengan tombol kirim, tanpa lampiran dan saran. [onKirim] mengembalikan salah bila gagal, dan
+/// tulisannya tetap ada.
+class KolomKirim extends StatefulWidget {
+  const KolomKirim({super.key, required this.petunjuk, required this.onKirim});
+  final String petunjuk;
+
+  /// Null: sedang tidak bisa mengirim.
+  final Future<bool> Function(String teks)? onKirim;
+  @override
+  State<KolomKirim> createState() => _KolomKirimState();
+}
+
+class _KolomKirimState extends State<KolomKirim> {
+  final _isi = TextEditingController(), _fokus = FocusNode();
+  bool _sibuk = false;
+
+  @override
+  void dispose() {
+    _isi.dispose();
+    _fokus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _kirim() async {
+    final teks = _isi.text.trim();
+    if (teks.isEmpty || _sibuk) return;
+    setState(() => _sibuk = true);
+    final jadi = await widget.onKirim!(teks);
+    if (!mounted) return;
+    if (jadi) {
+      _isi.clear();
+      _fokus.unfocus();
+    }
+    setState(() => _sibuk = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = context.w;
+    return _BerbingkaiFokus(
+      fokus: _fokus,
+      batas: const BoxConstraints(minHeight: 54, maxHeight: 160),
+      tepi: const EdgeInsets.fromLTRB(18, 0, 4, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _isi,
+              focusNode: _fokus,
+              minLines: 1,
+              maxLines: null,
+              keyboardType: TextInputType.multiline,
+              textCapitalization: TextCapitalization.sentences,
+              inputFormatters: [LengthLimitingTextInputFormatter(20000)],
+              style: Huruf.isi.w(w.teks),
+              cursorColor: w.tautan,
+              decoration: InputDecoration(border: InputBorder.none, isCollapsed: true, contentPadding: const EdgeInsets.symmetric(vertical: 14), hintText: widget.petunjuk, hintStyle: Huruf.isi.w(w.redup), hintMaxLines: 1),
+            ),
+          ),
+          Padding(padding: const EdgeInsets.only(left: 2, bottom: 3), child: ListenableBuilder(listenable: _isi, builder: (_, _) => TombolKirim(onTap: widget.onKirim == null || _sibuk || _isi.text.trim().isEmpty ? null : () => unawaited(_kirim())))),
+        ],
       ),
     );
   }

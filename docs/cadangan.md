@@ -21,6 +21,8 @@
 | Isi | Ikut |
 |---|---|
 | Chat, nama dan sematannya | Ya |
+| Percakapan subagent, dengan penyaringan yang sama (sejak `griphub` 0.17.0; cadangannya tidak bisa dibuka versi sebelumnya) | Ya |
+| Subagent buatan sendiri di `~/.griphub-code/agents`, dengan penyaringan yang sama (sejak `griphub` 0.18.0; cadangannya tidak bisa dibuka versi sebelumnya) | Ya; yang bernama sama tidak ditimpa |
 | Ingatan, setelan, izin tersimpan, kepercayaan folder, server MCP | Ya |
 | Kunci API dan token MCP | Hanya dengan `--with-keys`, dan berkasnya selalu terkunci |
 | Titik simpan untuk `/undo` | Hanya dengan `--with-checkpoints`, dan berkasnya selalu terkunci: isinya salinan berkas proyek, yang bisa memuat `.env` |

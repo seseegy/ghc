@@ -36,7 +36,8 @@ export function chatProcess(): Promise<number> {
 				process.on("uncaughtException", crash);
 				process.on("unhandledRejection", crash);
 				const pace = process.env.GRIPHUB_TEST_PACE;
-				chat = new Obrolan(m, services, send, pace ? { pace: Number(pace), settleDelays: [0, 50, 200] } : {});
+				const patience = process.env.GRIPHUB_TEST_MCP;
+				chat = new Obrolan(m, services, send, { ...(pace && { pace: Number(pace), settleDelays: [0, 50, 200] }), ...(patience && { mcpPatience: Number(patience) }) });
 			} else if (m.t === "quit") void end(0);
 			else chat?.receive(m);
 		});

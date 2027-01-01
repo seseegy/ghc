@@ -51,7 +51,10 @@ String? biayaMinimum(Isi m) => RegExp(r'min ([\d.,]+)$').firstMatch(m['price'] a
 
 /// Pilihan model dan seberapa dalam berpikir. Untuk satu chat, atau untuk chat baru kalau [ruang] kosong.
 class LayarModel extends StatefulWidget {
-  const LayarModel({super.key, required this.server, this.ruang, this.awal, this.jadwal, this.saran});
+  const LayarModel({super.key, required this.server, this.ruang, this.awal, this.jadwal, this.saran, this.untuk});
+
+  /// Untuk apa satu model dipilih; bawaannya saran lanjutan.
+  final String? untuk;
   final Server server;
   final RuangChat? ruang;
 
@@ -213,7 +216,7 @@ class _LayarModelState extends State<LayarModel> {
     ];
     return Kerangka(
       nempel: false,
-      kepala: Kepala(judul: widget.saran != null ? t.saranDari('other') : t.modelBerpikir, sub: widget.saran != null ? t.saranNama : widget.jadwal != null ? t.jadwalNama : r == null ? t.untukBaru : t.untukChat, kanan: Row(mainAxisSize: MainAxisSize.min, children: [_Sisa(widget.server), const TombolBantuan(Topik.model)])),
+      kepala: Kepala(judul: widget.saran != null ? t.saranDari('other') : t.modelBerpikir, sub: widget.saran != null ? widget.untuk ?? t.saranNama : widget.jadwal != null ? t.jadwalNama : r == null ? t.untukBaru : t.untukChat, kanan: Row(mainAxisSize: MainAxisSize.min, children: [_Sisa(widget.server), const TombolBantuan(Topik.model)])),
       isi: ListView.builder(
         padding: const EdgeInsets.only(bottom: Kerangka.balik + 16),
         itemCount: isi.length + 1,

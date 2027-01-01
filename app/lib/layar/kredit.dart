@@ -91,6 +91,14 @@ class _LayarKreditState extends State<LayarKredit> {
     await _ambil();
   }
 
+  /// Sama seperti batas kredit: menyalakan boleh kapan saja, mematikan diperiksa dengan kunci layar.
+  Future<void> _aturRem(bool nyala) async {
+    final app = Lingkup.baca(context);
+    if (!nyala && !await bolehUbahBatas(app, 1, 0)) return;
+    if (await s.coba('limits.set', {'brake': nyala}) == null) return;
+    await _ambil();
+  }
+
   void _aturBatas() {
     final t = context.t, lama = s.akun?.batas ?? 0;
     unawaited(bukaPilihan(context, judul: t.batasHarianJudul, isi: (tutup) => [
@@ -148,6 +156,15 @@ class _LayarKreditState extends State<LayarKredit> {
                 sub: a.batas > 0 ? t.batasHarianIsi(t.angka(a.batas)) : t.batasHarianMati,
                 kanan: const Padding(padding: EdgeInsets.only(left: 10), child: GambarIkon(Ikon.kanan, ukuran: 18)),
                 onTap: s.tersambung ? _aturBatas : null,
+              ),
+            if (a?.rem case final nyala?)
+              BarisMenu(
+                ikon: Ikon.jam,
+                judul: t.remBoros,
+                sub: nyala ? t.remBorosNyala : t.remBorosMati,
+                nyala: nyala,
+                kanan: Padding(padding: const EdgeInsets.only(left: 12), child: ExcludeSemantics(child: Saklar(nyala: nyala, onUbah: s.tersambung ? (x) => unawaited(_aturRem(x)) : null))),
+                onTap: s.tersambung ? () => unawaited(_aturRem(!nyala)) : null,
               ),
           ],
         ),

@@ -50,6 +50,10 @@ export interface Settings {
 	/** Batas satu subagent; 0 = tanpa batas. */
 	agentMinutes: number;
 	agentCredits: number;
+	/** Berhenti dan bertanya bila satu giliran jauh lebih mahal daripada rata-ratanya. */
+	askCostly: boolean;
+	/** Bertanya sebelum mengirim pesan yang sangat besar. */
+	askBig: boolean;
 	/** Ingatan ikut di chat baru, dan agent boleh mengusulkan yang baru. */
 	memory: boolean;
 	/** Kurung perintah agent bila perangkatnya mendukung. */
@@ -83,6 +87,8 @@ export const DEFAULTS: Settings = {
 	testCommand: "",
 	agentMinutes: 30,
 	agentCredits: 10,
+	askCostly: true,
+	askBig: true,
 	memory: true,
 	sandbox: true,
 	suggest: "session",
@@ -117,6 +123,8 @@ export const VALID: { [K in keyof Settings]: (v: unknown) => boolean } = {
 	verifyRounds: (v) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 20,
 	agentMinutes: (v) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 1_440,
 	agentCredits: amount,
+	askCostly: (v) => typeof v === "boolean",
+	askBig: (v) => typeof v === "boolean",
 	memory: (v) => typeof v === "boolean",
 	sandbox: (v) => typeof v === "boolean",
 	suggest: modelId,

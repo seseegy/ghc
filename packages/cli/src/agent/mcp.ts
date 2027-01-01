@@ -9,9 +9,24 @@ type RemoteTool = import("@earendil-works/pi-mcp").Tool;
 type Tool = ToolDefinition<any, any, any>;
 
 const CONNECT_MS = 20_000;
-const CALL_MS = 120_000;
 /** Setiap tool ikut terkirim di setiap permintaan. */
-export const MAX_MCP_TOOLS = 60;
+export const MAX_MCP_TOOLS = 1_000;
+
+/**
+ * Satu panggilan boleh selama apa pun; yang menghentikannya tombol berhenti, atau `timeout` milik server itu. `fetch` bawaan
+ * Node memutus sendiri setelah 5 menit tanpa jawaban, jadi batas itu dimatikan untuk server HTTP. Kelasnya hanya bisa
+ * diambil dari yang sedang dipakai; bila tidak ada, batas bawaannya tetap berlaku.
+ */
+function patientFetch(): typeof fetch {
+	let dispatcher: unknown;
+	return async (input, init) => {
+		if (!dispatcher) {
+			const now = (globalThis as any)[Symbol.for("undici.globalDispatcher.1")];
+			if (now) dispatcher = new now.constructor({ headersTimeout: 0, bodyTimeout: 0 });
+		}
+		return fetch(input, { ...init, ...(dispatcher ? { dispatcher } : {}) } as RequestInit);
+	};
+}
 
 export type McpState = "off" | "connecting" | "ready" | "failed" | "needs_login";
 
@@ -39,6 +54,10 @@ export interface McpHost {
 	/** Daftar tool berubah: daftarkan ulang ke chat yang terbuka. */
 	changed: () => void;
 	log: (where: string, what: unknown) => void;
+	/** Paling lama satu panggilan ditunggu sekarang; null: tanpa batas. */
+	patience: () => number | null;
+	/** Server ini tidak menjawab selama itu. */
+	stalled: (server: string) => void;
 }
 
 export class McpManager {
@@ -96,10 +115,10 @@ export class McpManager {
 				const url = fill(v.config.url);
 				const local = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(url);
 				if (!url.startsWith("https://") && !local) throw new Error("only https, or http on this machine");
-				transport = new mcp.StreamableHttpTransport({ url, headers: Object.fromEntries(Object.entries(v.config.headers ?? {}).map(([k, x]) => [k, fill(x)])) } as any);
+				transport = new mcp.StreamableHttpTransport({ url, fetch: patientFetch(), headers: Object.fromEntries(Object.entries(v.config.headers ?? {}).map(([k, x]) => [k, fill(x)])) } as any);
 			}
 			if (missing.length) throw new Error(`missing environment variables: ${[...new Set(missing)].join(", ")}`);
-			const client = new mcp.McpClient({ name: "griphub-code", version: "1", connectTimeoutMs: CONNECT_MS, requestTimeoutMs: (v.config.timeout ?? 0) > 0 ? v.config.timeout! : CALL_MS });
+			const client = new mcp.McpClient({ name: "griphub-code", version: "1", connectTimeoutMs: CONNECT_MS, requestTimeoutMs: (v.config.timeout ?? 0) > 0 ? v.config.timeout! : Number.POSITIVE_INFINITY });
 			client.onError((e) => this.h.log(`mcp ${s.entry.name}`, e));
 			await Promise.race([client.connect(transport), late(CONNECT_MS + 1_000)]).catch(async (e) => {
 				await Promise.resolve(transport.close()).catch(() => {});
@@ -169,8 +188,13 @@ export class McpManager {
 			if (!hit?.server.client) return fail("The MCP server stopped and could not be started again. Continue without it and tell the user.");
 		}
 		const { server, tool } = hit;
+		const limit = this.h.patience();
+		const late = new AbortController();
+		const timer = limit === null ? undefined : setTimeout(() => late.abort(), limit);
 		try {
-			const r = await server.client!.callTool(tool.remote.name, isObject(args) ? (args as Record<string, unknown>) : {}, { ...(signal && { signal }) });
+			const asked = server.client!.callTool(tool.remote.name, isObject(args) ? (args as Record<string, unknown>) : {}, { signal: signal ? AbortSignal.any([signal, late.signal]) : late.signal });
+			// Tidak bergantung pada klien MCP yang menghormati sinyalnya.
+			const r = await Promise.race([asked, new Promise<never>((_r, no) => late.signal.addEventListener("abort", () => no(new Error("no answer")), { once: true }))]);
 			const content = await this.mcp!.toMcpModelContent(server.entry.name, r);
 			const text = plainText(content.filter((c) => c.type === "text").map((c: any) => c.text).join("\n"));
 			let file: string | undefined;
@@ -179,7 +203,13 @@ export class McpManager {
 			return { content: [{ type: "text", text: untrusted(`mcp:${server.entry.name}`, cut.text || (images.length ? "(image)" : "(empty result)")) }, ...images], details: { server: server.entry.name, tool: tool.remote.name }, isError: r.isError === true };
 		} catch (e) {
 			if (signal?.aborted) return fail("Stopped by the user.");
+			if (late.signal.aborted) {
+				this.h.stalled(server.entry.name);
+				return fail(`The MCP server ${server.entry.name} did not answer within ${Math.max(1, Math.round(limit! / 60_000))} minutes, so this automation stopped waiting. The call may or may not have taken effect. Do not call this server again: go on without it, and say at the end what was skipped.`);
+			}
 			return fail(`The MCP call failed: ${plainText((e as Error).message).slice(0, 400)}. It may or may not have taken effect; check before trying again.`);
+		} finally {
+			clearTimeout(timer);
 		}
 	}
 

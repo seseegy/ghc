@@ -49,6 +49,10 @@ export interface Study {
 	root: string;
 	manifest: Manifest;
 	chats: ChatRow[];
+	/** Percakapan subagent yang perlu ditulis: belum ada di sini, atau di sini baru sebagian. */
+	agents: FileRow[];
+	/** Subagent buatan sendiri yang belum ada di sini. Yang bernama sama tidak pernah ditimpa. */
+	kinds: { row: FileRow; raw: Buffer }[];
 	inboxes: FileRow[];
 	memory: { row: FileRow; text: string }[];
 	stores: { row: FileRow; data: any; raw: Buffer }[];
@@ -91,14 +95,18 @@ function localChats(root: string): Map<string, string> {
 /** Membaca dan memeriksa seluruh cadangan tanpa menulis apa pun. Berkas yang rusak atau tidak dikenal melempar [BackupError]. */
 export async function study(file: string, root: string, passphrase?: string): Promise<Study> {
 	const have = localChats(root);
-	const s: Omit<Study, "manifest"> = { file, passphrase, root, chats: [], inboxes: [], memory: [], stores: [], keys: [], checkpoints: [] };
+	const s: Omit<Study, "manifest"> = { file, passphrase, root, chats: [], agents: [], kinds: [], inboxes: [], memory: [], stores: [], keys: [], checkpoints: [] };
 	const seen = new Set<string>();
 	const manifest = await readArchive(file, passphrase, (row, data) => {
 		const part = partOf(row.path);
 		if (part === null || seen.has(row.path)) throw new BackupError("damaged", row.path);
 		seen.add(row.path);
 		if (part === "chat") s.chats.push(judge(row, data, have.get(idFrom(row.path)) ?? null));
-		else if (part === "inbox") s.inboxes.push(row);
+		else if (part === "agent") {
+			if (partial(join(root, row.path), data)) s.agents.push(row);
+		} else if (part === "kind") {
+			if (!existsSync(join(root, row.path))) s.kinds.push({ row, raw: data });
+		} else if (part === "inbox") s.inboxes.push(row);
 		else if (part === "memory") s.memory.push({ row, text: data.toString("utf8") });
 		else if (part === "checkpoint") s.checkpoints.push(row);
 		else if (part === "keys") s.keys.push({ row, raw: data });
@@ -115,6 +123,13 @@ export async function study(file: string, root: string, passphrase?: string): Pr
 	// Griphub tidak pernah menulis kunci tanpa enkripsi, jadi berkas seperti itu bukan buatannya.
 	if (s.keys.length && !(await sealed(file))) throw new BackupError("damaged", "plain keys");
 	return { ...s, manifest };
+}
+
+/** Berkasnya hanya pernah ditambah di belakang, jadi yang di sini belum lengkap bila ia awalan dari yang di cadangan. */
+function partial(file: string, data: Buffer): boolean {
+	if (!existsSync(file)) return true;
+	const here = readFileSync(file);
+	return here.length < data.length && data.subarray(0, here.length).equals(here);
 }
 
 function judge(row: FileRow, data: Buffer, here: string | null): ChatRow {
@@ -330,6 +345,8 @@ function keyState(root: string, path: string, raw: Buffer): "add" | "same" | "di
 export interface Plan {
 	chats: { add: number; same: number; longer: ChatRow[]; broken: ChatRow[]; moved: number };
 	facts: number;
+	/** Nama subagent buatan sendiri yang akan ditambahkan. */
+	kinds: string[];
 	stores: { name: string; added: number; repair: boolean }[];
 	/** Server MCP yang akan ditambahkan, beserta perintahnya: setelah dipulihkan, semuanya bisa dijalankan. */
 	servers: { name: string; what: string }[];
@@ -379,8 +396,8 @@ export function plan(s: Study, map: Mapping): Plan {
 	const [add, broken] = [count("add"), count("broken")];
 	return {
 		chats: { add: add.length, same: count("same").length, longer: count("longer"), broken, moved: add.filter((c) => map.to.has(c.cwd)).length },
-		facts: factCount, stores, servers, endpoint, keys, checkpoints, conflicts, map,
-		nothing: !add.length && !broken.length && !factCount && !files && !stores.length && !keys.length && !checkpoints && !inboxes && !conflicts.length,
+		facts: factCount, kinds: s.kinds.map((k) => basename(k.row.path, ".md")), stores, servers, endpoint, keys, checkpoints, conflicts, map,
+		nothing: !add.length && !broken.length && !factCount && !files && !stores.length && !keys.length && !checkpoints && !inboxes && !s.agents.length && !s.kinds.length && !conflicts.length,
 	};
 }
 
@@ -390,6 +407,7 @@ export interface Applied {
 	chats: number;
 	replaced: number;
 	facts: number;
+	kinds: number;
 	settings: number;
 	keys: number;
 	checkpoints: number;
@@ -407,7 +425,7 @@ export interface ApplyOptions {
 
 export async function apply(s: Study, map: Mapping, o: ApplyOptions): Promise<Applied> {
 	const decide = o.decide ?? (() => "local");
-	const done: Applied = { chats: 0, replaced: 0, facts: 0, settings: 0, keys: 0, checkpoints: 0, aside: null };
+	const done: Applied = { chats: 0, replaced: 0, facts: 0, kinds: 0, settings: 0, keys: 0, checkpoints: 0, aside: null };
 	const aside = join(s.root, "backup", "diganti", (o.now ?? new Date()).toISOString().replace(/[:.]/g, "-"));
 	const keep = (file: string) => {
 		const to = join(aside, file.slice(s.root.length + 1));
@@ -452,6 +470,9 @@ export async function apply(s: Study, map: Mapping, o: ApplyOptions): Promise<Ap
 			if (existsSync(file)) return;
 			put(file, data, row.mtime);
 			done.checkpoints++;
+		} else if (part === "agent") {
+			const file = join(s.root, row.path);
+			if (partial(file, data)) put(file, data, row.mtime);
 		} else if (part === "inbox") {
 			const file = join(s.root, row.path);
 			if (!existsSync(file)) put(file, data, row.mtime);
@@ -472,6 +493,12 @@ export async function apply(s: Study, map: Mapping, o: ApplyOptions): Promise<Ap
 			put(file, `${now.replace(/\n*$/, "")}\n${extra.map((f) => `- ${f}\n`).join("")}`);
 			done.facts += extra.length;
 		});
+	}
+	for (const k of s.kinds) {
+		const file = join(s.root, k.row.path);
+		if (existsSync(file)) continue;
+		put(file, k.raw, k.row.mtime);
+		done.kinds++;
 	}
 	for (const st of s.stores) {
 		const file = join(s.root, st.row.path);

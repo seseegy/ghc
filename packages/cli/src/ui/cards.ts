@@ -8,18 +8,22 @@ import {
 	AUTO_MODEL, probeSandbox, type BudgetCheck, type CatalogEntry, DEFAULTS, describeMcp, type Mode, plainText, type PolicyRule, type Scope, type SecretKind, type Settings, siteOf, type TestCommand, type Thinking, thinkingLevels, type TrustContent, VALID,
 } from "@griphub-code/core";
 import { answered, type AskAnswer, type AskPick, type AskQuestion } from "../agent/ask.ts";
-import type { BudgetAnswer, LoopAnswer, McpRequest, PermissionAnswer, PermissionRequest, PlanAnswer } from "../agent/engine.ts";
+import { type BudgetAnswer, EngineError, type LoopAnswer, type McpRequest, type PermissionAnswer, type PermissionRequest, type PlanAnswer } from "../agent/engine.ts";
 import type { Job } from "../agent/jobs.ts";
-import type { AgentRecord, AgentView } from "../agent/subagents.ts";
+import { type AgentRecord, type AgentStep, type AgentView, isLive } from "../agent/subagents.ts";
+import type { Proposal, ProposalAnswer } from "../agent/propose.ts";
 import type { TestAnswer } from "../agent/verify.ts";
 import { agentFacts, ToolBlock, wrapFacts } from "./blocks.ts";
 import { ago, credits, plain, tokens } from "../format.ts";
 import { allModels, canOpenBrowser, healthWord, modelFacts, openBrowser, orderModels, type SortBy, sortModels, price, REPO_URL, report as makeReport, TOPUP_URL } from "../info.ts";
 import { balanceText, raisedLimit, raiseLabel } from "../messages.ts";
 import { reasons, ruleText, visible } from "../policy-check.ts";
+import { agentLines, onlyAgents } from "../kinds.ts";
+import { proposalText } from "../proposal.ts";
 import { TEXT } from "../text.ts";
 import type { App } from "./app.ts";
 import type { Option } from "./card.ts";
+import { manageKinds } from "./kinds.ts";
 import { makeMarkdown } from "./markdown.ts";
 import { job, jobFacts, readMarks } from "./more.ts";
 import { lastTyped } from "./history.ts";
@@ -91,13 +95,14 @@ export async function permission(app: App, r: PermissionRequest, signal: AbortSi
 
 export async function trust(app: App, content: TrustContent, changed: boolean): Promise<boolean | null> {
 	const t = app.t.trust;
+	const only = onlyAgents(content);
 	const yes = await app.card<boolean>({
-		title: changed ? t.changed : t.title,
+		title: changed ? t.changed : only ? t.agents(only, visible(basename(app.project))) : t.title,
 		tone: "warn",
-		body: (width, s) => [...wrap(t.body, width), "", ...content.items.flatMap((i) => [`  ${visible(i.path)}  ${s.dim(t.kind[i.kind])}`, ...(i.detail ? wrap(`$ ${visible(i.detail)}`, width - 4).map((l) => `    ${l}`) : []), ...(i.variables?.length ? wrap(s.dim(t.variables(i.variables.map(visible).join(", "))), width - 4).map((l) => `    ${l}`) : [])])],
+		body: (width, s) => [...wrap(only ? t.agentsBody : t.body, width), "", ...content.items.flatMap((i) => [`  ${visible(i.path)}  ${s.dim(t.kind[i.kind])}`, ...agentLines(i, app.lang).flatMap((x) => wrap(x.dim ? s.dim(x.text) : x.text, width - 4).map((l) => `    ${l}`)), ...(i.detail ? wrap(`$ ${visible(i.detail)}`, width - 4).map((l) => `    ${l}`) : []), ...(i.variables?.length ? wrap(s.dim(t.variables(i.variables.map(visible).join(", "))), width - 4).map((l) => `    ${l}`) : [])])],
 		options: [
 			{ label: t.no, detail: t.noDetail, value: false },
-			{ label: t.yes, detail: t.yesDetail, value: true },
+			{ label: only ? t.agentsYes : t.yes, detail: t.yesDetail, value: true },
 		],
 	});
 	return yes;
@@ -376,6 +381,33 @@ export async function bigMessage(app: App, big: { tokens: number; model: string;
 	return a ?? "back";
 }
 
+/** Usul otomasi dari agent: semuanya terbaca di kartu, dan hanya tombol di sini yang menyalakannya. */
+export async function automation(app: App, p: Proposal, signal?: AbortSignal): Promise<ProposalAnswer> {
+	const t = app.t.automation;
+	const x = proposalText(p, app.lang);
+	const wide = Math.max(...x.facts.map(([l]) => l.length)) + 2;
+	for (;;) {
+		const a = await app.card<"yes" | "edit" | "no">({
+			title: t.ask,
+			tone: "warn",
+			careful: true,
+			armMs: 300,
+			body: (w, s) => [
+				...wrap(s.bold(x.name), w),
+				...(x.task === null ? [] : x.task.split("\n").flatMap((l) => wrap(l, w))),
+				...(x.command === null ? [] : ["", ...wrap(s.dim(t.runs), w), ...x.command.split("\n").flatMap((l) => wrap(l, w - 2)).map((l) => `  ${l}`)]),
+				"",
+				...x.facts.flatMap(([l, v, warn]) => v.split("\n").flatMap((y) => wrap(y, Math.max(10, w - wide))).map((y, i) => `${s.dim((i ? "" : l).padEnd(wide))}${warn ? s.warn(y) : y}`)),
+			],
+			options: [{ label: t.yes, value: "yes" }, { label: t.edit, value: "edit" }, { label: t.no, value: "no" }],
+		}, signal);
+		if (a === "yes") return { do: "yes" };
+		if (a !== "edit") return { do: "no" };
+		const note = (await app.ask({ title: t.editTitle, placeholder: t.editHint }, signal))?.trim();
+		if (note) return { do: "edit", note };
+	}
+}
+
 /** Rem per giliran: satu pertanyaan, sekali per giliran. */
 export async function brake(app: App, spent: number, average: number, signal?: AbortSignal): Promise<"continue" | "stop"> {
 	const t = app.t.agents;
@@ -396,23 +428,39 @@ export async function brake(app: App, spent: number, average: number, signal?: A
 /** `/agents`: semua subagent dan pekerjaan latar di chat ini, dan pekerjaan salah satunya bila dibuka. */
 export async function agents(app: App, args = ""): Promise<void> {
 	const t = app.t.agents;
-	const live = (r: AgentRecord) => ["waiting", "running", "closing"].includes(r.view.state);
-	const fresh = (r: AgentRecord) => {
+	const live = (r: AgentRecord) => isLive(r.view);
+	// Layarnya digambar beberapa kali per detik, sedangkan menyusun semua putarannya membaca seluruh riwayat chat.
+	let seen: { id: string; at: number; view: AgentView } | null = null;
+	const fresh = (r: AgentRecord): AgentView => {
 		const a = app.engine.agents.all.get(r.view.id);
-		return a ? app.engine.agents.view(a) : r.view;
+		if (!a) return r.view;
+		if ((a.order.round ?? 1) === 1) return app.engine.agents.view(a);
+		if (seen?.id !== r.view.id || Date.now() - seen.at > 500) seen = { id: r.view.id, at: Date.now(), view: app.engine.agentRecord(r.view.id)?.view ?? r.view };
+		return seen.view;
+	};
+	/** Pesan atau tugas susulan. Subagent-nya tetap terbuka sesudahnya. */
+	const send = (id: string, text: string | null) => {
+		try {
+			app.engine.sendAgent(id, text);
+		} catch (e) {
+			if (!(e instanceof EngineError) || !(e.code in t.problem)) throw e;
+			app.say(t.problem[e.code as keyof typeof t.problem], 6_000);
+		}
 	};
 	// Dari `Ctrl+T`: bila hanya satu yang berjalan, itulah yang ingin dilihat.
 	const now = app.engine.agents.active;
-	let open: AgentRecord | null = args && now.length === 1 ? now[0]! : null;
+	let open: AgentRecord | null = args && now.length === 1 ? (app.engine.agentRecord(now[0]!.view.id) ?? null) : null;
 	const close = (data: string, card: { handleInput: (d: string) => void }) => data === "\x14" && (card.handleInput("\x1b"), true);
 	for (;;) {
 		if (!open) {
-			const { active } = app.engine.agents;
-			const all = [...active.filter((x) => x.view.state !== "waiting"), ...active.filter((x) => x.view.state === "waiting"), ...app.engine.agentRecords().filter((x) => !live(x))].slice(0, 30);
+			const records = app.engine.agentRecords();
+			const rank = (x: AgentRecord) => (x.view.state === "waiting" ? 1 : live(x) ? 0 : x.view.state === "cut" ? 2 : 3);
+			// Yang masih bekerja tetap di urutan mulainya, supaya nomornya tidak berpindah saat ada yang baru.
+			const all = [...[0, 1].flatMap((n) => records.filter((x) => rank(x) === n).reverse()), ...[2, 3].flatMap((n) => records.filter((x) => rank(x) === n))].slice(0, 30);
 			const jobs = [...app.engine.jobs.all].reverse().slice(0, 20);
-			if (!all.length && !jobs.length) return app.say(t.none, 6_000);
-			const pick = await app.card<{ agent: AgentRecord } | { job: Job } | "again">({
+			const pick = await app.card<{ agent: AgentRecord } | { job: Job } | "again" | "kinds">({
 				title: t.title,
+				...(!all.length && !jobs.length && { body: (width: number, s: Style) => wrap(s.dim(t.none), width) }),
 				yields: "again",
 				key: close,
 				options: [
@@ -426,40 +474,55 @@ export async function agents(app: App, args = ""): Promise<void> {
 					...all.map((x) => ({
 						label: visible(x.view.title),
 						get detail() {
-							return agentFacts(fresh(x), app.t, app.lang, app.style);
+							const v = fresh(x);
+							return [v.back && isLive(v) ? app.style.dim(t.back1) : "", agentFacts(v, app.t, app.lang, app.style)].filter(Boolean).join(app.style.dim(` ${app.style.sym.dot} `));
 						},
 						value: { agent: x },
 					})),
+					{ label: app.t.kinds.manage, value: "kinds" },
 				],
 			});
 			if (!pick) return;
 			if (pick === "again") continue;
+			if (pick === "kinds") {
+				await manageKinds(app);
+				continue;
+			}
 			if ("job" in pick) {
 				if ((await job(app, pick.job)) === "close") return;
 				continue;
 			}
 			open = pick.agent;
 		}
-		const a = open;
+		// Putaran baru punya id sendiri; yang dibuka selalu subagent-nya, dengan semua putarannya.
+		const { no } = open.view;
+		const latest = app.engine.agentRecord((no === undefined ? undefined : app.engine.agentRecords().find((x) => x.view.no === no)?.view.id) ?? open.view.id) ?? open;
+		const a = (open = latest);
 		const running = app.engine.agents.all.get(a.view.id);
-		const report = memoMarkdown(() => a.report);
-		const act = await app.card<"wrap" | "kill" | "back" | "again">({
+		const said = () => running?.report ?? a.report;
+		const report = memoMarkdown(said);
+		const act = await app.card<"wrap" | "kill" | "back" | "again" | "say" | "follow" | "on">({
 			title: visible(a.view.title),
 			reader: true,
 			careful: true,
 			yields: "again",
 			key: close,
-			follow: () => live(a),
+			follow: () => isLive(fresh(a)),
 			pinned: (width, s) => {
 				const v = fresh(a);
 				const facts = agentFacts(v, app.t, app.lang, s);
-				return wrap([live(a) && v.state === "running" ? s.accent2(t.working) : "", facts, s.dim(t.kind[v.profile]), v.model ? s.accent(v.model) : "", s.dim(t.calls(v.calls))].filter(Boolean).join(s.dim(` ${s.sym.dot} `)), width);
+				return wrap([v.state === "running" ? s.accent2(t.working) : "", facts, v.as ? visible(v.as) : s.dim(t.kind[v.profile]), v.model ? s.accent(v.model) : "", s.dim(t.calls(v.calls))].filter(Boolean).join(s.dim(` ${s.sym.dot} `)), width);
 			},
-			body: (width, s) => agentWork(app, a, fresh(a), width, s, report),
+			body: (width, s) => agentWork(app, { ...a, report: said() }, fresh(a), width, s, report),
 			get options() {
+				const v = running?.view ?? a.view;
+				const on = isLive(v);
 				return [
-					...(live(a) && a.view.state !== "closing" ? [{ label: t.wrapUp, value: "wrap" as const }] : []),
-					...(live(a) ? [{ label: t.kill, value: "kill" as const }] : []),
+					...(!on && ["cut", "stopped", "partial"].includes(v.state) && no !== undefined ? [{ label: t.goOn, value: "on" as const }] : []),
+					...(on && v.state !== "closing" ? [{ label: t.wrapUp, value: "wrap" as const }] : []),
+					...(!on && no !== undefined ? [{ label: t.follow, value: "follow" as const }] : []),
+					...(on ? [{ label: t.kill, value: "kill" as const }] : []),
+					...(on && v.state !== "closing" ? [{ label: t.say, value: "say" as const }] : []),
 					{ label: t.back, value: "back" as const },
 				];
 			},
@@ -467,7 +530,11 @@ export async function agents(app: App, args = ""): Promise<void> {
 		if (act === "again") continue;
 		if (act === "wrap" && running) app.engine.agents.wrapUp(running, "user");
 		else if (act === "kill" && running) app.engine.agents.kill(running);
-		else if (act === null) return;
+		else if (act === "on") send(a.view.id, null);
+		else if (act === "say" || act === "follow") {
+			const text = await app.ask({ title: act === "say" ? t.say : t.follow, hint: act === "say" ? t.sayHint : t.followHint });
+			if (text?.trim()) send(a.view.id, text);
+		} else if (act === null) return;
 		if (act === "back") open = null;
 	}
 }
@@ -487,8 +554,9 @@ function agentWork(app: App, a: AgentRecord, v: AgentView, width: number, s: Sty
 	const head = (x: string) => s.bold(s.accent(x));
 	const task = wrap(s.dim(a.task), width);
 	const elapsed = (at: number) => Math.max(0, v.ms - at);
-	const steps = v.steps.flatMap((x) => (x.kind === "text" ? wrap(x.text, Math.max(8, width - 2)).map((l) => `${s.dim(s.sym.line)} ${l}`) : ToolBlock.step(app.look, x, a.outputs.get(x) ?? "", width, elapsed(x.at))));
-	const done = !["waiting", "running", "closing"].includes(v.state);
+	const sent = (x: Extract<AgentStep, { kind: "text" }>) => [`${s.accent(s.sym.prompt)} ${s.bold(x.follow ? t.follow : x.by === "user" ? t.fromYou : t.fromMain)}${x.read === false ? s.dim(` ${s.sym.dot} ${t.unread}`) : ""}`, ...wrap(x.text, Math.max(8, width - 2)).map((l) => `  ${l}`)];
+	const steps = v.steps.flatMap((x) => (x.kind === "text" && x.by ? sent(x) : x.kind === "text" && x.report ? [s.dim(t.reportBefore), ...wrap(x.text, Math.max(8, width - 2)).map((l) => `${s.dim(s.sym.line)} ${l}`)] : x.kind === "text" ? wrap(x.text, Math.max(8, width - 2)).map((l) => `${s.dim(s.sym.line)} ${l}`) : ToolBlock.step(app.look, x, a.outputs.get(x) ?? "", width, elapsed(x.at))));
+	const done = !isLive(v);
 	const last = v.steps.at(-1);
 	return [
 		...(a.task ? [head(t.task), ...(done || task.length <= 6 ? task : [...task.slice(0, 5), s.dim(app.t.chat.moreLines(task.length - 5))]), ""] : []),
@@ -853,7 +921,8 @@ export async function fork(app: App): Promise<void> {
 
 export async function undo(app: App): Promise<void> {
 	const t = app.t.undo;
-	const prompts = app.engine.prompts();
+	// Tugas langsung ke subagent disebut dengan namanya, supaya tidak terbaca sebagai pesan ke agent utama.
+	const prompts = app.engine.undoPoints().map((p) => (p.task === undefined ? p : { ...p, text: `${visible(p.task ?? app.t.agents.name)}: ${visible(p.text.replace(/\s+/g, " "))}` }));
 	let at = prompts.length - 1;
 	if (at < 0) return app.say(t.nothing);
 	for (;;) {
@@ -925,9 +994,9 @@ export async function settings(app: App): Promise<void> {
 			if (k === "blockedModels") return t.count((v as string[]).length);
 			return (t.values[k as keyof typeof t.values] as Record<string, string>)[String(v)] ?? String(v);
 		};
-		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "searxngUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "memory", "suggest", "sandbox"];
+		const keys: Key[] = ["language", "replyLanguage", "baseUrl", "searxngUrl", "model", "thinking", "smartMax", "blockedModels", "mode", "dailyLimit", "sessionLimit", "compaction", "theme", "animation", "symbols", "notify", "verify", "verifyRounds", "agentMinutes", "agentCredits", "askCostly", "askBig", "memory", "suggest", "sandbox"];
 		// Batas dalam kredit tidak berlaku di endpoint khusus.
-		if (app.s.isCustom()) for (const x of ["dailyLimit", "sessionLimit", "agentCredits"] as const) keys.splice(keys.indexOf(x), 1);
+		if (app.s.isCustom()) for (const x of ["dailyLimit", "sessionLimit", "agentCredits", "askCostly"] as const) keys.splice(keys.indexOf(x), 1);
 		const k = await app.card<Key>({ title: t.title, start: at, values: true, options: keys.map((x) => ({ label: t.names[x as keyof typeof t.names], detail: x === "sandbox" && app.s.settings.sandbox && box.why ? app.t.sandbox.off[box.why] : words(x, app.s.settings[x]), value: x })) });
 		if (!k) return;
 		at = keys.indexOf(k);
@@ -967,7 +1036,7 @@ export async function settings(app: App): Promise<void> {
 			const v = await app.ask({ title: t.names[k], body: (w) => wrap(k === "agentCredits" ? app.t.agents.askCredits : app.t.agents.askMinutes, w), placeholder: String(DEFAULTS[k]), check: (x) => (parseLimit(x) && VALID[k](parseLimit(x)!.value) ? null : app.t.limits.usage) });
 			if (v) await app.saveSetting({ [k]: parseLimit(v)!.value });
 		} else {
-			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "verifyRounds" ? [0, 1, 2, 3, 5, 10, 20] : k === "animation" || k === "verify" || k === "memory" || k === "sandbox" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
+			const choices: unknown[] = k === "smartMax" ? [0, 1, 2] : k === "verifyRounds" ? [0, 1, 2, 3, 5, 10, 20] : k === "animation" || k === "verify" || k === "askCostly" || k === "askBig" || k === "memory" || k === "sandbox" ? [true, false] : k === "mode" ? ["ask_risky", "ask_all"] : Object.keys(t.values[k as keyof typeof t.values]);
 			const v = await app.card<{ v: unknown }>({ title: t.names[k as keyof typeof t.names], options: choices.map((c) => ({ label: words(k, c), value: { v: c }, current: app.s.settings[k] === c, ...(DEFAULTS[k] === c && { detail: t.default }) })) });
 			if (!v || !VALID[k](v.v)) continue;
 			await app.saveSetting({ [k]: v.v } as Partial<Settings>);

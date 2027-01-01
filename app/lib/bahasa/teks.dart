@@ -184,6 +184,7 @@ class Teks {
   // --- keadaan pesan ---
   String get pesanTahan => _('Dikirim begitu tersambung', 'Sent once connected');
   String get pesanKirim => _('Mengirim…', 'Sending…');
+  String mengunggah(int persen) => _('Mengunggah lampiran, $persen%', 'Uploading attachments, $persen%');
   String get pesanMenyusul => _('Menyusul, dibaca di langkah berikutnya', 'Read at the next step');
   String get pesanAntre => _('Antre, setelah giliran ini selesai', 'Queued until this turn ends');
   String get pesanKembali => _('Belum sempat dibaca, jadi dikembalikan ke sini', 'Not read yet, so it is back here');
@@ -614,10 +615,11 @@ class Teks {
   String get kutipSemua => _('Kutip semua', 'Quote it all');
   String get bagikanKeluaran => _('Bagikan', 'Share');
   String get lampirkanBerkas => _('Berkas', 'File');
-  String get lampirkanBerkasIsi => _('PDF, log, zip, atau apa saja, paling besar 10 MB', 'PDF, log, zip, or anything else, up to 10 MB');
+  String get lampirkanBerkasIsi => _('PDF, log, zip, atau apa saja', 'PDF, log, zip, or anything else');
   String get lampirkanGambarIsi => _('Dari galeri, dikecilkan kalau perlu', 'From your gallery, resized if needed');
-  String get berkasTakTerbaca => _('Sebagian berkas tidak bisa dibaca, atau lebih dari 10 MB', 'Some files could not be read, or are over 10 MB');
+  String get berkasTakTerbaca => _('Sebagian berkas tidak bisa dibaca, kosong, atau penyimpanan HP penuh', 'Some files could not be read, are empty, or this phone is out of storage');
   String get kirimBerkas => _('Mengirim berkas', 'Sending files');
+  String get kirimBesar => _('Lebih dari 8 lampiran atau berkas di atas 10 MB', 'More than 8 attachments, or a file over 10 MB,');
 
   /// [apa] membuka kalimatnya, misalnya "Mengirim berkas".
   String perluServer(String apa) => _('$apa perlu griphub yang lebih baru di server. Jalankan griphub update di sana.', '$apa needs a newer griphub on the server. Run griphub update there.');
@@ -741,16 +743,20 @@ class Teks {
         'done' => _('selesai', 'done'),
         'partial' => _('selesai sebagian', 'partly done'),
         'stopped' => _('dihentikan', 'stopped'),
+        'cut' => _('terputus', 'cut off'),
         _ => _('gagal', 'failed'),
       };
   String get tugasnya => _('Tugasnya', 'Its task');
   String get laporannya => _('Laporannya', 'Its report');
+  String get terputusTersimpan => _('Terputus. Isinya masih tersimpan.', 'Cut off. Its work is still saved.');
   String get tanpaLaporan => _('Berhenti tanpa laporan', 'Stopped without a report');
   String pemakaianAlat(int n) => _('$n langkah', '$n ${n == 1 ? 'step' : 'steps'}');
 
   // --- undo dan git ---
   String get urungkanSini => _('Urungkan sampai sini', 'Undo to here');
   String get urungkanIsi => _('Berkas dan chat kembali ke sebelum pesan ini', 'Files and chat go back to before this message');
+  String get urungkanTugas => _('Urungkan tugas ini', 'Undo this task');
+  String get urungkanTugasIsi => _('Berkas dan chat kembali ke sebelum tugas ini', 'Files and chat go back to before this task');
   String sebelumPesan(String p) => _('Kembali ke sebelum: “$p”', 'Back to before: “$p”');
   String undoDari(String p) => _('Yang dibatalkan: undo ke “$p”', 'Cancels the undo to “$p”');
   String get batalkanUndo => _('Batalkan undo', 'Redo');
@@ -827,6 +833,71 @@ class Teks {
   String get mintaLaporan => _('Minta laporan sekarang', 'Ask for a report now');
   String subagentIsi(String profil, int alat, String kredit) => _('${profil == 'read' ? 'membaca' : 'mengubah'} · $alat alat · $kredit kredit', '${profil == 'read' ? 'reading' : 'changing'} · $alat tools · $kredit credits');
   String get menungguGiliran => _('menunggu giliran', 'waiting for a slot');
+  String get ditungguAgent => _('Ditunggu agent utama', 'The main agent is waiting for these');
+  String get diLatarMenyusul => _('Di latar, laporannya menyusul', 'In the background, reports come later');
+  String get terputusMati => _('Terputus saat server mati', 'Cut off when the server stopped');
+  String terputusDi(int n) => n == 0 ? _('Belum sempat mulai', 'Had not started yet') : _('Tersimpan sampai langkah ke-$n', 'Saved up to step $n');
+  String get subagentSelesai => _('Sudah selesai', 'Finished');
+  String subagentMelapor(int n) => n == 1 ? _('Subagent melapor', 'A subagent reported') : _('$n subagent melapor', '$n subagents reported');
+  String get kirimKeSubagent => _('Kirim pesan ke subagent', 'Message the subagent');
+  String get tugasSusulan => _('Tugas susulan', 'Follow-up task');
+  String get sampaiSubagent => _('Sampai ke subagent', 'The subagent got it');
+  String get belumDibacaSubagent => _('Dibaca sebelum langkah berikutnya', 'Read before its next step');
+  String get dariAgentUtama => _('Dari agent utama', 'From the main agent');
+  String get lanjutkanSubagent => _('Lanjutkan', 'Continue');
+  String get aturSubagent => _('Atur subagent', 'Manage subagents');
+  String get subagentSub => _('Buatan sendiri, dengan peran dan batasnya', 'Your own, with a role and limits');
+  String get subagentBaru => _('Subagent baru', 'New subagent');
+  String asalSubagent(String dari, String folder) => switch (dari) { 'mine' => _('Buatanmu, di semua proyek', 'Yours, in every project'), 'folder' => _('Dari folder $folder', 'From the folder $folder'), _ => _('Bawaan', 'Built in') };
+  String modelSubagent(String m) => switch (m) { 'chat' => _('Ikut chat', 'Same as chat'), 'hemat' => _('Hemat', 'Saver'), 'pintar' => _('Pintar', 'Smart'), _ => m };
+  String modelSubagentKet(String m) => switch (m) {
+        'chat' => _('Model yang sedang dipakai chatnya.', 'The model the chat is using.'),
+        'hemat' => _('Termurah yang sanggup.', 'The cheapest one that can.'),
+        'pintar' => _('Dipilih Router Pintar menurut tugasnya.', 'Picked by the Smart Router for each task.'),
+        _ => _('Selalu model ini. Kalau sedang tidak bisa dipakai, model chatnya yang bekerja.', 'Always this model. When it is not available, the chat model does the work.'),
+      };
+  String bolehSubagent(bool ubah) => ubah ? _('Mengubah berkas', 'Change files') : _('Hanya baca', 'Read only');
+  String nPerintahSaja(int n) => _('$n perintah saja', '$n ${n == 1 ? 'command' : 'commands'} only');
+  String hanyaDi(String x) => _('hanya di $x', 'only in $x');
+  String get namaSubagent => _('Nama', 'Name');
+  String get namaSubagentContoh => _('Misalnya Penerjemah', 'For example Translator');
+  String get kapanDipakai => _('Kapan dipakai', 'When to use it');
+  String get kapanDipakaiContoh => _('Misalnya menerjemahkan teks app ke bahasa Inggris', 'For example translating the app text into English');
+  String get arahanSubagent => _('Arahan', 'Instructions');
+  String get arahanSubagentContoh => _('Cara kerjanya, dan apa yang harus dilaporkan', 'How it works, and what it should report');
+  String get bolehApa => _('Boleh', 'Allowed');
+  String get perintahSubagent => _('Perintah yang diizinkan', 'Allowed commands');
+  String get perintahSubagentKet => _('Satu per baris, selain perintah yang hanya membaca. Setiap perintah tetap mengikuti izin chat.', 'One per line, besides commands that only read. Every command still follows the chat permissions.');
+  String perintahKosong(bool ubah) => ubah ? _('Semua, mengikuti izin chat', 'All, following the chat permissions') : _('Hanya yang membaca', 'Only commands that read');
+  String get berkasSubagent => _('Berkas yang boleh diubah', 'Files it may change');
+  String get berkasSubagentKet => _('Satu folder atau berkas per baris, dihitung dari folder proyek. Misalnya docs atau src/lib.', 'One folder or file per line, counted from the project folder. For example docs or src/lib.');
+  String get berkasSubagentKosong => _('Semua di folder proyek', 'Everything in the project folder');
+  String get batasSubagent => _('Batas kredit dan menit', 'Limit in credits and minutes');
+  String get batasSubagentKet => _('Kosongkan untuk ikut setelan server.', 'Leave empty to follow the server settings.');
+  String get kreditSatuan => _('kredit', 'credits');
+  String get menitSatuan => _('menit', 'minutes');
+  String get mempersempit => _('Subagent hanya bisa mempersempit izin chat, tidak pernah melonggarkannya.', 'A subagent can only narrow what the chat allows, never widen it.');
+  String get dipakaiDi => _('Dipakai di', 'Used in');
+  String get folderIniSaja => _('Folder ini saja', 'This folder only');
+  String get tersimpanDiRepo => _('Tersimpan di repo, jadi ikut terbawa ke orang lain yang memakainya.', 'Saved in the repo, so others who use it get it too.');
+  String get beriTugas => _('Beri tugas', 'Give a task');
+  String tugasUntuk(String x) => _('Tugas untuk $x', 'Task for $x');
+  String get subagentTidakLihat => _('Subagent tidak melihat isi chat ini, jadi jelaskan tugasnya dengan lengkap.', 'The subagent does not see this chat, so explain the task fully.');
+  String get tulisTugas => _('Tulis tugasnya', 'Write the task');
+  String get periksaPerubahan => _('Periksa perubahan sekarang', 'Check the changes now');
+  String get periksaPerubahanKet => _('Yang diperiksa adalah perubahan yang belum di-commit. Atau tulis apa yang harus diperiksa.', 'It checks the uncommitted changes. Or write what it should check.');
+  String get subagentBelumDisetujui => _('Folder ini membawa subagent yang belum kamu setujui', 'This folder brings subagents you have not approved');
+  String get subagentBelumDisetujuiKet => _('Kamu akan ditanya saat memulai chat baru di folder ini.', 'You will be asked when you start a new chat in this folder.');
+  String get subagentFolderDitolak => _('Subagent dari folder ini tidak dipakai', 'The subagents from this folder are not used');
+  String get subagentFolderDitolakKet => _('Foldernya tidak kamu percaya.', 'You did not trust the folder.');
+  String berkasTidakDipakai(String x) => _('$x.md tidak dipakai', '$x.md is not used');
+  String get kalahNama => _('Tidak dipakai, namanya sama dengan buatanmu', 'Not used, one of yours has the same name');
+  String get hapusSubagent => _('Hapus subagent', 'Delete subagent');
+  String hapusSubagentTanya(String x) => _('Hapus $x?', 'Delete $x?');
+  String get hapusSubagentIsi => _('Percakapan lamanya masih bisa dibaca, tetapi tidak bisa dilanjutkan.', 'Its earlier conversations stay readable, but cannot be continued.');
+  String subagentDisimpan(String x) => _('$x disimpan', '$x saved');
+  String subagentDihapus(String x) => _('$x dihapus', '$x deleted');
+  String get mintaLaporanSingkat => _('Minta laporan', 'Ask for a report');
   String get tidakAdaJalan => _('Tidak ada yang sedang jalan', 'Nothing is running');
   String berhentiKode(int? k) => k == null ? _('berhenti', 'stopped') : _('berhenti, kode $k', 'stopped, code $k');
   String cipLatar(int n) => _('$n di latar', '$n in background');
@@ -1113,6 +1184,9 @@ class Teks {
   String get tingkatAkun => _('Tingkat akun', 'Account tier');
   String get batasHarianJudul => _('Batas harian', 'Daily limit');
   String batasHarianIsi(String n) => _('$n kredit per hari, untuk semua chat di server ini', '$n credits a day, for every chat on this server');
+  String get remBoros => _('Tanya saat giliran boros', 'Ask when a turn gets costly');
+  String get remBorosNyala => _('Agent berhenti dan bertanya kalau satu giliran jauh lebih mahal dari biasanya.', 'The agent stops and asks when one turn costs far more than usual.');
+  String get remBorosMati => _('Mati. Yang masih menghentikan hanya batas kredit chat dan batas harian.', 'Off. Only the chat limit and the daily limit still stop it.');
   String get batasHarianMati => _('Mati. Pemakaian per hari tidak dibatasi.', 'Off. Daily use is not limited.');
   String get batasPetunjuk => _('Kredit per hari, misalnya 5', 'Credits a day, such as 5');
   String get batasChatJudul => _('Batas chat ini', 'Limit for this chat');
@@ -1333,6 +1407,13 @@ class Teks {
   String get jadwalPesan => _('Pesan', 'Message');
   String get jadwalPesanPetunjuk => _('Misalnya: jalankan semua tes dan perbaiki yang gagal', 'For example: run all tests and fix what fails');
   String get jadwalWaktu => _('Waktu, WIB', 'Time, in Jakarta time');
+  String get dikerjakanOleh => _('Dikerjakan oleh', 'Done by');
+  String get agentUtama => _('Agent utama', 'Main agent');
+  String get agentUtamaIsi => _('Bekerja sendiri, dan boleh memanggil subagent.', 'Works by itself, and may call subagents.');
+  String get olehSubagentIsi => _('Agent utama hanya menyerahkan tugasnya dan merangkum hasilnya. Batas subagent ini tetap berlaku.', 'The main agent only hands over the task and sums up the result. This subagent keeps its own limits.');
+  String oleh(String nama) => _('Dikerjakan $nama', 'Done by $nama');
+  String agentTiada(String id) => _('Subagent $id sudah tidak ada', 'Subagent $id no longer exists');
+  String get agentTiadaIsi => _('Otomasi ini akan gagal sampai kamu memilih yang lain.', 'This automation will fail until you pick another one.');
   String ulangJadwal(String x) => switch (x) { 'every' => _('Selang', 'Interval'), 'days' => _('Pilih hari', 'Choose days'), 'once' => _('Sekali', 'Once'), 'daily' => _('Setiap hari', 'Every day'), 'workdays' => _('Hari kerja', 'Workdays'), _ => _('Setiap minggu', 'Every week') };
   String get jadwalJam => _('Jam, misalnya 02.00', 'Time, for example 02:00');
   String get jadwalJamSalah => _('Tulis jamnya, misalnya 02.00', 'Write a time, for example 02:00');
@@ -1440,7 +1521,7 @@ class Teks {
   String kabarBaris(String x) => switch (x) { 'failed' => _('Dikabari bila gagal', 'Tells you when it fails'), 'changed' => _('Dikabari bila keluarannya berubah', 'Tells you when its output changes'), _ => _('Dikabari setiap selesai', 'Tells you every time') };
   String get sekaliDisetujui => _('Disetujui sekali, lalu jalan sendiri', 'Approved once, then runs on its own');
   String get izinkanOtomatis => _('Izinkan jalan otomatis?', 'Allow it to run on its own?');
-  String izinkanOtomatisIsi(String folder, String kapan) => _('Di folder $folder, ${kapan[0].toLowerCase()}${kapan.substring(1)}, paling lama 2 menit sekali jalan.', 'In the folder $folder, ${kapan[0].toLowerCase()}${kapan.substring(1)}, for at most 2 minutes each time.');
+  String izinkanOtomatisIsi(String folder, String kapan) => _('Di folder $folder, ${kapan[0].toLowerCase()}${kapan.substring(1)}, paling lama 1 jam sekali jalan.', 'In the folder $folder, ${kapan[0].toLowerCase()}${kapan.substring(1)}, for at most 1 hour each time.');
   String get izinkanOtomatisKet => _('Kalau perintah atau skripnya berubah, kamu ditanya lagi.', 'If the command or its script changes, you are asked again.');
   String get setujuiPerintah => _('Setujui', 'Approve');
   String get setujuiLagi => _('Setujui lagi', 'Approve again');
@@ -1491,6 +1572,7 @@ class Teks {
   String ingatPukul(String jam) => _('Pengingat pukul $jam', 'Reminder for $jam');
   String ingatJadwal(String nama, String jam) => _('Jadwal "$nama" mulai pukul $jam', 'Schedule "$nama" starts at $jam');
   String ingatJadwalLuput(String nama, {required bool dilewati}) => dilewati ? _('Jadwal "$nama" dilewati', 'Schedule "$nama" was skipped') : _('Jadwal "$nama" gagal dijalankan', 'Schedule "$nama" could not run');
+  String ingatMcpMacet(String nama) => _('Server MCP tidak menjawab di "$nama"', 'An MCP server did not answer in "$nama"');
   String ingatJadwalIsi(bool khusus, PesanTerjadwal x) => [khusus ? _('sampai ${x.menit} menit', 'up to ${x.menit} minutes') : _('sampai ${angka(x.kredit)} kredit', 'up to ${angka(x.kredit)} credits'), if (x.izin == 'bypass') _('tanpa bertanya', 'without asking')].join(', ');
   String jenisKunci(String k) => switch (k) {
         'private_key' => _('kunci privat', 'private key'),

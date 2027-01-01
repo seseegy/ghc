@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 
 // --- batas per permintaan -------------------------------------------------------------------------------------------
 
-export const MAX_TOOL_CALLS = 150;
-export const COMMAND_TIMEOUT_S = 600;
+export const MAX_TOOL_CALLS = 9_999;
+export const COMMAND_TIMEOUT_S = 3_600;
 /** Panggilan di atas batas yang hanya ditolak; sesudahnya giliran dihentikan. */
 const GRACE = 5;
 

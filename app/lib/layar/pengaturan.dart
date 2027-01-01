@@ -28,6 +28,7 @@ import '../rupa/rupa.dart';
 import 'aktivitas.dart';
 import 'bantuan.dart';
 import 'dok_sambungan.dart';
+import 'atur_subagent.dart';
 import 'jadwal.dart';
 import 'model.dart';
 import 'qr.dart';
@@ -296,6 +297,7 @@ class _LayarPengaturanState extends State<LayarPengaturan> {
             if (s.bisa.contains('activity'))
               BarisMenu(ikon: Ikon.kotak, judul: t.kartuAktivitas, sub: t.kartuAktivitasIsi, onTap: () => a.tulis(kunciKartuAktivitas, a.baca(kunciKartuAktivitas) == 'mati' ? null : 'mati'), nyala: a.baca(kunciKartuAktivitas) != 'mati', kanan: ExcludeSemantics(child: Saklar(nyala: a.baca(kunciKartuAktivitas) != 'mati', onUbah: (x) => a.tulis(kunciKartuAktivitas, x ? null : 'mati')))),
             if (s.bisa.contains('suggest')) BarisMenu(ikon: Ikon.bintang, judul: t.saranNama, sub: _saran == null ? null : (_saranSendiri ? _saran : t.saranDari(_saran!)), kanan: panah, onTap: s.tersambung ? _aturSaran : null),
+            if (s.bisa.contains('agent.kinds')) BarisMenu(ikon: Ikon.subagent, judul: t.subagent, sub: t.subagentSub, kanan: panah, onTap: () => unawaited(buka(context, LayarAturSubagent(server: s)))),
             if (s.bisa.contains('schedule')) BarisMenu(ikon: Ikon.jam, judul: t.jadwalNama, sub: t.jadwalSub, kanan: panah, onTap: () => unawaited(buka(context, LayarJadwal(server: s)))),
             BarisMenu(
               ikon: a.pengabar.tingkat == 'mati' ? Ikon.loncengMati : Ikon.lonceng,
