@@ -114,19 +114,21 @@ test("lima pekerjaan latar jalan bersamaan, yang keenam ditolak", async () => {
 });
 
 test("agent dipanggil kerja latar 30 kali beruntun tanpa pesan pengguna, lalu berhenti", { timeout: 60_000 }, async () => {
-	let turns = 0;
+	let jobs = 0;
 	replies((c) => {
 		const last = c.body.input?.at(-1) ?? c.body.messages?.at(-1);
 		const after = /function_call_output|tool/.test(String(last?.type ?? last?.role));
-		if (after) return { text: "tunggu" };
-		turns++;
-		return { tool: call("job", { action: "start", title: `Kerja ${turns}`, command: `echo ${turns}` }) };
+		// Sekali, pekerjaannya selesai selagi agent masih menjawab: kabarnya masuk ke giliran itu juga, bukan giliran baru.
+		if (after) return { text: "tunggu", ...(jobs === 5 && { delayMs: 400 }) };
+		jobs++;
+		return { tool: call("job", { action: "start", title: `Kerja ${jobs}`, command: `echo ${jobs}` }) };
 	});
 	const b = await mesin({ permission: async () => ({ choice: "once" }) });
 	await b.engine.send("mulai");
-	await b.until("berhenti sendiri", () => turns >= 31 && !b.engine.busy && b.engine.jobs.active.length === 0);
+	await b.until("berhenti sendiri", () => b.events.some((e) => e.type === "notice" && e.code === "auto_turns"));
 	await new Promise((r) => setTimeout(r, 700));
-	assert.equal(turns, 31, "satu dari pengguna, tiga puluh dari kerja latar");
+	assert.ok(jobs > 31, "kabar yang datang di tengah giliran ikut dijawab di giliran itu");
+	assert.equal(b.events.filter((e) => e.type === "turn").length, 31, "satu dari pengguna, tiga puluh dari kerja latar");
 	await b.close();
 });
 
