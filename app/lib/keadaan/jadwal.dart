@@ -179,6 +179,9 @@ extension type const PesanTerjadwal(Isi j) implements Object {
   bool get perluKamu => tanya != null || sebab == 'changed' || (menunggu && (kerja?.ditolak.isNotEmpty ?? false));
   ({int waktu, String hasil, String? chat, String? teks})? get terakhir => switch (j['last']) { final Map m => (waktu: m['at'] as int, hasil: m['over'] as String, chat: m['chat'] as String?, teks: m['text'] as String?), _ => null };
 
+  /// Server MCP tidak menjawab sampai batas waktunya, jadi satu langkahnya dilewati.
+  ({int waktu, String teks})? get macet => switch (j['stalled']) { final Map m => (waktu: m['at'] as int, teks: m['text'] as String), _ => null };
+
   /// Yang sekali dan sudah lewat tidak bisa dinyalakan lagi tanpa waktu baru.
   bool bisaDinyalakan(int kini) => waktu.berikut(kini) != null;
 

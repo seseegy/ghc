@@ -36,6 +36,34 @@ suite("pesan terjadwal di layanan", { concurrency: 3 }, () => {
 		assert.equal(users(r).filter((u) => u === "kerja malam").length, 1);
 	});
 
+	test("server MCP yang tidak pernah menjawab: dilewati, dikabarkan, dan jadwalnya tetap jalan lagi", async (t) => {
+		const r = await rumah(t, (c) => {
+			const { rounds, results } = conversation(c.body);
+			// Servernya menyala di latar, jadi tool-nya bisa menyusul beberapa saat setelah gilirannya mulai.
+			if (!(c.body.tools ?? []).some((x: any) => (x.name ?? x.function?.name) === "mcp__cuaca__cuaca")) return { tool: call("find", { pattern: `tunggu-${rounds}` }), delayMs: 100 };
+			const last = results.at(-1) ?? "";
+			return /did not answer/.test(last) ? { text: "Selesai tanpa cuaca." } : { tool: call("mcp__cuaca__cuaca", { kota: "Bandung" }) };
+		}, {
+			limits: { bypass: true } as any, env: { GRIPHUB_TEST_MCP: "500" },
+			before: (b) => writeFileSync(join(b.data, "mcp.json"), JSON.stringify({ mcpServers: { cuaca: { command: process.execPath, args: [join(import.meta.dirname, "fixtures/mcp-server.mjs"), "--gantung"] } } })),
+		});
+		const a = await r.phone();
+		const s = await save(a, { folder: r.b.project, name: "Pagi", perm: "bypass", when: { kind: "daily", time: "02:00" } });
+		for (const n of [1, 2]) {
+			await a.request({ t: "schedule.do", sched: s.id, do: "run" });
+			await r.until(`kabar ${n}`, () => a.notices.filter((x) => x.code === "schedule_stalled").length === n);
+			await done(r, a, s.id, "ok");
+		}
+		assert.match(a.notices.at(-1)!.text, /Otomasi Pagi: server MCP cuaca tidak menjawab selama 1 jam[\s\S]*Jadwal berikutnya tetap jalan/);
+		const [x] = await list(a);
+		assert.deepEqual([x.on, x.fails, x.last.stalled], [true, 0, ["cuaca"]]);
+		assert.match(x.stalled.text, /langkahnya dilewati/);
+		assert.equal(x.stalled.at, x.last.at);
+		const c = await a.open(x.last.chat);
+		await r.quiet(a, c);
+		assert.ok(c.view().some((e) => e.v.some((v) => v.k === "text" && v.md === "Selesai tanpa cuaca.")));
+	});
+
 	test("chat baru dari jadwal memakai model dan tingkat berpikir pilihan jadwalnya", async (t) => {
 		const r = await rumah(t);
 		const a = await r.phone();

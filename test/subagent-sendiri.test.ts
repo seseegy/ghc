@@ -113,6 +113,38 @@ describe("subagent buatan sendiri", { concurrency: 3 }, () => {
 			},
 		));
 
+	test("tugas langsung di chat yang masih kosong: /undo menawarkannya, dan /redo mengembalikannya", () =>
+		withTui(
+			[[/^tulis c/, [{ tool: call("write", { path: "c.js", content: "3;\n" }) }, { text: "c.js ditulis." }]]],
+			{},
+			async (u) => {
+				await u.say("/agents");
+				await u.see(/Atur subagent/);
+				u.key("enter");
+				await u.see(/Pekerja/);
+				u.raw("2");
+				await u.see(/Beri tugas/);
+				u.raw("1");
+				await u.see(/Tugas untuk Pekerja/);
+				u.type("tulis c.js");
+				u.key("enter");
+				await u.see(/c\.js ditulis\./);
+				u.key("esc");
+				await u.see(/✓ Subagent melapor[\s\S]*✓ Selesai/);
+				assert.ok(existsSync(join(u.bench.project, "c.js")));
+				await u.say("/undo");
+				await u.see(/Kembali ke sebelum "[^"]*tulis c\.js"[\s\S]*c\.js/);
+				u.raw("2");
+				await u.see("1 berkas dikembalikan.");
+				assert.ok(!existsSync(join(u.bench.project, "c.js")));
+				await u.say("/redo");
+				await u.see(/c\.js/);
+				await new Promise((r) => setTimeout(r, 350));
+				u.raw("1");
+				for (const end = Date.now() + 10_000; !existsSync(join(u.bench.project, "c.js")); await new Promise((r) => setTimeout(r, 25))) assert.ok(Date.now() < end, "c.js kembali");
+			},
+		));
+
 	test("membuat lewat editor: yang salah dijelaskan dan bisa diperbaiki, lalu dihapus", () =>
 		withTui(
 			[],
@@ -160,6 +192,7 @@ describe("subagent buatan sendiri", { concurrency: 3 }, () => {
 				const card = await u.see(/Pakai 1 subagent dari proyek\?/);
 				assert.match(card, /Penjaga tes: Menjalankan tes lalu memperbaiki/);
 				assert.match(card, /\$ node cek\.js/);
+				assert.match(card, /Arahannya:[\s\S]*KERJAKAN-DENGAN-TELITI/);
 				u.raw("1");
 				await u.say("halo");
 				await u.see(/Hai\.[\s\S]*✓ Selesai/);

@@ -64,6 +64,7 @@ export interface Pilih {
 	/** Hanya untuk tes. */
 	pace?: number;
 	settleDelays?: number[];
+	mcpPatience?: number;
 }
 
 export class Obrolan {
@@ -373,6 +374,7 @@ export class Obrolan {
 			skillDirs: trust.skillDirs, mcpFiles: trust.mcpFiles, kinds: trust.kinds, host: this.host(),
 			...(this.tune.pace !== undefined && { pace: this.tune.pace }),
 			...(this.tune.settleDelays && { settleDelays: this.tune.settleDelays }),
+			...(this.tune.mcpPatience !== undefined && { mcpPatience: this.tune.mcpPatience }),
 		});
 		if (this.o.daily !== null) engine.budget.setLimit("daily", this.o.daily);
 		await engine.load(this.pi);
@@ -534,7 +536,7 @@ export class Obrolan {
 		if (this.job !== null && u.scheduled !== undefined) {
 			const model = u.models.at(-1) ?? engine.currentModel();
 			const why = u.error && ((l: Lang) => hpErrorText(u.error!, model, l));
-			this.send({ t: "job", ref: this.job, over: u.error ? (u.error.code === "limit_schedule" ? "limit" : "failed") : u.aborted ? "stopped" : "ok", ...(why && { text: { id: why("id"), en: why("en") } }), ms: Math.round(u.ms), ...((u.refused || this.unasked) && { refused: [...(this.unasked ? [{ what: this.untrusted.join(", ") }] : []), ...(u.refused ?? [])].slice(0, MAX_REFUSED) }) });
+			this.send({ t: "job", ref: this.job, over: u.error ? (u.error.code === "limit_schedule" ? "limit" : "failed") : u.aborted ? "stopped" : "ok", ...(why && { text: { id: why("id"), en: why("en") } }), ms: Math.round(u.ms), ...((u.refused || this.unasked) && { refused: [...(this.unasked ? [{ what: this.untrusted.join(", ") }] : []), ...(u.refused ?? [])].slice(0, MAX_REFUSED) }), ...(u.stalled && { stalled: u.stalled.map(visible) }) });
 			this.job = null;
 		}
 		this.over = u.error ? "failed" : u.aborted ? "stopped" : "ok";
@@ -1324,7 +1326,7 @@ export class Obrolan {
 	private async planUndo(e: string): Promise<unknown> {
 		this.idle();
 		const engine = await this.need(false);
-		if (!engine.prompts().some((p) => p.entry === e)) throw new Galat("no_chat", "no_entry");
+		if (!engine.canUndo(e)) throw new Galat("no_chat", "no_entry");
 		const plan = await engine.undoPlan(e);
 		return { plan: this.remember(e, plan).id, ...this.shown(plan) };
 	}
@@ -1339,7 +1341,7 @@ export class Obrolan {
 	private async undo(m: Phone<"undo">): Promise<{ text: string | null }> {
 		this.idle();
 		const engine = await this.need(false);
-		if (!engine.prompts().some((p) => p.entry === m.e)) throw new Galat("no_chat", "no_entry");
+		if (!engine.canUndo(m.e)) throw new Galat("no_chat", "no_entry");
 		const plan = m.what === "chat" ? null : await engine.undoPlan(m.e);
 		if (plan) this.approved(m.plan, m.e, plan);
 		this.idle();

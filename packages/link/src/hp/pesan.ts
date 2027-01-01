@@ -223,8 +223,8 @@ export const block = kinds("k", {
 	model: { from: opt(str(200)), to: str(200), why: opt(str(1_000)) },
 	news: { job: int(), title: str(500), state: str(20), code: nullable(int(-1_000, 1_000)), ms: int() },
 	/** Jenis yang belum dikenal app: cukup tampilkan kalimatnya. */
-	/** `ask`: pertanyaan agent beserta jawabannya. `agents`: laporan subagent yang tidak ditunggu. [text] memuat isi yang sama untuk app yang belum mengenalnya. */
-	note: { text: str(4_000), agents: opt(list(obj({ id: str(200), title: str(500), state: str(20), ms: int(), credits: num(0), line: opt(str(500)), by: opt(str(20)) }), 50)), ask: opt(obj({ items: list(obj({ q: str(1_000), a: list(str(200), 5), own: opt(str(20_000)) }), 10), said: opt(str(20_000)), none: opt(bool), auto: opt(bool) })) },
+	/** `ask`: pertanyaan agent beserta jawabannya. `agents`: laporan subagent yang tidak ditunggu; `undo`: tugas dari pengguna yang bisa dituju `undo.plan`. [text] memuat isi yang sama untuk app yang belum mengenalnya. */
+	note: { text: str(4_000), agents: opt(list(obj({ id: str(200), title: str(500), state: str(20), ms: int(), credits: num(0), line: opt(str(500)), by: opt(str(20)), undo: opt(entry) }), 50)), ask: opt(obj({ items: list(obj({ q: str(1_000), a: list(str(200), 5), own: opt(str(20_000)) }), 10), said: opt(str(20_000)), none: opt(bool), auto: opt(bool) })) },
 });
 export type Block = Of<typeof block>;
 export type BlockOf<K extends Block["k"]> = Extract<Block, { k: K }>;

@@ -54,6 +54,10 @@ export interface McpHost {
 	/** Daftar tool berubah: daftarkan ulang ke chat yang terbuka. */
 	changed: () => void;
 	log: (where: string, what: unknown) => void;
+	/** Paling lama satu panggilan ditunggu sekarang; null: tanpa batas. */
+	patience: () => number | null;
+	/** Server ini tidak menjawab selama itu. */
+	stalled: (server: string) => void;
 }
 
 export class McpManager {
@@ -184,8 +188,13 @@ export class McpManager {
 			if (!hit?.server.client) return fail("The MCP server stopped and could not be started again. Continue without it and tell the user.");
 		}
 		const { server, tool } = hit;
+		const limit = this.h.patience();
+		const late = new AbortController();
+		const timer = limit === null ? undefined : setTimeout(() => late.abort(), limit);
 		try {
-			const r = await server.client!.callTool(tool.remote.name, isObject(args) ? (args as Record<string, unknown>) : {}, { ...(signal && { signal }) });
+			const asked = server.client!.callTool(tool.remote.name, isObject(args) ? (args as Record<string, unknown>) : {}, { signal: signal ? AbortSignal.any([signal, late.signal]) : late.signal });
+			// Tidak bergantung pada klien MCP yang menghormati sinyalnya.
+			const r = await Promise.race([asked, new Promise<never>((_r, no) => late.signal.addEventListener("abort", () => no(new Error("no answer")), { once: true }))]);
 			const content = await this.mcp!.toMcpModelContent(server.entry.name, r);
 			const text = plainText(content.filter((c) => c.type === "text").map((c: any) => c.text).join("\n"));
 			let file: string | undefined;
@@ -194,7 +203,13 @@ export class McpManager {
 			return { content: [{ type: "text", text: untrusted(`mcp:${server.entry.name}`, cut.text || (images.length ? "(image)" : "(empty result)")) }, ...images], details: { server: server.entry.name, tool: tool.remote.name }, isError: r.isError === true };
 		} catch (e) {
 			if (signal?.aborted) return fail("Stopped by the user.");
+			if (late.signal.aborted) {
+				this.h.stalled(server.entry.name);
+				return fail(`The MCP server ${server.entry.name} did not answer within ${Math.max(1, Math.round(limit! / 60_000))} minutes, so this automation stopped waiting. The call may or may not have taken effect. Do not call this server again: go on without it, and say at the end what was skipped.`);
+			}
 			return fail(`The MCP call failed: ${plainText((e as Error).message).slice(0, 400)}. It may or may not have taken effect; check before trying again.`);
+		} finally {
+			clearTimeout(timer);
 		}
 	}
 

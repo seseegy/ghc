@@ -19,6 +19,8 @@ const { Engine } = await import("../../packages/cli/src/agent/engine.ts");
 const { loadPi } = await import("../../packages/cli/src/agent/pi.ts");
 const { openServices } = await import("../../packages/cli/src/services.ts");
 const { errorText, limitText, noModelText } = await import("../../packages/cli/src/messages.ts");
+const { builtinKinds } = await import("../../packages/cli/src/kinds.ts");
+type AgentKind = import("@griphub-code/core").AgentKind;
 type EngineT = InstanceType<typeof Engine>;
 type Host = import("../../packages/cli/src/agent/engine.ts").EngineHost;
 export type Event = import("../../packages/cli/src/agent/engine.ts").EngineEvent;
@@ -42,7 +44,7 @@ export const replies = (f: (call: MockCall, n: number) => MockReply): void => {
 	answer = (c) => f(c, ++k);
 };
 
-export async function mesin(host: Partial<Host> = {}, o: { settings?: Record<string, unknown>; mode?: "ask_risky" | "ask_all" | "plan"; data?: string; project?: string; open?: string; limit?: { daily?: number; session?: number }; mcp?: string[] } = {}): Promise<Bangku> {
+export async function mesin(host: Partial<Host> = {}, o: { settings?: Record<string, unknown>; mode?: "ask_risky" | "ask_all" | "plan"; data?: string; project?: string; open?: string; limit?: { daily?: number; session?: number }; mcp?: string[]; mcpPatience?: number; kinds?: AgentKind[] } = {}): Promise<Bangku> {
 	const data = o.data ?? join(root, `data${++n}`);
 	const project = o.project ?? join(root, `proyek${n}`);
 	mkdirSync(project, { recursive: true });
@@ -55,6 +57,8 @@ export async function mesin(host: Partial<Host> = {}, o: { settings?: Record<str
 	const file = join(data, "mcp.json");
 	if (o.mcp) writeFileSync(file, JSON.stringify({ mcpServers: { uji: { command: process.execPath, args: o.mcp, env: { MCP_LOG: join(root, "mcp.log") } } } }));
 	const engine = new Engine({
+		...(o.mcpPatience !== undefined && { mcpPatience: o.mcpPatience }),
+		kinds: () => [...builtinKinds("id"), ...(o.kinds ?? [])],
 		...(o.mcp && { mcpFiles: [{ file, origin: "user" as const }] }),
 		project, services, mode: o.mode ?? "ask_risky", pace: 0, settleDelays: [0],
 		settings: { ...services.settings, model: "gpt-5.6-luna", verify: false, sandbox: false, ...(o.limit?.daily !== undefined && { dailyLimit: o.limit.daily }), ...(o.limit?.session !== undefined && { sessionLimit: o.limit.session }), ...o.settings },

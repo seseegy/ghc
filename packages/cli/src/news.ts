@@ -3,6 +3,24 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.19.1": {
+		id: [
+			"Kartu persetujuan folder menampilkan arahan lengkap setiap subagent, sebelum kamu memakainya.",
+			"Bypass milik otomasi tidak lagi terbawa ke subagent yang bekerja di chat yang sama.",
+			"Otomasi untuk satu subagent hanya memakai subagent itu, juga di chat yang sudah punya subagent lain.",
+			"Server MCP yang tidak menjawab selama 1 jam dilewati di otomasi, dan kamu dikabari. Jadwal berikutnya tetap jalan. Di chat biasa tetap tanpa batas.",
+			"Laporan subagent latar tetap sampai ke agent utama walaupun GripHub sempat ditutup.",
+			"/undo juga mencakup tugas yang kamu berikan langsung ke subagent, sebelum atau sesudah ada pesan.",
+		],
+		en: [
+			"The folder approval card shows the full instructions of every subagent before you use it.",
+			"Bypass from an automation no longer carries over to subagents working in the same chat.",
+			"An automation for one subagent only uses that subagent, also in a chat that already has others.",
+			"In automations, an MCP server that does not answer for 1 hour is skipped and you are told. The next runs go on. Ordinary chats still have no limit.",
+			"Reports from background subagents reach the main agent even if GripHub was closed in between.",
+			"/undo also covers a task you gave a subagent directly, before or after there are messages.",
+		],
+	},
 	"0.19.0": {
 		id: [
 			"Minta agent menyiapkan otomasi, misalnya \"cek tesnya tiap setengah jam\". Usulannya tampil di satu kartu, dan baru jalan setelah kamu menyalakannya.",

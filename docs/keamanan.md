@@ -40,10 +40,11 @@ Prompt buatanmu (`/prompt`, `--prompt`) ditambahkan ke prompt bawaan, tidak meng
 ## Subagent
 
 - Izinnya tidak pernah lebih longgar daripada chatnya, dan subagent tidak bisa membuat subagent.
+- Izin milik otomasi, termasuk Bypass dan perintah yang diizinkan di jadwalnya, tidak berlaku untuk subagent di latar. Yang berlaku mode chatnya.
 - Yang berjalan di latar hanya boleh membaca. Karena tidak ada yang menunggunya, langkah yang butuh izin ditolak dan disebut di laporannya, bukan ditanyakan.
 - Pesan yang kamu tulis ke subagent adalah arahan. Itu tidak menyetujui perintah: izin tetap ditanyakan seperti biasa.
 - Percakapannya disimpan di `~/.griphub-code/agent/subagents`, satu folder per chat, hanya bisa dibaca akunmu. Terhapus bersama chatnya, dan ikut `griphub backup` dengan penyaringan yang sama.
-- [Subagent buatan sendiri](subagent.md) hanya bisa mempersempit izin chat. Yang dari folder proyek dipakai setelah kamu menyetujui isinya, dan ditanyakan lagi bila berubah.
+- [Subagent buatan sendiri](subagent.md) hanya bisa mempersempit izin chat. Yang dari folder proyek dipakai setelah kamu menyetujui isinya, yang tampil beserta arahannya, dan ditanyakan lagi bila berubah.
 - Batas `paths` menjaga tool untuk mengubah berkas. Program yang kamu sebut di `commands` tetap bisa menulis di mana pun yang dibolehkan sandbox.
 - Yang terputus saat prosesnya mati tidak pernah diulang sendiri, karena sebagian langkahnya mungkin sudah jalan.
 
@@ -109,7 +110,7 @@ Hasil tool yang tampak memuat kunci, token, atau kunci privat ditahan sebelum di
 
 - Server MCP adalah program yang berjalan dengan hak penuh pengguna. Yang dibawa repo (`.mcp.json`) baru dijalankan setelah folder dipercaya, dan kartu kepercayaannya menampilkan perintah serta variabel yang diminta. Isi berubah berarti ditanyakan lagi.
 - Server hanya menerima variabel lingkungan dari daftar pendek dan yang ditulis di konfigurasinya. Kunci GripHub tidak pernah diteruskan, walau diminta.
-- Setiap tool MCP ditanyakan. "Selalu" terikat pada server, konfigurasinya, dan penjelasan tool itu; bila salah satunya berubah, izinnya gugur. Panggilan yang gagal tidak diulang sendiri.
+- Setiap tool MCP ditanyakan. "Selalu" terikat pada server, konfigurasinya, dan penjelasan tool itu; bila salah satunya berubah, izinnya gugur. Panggilan yang gagal tidak diulang sendiri. Di otomasi, panggilan yang tidak dijawab selama 1 jam dihentikan, dan servernya tidak dipanggil lagi di jalan itu.
 - Skill dari GitHub dikunci ke satu commit. Isinya ditampilkan sebelum dipasang, dan pembaruan menampilkan bedanya. Skill berisi tautan berkas ditolak.
 
 ## Pekerjaan latar, ingatan, dan ekspor

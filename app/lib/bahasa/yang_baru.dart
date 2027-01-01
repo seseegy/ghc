@@ -3,6 +3,21 @@ library;
 
 const yangBaru = <({String versi, List<String> id, List<String> en})>[
   (
+    versi: '0.21.1',
+    id: [
+      'Tugas yang kamu berikan langsung ke subagent bisa **diurungkan**: tekan lama laporannya, atau pakai /undo.',
+      '**Server MCP yang tidak menjawab** di otomasi dikabarkan ke HP. Langkahnya dilewati setelah 1 jam, dan jadwal berikutnya tetap jalan.',
+      'Kartu persetujuan folder menampilkan **arahan lengkap** setiap subagent.',
+      'Perlu griphub 0.19.1 di server.',
+    ],
+    en: [
+      'A task you gave a subagent directly can be **undone**: long-press its report, or use /undo.',
+      'You are told when **an MCP server does not answer** in an automation. Its step is skipped after 1 hour, and the next runs go on.',
+      'The folder approval card shows the **full instructions** of every subagent.',
+      'Needs griphub 0.19.1 on the server.',
+    ],
+  ),
+  (
     versi: '0.21.0',
     id: [
       '**Agent bisa mengusulkan otomasi.** Minta di chat, lalu nyalakan dari kartunya. Tanpa ketukanmu tidak ada yang jalan.',

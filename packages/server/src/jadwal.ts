@@ -54,6 +54,8 @@ export interface Run {
 	credits?: number;
 	ms?: number;
 	refused?: Refused[];
+	/** Server MCP yang tidak menjawab sampai batas waktunya, jadi langkahnya dilewati. */
+	stalled?: string[];
 	/** Kredit yang boleh dipakai kali ini; lebih kecil dari batas jadwalnya bila jatah hari itu hampir habis. */
 	max?: number;
 	/** Kode keluar dan akhir keluaran perintahnya. */
@@ -272,7 +274,7 @@ export const savedSchedules = (lang: Lang) => loadAll(serverPaths().schedules).m
 /** Yang sedang ditunggu sebelum jadwal yang sudah tiba bisa dikirim. */
 export type Wait = "terminal" | "folder";
 
-export type Tell = "paused" | "failed" | "limit" | "skipped" | "daily" | "command";
+export type Tell = "paused" | "failed" | "limit" | "skipped" | "daily" | "command" | "stalled";
 
 export interface JadwalHost {
 	now: () => number;
@@ -714,7 +716,7 @@ export class Jadwal {
 	}
 
 	/** Satu kali jalan berakhir. Tiga kegagalan berturut-turut menjeda jadwalnya. */
-	result(ref: string, over: Exclude<Over, "running" | "skipped" | "checking" | "quiet">, text?: Record<Lang, string>, more: Pick<Run, "ms" | "refused" | "code" | "out"> = {}): void {
+	result(ref: string, over: Exclude<Over, "running" | "skipped" | "checking" | "quiet">, text?: Record<Lang, string>, more: Pick<Run, "ms" | "refused" | "stalled" | "code" | "out"> = {}): void {
 		const found = this.find(ref);
 		if (!found || !isLive(found.run)) return;
 		const { s, run } = found;
@@ -723,8 +725,12 @@ export class Jadwal {
 		const bad = over === "failed" || over === "limit";
 		const fails = over === "ok" ? 0 : s.fails + (bad && !short ? 1 : 0);
 		const stop = bad && !short && fails >= MAX_FAILS && s.on;
-		const x = this.edit(s, ref, { over, ...(text && { text }), ...more }, { fails, ...(stop && { on: false, why: "failed" as const }) });
+		// Sisanya tetap dikerjakan, jadi ini bukan kegagalan yang ikut menjeda jadwalnya.
+		const names = more.stalled?.join(", ");
+		const said = text ?? (names ? both((l) => TEKS[l].say.stalled(names)) : undefined);
+		const x = this.edit(s, ref, { over, ...(said && { text: said }), ...more }, { fails, ...(stop && { on: false, why: "failed" as const }) });
 		if (stop) this.h.tell(x, "paused");
 		else if (bad) this.h.tell(x, over);
+		if (names) this.h.tell(x, "stalled");
 	}
 }

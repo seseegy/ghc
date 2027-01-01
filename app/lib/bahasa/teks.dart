@@ -755,6 +755,8 @@ class Teks {
   // --- undo dan git ---
   String get urungkanSini => _('Urungkan sampai sini', 'Undo to here');
   String get urungkanIsi => _('Berkas dan chat kembali ke sebelum pesan ini', 'Files and chat go back to before this message');
+  String get urungkanTugas => _('Urungkan tugas ini', 'Undo this task');
+  String get urungkanTugasIsi => _('Berkas dan chat kembali ke sebelum tugas ini', 'Files and chat go back to before this task');
   String sebelumPesan(String p) => _('Kembali ke sebelum: “$p”', 'Back to before: “$p”');
   String undoDari(String p) => _('Yang dibatalkan: undo ke “$p”', 'Cancels the undo to “$p”');
   String get batalkanUndo => _('Batalkan undo', 'Redo');
@@ -1570,6 +1572,7 @@ class Teks {
   String ingatPukul(String jam) => _('Pengingat pukul $jam', 'Reminder for $jam');
   String ingatJadwal(String nama, String jam) => _('Jadwal "$nama" mulai pukul $jam', 'Schedule "$nama" starts at $jam');
   String ingatJadwalLuput(String nama, {required bool dilewati}) => dilewati ? _('Jadwal "$nama" dilewati', 'Schedule "$nama" was skipped') : _('Jadwal "$nama" gagal dijalankan', 'Schedule "$nama" could not run');
+  String ingatMcpMacet(String nama) => _('Server MCP tidak menjawab di "$nama"', 'An MCP server did not answer in "$nama"');
   String ingatJadwalIsi(bool khusus, PesanTerjadwal x) => [khusus ? _('sampai ${x.menit} menit', 'up to ${x.menit} minutes') : _('sampai ${angka(x.kredit)} kredit', 'up to ${angka(x.kredit)} credits'), if (x.izin == 'bypass') _('tanpa bertanya', 'without asking')].join(', ');
   String jenisKunci(String k) => switch (k) {
         'private_key' => _('kunci privat', 'private key'),

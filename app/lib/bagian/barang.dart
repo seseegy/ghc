@@ -394,7 +394,7 @@ class GambarBarang extends StatelessWidget {
   }
 
   /// Laporan subagent yang tidak ditunggu, digabung bila datang berdekatan.
-  Widget _laporan(BuildContext context, Isi j) {
+  Widget _laporan(BuildContext context, BarangKabar b, Isi j) {
     final w = context.w, t = context.t;
     final semua = (j['agents']! as List).cast<Isi>();
     final biaya = semua.fold<num>(0, (n, x) => n + (x['credits']! as num));
@@ -413,6 +413,7 @@ class GambarBarang extends StatelessWidget {
             for (final x in semua)
               Tekan(
                 onTap: aksi.bukaAgent == null ? null : () => aksi.bukaAgent!(x['id']! as String, x['title']! as String),
+                onLongPress: b.tugas == null ? null : _tahan(b),
                 tombol: aksi.bukaAgent != null,
                 skala: .985,
                 child: Padding(
@@ -442,7 +443,7 @@ class GambarBarang extends StatelessWidget {
   Widget _kabar(BuildContext context, BarangKabar b, Garis atas, Garis bawah) {
     final w = context.w, t = context.t;
     final j = b.isi?.j ?? const {};
-    if (b.jenis == 'laporan') return BarisRel(butir: Butir.subagent, atas: atas, bawah: bawah, masuk: baru, child: Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: _laporan(context, j)));
+    if (b.jenis == 'laporan') return BarisRel(butir: Butir.subagent, atas: atas, bawah: bawah, masuk: baru, child: Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: _laporan(context, b, j)));
     if (b.jenis == 'dijawab') return BarisRel(butir: Butir.selesai, atas: atas, bawah: bawah, masuk: baru, child: Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: _dijawab(context, j['ask']! as Isi)));
     final teks = switch (b.jenis) {
       'compact' => t.diringkas(t.token(j['tokens']! as int)),

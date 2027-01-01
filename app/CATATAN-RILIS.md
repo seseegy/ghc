@@ -1,5 +1,12 @@
 App Android untuk GripHub Code. Chat berjalan di servermu, dan dibuka dari HP lewat SSH.
 
+**Yang baru di 0.21.1**
+
+- Tugas yang kamu berikan langsung ke subagent bisa **diurungkan**: tekan lama laporannya, atau pakai /undo.
+- **Server MCP yang tidak menjawab** di otomasi dikabarkan ke HP. Langkahnya dilewati setelah 1 jam, dan jadwal berikutnya tetap jalan.
+- Kartu persetujuan folder menampilkan **arahan lengkap** setiap subagent.
+- Perlu `griphub` 0.19.1 di server.
+
 **Yang baru di 0.21.0**
 
 - **Agent bisa mengusulkan otomasi.** Minta di chat, lalu nyalakan dari kartunya. Tanpa ketukanmu tidak ada yang jalan, juga di mode Bypass.

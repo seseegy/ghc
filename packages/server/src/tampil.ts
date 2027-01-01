@@ -58,6 +58,8 @@ export class Gambar {
 	private model: string | null = null;
 	private talked = false;
 	private undone: Undone | null = null;
+	/** Entri awal tugas yang diberikan pengguna langsung, menurut id putarannya. */
+	private readonly tasks = new Map<string, string>();
 
 	constructor(lang: Lang, project: string) {
 		this.lang = lang;
@@ -178,7 +180,7 @@ export class Gambar {
 			return [{ k: "news", job: j.id, title: cut(visible(j.title), 200), state: j.state, code: j.code, ms: Math.max(0, Math.round(j.ms)) }];
 		}
 		if (e.customType === AGENT_NEWS) {
-			const items = ((e.details as AgentNews | undefined)?.items ?? []).slice(0, 50).map((x) => ({ id: String(x.id), title: cut(visible(String(x.title)), 200), state: String(x.state), ms: Math.max(0, Math.round(x.ms)), credits: Math.max(0, x.credits), ...(x.line && { line: cut(visible(x.line), 300) }), ...(x.by && { by: x.by }) }));
+			const items = ((e.details as AgentNews | undefined)?.items ?? []).slice(0, 50).map((x) => ({ id: String(x.id), title: cut(visible(String(x.title)), 200), state: String(x.state), ms: Math.max(0, Math.round(x.ms)), credits: Math.max(0, x.credits), ...(x.line && { line: cut(visible(x.line), 300) }), ...(x.by && { by: x.by }), ...(this.tasks.has(String(x.id)) && { undo: this.tasks.get(String(x.id))! }) }));
 			const t = TEXT[this.lang].agents;
 			return items.length ? [{ k: "note", text: cut([`${t.news(items.length)}:`, ...items.map((x) => `- ${x.title}${x.line ? `: ${x.line}` : ""}`)].join("\n"), 4_000), agents: items }] : [];
 		}
@@ -188,6 +190,9 @@ export class Gambar {
 
 	private custom(e: any): Block[] {
 		switch (e.customType) {
+			case ENTRY.agent:
+				if (!e.data?.state && e.data?.by === "user" && !e.data.back) this.tasks.set(String(e.data.call), e.id);
+				return [];
 			case ENTRY.thought:
 				this.thoughts.set(e.data.message, e.data);
 				return [];

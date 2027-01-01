@@ -4,7 +4,7 @@
 
 The GripHub Code app opens the chats that run on your server. The phone is only the screen: the agent, the files, and the API key stay on the server, and the phone connects over SSH with a key of its own.
 
-This guide is for app 0.21.0 with `griphub` 0.19.0 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
+This guide is for app 0.21.1 with `griphub` 0.19.1 on the server. It is also inside the app: **Settings > Help**, and can be read without internet.
 
 **Contents:** [Connecting](#connecting) · [Starting work](#starting-work) · [Writing messages](#writing-messages) · [Answering permissions](#answering-permissions) · [The agent's questions](#answering-the-agents-questions) · [Automations](#automations) · [Reviewing, undo, and git](#reviewing-undo-and-git) · [Managing chats](#managing-chats) · [Backing up chats](#backing-up-chats) · [Cost and models](#cost-and-models) · [Notifications](#notifications-and-lost-signal) · [Reminders](#reminders) · [Widgets](#widgets) · [Icon](#mood-icon) · [What to turn on at the server](#what-to-turn-on-at-the-server) · [Settings](#settings) · [Example workflows](#example-workflows) · [Commands](#commands) · [Subagents and tests](#subagents-background-work-and-tests) · [Instructions and memory](#instructions-memory-skills-and-mcp) · [Web search](#web-search) · [Moving from OpenCode](#moving-from-opencode) · [Your own endpoint](#your-own-endpoint) · [Security](#security-and-privacy) · [Updating](#updating-the-app-and-the-server) · [Gestures](#gestures-and-marks) · [Common questions](#common-questions) · [Terms](#terms) · [Problems](#when-something-is-wrong)
 
@@ -245,6 +245,7 @@ From inside a chat, the message goes to that chat. From the home screen, it star
 
 - **Needs permission, refused:** that step is skipped, the rest still gets done, and what was skipped is listed in the result. The **Allow** button there allows it from the next run.
 - **Folder content you have not approved,** such as the project's skills or subagents, is not used by an automation that refuses. That is listed in the result too.
+- **An MCP server that does not answer for 1 hour** is skipped, you are told, and the next runs go on. Ordinary chats have no such limit.
 - **Needs permission, waiting:** at most 12 hours, then the step is skipped. Other automations keep running meanwhile, except in the same folder when either uses **Own branch**.
 - **One folder is worked on by one automation at a time.** Another one in the same folder waits for the running one to finish, then starts by itself.
 - **A running chat is not interrupted.** The message waits for that turn to end. A chat that is open in the terminal is waited for until it is closed.
@@ -279,7 +280,7 @@ Attachments cannot be scheduled yet. Needs `griphub` 0.9.0 on the server. The da
 ## Reviewing, undo, and git
 
 - **Review changes** opens the changes file by file. Hold a line to give directions about that line, or undo just one file.
-- **Undo to here** is in the long-press menu of your message. The list of files is shown first; then choose files, chat, or both. `/redo` reverses it.
+- **Undo to here** is in the long-press menu of your message. The list of files is shown first; then choose files, chat, or both. `/redo` reverses it. For a task you gave a subagent directly, long-press its report.
 - **Commit to git** shows the files that changed. Choose the files, write a title or tap **Write a title**, then save. Files that may hold secrets are marked. The app never runs `git push`.
 
 Installed packages, build folders, databases, commits, and anything already sent out do not come back with undo.

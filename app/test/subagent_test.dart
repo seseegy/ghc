@@ -177,4 +177,26 @@ void main() {
     expect(find.textContaining('Isi laporannya.'), findsOneWidget);
     await usai(t);
   });
+
+  testWidgets('tugas yang diberikan langsung: tekan lama membuka urungkan untuk tugas itu', (t) async {
+    final n = Naskah(chatA)
+      ..entri([
+        {'k': 'note', 'text': 'Subagent melapor', 'agents': [
+          {'id': 'u1', 'title': 'Rapikan impor', 'state': 'done', 'ms': 42000, 'credits': .03, 'line': 'Sudah rapi', 'by': 'user', 'undo': 'tugas1'},
+        ]},
+      ])
+      ..hidup(fase: 'idle');
+    final r = siap(() => satu('done'), n: n);
+    final lama = p.hub.jawab!;
+    p.hub.jawab = (m) => m['t'] == 'undo.plan' ? {'plan': 'u_1', 'items': [{'path': 'src/a.ts', 'action': 'restore', 'touched': false}], 'skipped': <String>[]} : lama(m);
+    await pasang(t, p, LayarChat(ruang: r));
+    await maju(t);
+    await t.longPress(find.text('Rapikan impor'));
+    await maju(t);
+    await t.tap(find.text(t0.urungkanTugas));
+    await maju(t);
+    expect(find.text('src/a.ts'), findsOneWidget);
+    expect([for (final m in p.hub.terkirim) if (m['t'] == 'undo.plan') m['e']], ['tugas1']);
+    await usai(t);
+  });
 }

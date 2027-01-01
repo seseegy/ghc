@@ -27,7 +27,7 @@ import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
 import { AGENT_PROMPT, KINDS, kindsSection, COMMIT_PROMPT, VISION_PROMPT, COMPACT_NOTE, deniedNote, INSTRUCTIONS, scriptLimits, sessionInstructions, PLAN_NOTE, PLAN_OFF_NOTE, projectsNote, systemPrompt } from "./prompt.ts";
 import { type AgentCall, agentTools, askTool, automationTool, type JobCall, jobTool, rememberTool, remindTool, runShell, type Step, subagentTool } from "./tools.ts";
-import { type AgentOrder, type AgentRecord, type AgentState, type AgentView, MAX_BACKGROUND, type Subagent, Subagents } from "./subagents.ts";
+import { isLive, type AgentOrder, type AgentRecord, type AgentState, type AgentView, MAX_BACKGROUND, type Subagent, Subagents } from "./subagents.ts";
 import { AGENT_NEWS, type AgentEnd, type AgentNews, agentPath, type AgentStart, chatIdOf, eraseAgents, grouped, nextNo, ownFile, pastAgents, pickAgent, sweepAgents } from "./agent-log.ts";
 import { contextView } from "./context.ts";
 import { type Job, jobNews, Jobs, type JobState, MAX_AUTO_TURNS, MAX_JOBS } from "./jobs.ts";
@@ -168,6 +168,8 @@ export interface TurnSummary {
 	scheduled?: string;
 	/** Langkah yang dilewati karena tidak ada yang mengizinkannya; hanya di giliran jadwal. */
 	refused?: Refused[];
+	/** Server MCP yang tidak menjawab, di giliran jadwal. */
+	stalled?: string[];
 }
 
 export type EngineEvent =
@@ -269,6 +271,8 @@ export interface EngineOptions {
 	maxTurns?: number;
 	settleDelays?: number[];
 	pace?: number;
+	/** Lama satu panggilan MCP di otomasi; diperpendek di tes. */
+	mcpPatience?: number;
 	/** Mesinnya milik layanan, bukan terminal. */
 	place?: "server";
 }
@@ -328,6 +332,21 @@ interface News {
 	display: false;
 	details: JobDetails | AgentNews;
 }
+/** Satu laporan untuk agent utama, dari yang baru selesai atau dari riwayat chat. */
+interface Report {
+	view: AgentView;
+	no: number;
+	title: string;
+	task: string;
+	report: string;
+	/** Laporannya beserta catatan kenapa ia tidak lengkap. */
+	text: string;
+}
+const reportOf = (a: Subagent, text: string): Report => ({ view: a.view, no: a.order.no, title: a.order.past?.[0]?.view.title ?? a.view.title, task: a.task, report: a.report, text });
+/** Laporan tertinggal yang diserahkan sekaligus; yang lebih lama tetap bisa dibaca di `/agents`. */
+const MAX_MISSED = 20;
+/** Di chat biasa panggilan MCP boleh selama apa pun. Di otomasi tidak ada yang bisa menekan berhenti. */
+const MCP_PATIENCE_MS = 60 * 60_000;
 /** Laporan ditahan selama ini bila subagent latar lain masih bekerja, supaya digabung dalam satu giliran. */
 const GATHER_MS = 15_000;
 const ALONE = "Refused: a background subagent has nobody to ask, and this needs the user's approval. Go on without it, and say in the report what was skipped.";
@@ -436,6 +455,8 @@ export class Engine {
 		auto: boolean;
 		meter: TermsMeter | null;
 		refused: Refused[];
+		/** Server MCP yang tidak menjawab sampai batas waktu otomasi. */
+		stalled: string[];
 		/** Giliran ini milik subagent yang dilanjutkan pengguna; agent utama tidak bekerja. */
 		follow?: AbortController;
 	} | null = null;
@@ -550,6 +571,10 @@ export class Engine {
 					this.host.event({ type: "mcp" });
 				},
 				log: (where, what) => this.s.log(where, what),
+				patience: () => (this.meter ? (o.mcpPatience ?? MCP_PATIENCE_MS) : null),
+				stalled: (server) => {
+					if (this.run && !this.run.stalled.includes(server)) this.run.stalled.push(server);
+				},
 			},
 			o.mcpFiles ?? [],
 		);
@@ -941,6 +966,10 @@ export class Engine {
 				const known = grouped(rounds).filter((r) => r.view.no !== undefined).slice(-10).map((r) => `${r.view.no}: ${r.view.title}`);
 				return { text: known.length ? `There is no subagent with id ${p.id}. Known: ${known.join("; ")}.` : "There is no earlier subagent in this chat. Call it without id.", view: null };
 			}
+			// Yang sudah ada di chat ini bisa lebih longgar daripada yang dipilih pengguna untuk otomasinya.
+			const only = this.meter?.terms.agent;
+			const had = past.at(-1)!.view;
+			if (only && (had.kind?.id ?? (had.profile === "full" ? "worker" : "reader")) !== only) return { text: `Refused: the user set this automation to be done by the prepared subagent "${only}", and subagent ${p.id} is another one. Call subagent without id.`, view: null };
 			const live = this.agents.at(p.id);
 			if (live) {
 				if (!this.agents.say(live, plainText(p.task), "main")) return { text: `Subagent ${p.id} is already writing its report. Wait for that report, then send this again.`, view: null };
@@ -1032,7 +1061,7 @@ export class Engine {
 				const r = await this.agents.run(call, order, this.run!.follow.signal);
 				const a = this.agents.all.get(call)!;
 				// Pengguna sendiri yang memintanya: agent utama cukup tahu saat ia bekerja lagi.
-				if (this.recorded(a)) await session.sendCustomMessage(this.agentNews([{ a, text: r.text }]));
+				if (this.recorded(a)) await session.sendCustomMessage(this.agentNews([reportOf(a, r.text)]));
 			}).catch((e) => this.s.log("agent", e));
 		}
 		return call;
@@ -1066,7 +1095,7 @@ export class Engine {
 	/** Menyerahkan semua laporan yang terkumpul. Yang diminta pengguna sendiri tidak membangunkan agent utama. */
 	private handReports(): void {
 		const all = this.gathered();
-		if (all.length) this.deliver(this.agentNews(all), all.every((x) => x.a.view.by === "user"));
+		if (all.length) this.deliver(this.agentNews(all.map((x) => reportOf(x.a, x.text))), all.every((x) => x.a.view.by === "user"));
 	}
 
 	private gathered(): Engine["reports"] {
@@ -1075,11 +1104,11 @@ export class Engine {
 		return this.reports.splice(0);
 	}
 
-	private agentNews(all: Engine["reports"]): News {
+	private agentNews(all: Report[]): News {
 		const line = (report: string) => (report.split("\n").find((l) => l.trim()) ?? "").replace(/^[#>*\-\s]+/, "").replace(/\*\*|`/g, "").trim();
-		const items = all.map(({ a }) => ({ id: a.view.id, no: a.order.no, title: a.order.past?.[0]?.view.title ?? a.view.title, state: a.view.state, ms: a.view.ms, credits: a.view.credits, ...(a.view.by && { by: a.view.by }), line: shorten(line(a.report), 200) }));
-		const head = all.every((x) => x.a.view.by) ? "The user gave a subagent a task directly, and it is finished. Nothing is asked of you now." : `${all.length === 1 ? "A background subagent is" : `${all.length} background subagents are`} finished. This is automatic, not from the user. Use it for the task it belongs to; if nothing is left to do, give the user the result.`;
-		const reports = all.map(({ a, text }) => `<subagent-report id="${a.order.no}" title="${a.view.title.replace(/["<>]/g, "'")}">\n${a.view.by ? `The user asked: ${shorten(a.task, 2_000).replaceAll("<", "&lt;")}\n\n` : ""}${text.replace(/<(\/?\s*)subagent-report/gi, "&lt;$1subagent-report")}\n</subagent-report>`);
+		const items = all.map((r) => ({ id: r.view.id, no: r.no, title: r.title, state: r.view.state, ms: r.view.ms, credits: r.view.credits, ...(r.view.by && { by: r.view.by }), line: shorten(line(r.report), 200) }));
+		const head = all.every((x) => x.view.by) ? "The user gave a subagent a task directly, and it is finished. Nothing is asked of you now." : `${all.length === 1 ? "A background subagent is" : `${all.length} background subagents are`} finished. This is automatic, not from the user. Use it for the task it belongs to; if nothing is left to do, give the user the result.`;
+		const reports = all.map(({ view, no, task, text }) => `<subagent-report id="${no}" title="${view.title.replace(/["<>]/g, "'")}">\n${view.by ? `The user asked: ${shorten(task, 2_000).replaceAll("<", "&lt;")}\n\n` : ""}${text.replace(/<(\/?\s*)subagent-report/gi, "&lt;$1subagent-report")}\n</subagent-report>`);
 		return { customType: AGENT_NEWS, content: [head, ...reports].join("\n\n"), display: false, details: { title: items.map((x) => x.title).join(", "), state: items.every((x) => x.state === "stopped") ? "stopped" : "done", items } };
 	}
 
@@ -1110,6 +1139,21 @@ export class Engine {
 			this.agents.all.delete(a.view.id);
 		}
 		this.reports = this.reports.filter((r) => this.recorded(r.a));
+	}
+
+	/**
+	 * Laporan yang sudah jadi sebelum chat ini dibuka lagi, tetapi belum pernah masuk ke percakapan agent utama: GripHub
+	 * ditutup atau mati selagi laporannya menunggu dibaca. Yang masih dipegang proses ini diserahkan lewat jalur biasa.
+	 */
+	private missed(): News | undefined {
+		const told = new Set<string>((this.session.sessionManager.getBranch() as any[]).flatMap((e) => (e.type === "custom_message" && e.customType === AGENT_NEWS ? (e.details?.items ?? []).map((x: any) => x.id) : [])));
+		const rounds = this.agentRounds();
+		const left = rounds.filter((r) => r.view.back && r.view.no !== undefined && r.view.state !== "cut" && !isLive(r.view) && !told.has(r.view.id) && !this.agents.all.has(r.view.id)).slice(-MAX_MISSED);
+		if (!left.length) return undefined;
+		return this.agentNews(left.map((r) => ({
+			view: r.view, no: r.view.no!, title: rounds.find((x) => x.view.no === r.view.no)!.view.title, task: r.task, report: r.report,
+			text: [r.view.state !== "done" && "[This report is partial: the subagent stopped early]", r.report.trim() || "(no report)"].filter(Boolean).join("\n\n"),
+		})));
 	}
 
 	/** Yang terputus dan belum pernah disebut ke agent utama. */
@@ -1252,7 +1296,7 @@ export class Engine {
 		await Promise.all([this._session.abort(), this.agents.leave()]);
 		// Laporan yang belum sempat diserahkan tetap dibaca agent utama saat chatnya dibuka lagi.
 		const left = this.gathered();
-		if (left.length) await this._session.sendCustomMessage(this.agentNews(left)).catch((e) => this.s.log("agent", e));
+		if (left.length) await this._session.sendCustomMessage(this.agentNews(left.map((x) => reportOf(x.a, x.text)))).catch((e) => this.s.log("agent", e));
 		this._session.dispose();
 		this._session = null;
 		this.mark(undefined);
@@ -1344,6 +1388,14 @@ export class Engine {
 		if (perm === "read") return "ask_all";
 		if (perm === "bypass") return "bypass";
 		return this._mode === "bypass" ? (this.settings.mode === "ask_all" ? "ask_all" : "ask_risky") : this._mode;
+	}
+
+	/**
+	 * Mode untuk satu pelaku. Subagent di latar tidak termasuk giliran mana pun, jadi yang berlaku mode chatnya sendiri:
+	 * Bypass dan perintah yang diizinkan milik otomasi tidak pernah sampai ke sana.
+	 */
+	private modeOf(agent: Subagent | null): Mode {
+		return agent?.view.back ? this._mode : this.acting;
 	}
 
 	/** Bypass dimatikan di server: giliran terjadwal yang sedang jalan pun bertanya lagi. */
@@ -1475,6 +1527,10 @@ export class Engine {
 			const message = this.cutNote();
 			return message && { message };
 		});
+		pi.on("before_agent_start", () => {
+			const message = this.missed();
+			return message && { message };
+		});
 		this.guardTools(pi, { agent: null, guard: () => this.guard, session: () => this.session });
 		pi.on("session_before_compact", async (event) => {
 			const model = this.limitsModel();
@@ -1588,8 +1644,9 @@ export class Engine {
 		if (tool.startsWith("mcp__")) return this.gateMcp(call, tool, input, signal);
 		if (tool === "present_plan") return this.acting === "plan" ? undefined : { block: true, reason: "Plan mode is off. Continue with the work directly." };
 		const ctx = { project: this.project, home: homedir(), dataDir: this.s.paths.dir };
+		const mode = this.modeOf(agent);
 		// Tool pencarian ghc melewati berkas rahasia sendiri, jadi yang dinilai hanya letaknya.
-		const verdict = checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, this.acting, this.rules, this.meter?.terms.rules);
+		const verdict = checkTool(tool, tool === "grep" ? { path: input.path } : input, ctx, mode, this.rules, agent?.view.back ? undefined : this.meter?.terms.rules);
 		let asked = false;
 		const narrow = agent && this.narrowed(agent, tool, input);
 		if (narrow) return { block: true, reason: narrow };
@@ -1598,10 +1655,10 @@ export class Engine {
 		if (verdict.decision === "deny") {
 			this.denied.push(verdict);
 			if (!agent) this.host.event({ type: "decision", id, verdict, answer: "auto-denied" });
-			return { block: true, reason: this.acting === "plan" ? "Refused: plan mode only allows reading. Put this in the plan instead." : deniedNote(reasons(verdict.concerns, "en"), this.o.script === true, this.allowedAlways()) };
+			return { block: true, reason: mode === "plan" ? "Refused: plan mode only allows reading. Put this in the plan instead." : deniedNote(reasons(verdict.concerns, "en"), this.o.script === true, this.allowedAlways()) };
 		}
 		// Di luar sandbox selalu ditanyakan, juga untuk perintah yang biasanya jalan sendiri atau sudah disetujui selamanya.
-		const outside = tool === "bash" && input.unsandboxed === true && this.box !== null && this.settings.sandbox && this.acting !== "bypass" && this.profileOf(String(input.command ?? "")) !== "none";
+		const outside = tool === "bash" && input.unsandboxed === true && this.box !== null && this.settings.sandbox && mode !== "bypass" && this.profileOf(String(input.command ?? "")) !== "none";
 		if (agent?.view.back && (outside || verdict.decision === "ask")) return { block: true, reason: ALONE };
 		if (outside && this.o.script) return { block: true, reason: "Refused: nobody can approve running this without the sandbox. Report what is blocked." };
 		if (outside) {
@@ -1609,7 +1666,7 @@ export class Engine {
 			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), unsandboxed: true, ...(agent && { agent: agent.view.title }), ...(background && { background }) }, signal);
 			if (denied) return denied;
 			asked = true;
-		} else if (verdict.decision === "ask" && !(tool === "bash" && (this.acting !== "ask_all" || this.meter?.terms.perm === "read") && !verdict.redact && (await this.verifier.approved(String(input.command ?? ""))))) {
+		} else if (verdict.decision === "ask" && !(tool === "bash" && (mode !== "ask_all" || this.meter?.terms.perm === "read") && !verdict.redact && (await this.verifier.approved(String(input.command ?? ""))))) {
 			this.host.event({ type: "decision", id, verdict, answer: "asked" });
 			const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), ...(agent && { agent: agent.view.title }), ...(background && { background }) }, signal);
 			if (denied) return denied;
@@ -1620,7 +1677,7 @@ export class Engine {
 			const late = agent && this.overlap(agent, tool, input);
 			if (late) return { block: true, reason: late };
 			const problem = await this.secure(tool, input);
-			if (problem && !asked && this.acting !== "bypass" && !this.o.script) {
+			if (problem && !asked && mode !== "bypass" && !this.o.script) {
 				const denied = await this.askPermission(id, { tool, input, verdict, reason: this.lastWords(who), ...(agent && { agent: agent.view.title }), noUndo: problem }, signal);
 				if (denied) return denied;
 			}
@@ -1657,10 +1714,11 @@ export class Engine {
 		if (tool === "web_fetch") {
 			const url = String(input.url);
 			const texts = this.prompts().map((p) => p.text);
-			if (who.agent?.view.back && this.acting !== "bypass" && this.web.unknownSite(url, texts)) return { block: true, reason: ALONE };
-			if (this.acting !== "bypass" && this.web.unknownSite(url, texts)) {
+			const mode = this.modeOf(who.agent);
+			if (who.agent?.view.back && mode !== "bypass" && this.web.unknownSite(url, texts)) return { block: true, reason: ALONE };
+			if (mode !== "bypass" && this.web.unknownSite(url, texts)) {
 				const id = who.agent?.view.id ?? call;
-				const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id, verdict: { decision: "ask", mode: this.acting, concerns: [], always: [], writes: false, redact: false }, answer, ...(who.agent && { agent: true }) });
+				const shown = (answer: "asked" | "allowed" | "denied" | "auto-denied") => this.host.event({ type: "decision", id, verdict: { decision: "ask", mode, concerns: [], always: [], writes: false, redact: false }, answer, ...(who.agent && { agent: true }) });
 				if (!this.o.script) shown("asked");
 				const a = await this.ask<"allow" | "deny" | "stop" | "skip">(async (s) => (this.web.unknownSite(url, texts) ? this.host.site(url, who.agent?.view.title ?? null, s) : "allow"), signal, () => "stop", () => "skip");
 				if (a === "skip") {
@@ -1691,6 +1749,8 @@ export class Engine {
 		const hit = this.mcp.find(id);
 		if (!hit) return { block: true, reason: "This MCP tool is no longer available." };
 		const { server, tool } = hit;
+		// Menunggu sekali saja: server yang sama bisa menahan otomasinya berjam-jam lagi.
+		if (this.meter && this.run?.stalled.includes(server.entry.name)) return { block: true, reason: `Refused: the MCP server ${server.entry.name} did not answer earlier in this automation. Go on without it, and say at the end what was skipped.` };
 		// Keterangan "hanya membaca" datang dari servernya sendiri: cukup untuk boleh ditanyakan, tidak untuk melewatinya.
 		const claimsRead = tool.remote.annotations?.readOnlyHint === true;
 		if (this.acting === "plan" && !claimsRead) return { block: true, reason: "Refused: plan mode only allows reading. Put this in the plan instead." };
@@ -1950,13 +2010,16 @@ export class Engine {
 		return null;
 	}
 
+	/** Tugas yang diberikan pengguna langsung ke subagent, sebagai giliran sendiri: bisa dikembalikan seperti pesan. */
+	private isTask = (e: any): boolean => e.type === "custom" && e.customType === ENTRY.agent && !e.data?.state && e.data?.by === "user" && !e.data.back;
+
 	/** Giliran yang mengubah berkas di chat ini dan belum diurungkan, terlama lebih dulu. */
 	turns(): TurnRecord[] {
 		const out = new Map<string, TurnRecord>();
 		const gone = new Set<string>();
 		let user = "";
 		for (const e of this.session.sessionManager.getBranch() as any[]) {
-			if (e.type === "message" && e.message.role === "user") user = e.id;
+			if ((e.type === "message" && e.message.role === "user") || this.isTask(e)) user = e.id;
 			if (e.type !== "custom") continue;
 			if (e.customType === ENTRY.turn) out.set(e.data.id, { id: e.data.id, user: out.get(e.data.id)?.user ?? user, turn: { label: e.data.label, before: e.data.before, after: null } });
 			else if (e.customType === ENTRY.turnEnd && out.has(e.data.id)) out.get(e.data.id)!.turn.after = e.data.after;
@@ -1974,9 +2037,27 @@ export class Engine {
 			.map((e) => ({ entry: e.id, text: userText(e.message), at: Date.parse(e.timestamp), turn: turns.find((t) => t.user === e.id) ?? null }));
 	}
 
+	/** Yang bisa dituju undo, terlama lebih dulu: setiap pesan, dan tugas langsung ke subagent yang mengubah berkas. */
+	undoPoints(): { entry: string; text: string; at: number; turn: TurnRecord | null; /** Nama subagent-nya; null bila ia tidak bernama. */ task?: string | null }[] {
+		const turns = this.turns();
+		const tasks = (this.session.sessionManager.getBranch() as any[]).filter(this.isTask).map((e) => ({ entry: e.id as string, text: plainText(String(e.data.task || e.data.title)), at: Date.parse(e.timestamp), turn: turns.find((t) => t.user === e.id) ?? null, task: e.data.as ? String(e.data.as) : null }));
+		const order = this.undoOrder();
+		return [...this.prompts(), ...tasks.filter((t) => t.turn)].sort((a, b) => order.indexOf(a.entry) - order.indexOf(b.entry));
+	}
+
+	private undoOrder(): string[] {
+		return (this.session.sessionManager.getBranch() as any[]).filter((e) => (e.type === "message" && e.message.role === "user") || this.isTask(e)).map((e) => e.id);
+	}
+
+	/** Entri ini ada di cabang aktif dan bisa dituju undo. */
+	canUndo(entry: string): boolean {
+		return this.undoOrder().includes(entry);
+	}
+
 	private affected(entry: string): TurnRecord[] {
-		const order = this.prompts().map((p) => p.entry);
+		const order = this.undoOrder();
 		const from = order.indexOf(entry);
+		if (from < 0) return [];
 		return this.turns().filter((t) => order.indexOf(t.user) >= from);
 	}
 
@@ -1989,7 +2070,7 @@ export class Engine {
 		const sm = this.session.sessionManager;
 		// Letak chat sebelum undo: `/redo` kembali ke sini, dan di sana gilirannya belum ditandai diurungkan.
 		const leaf = sm.getLeafId();
-		const undone: Undone = { v: 1, what, leaf, turns: [], files: plan && what !== "chat" ? plan.items.length : 0, label: shorten(this.prompts().find((p) => p.entry === entry)?.text.replace(/\s+/g, " ") ?? "", 80), saved: null, after: null };
+		const undone: Undone = { v: 1, what, leaf, turns: [], files: plan && what !== "chat" ? plan.items.length : 0, label: shorten(this.undoPoints().find((p) => p.entry === entry)?.text.replace(/\s+/g, " ") ?? "", 80), saved: null, after: null };
 		if (what !== "chat" && plan) {
 			const cp = await this.points();
 			undone.turns = this.affected(entry).map((t) => t.id);
@@ -2005,13 +2086,26 @@ export class Engine {
 			return null;
 		}
 		const text = this.prompts().find((p) => p.entry === entry)?.text ?? null;
-		await this.session.navigateTree(entry, { summarize: false });
+		await this.session.navigateTree(text === null ? this.spotBefore(entry) : entry, { summarize: false });
 		this.dropAgents();
 		sm.appendCustomEntry(ENTRY.undone, undone);
 		this.host.event({ type: "steps", steps: [] });
 		this.clearNext();
 		this.host.event({ type: "opened" });
 		return text;
+	}
+
+	/**
+	 * Tempat tepat sebelum satu tugas. pi hanya mundur ke sebelum pesan; untuk entri lain ia berhenti di entrinya. Jadi
+	 * dibuat entri kosong di sebelahnya, dan ujung chatnya dikembalikan sampai pi sendiri yang berpindah.
+	 */
+	private spotBefore(entry: string): string {
+		const sm = this.session.sessionManager;
+		const [leaf, parent] = [sm.getLeafId(), sm.getEntry(entry)?.parentId];
+		parent ? sm.branch(parent) : sm.resetLeaf();
+		const spot = sm.appendCustomEntry(ENTRY.spot, { v: 1 });
+		if (leaf) sm.branch(leaf);
+		return spot;
 	}
 
 	/** Mengembalikan satu berkas ke keadaan sebelum chat ini. [path] seperti di [review]; null bila berkasnya sudah sama. */
@@ -2034,11 +2128,11 @@ export class Engine {
 		await this.session.sendCustomMessage({ customType: "griphub.undo", content: `The user undid file changes. This file is back to its state before this chat; read it again before using it: ${path}`, display: false, details: undefined });
 	}
 
-	/** Undo terakhir yang masih bisa dibatalkan: belum ada pesan baru sesudahnya. */
+	/** Undo terakhir yang masih bisa dibatalkan: belum ada pesan atau tugas baru sesudahnya. */
 	lastUndo(): Undone | null {
 		let skip = 0;
 		for (const e of [...(this.session.sessionManager.getBranch() as any[])].reverse()) {
-			if (e.type === "message" && e.message.role === "user") return null;
+			if ((e.type === "message" && e.message.role === "user") || this.isTask(e)) return null;
 			if (e.type !== "custom") continue;
 			if (e.customType === ENTRY.redo) skip++;
 			else if (e.customType === ENTRY.undone && skip-- <= 0) return e.data;
@@ -2499,6 +2593,7 @@ export class Engine {
 			tests: run.tests,
 			...(run.meter && { scheduled: run.meter.terms.name }),
 			...(run.refused.length && { refused: run.refused }),
+			...(run.stalled.length && { stalled: run.stalled }),
 		};
 	}
 
@@ -2588,7 +2683,7 @@ export class Engine {
 
 	private async drive(label: string, images: number, auto: boolean, first: (session: AgentSession) => Promise<unknown>): Promise<void> {
 		this.guard = new RunGuard(this.o.maxToolCalls);
-		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, asks: 0, tests: null, route: null, testing: null, next: [], planned: false, interject: [], auto, meter: this.meter, refused: [] };
+		this.run = { at: Date.now(), label: shorten(label.replace(/\s+/g, " ").trim(), 120), requests: [], models: [], turnId: null, record: null, switched: new Map(), failed: new Set(), error: null, turns: 0, changed: false, stop: null, images, version: 0, baseline: null, agentRan: null, braked: false, asks: 0, tests: null, route: null, testing: null, next: [], planned: false, interject: [], auto, meter: this.meter, refused: [], stalled: [] };
 		this.clearNext();
 		if (!auto) this.noAutomation = false;
 		this.meter?.start();

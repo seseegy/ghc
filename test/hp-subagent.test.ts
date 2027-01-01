@@ -131,6 +131,43 @@ suite("subagent dari HP", { concurrency: 3 }, () => {
 		assert.equal((turns[1] as any).changed, true);
 	});
 
+	test("tugas langsung ke Pekerja di chat baru: bisa diurungkan dan dikembalikan dari HP, sebelum dan sesudah ada pesan", async (t) => {
+		const r = await rumah(t, [
+			[/^tulis d/, [{ tool: call("write", { path: "d.js", content: "4;\n" }) }, { text: "d.js ditulis." }]],
+			[/^halo/, [{ text: "Hai." }]],
+		]);
+		const a = await r.phone();
+		const c = await r.chat(a, { ref: "u0", text: "halo" });
+		await r.quiet(a, c);
+		// Chat kembali kosong, jadi tugasnya mendahului pesan pertama.
+		const first = c.view().find((e) => e.v.some((v) => v.k === "user"))!.e;
+		await a.request({ t: "undo", chat: c.chat, e: first, what: "chat" });
+		const there = () => existsSync(join(r.b.project, "d.js"));
+		await a.request({ t: "agent.start", chat: c.chat, kind: "worker", task: "tulis d.js" });
+		await r.until("laporannya masuk", () => news(c).length === 1);
+		await r.quiet(a, c);
+		assert.equal(there(), true);
+		const e = news(c)[0].agents[0].undo;
+		assert.equal(typeof e, "string");
+		const plan = await a.request({ t: "undo.plan", chat: c.chat, e });
+		assert.deepEqual(plan.items.map((i: any) => [i.path, i.action]), [["d.js", "delete"]]);
+		assert.deepEqual(await a.request({ t: "undo", chat: c.chat, e, what: "both", plan: plan.plan }), { text: null });
+		await r.until("catatannya hilang", () => news(c).length === 0);
+		assert.equal(there(), false);
+		const back = await a.request({ t: "redo", chat: c.chat });
+		assert.match(back.label, /tulis d\.js/);
+		await a.request({ t: "redo", chat: c.chat, plan: back.plan });
+		await r.until("catatannya kembali", () => news(c).length === 1);
+		assert.equal(there(), true);
+		await a.request({ t: "prompt", chat: c.chat, ref: "u1", text: "halo", how: "queue" });
+		await r.until("dijawab", () => c.view().some((x) => x.v.some((v) => v.k === "text" && v.md === "Hai.")));
+		await r.quiet(a, c);
+		const again = await a.request({ t: "undo.plan", chat: c.chat, e });
+		await a.request({ t: "undo", chat: c.chat, e, what: "files", plan: again.plan });
+		assert.equal(there(), false);
+		await assert.rejects(a.request({ t: "undo.plan", chat: c.chat, e: "tidakada" }), { code: "no_chat" });
+	});
+
 	test("subagent buatan sendiri: disimpan, diberi tugas langsung, diubah, dan dihapus dari HP", async (t) => {
 		const r = await rumah(t, [
 			[/^halo/, [{ text: "Hai." }]],

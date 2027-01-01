@@ -921,7 +921,8 @@ export async function fork(app: App): Promise<void> {
 
 export async function undo(app: App): Promise<void> {
 	const t = app.t.undo;
-	const prompts = app.engine.prompts();
+	// Tugas langsung ke subagent disebut dengan namanya, supaya tidak terbaca sebagai pesan ke agent utama.
+	const prompts = app.engine.undoPoints().map((p) => (p.task === undefined ? p : { ...p, text: `${visible(p.task ?? app.t.agents.name)}: ${visible(p.text.replace(/\s+/g, " "))}` }));
 	let at = prompts.length - 1;
 	if (at < 0) return app.say(t.nothing);
 	for (;;) {

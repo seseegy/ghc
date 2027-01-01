@@ -205,7 +205,7 @@ final _balok = Jenis('k', {
   'compact': {'tokens': bulat()},
   'model': {'from': boleh(teks(200)), 'to': teks(200), 'why': boleh(teks(1000))},
   'news': {'job': bulat(), 'title': teks(500), 'state': teks(20), 'code': kosong(bulat(-1000, 1000)), 'ms': bulat()},
-  'note': {'text': teks(4000), 'agents': boleh(daftar(benda({'id': teks(200), 'title': teks(500), 'state': teks(20), 'ms': bulat(), 'credits': angka(0), 'line': boleh(teks(500)), 'by': boleh(teks(20))}), 50)), 'ask': boleh(benda({'items': daftar(benda({'q': teks(1000), 'a': daftar(teks(200), 5), 'own': boleh(teks(20000))}), 10), 'said': boleh(teks(20000)), 'none': boleh(yaTidak), 'auto': boleh(yaTidak)}))},
+  'note': {'text': teks(4000), 'agents': boleh(daftar(benda({'id': teks(200), 'title': teks(500), 'state': teks(20), 'ms': bulat(), 'credits': angka(0), 'line': boleh(teks(500)), 'by': boleh(teks(20)), 'undo': boleh(_entri)}), 50)), 'ask': boleh(benda({'items': daftar(benda({'q': teks(1000), 'a': daftar(teks(200), 5), 'own': boleh(teks(20000))}), 10), 'said': boleh(teks(20000)), 'none': boleh(yaTidak), 'auto': boleh(yaTidak)}))},
 });
 
 /// Jenis isi yang baru ada di layanan lebih baru: kalimatnya ditampilkan bila ada, bukan membuat seluruh entri ditolak.

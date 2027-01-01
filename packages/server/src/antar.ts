@@ -137,7 +137,7 @@ export type DariChat =
 	| { t: "live"; live: Hidup }
 	| { t: "file"; path: string }
 	/** Giliran milik pesan terjadwal [ref] berakhir. */
-	| { t: "job"; ref: string; over: "ok" | "failed" | "limit" | "stopped" | "cut"; text?: Record<Lang, string>; ms?: number; refused?: Refused[] }
+	| { t: "job"; ref: string; over: "ok" | "failed" | "limit" | "stopped" | "cut"; text?: Record<Lang, string>; ms?: number; refused?: Refused[]; /** Server MCP yang tidak menjawab. */ stalled?: string[] }
 	/** Kredit yang terpakai pesan terjadwal [ref] sejauh ini, termasuk kerja latar yang ia mulai. */
 	| { t: "job.cost"; ref: string; credits: number }
 	| { t: "spent"; credits: number }

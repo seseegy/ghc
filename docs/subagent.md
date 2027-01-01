@@ -4,7 +4,7 @@ Subagent adalah agent kecil yang mengerjakan satu tugas di percakapan terpisah. 
 
 **Cara membuat:** di terminal `/agents`, lalu **Atur subagent**. Di app, menu chat, **Subagent dan kerja latar**, lalu **Atur subagent**; atau **Pengaturan > Subagent**. Bisa juga ditulis langsung sebagai berkas.
 
-Subagent juga bisa mengerjakan [otomasi](app.md#otomasi): pilih di **Dikerjakan oleh** saat mengatur otomasinya, atau `griphub automation add "..." --daily 20:00 --agent <nama>`. Perlu `griphub` 0.19.0. Bila berkasnya dihapus atau isinya di folder proyek belum kamu setujui, otomasinya gagal dan menyebut sebabnya; tugasnya tidak dialihkan ke agent biasa.
+Subagent juga bisa mengerjakan [otomasi](app.md#otomasi): pilih di **Dikerjakan oleh** saat mengatur otomasinya, atau `griphub automation add "..." --daily 20:00 --agent <nama>`. Perlu `griphub` 0.19.0. Bila berkasnya dihapus atau isinya di folder proyek belum kamu setujui, otomasinya gagal dan menyebut sebabnya; tugasnya tidak dialihkan ke agent biasa, atau ke subagent lain yang sudah ada di chat itu.
 
 ## Tempatnya
 
@@ -13,7 +13,7 @@ Subagent juga bisa mengerjakan [otomasi](app.md#otomasi): pilih di **Dikerjakan 
 | `~/.griphub-code/agents/<nama>.md` | Semua proyek |
 | `.griphub-code/agents/<nama>.md` di folder proyek | Proyek itu, setelah kamu menyetujui isinya |
 
-Yang dari folder proyek ditanyakan saat foldernya dibuka, dan ditanyakan lagi bila isinya berubah, misalnya setelah `git pull`. Bila namanya sama dengan buatanmu, buatanmu yang dipakai. Paling banyak 20 di setiap tempat.
+Yang dari folder proyek ditanyakan saat foldernya dibuka, lengkap dengan arahannya, dan ditanyakan lagi bila isinya berubah, misalnya setelah `git pull`. Bila namanya sama dengan buatanmu, buatanmu yang dipakai. Paling banyak 20 di setiap tempat.
 
 ## Isinya
 
@@ -62,6 +62,6 @@ Batas `paths` berlaku untuk mengubah berkas. Program di `commands` bisa menulis 
 | Pekerja (`worker`) | Mengerjakan satu tugas, termasuk mengubah berkas |
 | Peninjau (`reviewer`) | Memeriksa perubahan sebelum dianggap selesai. Hanya membaca, dan hanya jalan bila diminta |
 
-**Memberi tugas langsung:** pilih subagent-nya di **Atur subagent**, lalu **Beri tugas**. Subagent tidak melihat isi chat, jadi jelaskan tugasnya dengan lengkap. Untuk Peninjau, tugasnya boleh dikosongkan: ia memeriksa perubahan yang belum di-commit. Laporannya diteruskan ke agent utama saat ia bekerja lagi.
+**Memberi tugas langsung:** pilih subagent-nya di **Atur subagent**, lalu **Beri tugas**. Subagent tidak melihat isi chat, jadi jelaskan tugasnya dengan lengkap. Untuk Peninjau, tugasnya boleh dikosongkan: ia memeriksa perubahan yang belum di-commit. Laporannya diteruskan ke agent utama saat ia bekerja lagi. `/undo` bisa mengembalikan tugas itu seperti mengembalikan pesan, juga bila chatnya belum berisi pesan.
 
 Subagent yang definisinya dihapus masih bisa dibaca percakapannya, tetapi tidak bisa dilanjutkan.

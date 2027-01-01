@@ -783,7 +783,7 @@ export class Layanan {
 			}
 			case "job":
 				this.log("schedule", { chat: c.id, over: m.over });
-				return this.schedules.result(m.ref, m.over, m.text, { ...(m.ms !== undefined && { ms: m.ms }), ...(m.refused && { refused: m.refused }) });
+				return this.schedules.result(m.ref, m.over, m.text, { ...(m.ms !== undefined && { ms: m.ms }), ...(m.refused && { refused: m.refused }), ...(m.stalled && { stalled: m.stalled }) });
 			case "job.cost":
 				return this.schedules.cost(m.ref, m.credits);
 			case "spent": {
@@ -1464,7 +1464,9 @@ export class Layanan {
 		})[0];
 		// Yang memakai selang bisa sudah diperiksa berkali-kali sejak agentnya terakhir bekerja.
 		const work = history.find((r) => r.chat);
-		return { ...s, ...(agent && { agent: agent.id, agentName: this.agentName(agent, s.folder, lang) }), ...(title && { title: title.slice(0, 1_000) }), today: this.schedules.used(x), ...(last && { last: this.runRow(last, lang) }), ...(work && work.ref !== last?.ref && { work: this.runRow(work, lang) }), ...(asks && { asks }), ...(check && { check: { command: check.command, on: check.on } }), ...(alert && { alert: { ...alert, text: alert.text[lang] } }) };
+		// Dikabarkan app walaupun sudah ada jalan berikutnya: saat itu HP-nya mungkin tidak tersambung.
+		const stall = history.find((r) => r.stalled && r.text);
+		return { ...s, ...(agent && { agent: agent.id, agentName: this.agentName(agent, s.folder, lang) }), ...(title && { title: title.slice(0, 1_000) }), today: this.schedules.used(x), ...(last && { last: this.runRow(last, lang) }), ...(work && work.ref !== last?.ref && { work: this.runRow(work, lang) }), ...(asks && { asks }), ...(stall && { stalled: { at: stall.at, text: stall.text![lang] } }), ...(check && { check: { command: check.command, on: check.on } }), ...(alert && { alert: { ...alert, text: alert.text[lang] } }) };
 	}
 
 	/** Null: definisinya sudah tidak ada atau tidak lagi disetujui, jadi otomasinya akan gagal. */
@@ -1605,6 +1607,7 @@ export class Layanan {
 			const t = TEKS[l].say;
 			if (what === "paused") return pausedText(s, l);
 			if (what === "command") return t.schedule_command(s.name, s.alert?.text[l] ?? "");
+			if (what === "stalled") return t.schedule_stalled(s.name, (s.last?.stalled ?? []).join(", "));
 			return what === "failed" ? t.schedule_failed(s.name, s.last?.text?.[l] ?? "") : what === "limit" ? t.schedule_limit(s.name) : what === "daily" ? t.schedule_daily(s.name) : t.schedule_skipped(s.name);
 		};
 		this.log("schedule", { sched: s.id, what });

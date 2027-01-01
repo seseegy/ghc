@@ -164,6 +164,15 @@ class BarangKabar extends Barang {
   final Nada nada;
   final int? waktu;
 
+  /// Tugas dari pengguna di laporan ini yang bisa diurungkan, seperti sebuah pesan.
+  ({String e, String judul})? get tugas {
+    if (jenis != 'laporan') return null;
+    for (final x in (isi?.j['agents'] as List? ?? const []).cast<Isi>()) {
+      if (x['undo'] case final String e) return (e: e, judul: x['title']! as String);
+    }
+    return null;
+  }
+
   /// Jenis galat dari server, hanya kalau masih bisa ditindaklanjuti: gilirannya yang terakhir dan agent sedang diam.
   final String? sebab;
 }

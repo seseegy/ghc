@@ -175,6 +175,8 @@ export const id2 = {
 		brakeStop: "Berhenti di sini",
 	},
 	kinds: {
+		says: "Arahannya:",
+		saysNothing: "Tanpa arahan tambahan.",
 		manage: "Atur subagent",
 		title: "Subagent buatan sendiri",
 		from: { builtin: "Bawaan", mine: "Buatanmu, di semua proyek", folder: "Dari folder ini" } satisfies Record<KindFrom, string>,
@@ -657,6 +659,8 @@ export const en2: Loose<typeof id2> = {
 		brakeStop: "Stop here",
 	},
 	kinds: {
+		says: "Its instructions:",
+		saysNothing: "No extra instructions.",
 		manage: "Manage subagents",
 		title: "Your own subagents",
 		from: { builtin: "Built in", mine: "Yours, in every project", folder: "From this folder" },

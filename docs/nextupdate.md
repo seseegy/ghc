@@ -1384,4 +1384,6 @@ Subagent menyimpan percakapannya, jadi bisa dilanjutkan, bukan diulang dari awal
 - Batas dinaikkan: 9.999 langkah agent, 1.000 langkah subagent, 60 menit untuk satu perintah, 5 kerja latar, 100 pencarian web, 100 pertanyaan, 30 giliran otomatis, 1.000 tool MCP tanpa batas waktu, dan 1 jam untuk perintah pemeriksa otomasi.
 - Laporan subagent, lampiran dari HP, dan instruksi khusus tidak dibatasi lagi. Tanya saat giliran boros dan saat pesan sangat besar bisa dimatikan.
 
+Dibetulkan di `griphub` 0.19.1 dan app 0.21.1: Bypass otomasi yang tertinggal di subagent latar, arahan subagent di kartu persetujuan, otomasi yang bisa beralih ke subagent lama, server MCP yang tidak menjawab, laporan latar yang hilang, dan `/undo` untuk tugas langsung.
+
 Tidak dikerjakan: folder kerja terpisah untuk tiap subagent, karena beberapa subagent memang dipakai di folder yang sama.

@@ -138,9 +138,10 @@ export async function reviewTask(engine: Engine, lang: Lang): Promise<string> {
 /** Jumlah subagent bila hanya itu yang dibawa folder ini; nol bila ada yang lain. */
 export const onlyAgents = (content: TrustContent): number => (content.items.every((i) => i.kind === "agent" || i.kind === "unused") ? content.agents.kinds.length : 0);
 
-/** Isi satu subagent di kartu kepercayaan: kegunaannya, batasnya, dan perintahnya satu per satu. */
+/** Isi satu subagent di kartu kepercayaan: kegunaannya, batasnya, perintahnya satu per satu, dan arahannya utuh. */
 export function agentLines(i: TrustItem, lang: Lang): { text: string; dim?: true }[] {
 	if (i.problem) return [{ text: TEXT[lang].kinds.problem[i.problem]("") }];
 	if (!i.agent) return [];
-	return [{ text: `${visible(i.agent.name)}: ${visible(i.agent.about)}` }, { text: kindFacts(i.agent, lang).join(" · "), dim: true }, ...i.agent.commands.map((c) => ({ text: `$ ${visible(c)}` }))];
+	const said = i.agent.text.trim();
+	return [{ text: `${visible(i.agent.name)}: ${visible(i.agent.about)}` }, { text: kindFacts(i.agent, lang).join(" · "), dim: true }, ...i.agent.commands.map((c) => ({ text: `$ ${visible(c)}` })), { text: TEXT[lang].kinds[said ? "says" : "saysNothing"], dim: true }, ...(said ? said.split("\n").map((l) => ({ text: visible(l) })) : [])];
 }

@@ -118,6 +118,19 @@ const meja = (t: TestContext) => {
 };
 
 suite("jadwal dan simpanannya", () => {
+	test("server MCP yang tidak menjawab dikabarkan setiap kali, dan jadwalnya tetap jalan", async (t) => {
+		const m = meja(t);
+		m.put({ when: { kind: "every", every: 30 }, perDay: 100 } as any);
+		for (const at of ["00:30", "01:00", "01:30", "02:00"]) {
+			await m.at(`2026-12-28T${at}`);
+			m.j.result([...m.inbox.keys()].at(-1)!, "ok", undefined, { stalled: ["cuaca"] });
+		}
+		assert.equal(m.runs.length, 4);
+		assert.deepEqual([m.one.on, m.one.fails, m.one.last!.over], [true, 0, "ok"]);
+		assert.match(m.one.last!.text!.id, /cuaca tidak menjawab selama 1 jam/);
+		assert.deepEqual(m.told, Array(4).fill("jalankan tes:stalled"));
+	});
+
 	test("kirim nanti jalan tepat sekali, dan sekali juga bila server mati saat waktunya tiba", async (t) => {
 		const m = meja(t);
 		m.put({ when: { kind: "once", at: wib("2026-12-28T02:00") } });
