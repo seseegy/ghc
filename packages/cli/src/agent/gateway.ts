@@ -9,7 +9,7 @@
 import type { Api, AssistantMessage, AssistantMessageEvent, AssistantMessageEventStream, Context, Model } from "@earendil-works/pi-ai";
 import { type AccountService, classifyError, classifyThrown, type Estimate, type Ledger, parseRateHeaders, redactKeys, retryDelay, type RouterError, tokensOf, type Usage } from "@griphub-code/core";
 import { PROVIDER } from "./models.ts";
-import { cutNext, NEXT_SECTION, NextCut } from "./next.ts";
+import { callText, cutNext, isNextCall, NEXT_SECTION, NextCut } from "./next.ts";
 
 type Options = any;
 export type StreamSimple = (model: Model<Api>, context: Context, options?: Options) => AssistantMessageEventStream;
@@ -348,9 +348,9 @@ export class Gateway {
 						release();
 						const written = loop ? pen.written(e.message) : null;
 						this.host.spent({ tag, model: model.id, sent, usage, estimate, started: at, at: Date.now(), ...(loop && { message: e.message.timestamp }), ...(written && { written }) });
-						const block = cuts?.finish(e.message);
+						const block = cuts?.finish(e.message, e.message.stopReason === "length");
 						if (block && e.message.stopReason === "stop") this.host.next?.(block);
-						out.push(e);
+						out.push({ ...e, reason: e.message.stopReason } as AssistantMessageEvent);
 						out.end();
 						return;
 					}
@@ -428,8 +428,9 @@ class Cuts {
 		return p;
 	}
 
+	/** Letak setiap bagian tetap sama, jadi panggilan yang dibuang digantikan teks kosong. */
 	private clean<T extends AssistantMessage>(m: T): T {
-		return { ...m, content: m.content.map((c, i) => (c.type === "text" && this.parts.has(i) ? { ...c, text: this.parts.get(i)!.shown } : c)) };
+		return { ...m, content: m.content.map((c, i) => (c.type === "text" && this.parts.has(i) ? { ...c, text: this.parts.get(i)!.shown } : c.type === "toolCall" && isNextCall(c.name) ? { type: "text" as const, text: "" } : c)) };
 	}
 
 	pass(e: AssistantMessageEvent): AssistantMessageEvent[] {
@@ -450,10 +451,17 @@ class Cuts {
 			const partial = this.clean(e.partial);
 			return [...(rest ? [{ type: "text_delta", contentIndex: e.contentIndex, delta: rest, partial } as AssistantMessageEvent] : []), { ...e, content: text, partial }];
 		}
+		if (e.type === "toolcall_start" || e.type === "toolcall_delta" || e.type === "toolcall_end") {
+			const c = e.partial.content[e.contentIndex];
+			if (c?.type === "toolCall" && isNextCall(c.name)) return [];
+		}
 		return [{ ...e, partial: this.clean(e.partial) }];
 	}
 
-	/** Pesan jadinya, yang akan disimpan. Mengembalikan isi blok terakhirnya. */
+	/**
+	 * Pesan jadinya, yang akan disimpan. Mengembalikan isi blok terakhirnya. Saran yang datang sebagai panggilan tool juga
+	 * dikeluarkan; bila tidak ada panggilan lain, gilirannya selesai di sini, tanpa permintaan berikutnya.
+	 */
 	finish(m: AssistantMessage, broken = false): string | null {
 		let block: string | null = null;
 		m.content = m.content.map((c) => {
@@ -462,7 +470,13 @@ class Cuts {
 			block = r.block ?? block;
 			return r.text === c.text ? c : { ...c, text: r.text };
 		});
-		return block;
+		const calls = m.content.filter((c) => c.type === "toolCall" && isNextCall(c.name));
+		if (!calls.length) return block;
+		m.content = m.content.filter((c) => !calls.includes(c));
+		// Penyedia menolak pikiran bertanda tangan yang tidak lagi diikuti apa pun.
+		while (m.content.at(-1)?.type === "thinking") m.content.pop();
+		if (m.stopReason === "toolUse" && !m.content.some((c) => c.type === "toolCall")) m.stopReason = "stop";
+		return callText(calls.map((c) => c.type === "toolCall" && c.arguments)) || block;
 	}
 }
 

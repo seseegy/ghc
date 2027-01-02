@@ -3,6 +3,16 @@
 import type { Lang } from "./text.ts";
 
 export const NEWS: Record<string, Record<Lang, string[]>> = {
+	"0.19.2": {
+		id: [
+			"Saran lanjutan tidak lagi muncul sebagai langkah \"Memakai next\" yang gagal, dan tidak memicu permintaan tambahan. Modelnya boleh menulisnya sebagai panggilan tool, hasilnya tetap jadi saran.",
+			"Format tool milik model, seperti DSML dari DeepSeek, tidak lagi ikut tertulis di akhir jawaban. Chat lama yang sudah memuatnya juga tampil bersih.",
+		],
+		en: [
+			"Follow-up suggestions no longer show up as a failed \"next\" step or cause an extra request. The model may write them as a tool call; they still become suggestions.",
+			"The model's own tool format, such as DeepSeek's DSML, no longer ends up at the end of an answer. Older chats that contain it also show clean.",
+		],
+	},
 	"0.19.1": {
 		id: [
 			"Kartu persetujuan folder menampilkan arahan lengkap setiap subagent, sebelum kamu memakainya.",

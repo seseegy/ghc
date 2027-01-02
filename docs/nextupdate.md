@@ -945,6 +945,8 @@ Setelah agent selesai, kolom tulis menawarkan 1–3 langkah berikutnya: teks sam
 - Saran dari model yang diawali `/` atau `!` dibuang, supaya mengirimnya tidak pernah menjalankan perintah.
 - Giliran dari pesan terjadwal tidak meminta saran.
 
+Dibetulkan di `griphub` 0.19.2: sebagian model menulis sarannya sebagai panggilan tool bernama `next`. Panggilan itu, dan format tool yang bocor ke teks (DSML dan sejenisnya), sekarang dibaca sebagai saran, tanpa langkah gagal dan tanpa permintaan tambahan. Yang menyebut tool lain tidak dipotong.
+
 ### Keadaan sekarang
 
 Placeholder kolom tulis selalu sama: "Lanjut apa lagi?" di APK (`app/lib/bahasa/teks.dart:106`) dan teks tetap dari `placeholder` di CLI (`packages/cli/src/ui/app.ts:202`). Belum ada saran.

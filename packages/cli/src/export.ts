@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { maskSecrets, plainText, redactKeys } from "@griphub-code/core";
 import { askedText, isAsked } from "./agent/ask.ts";
 import { ENTRY, type JobDetails, userText } from "./agent/engine.ts";
+import { isNextCall, withoutCalls } from "./agent/next.ts";
 import type { TestOutcome } from "./agent/verify.ts";
 import { duration } from "./format.ts";
 import type { Lang, Text } from "./text.ts";
@@ -56,9 +57,11 @@ export function exportItems(entries: any[], o: { project: string; t: Text; lang:
 			items.push({ kind: "user", text: [clean(userText(m)), n ? `(${o.t.ui.images(n)})` : ""].filter(Boolean).join("\n\n") });
 		} else if (m.role === "assistant") {
 			for (const c of m.content) {
-				if (c.type === "text" && c.text.trim()) items.push({ kind: "answer", text: clean(c.text.trim()) });
-				else if (c.type === "toolCall" && c.name === "present_plan") items.push({ kind: "answer", text: clean(String(c.arguments?.plan ?? "")) });
-				else if (c.type === "toolCall" && c.name !== "todo" && c.name !== "ask") {
+				if (c.type === "text") {
+					const text = withoutCalls(c.text).trim();
+					if (text) items.push({ kind: "answer", text: clean(text) });
+				} else if (c.type === "toolCall" && c.name === "present_plan") items.push({ kind: "answer", text: clean(String(c.arguments?.plan ?? "")) });
+				else if (c.type === "toolCall" && c.name !== "todo" && c.name !== "ask" && !isNextCall(c.name)) {
 					const item: ExportItem = { kind: "tool", text: clean(toolTitle({ name: c.name, args: c.arguments ?? {} }, o.t, o.project)) };
 					items.push(item);
 					calls.set(c.id, { item, name: c.name, args: c.arguments });

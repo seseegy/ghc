@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { atomicWrite, isObject, plainText } from "@griphub-code/core";
 import { userText } from "../../cli/src/agent/entries.ts";
+import { withoutCalls } from "../../cli/src/agent/next.ts";
 import { visible } from "../../cli/src/policy-check.ts";
 import { BerkasChat } from "./berkas.ts";
 import { drawBranch, Gambar } from "./tampil.ts";
@@ -101,7 +102,7 @@ export function summary(path: string): Ringkas | null {
 			if (e.type === "model_change") odd = true;
 			else if (g.draw(e).length) [tip, at] = [e.id, Date.parse(e.timestamp) || 0];
 		}
-		if (!line && e.type === "message" && e.message?.role === "assistant") line = short((e.message.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join(" "), 200);
+		if (!line && e.type === "message" && e.message?.role === "assistant") line = short((e.message.content ?? []).filter((c: any) => c.type === "text").map((c: any) => withoutCalls(String(c.text))).join(" "), 200);
 		if (want === null || (tip !== null && line)) break;
 	}
 	if (odd) {

@@ -21,7 +21,7 @@ import { schedules } from "../schedule.ts";
 import type { Services } from "../services.ts";
 import { matchRow } from "./cost.ts";
 import { chosenInstructions, ENTRY, userText } from "./entries.ts";
-import { type Next, NEXT_NOTE, NEXT_PROMPT, NEXT_SECTION, type NextRule, orderNext, parseNext } from "./next.ts";
+import { type Next, NEXT_NOTE, NEXT_PROMPT, NEXT_SECTION, type NextRule, orderNext, parseNext, withoutCalls } from "./next.ts";
 import { atOnce, Gateway, type GatewayEvent, Halt, type Purpose, type Spent, type StreamSimple, type Tag, type Written } from "./gateway.ts";
 import { PROVIDER, toPi } from "./models.ts";
 import { OpenChats } from "./open-chats.ts";
@@ -1511,6 +1511,18 @@ export class Engine {
 	private extension(pi: ExtensionAPI): void {
 		this.api = pi;
 		pi.on("cache_warming_decision", () => ({ action: "stop" as const }));
+		// Saran yang dulu tertulis sebagai format tool tidak dikirim lagi, supaya modelnya tidak menirunya.
+		pi.on("context", (event) => {
+			let changed = false;
+			for (const m of event.messages as any[])
+				for (const c of m.role === "assistant" && Array.isArray(m.content) ? m.content : []) {
+					const text = c.type === "text" ? withoutCalls(c.text) : "";
+					if (!text || text === c.text) continue;
+					c.text = text;
+					changed = true;
+				}
+			return changed ? { messages: event.messages } : undefined;
+		});
 		pi.on("before_agent_start", (event) => {
 			const own = this.instructions;
 			if (own) event.systemPromptOptions.sections[INSTRUCTIONS] = sessionInstructions(own);

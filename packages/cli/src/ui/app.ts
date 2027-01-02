@@ -10,7 +10,7 @@
  * Susunannya: riwayat → langkah → baris kerja → antrean → panel info → kolom tulis atau satu kartu → status.
  */
 
-import { offerOf } from "../agent/next.ts";
+import { isNextCall, offerOf, withoutCalls } from "../agent/next.ts";
 import { readHandoffs } from "@griphub-code/link";
 import { LINK_TEXT } from "../link/text.ts";
 import { spawnSync } from "node:child_process";
@@ -657,13 +657,15 @@ export class App {
 			if (m.role === "user") this.add(new UserBlock(this.view, userText(m), [imagesNote(this.t, m), jobs.has(e.id) ? this.t.chat.scheduledAt(atText(jobs.get(e.id)!, this.lang)) : ""].filter(Boolean).join(" · ")));
 			else if (m.role === "assistant") {
 				for (const c of m.content) {
-					if (c.type === "text" && c.text.trim()) this.add(new TextBlock(this.view)).set(c.text);
-					else if (c.type === "thinking" && c.thinking?.trim()) {
+					if (c.type === "text") {
+						const text = withoutCalls(c.text);
+						if (text.trim()) this.add(new TextBlock(this.view)).set(text);
+					} else if (c.type === "thinking" && c.thinking?.trim()) {
 						const b = this.addThinking(m.timestamp);
 						b.set(c.thinking);
 						// Chat dari versi yang belum mencatatnya: paling lama selama jawabannya datang.
 						b.thought.add(m.timestamp, thoughts.get(m.timestamp) ?? { ms: Math.max(0, Date.parse(e.timestamp) - m.timestamp), atMost: true });
-					} else if (c.type === "toolCall") this.toolStart(c.id, c.name, c.arguments);
+					} else if (c.type === "toolCall" && !isNextCall(c.name)) this.toolStart(c.id, c.name, c.arguments);
 				}
 				if (m.stopReason === "error" && m.errorMessage) this.note(plainText(m.errorMessage), "bad");
 			} else if (m.role === "toolResult") this.toolEnd(m.toolCallId, m, m.isError, true);

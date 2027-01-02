@@ -11,6 +11,7 @@ import { type Asked, askedText, isAsked } from "../../cli/src/agent/ask.ts";
 import { AGENT_NEWS, type AgentNews } from "../../cli/src/agent/agent-log.ts";
 import type { JobDetails, LimitEntry, Origin, PromptEntry, ResultEntry, Undone } from "../../cli/src/agent/engine.ts";
 import { chosenInstructions, ENTRY, userText } from "../../cli/src/agent/entries.ts";
+import { isNextCall, withoutCalls } from "../../cli/src/agent/next.ts";
 import { cleanPass, type TestOutcome } from "../../cli/src/agent/verify.ts";
 import { credits } from "../../cli/src/format.ts";
 import { testLine, testNotes } from "../../cli/src/messages.ts";
@@ -47,7 +48,9 @@ const PICTURE = /\n*<image-description [^>]*>[\s\S]*?<\/image-description>/g;
 /** Pesan pengguna seperti diketik: tanpa lampiran, dan tanpa gambar yang dibacakan model lain. */
 export const typed = (m: { content: unknown }): string => plainText(userText(m).replace(PICTURE, "")).trim();
 
-const HIDDEN = new Set(["todo", "present_plan", "ask"]);
+const OWN = new Set(["todo", "present_plan", "ask"]);
+/** Tampil dengan caranya sendiri, atau saran dari versi lama yang sempat tercatat sebagai langkah gagal. */
+const hidden = (name: string): boolean => OWN.has(name) || isNextCall(name);
 
 export class Gambar {
 	readonly lang: Lang;
@@ -118,11 +121,13 @@ export class Gambar {
 					// Beberapa bagian pikiran di satu jawaban punya satu lama yang sama.
 					if (old?.k === "thought") old.text = tail(`${old.text}\n\n${plainText(c.thinking).trim()}`).text;
 					else out.push({ k: "thought", ms: Math.round(time?.ms ?? 0), ...((!time || time.atMost) && { atMost: true }), text: tail(plainText(c.thinking).trim()).text });
-				} else if (c.type === "text" && c.text.trim()) out.push({ k: "text", md: plainText(c.text).trim() });
-				else if (c.type === "toolCall") {
+				} else if (c.type === "text") {
+					const md = plainText(withoutCalls(c.text)).trim();
+					if (md) out.push({ k: "text", md });
+				} else if (c.type === "toolCall") {
 					this.calls.set(c.id, { name: c.name, args: c.arguments ?? {} });
 					if (c.name === "present_plan" && c.arguments?.plan) out.push({ k: "text", md: plainText(String(c.arguments.plan)).trim() });
-					else if (!HIDDEN.has(c.name)) out.push({ k: "call", call: String(c.id), title: this.title(c.name, c.arguments), tool: String(c.name) });
+					else if (!hidden(c.name)) out.push({ k: "call", call: String(c.id), title: this.title(c.name, c.arguments), tool: String(c.name) });
 				}
 			}
 			return out;
@@ -130,7 +135,7 @@ export class Gambar {
 		if (m.role === "toolResult") {
 			const c = this.calls.get(m.toolCallId) ?? { name: String(m.toolName ?? ""), args: {} };
 			if (c.name === "ask" && isAsked(m.details)) return [this.asked(m.details)];
-			return HIDDEN.has(c.name) ? [] : [{ k: "result", call: String(m.toolCallId), ...this.result(c, m) }];
+			return hidden(c.name) ? [] : [{ k: "result", call: String(m.toolCallId), ...this.result(c, m) }];
 		}
 		if (m.role === "bashExecution") {
 			const out = tail(plainText(String(m.output ?? "")).trimEnd());
